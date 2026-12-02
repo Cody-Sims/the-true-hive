@@ -122,3 +122,13 @@ test("customer website redesign prototypes publish only approved multi-page revi
   assert.throws(() => validateStudioApproval({ ...approval, redesign2026: undefined }), /redesign/i);
   assert.throws(() => validateStudioApproval({ ...approval, redesign2026: { ...approval.redesign2026, approvedPrototypes: ["golden-apothecary"] } }), /redesign prototype/i);
 });
+
+test("two-tier soap inventory prototypes publish only approved fictional workspace files and plan", () => {
+  assert.deepEqual(
+    privateStudioFiles().filter((file) => file.startsWith("prototypes/two-tier-inventory/")),
+    ["app.mjs", "index.html", "manifest.mjs", "model.mjs", "styles.css"].map((file) => `prototypes/two-tier-inventory/${file}`),
+  );
+  assert.ok(privateStudioFiles().includes("docs/23-two-tier-inventory-plan.md"));
+  assert.throws(() => validateStudioApproval({ ...approval, twoTierInventory: undefined }), /two-tier/i);
+  assert.throws(() => validateStudioApproval({ ...approval, twoTierInventory: { ...approval.twoTierInventory, scope: "live-supplies" } }), /two-tier/i);
+});

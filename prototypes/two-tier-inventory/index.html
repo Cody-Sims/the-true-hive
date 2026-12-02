@@ -1,0 +1,950 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta
+      name="description"
+      content="Fictional integrated prototype of The True Hive two-tier soap inventory: Supplies, Recipes, Batches, Curing, Stand Sales, and preview-only AI workflows."
+    />
+    <title>Two-tier inventory studio | The True Hive</title>
+    <link rel="icon" href="../assets/favicon.svg" />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to inventory workspace</a>
+
+    <!-- Prototype Studio Top Ribbon -->
+    <div class="studio-ribbon" role="region" aria-label="Prototype studio notice">
+      <div class="studio-ribbon-inner">
+        <div>
+          <span class="studio-pill">Interactive Prototype · Issue #79</span>
+          <strong>8-link InventoryNavbar:</strong> keeps all 7 existing pages intact and adds only
+          <strong>Supplies</strong> at top level. Memory-only fictional data; reload resets.
+        </div>
+        <div class="studio-ribbon-actions">
+          <a href="../index.html">&larr; All studio prototypes</a>
+          <a href="../plan.html?doc=two-tier-inventory">Read implementation plan</a>
+          <button type="button" id="btn-reset">Reset demo</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Authentic 8-link InventoryNavbar.astro -->
+    <header class="admin-header">
+      <div class="admin-navbar-inner">
+        <a class="admin-brand" href="#main" data-nav-go="products">
+          <svg viewBox="0 0 32 32" width="30" height="30" fill="none" aria-hidden="true">
+            <path d="m16 3 11 6.5v13L16 29 5 22.5v-13Z" stroke="currentColor" stroke-width="2" />
+            <path d="M12 12h8m-8 4h8m-8 4h8" stroke="currentColor" stroke-width="1.5" />
+          </svg>
+          <span>
+            THE TRUE HIVE
+            <small>Inventory workspace</small>
+          </span>
+        </a>
+
+        <button
+          type="button"
+          class="admin-menu-toggle"
+          id="btn-menu-toggle"
+          aria-controls="inventory-navigation"
+          aria-expanded="false"
+        >
+          Menu
+        </button>
+
+        <nav id="inventory-navigation" class="admin-navbar-links mobile-closed" aria-label="Inventory navigation">
+          <button type="button" data-nav="products" aria-current="page">Products</button>
+          <button type="button" data-nav="supplies">
+            Supplies <span class="nav-dot" id="nav-supply-dot" aria-hidden="true"></span>
+            <span class="nav-new-tag">New</span>
+          </button>
+          <button type="button" data-nav="orders">Orders</button>
+          <button type="button" data-nav="pickups">Pickups</button>
+          <button type="button" data-nav="locations">Locations</button>
+          <button type="button" data-nav="history">History</button>
+          <button type="button" data-nav="store">Store settings</button>
+          <button type="button" data-nav="team">Team board</button>
+        </nav>
+
+        <div class="admin-account-btn">
+          <span class="admin-account-avatar" aria-hidden="true">TH</span>
+          <span class="admin-account-label">Administrator</span>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="admin-wrap" tabindex="-1">
+      <div id="global-toast" class="status-toast" role="status" aria-live="polite" hidden>
+        <span id="global-toast-text"></span>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-close-toast">Dismiss</button>
+      </div>
+
+      <!-- VIEW 1: /inventory/products -->
+      <section data-view="products" aria-labelledby="heading-products">
+        <div class="admin-page-heading">
+          <div>
+            <p class="admin-eyebrow">The True Hive / Private inventory · /inventory/products</p>
+            <h1 id="heading-products">Products</h1>
+          </div>
+          <div class="admin-page-actions">
+            <button type="button" class="action-link" data-open-view="product-edit">Edit The True Soap</button>
+            <button type="button" class="action-link is-new" data-open-view="batches">
+              Log soap batch <span class="nav-new-tag">New</span>
+            </button>
+            <button type="button" class="action-link is-ai" data-open-view="assistant">
+              AI quick entry <span class="nav-new-tag">AI</span>
+            </button>
+            <button type="button" class="action-link" data-open-view="locations">Manage locations</button>
+          </div>
+        </div>
+
+        <p class="muted" style="margin: 0 0 0.85rem">
+          Stock at <strong>Madisonville Studio</strong>. Available excludes held, committed, and
+          unavailable (including curing soap batches) units.
+        </p>
+
+        <form class="inventory-filter-form" id="form-prod-filters">
+          <label>
+            Search products or SKU
+            <input id="prod-search" type="search" placeholder="Product name or stock code" />
+          </label>
+          <label>
+            Category
+            <select id="prod-cat">
+              <option value="all">All categories</option>
+              <option value="soap">Soap</option>
+            </select>
+          </label>
+          <label>
+            Inventory location
+            <select id="prod-loc">
+              <option value="madisonville-studio">Madisonville Studio</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-secondary" id="btn-prod-reset-filter">Clear</button>
+        </form>
+
+        <nav class="inventory-stock-filters" aria-label="Stock filters">
+          <button type="button" data-prod-stock-filter="all" aria-current="page">All stock</button>
+          <button type="button" data-prod-stock-filter="in">In stock</button>
+          <button type="button" data-prod-stock-filter="curing">Has curing hold</button>
+          <button type="button" data-prod-stock-filter="out">Out of stock</button>
+        </nav>
+
+        <div class="inventory-grid">
+          <div class="inventory-shelves">
+            <details class="inventory-shelf" open>
+              <summary>Soap <small id="soap-shelf-count"></small></summary>
+              <div class="table-wrap" tabindex="0">
+                <table class="inventory-stock-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Product / variant</th>
+                      <th scope="col" class="num">On hand</th>
+                      <th scope="col" class="num">Available</th>
+                      <th scope="col">Stock status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="products-tbody"></tbody>
+                </table>
+              </div>
+            </details>
+          </div>
+
+          <aside class="inventory-inspector" aria-label="Selected variant stock inspector">
+            <p class="inspector-kicker">
+              <span>SELECTED VARIANT</span>
+              <span id="insp-sku-badge" class="pill"></span>
+            </p>
+            <p class="admin-eyebrow" style="margin: 0">Soap</p>
+            <h2 class="inspector-title" id="insp-title">The True Soap</h2>
+            <p class="muted" id="insp-variant-sub" style="margin: 0 0 0.5rem"></p>
+
+            <dl class="admin-quantities" id="insp-quantities"></dl>
+            <div class="inspector-formula-box" id="insp-formula-box"></div>
+
+            <button type="button" class="btn" id="btn-insp-log-batch" style="width: 100%; margin-bottom: 0.55rem">
+              Log soap batch (deducts oils) &rarr;
+            </button>
+
+            <details class="inspector-count-details" id="insp-count-details">
+              <summary>
+                <span>Receive or correct stock (manual)</span>
+                <span aria-hidden="true">+</span>
+              </summary>
+              <div style="margin-top: 0.65rem">
+                <p class="muted" style="margin: 0 0 0.6rem; font-size: 0.78rem">
+                  For physical recounts, damage, or non-recipe stock. <strong>Pouring a new soap
+                  batch?</strong> Use <em>Log soap batch</em> above so raw oils deduct automatically.
+                </p>
+                <form id="form-manual-count">
+                  <div class="form-2">
+                    <label class="f">
+                      <span>Direction</span>
+                      <select id="mc-dir">
+                        <option value="increase">Increase on hand</option>
+                        <option value="reduce">Reduce on hand</option>
+                      </select>
+                    </label>
+                    <label class="f">
+                      <span>Units</span>
+                      <input id="mc-qty" type="number" min="1" step="1" value="1" required />
+                    </label>
+                  </div>
+                  <label class="f">
+                    <span>Reason</span>
+                    <input id="mc-reason" type="text" placeholder="Physical recount / damaged bar" required />
+                  </label>
+                  <button type="submit" class="btn btn-secondary btn-sm" style="width: 100%">
+                    Confirm manual correction
+                  </button>
+                </form>
+              </div>
+            </details>
+
+            <div class="inspector-links">
+              <button type="button" data-open-view="product-edit">Edit product &amp; recipe</button>
+              <button type="button" data-open-view="history">Stock history</button>
+              <button type="button" data-open-view="sales">Record stand sale</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW 2: /inventory/products/the-true-soap -->
+      <section data-view="product-edit" aria-labelledby="heading-product-edit" hidden>
+        <div class="admin-page-heading">
+          <div>
+            <p class="admin-eyebrow">The True Hive / Private inventory · /inventory/products/the-true-soap</p>
+            <h1 id="heading-product-edit">Edit The True Soap</h1>
+          </div>
+          <div class="admin-page-actions">
+            <button type="button" class="action-link" data-open-view="products">&larr; Back to products</button>
+            <button type="button" class="action-link is-new" data-open-view="batches">Log soap batch</button>
+          </div>
+        </div>
+
+        <nav class="workbench-sections" aria-label="Product sections">
+          <a href="#wb-existing">01 Essentials</a>
+          <a href="#wb-existing">02 Photo &amp; details</a>
+          <a href="#wb-existing">03 Variants</a>
+          <a href="#wb-existing">04 Record &amp; publication</a>
+          <a href="#wb-recipe" class="is-new">05 Formula &amp; recipe (NEW)</a>
+          <a href="#wb-stock">06 Location balances</a>
+        </nav>
+
+        <section id="wb-existing" class="inventory-page-card" aria-labelledby="wb-existing-title">
+          <div class="inventory-card-heading">
+            <div>
+              <p class="admin-eyebrow">Existing ProductForm.astro Workbench (01–04)</p>
+              <h2 id="wb-existing-title">The True Soap · Published active product</h2>
+            </div>
+            <span class="pill pill-ok">Published · Rev 4</span>
+          </div>
+          <div class="form-3">
+            <label class="f">
+              <span>Product key (stable)</span>
+              <input type="text" value="the-true-soap" readonly />
+            </label>
+            <label class="f">
+              <span>Store URL slug</span>
+              <input type="text" value="the-true-soap" readonly />
+            </label>
+            <label class="f">
+              <span>Variants</span>
+              <input type="text" value="4 oz Bar ($8.00) · 4 oz Wolf ($8.00)" readonly />
+            </label>
+          </div>
+          <label class="f" style="margin-bottom: 0">
+            <span>Existing Public Label — <code>products.ingredients</code> (via <code>IngredientTools.astro</code>)</span>
+            <textarea id="wb-public-ingredients" rows="2" readonly></textarea>
+          </label>
+        </section>
+
+        <section id="wb-recipe" class="inventory-page-card" aria-labelledby="wb-recipe-title">
+          <div class="inventory-card-heading">
+            <div>
+              <p class="admin-eyebrow">Separate from product editing · Private formula (Issue #70)</p>
+              <h2 id="wb-recipe-title">05 / Formula &amp; Recipe (never shown publicly)</h2>
+            </div>
+            <span class="pill" id="rec-rev-pill">Revision 1</span>
+          </div>
+
+          <div id="rec-capacity-notice" class="admin-notice"></div>
+
+          <div class="inventory-grid-wide">
+            <div>
+              <div class="form-2">
+                <label class="f">
+                  <span>Standard yield (bars per loaf)</span>
+                  <input id="rec-yield" type="number" min="1" max="100" value="10" />
+                </label>
+                <label class="f">
+                  <span>Standard bar weight (oz)</span>
+                  <input id="rec-bar-oz" type="number" min="0.5" max="32" step="0.5" value="4" />
+                </label>
+              </div>
+              <div class="table-wrap" tabindex="0" style="border: 1px solid var(--line); border-radius: 0.45rem; background: #fffdf7">
+                <table class="inventory-stock-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Raw supply</th>
+                      <th scope="col" class="num">Per loaf</th>
+                      <th scope="col">Unit</th>
+                      <th scope="col" class="num">Per loaf (oz / g)</th>
+                      <th scope="col" class="num">Per bar (oz / g)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rec-tbody"></tbody>
+                </table>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 0.85rem">
+                <button type="button" class="btn" id="btn-rec-save">Save private recipe</button>
+                <button type="button" class="btn btn-secondary" id="btn-rec-suggest">
+                  Suggest public label order &rarr; IngredientTools
+                </button>
+              </div>
+            </div>
+
+            <div class="inventory-inspector">
+              <p class="inspector-kicker"><span>VARIANT BAR EQUIVALENTS</span></p>
+              <p class="muted" style="margin: 0 0 0.7rem">
+                Both soap molds share this single formula. Set <code>10.0</code> for a whole loaf
+                variant or <code>0.5</code> for a 2 oz mini bar.
+              </p>
+              <table class="inventory-stock-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Variant</th>
+                    <th scope="col" class="num">Bar equiv.</th>
+                  </tr>
+                </thead>
+                <tbody id="rec-var-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="wb-stock" class="inventory-page-card" aria-labelledby="wb-stock-title">
+          <div class="inventory-card-heading">
+            <div>
+              <p class="admin-eyebrow">Existing Location balances section</p>
+              <h2 id="wb-stock-title">Physical stock and allocations</h2>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" data-open-view="batches">
+              Manage curing &amp; batches &rarr;
+            </button>
+          </div>
+          <div class="form-2" id="wb-balances-grid"></div>
+        </section>
+      </section>
+
+      <!-- VIEW 3: /inventory/supplies -->
+      <section data-view="supplies" aria-labelledby="heading-supplies" hidden>
+        <div class="admin-page-heading">
+          <div>
+            <p class="admin-eyebrow">The True Hive / Private inventory · /inventory/supplies</p>
+            <h1 id="heading-supplies">Supplies &amp; Making</h1>
+          </div>
+          <div class="admin-page-actions">
+            <button type="button" class="action-link is-new" id="btn-show-new-supply">+ New supply</button>
+            <button type="button" class="action-link is-new" data-open-view="batches">Log soap batch</button>
+            <button type="button" class="action-link is-ai" data-open-view="assistant">AI quick entry</button>
+          </div>
+        </div>
+
+        <nav class="inventory-stock-filters" aria-label="Supplies and making views">
+          <button type="button" data-open-view="supplies" aria-current="page">Raw supplies</button>
+          <button type="button" data-open-view="batches">
+            Batches &amp; curing <span class="pill pill-warn" id="sub-curing-pill">1 curing</span>
+          </button>
+          <button type="button" data-open-view="assistant">
+            AI quick entry <span class="pill pill-ai">Beta</span>
+          </button>
+          <span class="sub-right">
+            <span class="unit-toggle" role="group" aria-label="Primary mass unit">
+              <button type="button" data-unit-btn="oz" aria-pressed="true">oz</button>
+              <button type="button" data-unit-btn="g" aria-pressed="false">g</button>
+            </span>
+          </span>
+        </nav>
+
+        <div id="card-new-supply" class="inventory-page-card" hidden style="margin-bottom: 1rem">
+          <div class="inventory-card-heading">
+            <div>
+              <p class="admin-eyebrow">New raw material</p>
+              <h2>Add supply item</h2>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-hide-new-supply">Cancel</button>
+          </div>
+          <form id="form-add-supply">
+            <div class="form-3">
+              <label class="f"><span>Name</span><input id="ns-name" type="text" placeholder="e.g. Olive Oil" required /></label>
+              <label class="f">
+                <span>Category</span>
+                <select id="ns-cat">
+                  <option value="oil">Oils &amp; Butters</option>
+                  <option value="wax">Waxes</option>
+                  <option value="additive">Additives &amp; Fragrances</option>
+                </select>
+              </label>
+              <label class="f">
+                <span>Opening unit</span>
+                <select id="ns-unit"><option value="oz">oz</option><option value="g">g</option></select>
+              </label>
+            </div>
+            <div class="form-3">
+              <label class="f"><span>Opening quantity</span><input id="ns-open" type="number" min="0" step="any" value="64" required /></label>
+              <label class="f"><span>Reorder threshold</span><input id="ns-reorder" type="number" min="0" step="any" value="24" required /></label>
+              <label class="f"><span>Note</span><input id="ns-note" type="text" value="Initial physical weigh-in" /></label>
+            </div>
+            <button type="submit" class="btn">Create supply &amp; log opening balance</button>
+          </form>
+        </div>
+
+        <div class="inventory-grid">
+          <div class="inventory-shelves">
+            <details class="inventory-shelf" open>
+              <summary>Base Oils &amp; Waxes <small id="sup-shelf-count"></small></summary>
+              <div class="table-wrap" tabindex="0">
+                <table class="inventory-stock-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Supply</th>
+                      <th scope="col" class="num">On hand</th>
+                      <th scope="col" class="num">Reorder at</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="supplies-tbody"></tbody>
+                </table>
+              </div>
+            </details>
+          </div>
+
+          <aside class="inventory-inspector" aria-label="Selected supply inspector">
+            <p class="inspector-kicker">
+              <span>SELECTED SUPPLY</span>
+              <span class="pill" id="sup-insp-rev"></span>
+            </p>
+            <h2 class="inspector-title" id="sup-insp-name">Coconut Oil</h2>
+            <p class="muted" id="sup-insp-key" style="margin: 0 0 0.6rem"></p>
+
+            <div class="admin-notice" id="sup-insp-balance" style="margin-top: 0.4rem"></div>
+
+            <form id="form-sup-adjust">
+              <div class="form-2">
+                <label class="f">
+                  <span>Action</span>
+                  <select id="sa-type">
+                    <option value="restock">Restock (+)</option>
+                    <option value="correction-add">Correction (+)</option>
+                    <option value="correction-sub">Correction (&minus;)</option>
+                    <option value="waste">Waste (&minus;)</option>
+                  </select>
+                </label>
+                <label class="f">
+                  <span>Unit</span>
+                  <select id="sa-unit">
+                    <option value="oz">oz</option>
+                    <option value="g">g</option>
+                    <option value="lb">lb</option>
+                    <option value="kg">kg</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-2">
+                <label class="f">
+                  <span>Quantity</span>
+                  <input id="sa-qty" type="number" min="0.01" step="any" value="64" required />
+                </label>
+                <label class="f">
+                  <span>Cost (optional $)</span>
+                  <input id="sa-cost" type="number" min="0" step="0.01" placeholder="24.50" />
+                </label>
+              </div>
+              <label class="f">
+                <span>Reason</span>
+                <input id="sa-reason" type="text" value="Supplier restock delivery" required />
+              </label>
+              <div class="admin-notice" id="sa-preview"></div>
+              <button type="submit" class="btn" id="btn-sa-submit" style="width: 100%">
+                Confirm supply update
+              </button>
+            </form>
+
+            <div class="inspector-links">
+              <button type="button" data-open-view="history-supplies">View supply ledger history</button>
+              <button type="button" data-open-view="batches">Log soap batch</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW 4: /inventory/batches -->
+      <section data-view="batches" aria-labelledby="heading-batches" hidden>
+        <div class="admin-page-heading">
+          <div>
+            <p class="admin-eyebrow">The True Hive / Private inventory · /inventory/batches</p>
+            <h1 id="heading-batches">Batches &amp; Curing</h1>
+          </div>
+          <div class="admin-page-actions">
+            <button type="button" class="action-link" data-open-view="products">View product stock</button>
+            <button type="button" class="action-link is-ai" data-open-view="assistant">AI quick entry</button>
+          </div>
+        </div>
+
+        <nav class="inventory-stock-filters" aria-label="Supplies and making views">
+          <button type="button" data-open-view="supplies">Raw supplies</button>
+          <button type="button" data-open-view="batches" aria-current="page">
+            Batches &amp; curing <span class="pill pill-warn" id="sub-curing-pill-2">1 curing</span>
+          </button>
+          <button type="button" data-open-view="assistant">
+            AI quick entry <span class="pill pill-ai">Beta</span>
+          </button>
+          <span class="sub-right">
+            <span class="unit-toggle" role="group" aria-label="Primary mass unit for batches">
+              <button type="button" data-unit-btn="oz" aria-pressed="true">oz</button>
+              <button type="button" data-unit-btn="g" aria-pressed="false">g</button>
+            </span>
+          </span>
+        </nav>
+
+        <div class="inventory-grid-wide">
+          <div class="inventory-page-card">
+            <div class="inventory-card-heading">
+              <div>
+                <p class="admin-eyebrow">Atomic deduction from Supplies &rarr; increment Products</p>
+                <h2>Log New Soap Batch</h2>
+              </div>
+              <span class="pill" id="batch-cap-pill"></span>
+            </div>
+
+            <div class="form-3">
+              <label class="f">
+                <span>Soap product</span>
+                <select id="b-product"><option value="the-true-soap">The True Soap (10 bars/loaf)</option></select>
+              </label>
+              <label class="f">
+                <span>Loaves made</span>
+                <input id="b-loaves" type="number" min="0.5" max="100" step="0.5" value="10" />
+              </label>
+              <label class="f">
+                <span>Location</span>
+                <select id="b-loc"><option value="madisonville-studio">Madisonville Studio</option></select>
+              </label>
+            </div>
+
+            <div class="form-2">
+              <label class="f"><span>4 oz Bar bars produced</span><input id="b-bar" type="number" min="0" value="70" /></label>
+              <label class="f"><span>4 oz Wolf bars produced</span><input id="b-wolf" type="number" min="0" value="30" /></label>
+            </div>
+
+            <div class="form-2" style="margin-bottom: 0.75rem">
+              <label class="check-box">
+                <input id="b-curing" type="checkbox" />
+                <span>Hold in curing (adds to <code>unavailable</code>)</span>
+              </label>
+              <label class="f" style="margin-bottom: 0">
+                <span>Target cure date</span>
+                <input id="b-cure-date" type="date" value="2027-01-12" />
+              </label>
+            </div>
+
+            <div id="b-preview-notice" class="admin-notice"></div>
+
+            <div class="table-wrap" tabindex="0" style="border: 1px solid var(--line); border-radius: 0.45rem; background: #fffdf7; margin-bottom: 0.9rem">
+              <table class="inventory-stock-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Supply</th>
+                    <th scope="col" class="num">Before</th>
+                    <th scope="col" class="num">Deduct</th>
+                    <th scope="col" class="num">After</th>
+                    <th scope="col">Check</th>
+                  </tr>
+                </thead>
+                <tbody id="b-preview-tbody"></tbody>
+              </table>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; gap: 0.55rem">
+              <button type="button" class="btn" id="btn-b-commit">Confirm &amp; Record Batch</button>
+              <button type="button" class="btn btn-danger" id="btn-b-restock" hidden>
+                Restock missing supply &rarr;
+              </button>
+            </div>
+          </div>
+
+          <aside aria-label="Curing queue and batch history">
+            <div class="inventory-page-card">
+              <div class="inventory-card-heading">
+                <div>
+                  <p class="admin-eyebrow">Held in inventory_levels.unavailable</p>
+                  <h2>Active Curing Queue</h2>
+                </div>
+                <span class="pill pill-warn" id="b-curing-count"></span>
+              </div>
+              <div id="b-curing-list"></div>
+            </div>
+
+            <div class="inventory-page-card">
+              <div class="inventory-card-heading">
+                <div>
+                  <p class="admin-eyebrow">Immutable recipe snapshots (I12)</p>
+                  <h2>Recent Batches</h2>
+                </div>
+              </div>
+              <ul class="movement-list" id="b-history-list"></ul>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW 5: /inventory/assistant -->
+      <section data-view="assistant" aria-labelledby="heading-assistant" hidden>
+        <div class="admin-page-heading">
+          <div>
+            <p class="admin-eyebrow">The True Hive / Private inventory · /inventory/assistant</p>
+            <h1 id="heading-assistant">AI Quick Entry</h1>
+          </div>
+          <div class="admin-page-actions">
+            <button type="button" class="action-link" data-open-view="products">Back to products</button>
+          </div>
+        </div>
+
+        <nav class="inventory-stock-filters" aria-label="Supplies and making views">
+          <button type="button" data-open-view="supplies">Raw supplies</button>
+          <button type="button" data-open-view="batches">
+            Batches &amp; curing <span class="pill pill-warn" id="sub-curing-pill-3">1 curing</span>
+          </button>
+          <button type="button" data-open-view="assistant" aria-current="page">
+            AI quick entry <span class="pill pill-ai">Beta</span>
+          </button>
+        </nav>
+
+        <div class="inventory-grid-wide">
+          <div class="inventory-page-card">
+            <div class="inventory-card-heading">
+              <div>
+                <p class="admin-eyebrow">Conversational product &amp; batch entry (Issue #76)</p>
+                <h2>Describe What You Made</h2>
+              </div>
+              <span class="pill pill-ai">Preview-Only · Zero Direct DB Writes</span>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.85rem">
+              <button type="button" class="btn btn-secondary btn-sm" data-ai-sample="10 loaves of The True Soap, 10 bars each">
+                "10 loaves of The True Soap, 10 bars each"
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" data-ai-sample="Just poured 4 loaves of True Soap (30 bars + 10 wolf), curing">
+                "4 loaves True Soap (30 Bar + 10 Wolf), curing"
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" data-ai-sample="New Honey Oat soap: 12 oz olive oil, 6 oz coconut oil, 1 oz beeswax">
+                "New Honey Oat soap recipe..."
+              </button>
+            </div>
+
+            <div id="ai-thread"></div>
+
+            <form id="form-ai" style="display: flex; flex-wrap: wrap; gap: 0.55rem">
+              <label style="flex: 1 1 18rem">
+                <span class="admin-eyebrow" style="display: block">Plain-language update</span>
+                <input id="ai-input" type="text" value="I just made 10 loaves of The True Soap, 10 bars each" />
+              </label>
+              <div style="display: flex; align-items: end">
+                <button type="submit" class="btn">Generate Draft Preview</button>
+              </div>
+            </form>
+          </div>
+
+          <aside class="inventory-page-card" aria-label="Draft and preview confirmation">
+            <div class="inventory-card-heading">
+              <div>
+                <p class="admin-eyebrow">Human confirmation gate</p>
+                <h2>Draft &amp; Preview Card</h2>
+              </div>
+              <span class="pill" id="ai-status-pill">Ready</span>
+            </div>
+            <div id="ai-preview-box">
+              <p class="muted">
+                Submit a prompt on the left. Deterministic server code calculates exact milligram
+                supply deductions and lets you confirm before calling <code>POST /api/admin/batches</code>.
+              </p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW 6: /inventory/orders -->
+      <section data-view="orders" aria-labelledby="heading-orders" hidden>
+        <div class="admin-page-heading">
+          <div>
+            <p class="admin-eyebrow">The True Hive / Private inventory · /inventory/orders</p>
+            <h1 id="heading-orders">Orders &amp; Sales</h1>
+          </div>
+          <div class="admin-page-actions">
+            <button type="button" class="action-link is-new" data-open-view="sales">
+              Record stand sale <span class="nav-new-tag">New</span>
+            </button>
+            <button type="button" class="action-link" data-open-view="pickups">Appointment desk</button>
+          </div>
+        </div>
+
+        <nav class="inventory-stock-filters" aria-label="Sales channels">
+          <button type="button" data-open-view="orders" aria-current="page">Online orders (Stripe test)</button>
+          <button type="button" data-open-view="sales">
+            Stand &amp; in-person sales <span class="nav-new-tag">New</span>
+          </button>
+        </nav>
+
+        <section class="inventory-page-card" aria-labelledby="online-orders-heading">
+          <div class="inventory-card-heading">
+            <div>
+              <p class="admin-eyebrow">Existing test checkout ledger (/inventory/orders)</p>
+              <h2 id="online-orders-heading">Online order records</h2>
+            </div>
+            <span class="pill">2 active holds / commitments</span>
+          </div>
+          <p class="muted" style="margin: 0 0 0.9rem">
+            Online orders hold/commit stock in <code>inventory_levels</code>. Recording an offline
+            stand sale in the next tab automatically protects these reserved units.
+          </p>
+          <div class="table-wrap" tabindex="0" style="border: 1px solid var(--line); border-radius: 0.45rem">
+            <table class="inventory-stock-table">
+              <thead>
+                <tr>
+                  <th scope="col">Order</th>
+                  <th scope="col">State</th>
+                  <th scope="col">Location</th>
+                  <th scope="col">Items reserved</th>
+                  <th scope="col" class="num">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>ord-8f31c2a9</code><span class="sub-line">2026-12-01 14:20</span></td>
+                  <td><span class="pill pill-ok">paid (awaiting pickup)</span></td>
+                  <td>Madisonville Studio</td>
+                  <td>3× The True Soap (4 oz Bar) · 2× 4 oz Wolf</td>
+                  <td class="num">$40.00</td>
+                </tr>
+                <tr>
+                  <td><code>ord-4c19d702</code><span class="sub-line">2026-12-01 19:55</span></td>
+                  <td><span class="pill pill-warn">open (checkout hold)</span></td>
+                  <td>Madisonville Studio</td>
+                  <td>2× The True Soap (4 oz Bar)</td>
+                  <td class="num">$16.00</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- VIEW 7: /inventory/sales -->
+      <section data-view="sales" aria-labelledby="heading-sales" hidden>
+        <div class="admin-page-heading">
+          <div>
+            <p class="admin-eyebrow">The True Hive / Private inventory · /inventory/sales</p>
+            <h1 id="heading-sales">Stand &amp; In-Person Sales</h1>
+          </div>
+          <div class="admin-page-actions">
+            <button type="button" class="action-link" data-open-view="products">View product stock</button>
+            <button type="button" class="action-link" data-open-view="history">Stock history</button>
+          </div>
+        </div>
+
+        <nav class="inventory-stock-filters" aria-label="Sales channels">
+          <button type="button" data-open-view="orders">Online orders (Stripe test)</button>
+          <button type="button" data-open-view="sales" aria-current="page">
+            Stand &amp; in-person sales <span class="nav-new-tag">New</span>
+          </button>
+        </nav>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1rem" role="tablist" aria-label="Stand sale entry mode">
+          <button type="button" class="btn btn-sm" role="tab" data-sales-mode="manual" aria-selected="true">1. Manual Tally</button>
+          <button type="button" class="btn btn-secondary btn-sm" role="tab" data-sales-mode="ai-text" aria-selected="false">2. Describe Sales (AI Text)</button>
+          <button type="button" class="btn btn-secondary btn-sm" role="tab" data-sales-mode="ai-photo" aria-selected="false">3. Handwritten Tally Photo (AI OCR)</button>
+        </div>
+
+        <div class="inventory-grid-wide">
+          <div class="inventory-page-card">
+            <div data-sales-box="manual">
+              <div class="inventory-card-heading">
+                <div>
+                  <p class="admin-eyebrow">Atomic multi-variant deduction (Issue #73)</p>
+                  <h2>Manual Stand Tally</h2>
+                </div>
+              </div>
+              <div class="form-3">
+                <label class="f"><span>Location</span><select aria-label="Sale location"><option>Madisonville Studio</option></select></label>
+                <label class="f"><span>Channel</span><select id="ss-channel"><option>Farm Stand</option><option>Farmers Market</option><option>In-Person</option></select></label>
+                <label class="f"><span>Sale date</span><input id="ss-date" type="date" value="2026-12-01" /></label>
+              </div>
+              <div class="table-wrap" tabindex="0" style="border: 1px solid var(--line); border-radius: 0.45rem; margin-bottom: 0.85rem">
+                <table class="inventory-stock-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Product / variant</th>
+                      <th scope="col" class="num">Sellable</th>
+                      <th scope="col" class="num">Protected</th>
+                      <th scope="col" class="num">Sold</th>
+                      <th scope="col" class="num">After</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ss-manual-tbody"></tbody>
+                </table>
+              </div>
+              <div id="ss-manual-notice" class="admin-notice"></div>
+              <button type="button" class="btn" id="btn-ss-commit">Confirm &amp; Deduct Stand Sale</button>
+            </div>
+
+            <div data-sales-box="ai-text" hidden>
+              <div class="inventory-card-heading">
+                <div>
+                  <p class="admin-eyebrow">Natural language ingestion (Issue #77)</p>
+                  <h2>Describe Offline Sales</h2>
+                </div>
+                <span class="pill pill-ai">Preview &rarr; Confirm</span>
+              </div>
+              <label class="f">
+                <span>What sold at the stand?</span>
+                <textarea id="ss-ai-text" rows="2">I sold 20 True Bars and 5 True Wolf bars today</textarea>
+              </label>
+              <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.85rem">
+                <button type="button" class="btn btn-sm" id="btn-ss-parse">Draft Stand Sale Preview</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-ss-ambig">Try ambiguous ("10 True Soap")</button>
+              </div>
+              <div id="ss-ai-draft"></div>
+            </div>
+
+            <div data-sales-box="ai-photo" hidden>
+              <div class="inventory-card-heading">
+                <div>
+                  <p class="admin-eyebrow">sharp-sanitized photo &rarr; Vision OCR (Issue #77)</p>
+                  <h2>Handwritten Tally Sheet Photo</h2>
+                </div>
+                <span class="pill pill-ai">Verbatim Transcript + Review</span>
+              </div>
+              <div class="form-2">
+                <div>
+                  <label class="f">
+                    <span>Upload tally sheet photo (or review sample)</span>
+                    <input id="ss-ocr-file" type="file" accept="image/jpeg,image/png,image/webp" />
+                  </label>
+                  <div class="tally-frame" id="ss-ocr-img">
+                    <svg viewBox="0 0 360 220" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sample handwritten farm stand tally sheet">
+                      <rect x="2" y="2" width="356" height="216" rx="6" fill="#fffdf6" stroke="#d5ccb3" stroke-width="2" />
+                      <line x1="16" y1="42" x2="344" y2="42" stroke="#e4dec9" />
+                      <line x1="16" y1="82" x2="344" y2="82" stroke="#e4dec9" />
+                      <line x1="16" y1="122" x2="344" y2="122" stroke="#e4dec9" />
+                      <line x1="16" y1="162" x2="344" y2="162" stroke="#e4dec9" />
+                      <text x="20" y="30" fill="#233b30" font-size="14" font-family="Georgia, serif" font-style="italic" font-weight="700">Sat Farm Stand — Dec 1</text>
+                      <text x="20" y="68" fill="#1e2d3b" font-size="13.5" font-family="Georgia, serif">True Bar: ||||/ ||||/ ||||/ ||||/ (20)</text>
+                      <text x="20" y="108" fill="#1e2d3b" font-size="13.5" font-family="Georgia, serif">True Wolf: ||||/ (5)</text>
+                      <text x="20" y="148" fill="#1e2d3b" font-size="13.5" font-family="Georgia, serif">True Soap: |||| (4) &lt;- unclear mold</text>
+                      <text x="20" y="188" fill="#8b3a2e" font-size="13.5" font-family="Georgia, serif">~smudged~ || (2?)</text>
+                    </svg>
+                  </div>
+                  <pre class="ocr-transcript">Verbatim OCR Transcript:
+Sat Farm Stand - Dec 1
+True Bar: ||||/ ||||/ ||||/ ||||/ (20)
+True Wolf: ||||/ (5)
+True Soap: |||| (4)
+[illegible smudged line]: || (2?)</pre>
+                </div>
+                <div>
+                  <div class="admin-notice" style="margin-top: 0">
+                    <strong>Review required:</strong> Pick Bar vs Wolf for "True Soap", and confirm or ignore the smudged line.
+                  </div>
+                  <div class="table-wrap" tabindex="0" style="border: 1px solid var(--line); border-radius: 0.45rem; margin-bottom: 0.8rem">
+                    <table class="inventory-stock-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">OCR Mention</th>
+                          <th scope="col">Variant</th>
+                          <th scope="col" class="num">Qty</th>
+                        </tr>
+                      </thead>
+                      <tbody id="ss-ocr-tbody"></tbody>
+                    </table>
+                  </div>
+                  <button type="button" class="btn" id="btn-ss-ocr-commit" style="width: 100%">
+                    Confirm Verified OCR Sale &amp; Deduct
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="inventory-page-card" aria-label="Recent stand sales">
+            <div class="inventory-card-heading">
+              <div>
+                <p class="admin-eyebrow">Append-only stand sales</p>
+                <h2>Recent Stand Sales</h2>
+              </div>
+            </div>
+            <ul class="movement-list" id="ss-history-list"></ul>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW 8: /inventory/history -->
+      <section data-view="history" aria-labelledby="heading-history" hidden>
+        <div class="admin-page-heading">
+          <div>
+            <p class="admin-eyebrow">The True Hive / Private inventory · /inventory/history</p>
+            <h1 id="heading-history">Stock history</h1>
+          </div>
+          <div class="admin-page-actions">
+            <button type="button" class="action-link" data-open-view="products">Back to products</button>
+            <button type="button" class="action-link" data-open-view="supplies">View supplies</button>
+          </div>
+        </div>
+
+        <nav class="inventory-stock-filters" aria-label="Audit ledger type">
+          <button type="button" data-hist-tab="products" aria-current="page">Finished products ledger</button>
+          <button type="button" data-hist-tab="supplies">
+            Raw supplies ledger <span class="nav-new-tag">New</span>
+          </button>
+        </nav>
+
+        <ul class="movement-list" id="hist-list"></ul>
+      </section>
+
+      <!-- EXISTING UNCHANGED WORKSPACE STUB -->
+      <section data-view="existing-stub" aria-labelledby="stub-title" hidden>
+        <div class="admin-page-heading">
+          <div>
+            <p class="admin-eyebrow">The True Hive / Private inventory · Existing unchanged workspace</p>
+            <h1 id="stub-title">Locations</h1>
+          </div>
+          <div class="admin-page-actions">
+            <button type="button" class="action-link" data-open-view="products">Back to products</button>
+            <button type="button" class="action-link is-new" data-open-view="supplies">Open supplies</button>
+          </div>
+        </div>
+        <div class="inventory-page-card">
+          <div class="inventory-card-heading">
+            <div>
+              <p class="admin-eyebrow">100% preserved from origin/main</p>
+              <h2 id="stub-heading">No breaking changes to this workspace</h2>
+            </div>
+            <span class="pill pill-ok">Existing Route Intact</span>
+          </div>
+          <p id="stub-body" class="muted" style="max-width: 68ch"></p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="admin-footer">
+      <span>Memory-only studio prototype. Reload resets state. No real inventory, database, or AI API is called.</span>
+      <a href="../plan.html?doc=two-tier-inventory">Read full implementation plan &rarr;</a>
+    </footer>
+  </body>
+</html>

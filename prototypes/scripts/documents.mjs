@@ -35,6 +35,7 @@ export const documents = [
   { id: "inventory-phase", group: "Application delivery", title: "Secure inventory admin and connected checkout", path: "docs/15-inventory-admin-and-commerce.md" },
   { id: "pickup", group: "Application delivery", title: "Draft pickup scheduling plan", path: "docs/21-pickup-scheduling-plan.md" },
   { id: "redesign-2026", group: "Application delivery", title: "Customer website redesign & SEO/AI plan", path: "docs/22-customer-website-redesign-plan.md" },
+  { id: "two-tier-inventory", group: "Application delivery", title: "Two-tier soap inventory, recipes & AI workflows plan", path: "docs/23-two-tier-inventory-plan.md" },
 ];
 
 export function getDocument(id) {

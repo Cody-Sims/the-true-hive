@@ -43,9 +43,13 @@ test("latest preview pages, modules and binary images render only for authentica
     "prototypes/redesign-2026/index.html",
     "prototypes/redesign-2026/prototype.html",
     "prototypes/redesign-2026/app.mjs",
+    "prototypes/two-tier-inventory/index.html",
+    "prototypes/two-tier-inventory/app.mjs",
+    "prototypes/two-tier-inventory/model.mjs",
     "prototypes/team-sprint/index.html",
     "docs/21-pickup-scheduling-plan.md",
     "docs/22-customer-website-redesign-plan.md",
+    "docs/23-two-tier-inventory-plan.md",
     "prototypes/next/assets/soap-true-bar.webp",
   ];
   for (const path of paths) {
