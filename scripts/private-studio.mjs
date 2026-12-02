@@ -9,6 +9,7 @@ import { scrollLayouts, scrollFiles } from "../prototypes/guided-scroll/manifest
 import { workbenchFiles } from "../prototypes/workbench-next/manifest.mjs";
 import { pickupFiles } from "../prototypes/pickup/manifest.mjs";
 import { redesignPrototypes, redesignFiles } from "../prototypes/redesign-2026/manifest.mjs";
+import { twoTierInventoryFiles } from "../prototypes/two-tier-inventory/manifest.mjs";
 
 export function privateStudioFiles() {
   const pages = ["index.html", "archive.html", "store.html", "product.html", "cart.html", "checkout.html", "inventory.html", "plan.html"];
@@ -35,6 +36,7 @@ export function privateStudioFiles() {
     ...workbenchFiles.map((file) => `prototypes/workbench-next/${file}`),
     ...pickupFiles.map((file) => `prototypes/pickup/${file}`),
     ...redesignFiles.map((file) => `prototypes/redesign-2026/${file}`),
+    ...twoTierInventoryFiles.map((file) => `prototypes/two-tier-inventory/${file}`),
     "prototypes/team-sprint/index.html",
   ]);
   for (const file of files) {
@@ -105,6 +107,10 @@ export function validateStudioApproval(approval) {
     || !/^\d{4}-\d{2}-\d{2}$/.test(redesign.approvedOn))
     throw new Error("Customer website redesign prototypes require explicit preview approval.");
   assertAllowlist(redesign.approvedPrototypes, redesignPrototypes, "redesign prototype");
+  const twoTier = approval.twoTierInventory;
+  if (!twoTier || twoTier.public !== true || twoTier.scope !== "fictional-two-tier-inventory-prototypes"
+    || !/^\d{4}-\d{2}-\d{2}$/.test(twoTier.approvedOn))
+    throw new Error("Two-tier soap inventory prototypes require explicit fictional-data preview approval.");
   return true;
 }
 

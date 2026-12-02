@@ -16,7 +16,7 @@
     "decisions", "comparison", "phase0", "phase1", "phase2", "phase3",
     "phase4", "phase5", "design01", "design02", "design03", "design04",
     "design05", "design06", "design07", "design08", "design09", "design10",
-    "changes", "sharing", "foundation", "operations", "inventory-phase", "pickup", "redesign-2026"
+    "changes", "sharing", "foundation", "operations", "inventory-phase", "pickup", "redesign-2026", "two-tier-inventory"
   ],
   "storefrontConcepts": {
     "public": true,
@@ -89,6 +89,12 @@
       "gallery-minimal"
     ],
     "purpose": "Owner-requested full customer-facing website redesign plan and five distinct multi-page prototypes (with adaptive Light/Dark mode, distinct Shop and Product Detail pages, conversion psychology, and Google SEO / AI Overview guidance) reusing approved public products and reference images. No live payments, stock mutations, or automatic production theme changes."
+  },
+  "twoTierInventory": {
+    "public": true,
+    "approvedOn": "2026-12-01",
+    "scope": "fictional-two-tier-inventory-prototypes",
+    "purpose": "Owner-requested interactive two-tier soap inventory prototypes integrated into the existing 8-link InventoryNavbar (Products, Supplies, Batches & Curing, Stand Sales & OCR, Product Recipe editor, AI Quick Entry, and Stock History) plus implementation plan. Memory-only fictional data; no real inventory, recipes, AI keys, or backend writes."
   },
   "futureChanges": "Review every public commit. This approval does not authorize secrets, customer data, buyer identity, confidential terms or private financial information."
 }
