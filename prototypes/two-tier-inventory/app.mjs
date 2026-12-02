@@ -190,12 +190,26 @@ function renderProducts() {
           ${avail === 0 ? "Out of stock" : avail <= 5 ? "Low stock" : "In stock"}
         </span>
       </td>
-      <td class="cell-chevron row-chevron" aria-hidden="true">&rsaquo;</td>
+      <td class="cell-chevron row-chevron">
+        <button
+          type="button"
+          class="row-action-btn"
+          data-inspect-product="${v.key}"
+          aria-label="Inspect ${escapeHtml(v.title)}, ${escapeHtml(v.label)}"
+        >
+          <span aria-hidden="true">&rsaquo;</span>
+        </button>
+      </td>
     `;
-    tr.addEventListener("click", () => {
+    const activateProduct = () => {
       state.selectedVariantKey = v.key;
       renderProducts();
       openMobileSheet("product", `${v.title} · ${v.label}`);
+    };
+    tr.addEventListener("click", activateProduct);
+    tr.querySelector("[data-inspect-product]").addEventListener("click", (e) => {
+      e.stopPropagation();
+      activateProduct();
     });
     tbody.appendChild(tr);
   }
@@ -374,12 +388,26 @@ function renderSupplies() {
           ${st === "out" ? "Out of stock" : st === "low" ? "Low stock" : "Ready"}
         </span>
       </td>
-      <td class="cell-chevron row-chevron" aria-hidden="true">&rsaquo;</td>
+      <td class="cell-chevron row-chevron">
+        <button
+          type="button"
+          class="row-action-btn"
+          data-inspect-supply="${s.key}"
+          aria-label="Restock or inspect ${escapeHtml(s.name)}"
+        >
+          <span aria-hidden="true">&rsaquo;</span>
+        </button>
+      </td>
     `;
-    tr.addEventListener("click", () => {
+    const activateSupply = () => {
       state.selectedSupplyKey = s.key;
       renderSupplies();
       openMobileSheet("supply", `Restock · ${s.name}`);
+    };
+    tr.addEventListener("click", activateSupply);
+    tr.querySelector("[data-inspect-supply]").addEventListener("click", (e) => {
+      e.stopPropagation();
+      activateSupply();
     });
     tbody.appendChild(tr);
   }
@@ -577,6 +605,7 @@ function renderSales() {
       const k = btn.getAttribute("data-step-dec");
       state.manualSaleQty[k] = Math.max(0, (state.manualSaleQty[k] || 0) - 1);
       renderSales();
+      container.querySelector(`[data-step-dec="${k}"]`)?.focus();
     });
   });
   container.querySelectorAll("[data-step-inc]").forEach((btn) => {
@@ -584,12 +613,15 @@ function renderSales() {
       const k = btn.getAttribute("data-step-inc");
       state.manualSaleQty[k] = (state.manualSaleQty[k] || 0) + 1;
       renderSales();
+      container.querySelector(`[data-step-inc="${k}"]`)?.focus();
     });
   });
   container.querySelectorAll("[data-msq]").forEach((el) => {
     el.addEventListener("change", () => {
-      state.manualSaleQty[el.getAttribute("data-msq")] = Math.max(0, Math.round(Number(el.value) || 0));
+      const k = el.getAttribute("data-msq");
+      state.manualSaleQty[k] = Math.max(0, Math.round(Number(el.value) || 0));
       renderSales();
+      container.querySelector(`[data-msq="${k}"]`)?.focus();
     });
   });
 

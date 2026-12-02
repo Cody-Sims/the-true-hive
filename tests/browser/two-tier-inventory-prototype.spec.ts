@@ -77,7 +77,12 @@ test("mobile tap opens the native inspector dialog sheet for Products and Suppli
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${root}index.html?view=products`);
-  await page.locator("#products-tbody tr").first().click();
+  const inspectProduct = page.getByRole("button", {
+    name: "Inspect The True Soap, 4 oz Bar",
+    exact: true,
+  });
+  await inspectProduct.focus();
+  await page.keyboard.press("Enter");
   const dialog = page.locator("#mobile-inspector-dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("The True Soap");
@@ -86,12 +91,30 @@ test("mobile tap opens the native inspector dialog sheet for Products and Suppli
   await expect(dialog).toBeHidden();
 
   await page.goto(`${root}index.html?view=supplies`);
-  await page.locator("#supplies-tbody tr").nth(2).click();
+  const inspectSupply = page.getByRole("button", {
+    name: "Restock or inspect Coconut Oil",
+    exact: true,
+  });
+  await inspectSupply.focus();
+  await page.keyboard.press("Enter");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Coconut Oil");
   await page.locator("#btn-sa-submit").click();
   await expect(dialog).toBeHidden();
   await expect(page.locator("#global-toast")).toContainText("Coconut Oil");
+
+  // Verify keyboard focus stays on Stand Sales stepper across repeated Enter activations
+  await page.goto(`${root}index.html?view=sales`);
+  const incBtn = page.getByRole("button", {
+    name: "Increase sold The True Soap 4 oz Bar",
+    exact: true,
+  });
+  await incBtn.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByLabel("Sold quantity for The True Soap 4 oz Bar"),
+  ).toHaveValue("14");
 });
 
 for (const viewport of [
