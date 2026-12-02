@@ -17,29 +17,32 @@ import {
 } from "./model.mjs";
 
 let state = createPrototypeState();
+let mountedSheetKind = null;
 
 const STUBS = {
   pickups: {
     title: "Pickup appointments",
-    heading: "Existing Pickup Appointment Desk (/inventory/pickups)",
-    body: "Unchanged from origin/main. Customer pickup scheduling, slot capacity, and help requests continue operating independently of raw supply tracking.",
+    heading: "Pickup Appointment Desk (/inventory/pickups)",
+    body: "Preserved unchanged from origin/main. Customer pickup scheduling, slot capacity, and help requests keep working independently of raw supply tracking.",
   },
   locations: {
     title: "Locations",
-    heading: "Existing Inventory Storage & Meetup Locations (/inventory/locations)",
-    body: "Unchanged from origin/main. Storage locations defined here (such as Madisonville Studio) are automatically selectable as destination locations in Batches and source locations in Stand Sales.",
+    heading: "Storage & Meetup Locations (/inventory/locations)",
+    body: "Preserved unchanged from origin/main. Storage locations configured here (such as Madisonville Studio) automatically populate Batches and Stand Sales.",
   },
   store: {
     title: "Store settings",
-    heading: "Existing Storefront Settings (/inventory/store)",
-    body: "Unchanged from origin/main. Checkout purchase gates and public pickup messaging continue untouched; private recipes and raw supplies never leak to storefront settings.",
+    heading: "Storefront Controls (/inventory/store)",
+    body: "Preserved unchanged from origin/main. Checkout purchase gates and public pickup messaging stay separate from private recipes and raw supplies.",
   },
   team: {
     title: "Team board",
-    heading: "Existing Shared Team Sprint Board (/team-sprint)",
-    body: "Unchanged from origin/main. Remains accessible directly from InventoryNavbar alongside the two-tier inventory workspaces.",
+    heading: "Shared Team Sprint Board (/team-sprint)",
+    body: "Preserved unchanged from origin/main and directly reachable from InventoryNavbar.",
   },
 };
+
+const mobileQuery = window.matchMedia("(max-width: 980px)");
 
 function escapeHtml(value) {
   return String(value)
@@ -62,7 +65,39 @@ function navOwnerFor(view) {
   return view;
 }
 
+/* Move inspector DOM node into native <dialog> on mobile/tablet so forms & state stay unified */
+function restoreSheetContent() {
+  const dialog = document.getElementById("mobile-inspector-dialog");
+  const body = document.getElementById("mobile-sheet-body");
+  if (mountedSheetKind === "product") {
+    const content = document.getElementById("product-inspector-content");
+    if (content) document.getElementById("product-inspector-host").appendChild(content);
+  } else if (mountedSheetKind === "supply") {
+    const content = document.getElementById("supply-inspector-content");
+    if (content) document.getElementById("supply-inspector-host").appendChild(content);
+  }
+  mountedSheetKind = null;
+  body.innerHTML = "";
+  if (dialog.open) dialog.close();
+}
+
+function openMobileSheet(kind, title) {
+  if (!mobileQuery.matches) return;
+  restoreSheetContent();
+  const dialog = document.getElementById("mobile-inspector-dialog");
+  const body = document.getElementById("mobile-sheet-body");
+  const content = document.getElementById(
+    kind === "product" ? "product-inspector-content" : "supply-inspector-content",
+  );
+  if (!content) return;
+  document.getElementById("mobile-sheet-title").textContent = title;
+  body.appendChild(content);
+  mountedSheetKind = kind;
+  dialog.showModal();
+}
+
 function openView(view) {
+  restoreSheetContent();
   if (view === "history-supplies") {
     state.view = "history";
     state.histTab = "supplies";
@@ -103,10 +138,16 @@ function renderNavBadges() {
   const curingCount = state.batches.filter((b) => b.curingStatus === "curing").length;
   for (const id of ["sub-curing-pill", "sub-curing-pill-2", "sub-curing-pill-3"]) {
     const el = document.getElementById(id);
-    if (el) el.textContent = `${curingCount} curing`;
+    if (el) {
+      el.textContent = String(curingCount);
+      el.hidden = curingCount === 0;
+    }
   }
 }
 
+/* =====================================================================
+   VIEW 1: /inventory/products
+   ===================================================================== */
 function renderProducts() {
   const query = (document.getElementById("prod-search").value || "").trim().toLowerCase();
   const cap = calculateCapacity(state);
@@ -118,104 +159,136 @@ function renderProducts() {
     return true;
   });
 
-  document.getElementById("soap-shelf-count").textContent = `${rows.length} ${rows.length === 1 ? "variant" : "variants"} on this page`;
+  document.getElementById("soap-shelf-count").textContent =
+    `${rows.length} ${rows.length === 1 ? "variant" : "variants"}`;
+
   const tbody = document.getElementById("products-tbody");
   tbody.innerHTML = "";
   for (const v of rows) {
     const avail = sellableUnits(v);
     const tr = document.createElement("tr");
-    tr.className = v.key === state.selectedVariantKey ? "is-selected" : "";
+    tr.className = `is-interactive${v.key === state.selectedVariantKey ? " is-selected" : ""}`;
     tr.innerHTML = `
-      <td>
-        <strong>${escapeHtml(v.title)}</strong>
-        <span class="sub-line">${escapeHtml(v.label)} &middot; <code>${escapeHtml(v.sku)}</code></span>
-        ${
-          v.hasRecipe
-            ? `<span class="sub-line" style="color: ${cap.maxLoaves < 10 ? "#6b4d0c" : "#255228"}">Formula linked &middot; ${cap.maxLoaves} loaves ready</span>`
-            : `<span class="sub-line">No recipe mapped yet</span>`
-        }
+      <td class="cell-main">
+        <strong>${escapeHtml(v.title)}</strong> · ${escapeHtml(v.label)}
+        <span class="sub-line">
+          ${
+            v.hasRecipe
+              ? `Formula linked · <strong style="color:${cap.maxLoaves < 10 ? "#70510b" : "#255228"}">${cap.maxLoaves} loaves ready</strong>`
+              : "No recipe mapped yet"
+          }
+        </span>
       </td>
-      <td class="num"><strong>${v.onHand}</strong>${v.unavailable ? `<span class="sub-line">${v.unavailable} curing</span>` : ""}</td>
-      <td class="num"><strong>${avail}</strong></td>
-      <td>
-        <span class="inventory-stock-badge" data-state="${avail === 0 ? "out" : avail <= 5 ? "low" : "in"}">
+      <td class="num cell-metric-a" data-label="On hand">
+        <strong>${v.onHand}</strong>${v.unavailable ? `<span class="sub-line">${v.unavailable} curing</span>` : ""}
+      </td>
+      <td class="num cell-metric-b" data-label="Available">
+        <strong>${avail}</strong>
+      </td>
+      <td class="cell-status">
+        <span class="stock-badge" data-state="${avail === 0 ? "out" : avail <= 5 ? "low" : "in"}">
           ${avail === 0 ? "Out of stock" : avail <= 5 ? "Low stock" : "In stock"}
         </span>
       </td>
+      <td class="cell-chevron row-chevron">
+        <button
+          type="button"
+          class="row-action-btn"
+          data-inspect-product="${v.key}"
+          aria-label="Inspect ${escapeHtml(v.title)}, ${escapeHtml(v.label)}"
+        >
+          <span aria-hidden="true">&rsaquo;</span>
+        </button>
+      </td>
     `;
-    tr.addEventListener("click", () => {
+    const activateProduct = () => {
       state.selectedVariantKey = v.key;
       renderProducts();
+      openMobileSheet("product", `${v.title} · ${v.label}`);
+    };
+    tr.addEventListener("click", activateProduct);
+    tr.querySelector("[data-inspect-product]").addEventListener("click", (e) => {
+      e.stopPropagation();
+      activateProduct();
     });
     tbody.appendChild(tr);
   }
 
   const sel = state.variants.find((v) => v.key === state.selectedVariantKey) || state.variants[0];
-  document.getElementById("insp-sku-badge").textContent = `Rev ${sel.revision}`;
+  document.getElementById("insp-meta-eyebrow").textContent = `Soap · Rev ${sel.revision}`;
   document.getElementById("insp-title").textContent = sel.title;
-  document.getElementById("insp-variant-sub").textContent = `${sel.label} / ${sel.sku} · $8.00`;
+  document.getElementById("insp-variant-sub").textContent = `${sel.label} · $8.00`;
   document.getElementById("insp-quantities").innerHTML = `
     <div><dt>On hand</dt><dd>${sel.onHand}</dd></div>
     <div><dt>Held</dt><dd>${sel.held}</dd></div>
     <div><dt>Committed</dt><dd>${sel.committed}</dd></div>
-    <div><dt>Unavailable</dt><dd>${sel.unavailable}</dd></div>
+    <div><dt>Curing</dt><dd>${sel.unavailable}</dd></div>
     <div><dt>Available</dt><dd>${sellableUnits(sel)}</dd></div>
-    <div><dt>Revision</dt><dd>${sel.revision}</dd></div>
+    <div><dt>Rev</dt><dd>${sel.revision}</dd></div>
   `;
 
   const fbox = document.getElementById("insp-formula-box");
   if (sel.hasRecipe) {
     fbox.className = `inspector-formula-box${cap.maxLoaves < 10 ? " is-low" : ""}`;
     fbox.innerHTML = `
-      <strong>Private recipe linked (${sel.barEquivalent.toFixed(1)} bar equiv.):</strong>
-      Supplies ready for <strong>${cap.maxLoaves} full loaves</strong> (${cap.maxBars} bars)
-      — limited by <strong>${escapeHtml(cap.limiting.join(", "))}</strong>.
-      ${sel.unavailable ? `<br /><span><strong>${sel.unavailable}</strong> bars currently in curing hold.</span>` : ""}
+      <strong>Formula linked (${sel.barEquivalent.toFixed(1)} bar equiv.):</strong>
+      Supplies ready for <strong>${cap.maxLoaves} full loaves</strong> (${cap.maxBars} bars) —
+      limited by <strong>${escapeHtml(cap.limiting.join(", "))}</strong>.
+      ${sel.unavailable ? `<br /><span><strong>${sel.unavailable}</strong> bars currently held in curing.</span>` : ""}
     `;
     document.getElementById("btn-insp-log-batch").hidden = false;
   } else {
     fbox.className = "inspector-formula-box is-low";
     fbox.innerHTML =
-      "<strong>No recipe defined yet.</strong> Add a formula under <em>Edit product &amp; recipe</em> to enable automatic oil deduction.";
+      "<strong>No recipe yet.</strong> Add a formula under <em>Edit product &amp; recipe</em> to enable automatic oil deduction.";
     document.getElementById("btn-insp-log-batch").hidden = true;
   }
 }
 
+/* =====================================================================
+   VIEW 2: /inventory/products/the-true-soap (Card-Based Recipe Editor!)
+   ===================================================================== */
 function renderProductEdit() {
   const u = state.unit;
   const cap = calculateCapacity(state);
   const notice = document.getElementById("rec-capacity-notice");
   notice.className = `admin-notice ${cap.maxLoaves < 10 ? "" : "ok"}`;
-  notice.innerHTML = `<strong>Live Supply Readiness:</strong> Raw supplies can currently make <strong>${cap.maxLoaves} full loaves (${cap.maxBars} bars)</strong> — limited by <strong>${escapeHtml(cap.limiting.join(" & "))}</strong>.`;
-  document.getElementById("rec-rev-pill").textContent = `Revision ${state.recipe.revision}`;
+  notice.innerHTML = `<strong>Supply readiness:</strong> Raw supplies can currently make <strong>${cap.maxLoaves} full loaves (${cap.maxBars} bars)</strong> — limited by <strong>${escapeHtml(cap.limiting.join(" & "))}</strong>.`;
+  document.getElementById("rec-rev-pill").textContent = `Rev ${state.recipe.revision}`;
 
   const yld = Math.max(1, Number(document.getElementById("rec-yield").value) || 10);
   state.recipe.yieldBarsPerLoaf = yld;
 
-  const tbody = document.getElementById("rec-tbody");
-  tbody.innerHTML = "";
+  const cards = document.getElementById("rec-cards");
+  cards.innerHTML = "";
   state.recipe.ingredients.forEach((ing, i) => {
     const s = supplyByKey(state, ing.supplyKey);
     const labelName = s ? s.name : ing.supplyKey;
     const loaf = formatDualMass(ing.mgPerLoaf, u, 2, 1);
     const bar = formatDualMass(ing.mgPerLoaf / yld, u, 3, 2);
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><strong>${escapeHtml(labelName)}</strong><span class="sub-line">On hand: ${s ? formatDualMass(s.onHandMg, u).main : "--"}</span></td>
-      <td class="num"><input type="number" class="inline-num" min="0.01" step="any" value="${ing.enteredQty}" data-rq="${i}" aria-label="Per loaf quantity for ${escapeHtml(labelName)}" /></td>
-      <td>
-        <select class="inline-sel" data-ru="${i}" aria-label="Unit for ${escapeHtml(labelName)}">
+    const div = document.createElement("div");
+    div.className = "item-card";
+    div.innerHTML = `
+      <div class="item-card-top">
+        <strong>${escapeHtml(labelName)}</strong>
+        <span class="muted">On hand: ${s ? formatDualMass(s.onHandMg, u).main : "--"}</span>
+      </div>
+      <div class="item-card-grid">
+        <input type="number" min="0.01" step="any" value="${ing.enteredQty}" data-rq="${i}" aria-label="Per loaf amount for ${escapeHtml(labelName)}" />
+        <select data-ru="${i}" aria-label="Unit for ${escapeHtml(labelName)}">
           <option value="oz" ${ing.enteredUnit === "oz" ? "selected" : ""}>oz</option>
           <option value="g" ${ing.enteredUnit === "g" ? "selected" : ""}>g</option>
         </select>
-      </td>
-      <td class="num"><strong>${loaf.main}</strong><span class="sub-line">${loaf.sub}</span></td>
-      <td class="num"><strong>${bar.main}</strong><span class="sub-line">${bar.sub}</span></td>
+      </div>
+      <div class="item-card-meta">
+        <span>Per loaf: <strong>${loaf.main}</strong> (${loaf.sub})</span>
+        <span>Per bar: <strong>${bar.main}</strong> (${bar.sub})</span>
+      </div>
     `;
-    tbody.appendChild(tr);
+    cards.appendChild(div);
   });
 
-  tbody.querySelectorAll("[data-rq]").forEach((el) => {
+  cards.querySelectorAll("[data-rq]").forEach((el) => {
     el.addEventListener("change", () => {
       const idx = Number(el.getAttribute("data-rq"));
       const val = Math.max(0.01, Number(el.value) || 0.01);
@@ -224,7 +297,7 @@ function renderProductEdit() {
       renderAll();
     });
   });
-  tbody.querySelectorAll("[data-ru]").forEach((el) => {
+  cards.querySelectorAll("[data-ru]").forEach((el) => {
     el.addEventListener("change", () => {
       const idx = Number(el.getAttribute("data-ru"));
       const nextUnit = el.value;
@@ -237,19 +310,24 @@ function renderProductEdit() {
     });
   });
 
-  const vBody = document.getElementById("rec-var-tbody");
-  vBody.innerHTML = "";
-  state.variants
+  const vCards = document.getElementById("rec-var-cards");
+  vCards.innerHTML = state.variants
     .filter((v) => v.productKey === "the-true-soap")
-    .forEach((v) => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `
-        <td><strong>${escapeHtml(v.label)}</strong><span class="sub-line"><code>${escapeHtml(v.sku)}</code></span></td>
-        <td class="num"><input type="number" class="inline-num" min="0.25" step="0.25" value="${v.barEquivalent}" data-ve="${v.key}" aria-label="Bar equivalent for ${escapeHtml(v.label)}" /></td>
-      `;
-      vBody.appendChild(tr);
-    });
-  vBody.querySelectorAll("[data-ve]").forEach((el) => {
+    .map(
+      (v) => `
+      <div class="item-card">
+        <div class="item-card-top">
+          <div>
+            <strong>${escapeHtml(v.label)}</strong>
+            <span class="sub-line"><code>${escapeHtml(v.sku)}</code></span>
+          </div>
+          <input type="number" style="width: 5.2rem; text-align: right" min="0.25" step="0.25" value="${v.barEquivalent}" data-ve="${v.key}" aria-label="Bar equivalent for ${escapeHtml(v.label)}" />
+        </div>
+      </div>
+    `,
+    )
+    .join("");
+  vCards.querySelectorAll("[data-ve]").forEach((el) => {
     el.addEventListener("change", () => {
       const v = state.variants.find((x) => x.key === el.getAttribute("data-ve"));
       if (v) v.barEquivalent = Math.max(0.25, Number(el.value) || 1);
@@ -263,12 +341,12 @@ function renderProductEdit() {
     .map(
       (v) => `
       <div class="inventory-inspector">
-        <p class="inspector-kicker"><span>${escapeHtml(v.label)} · Madisonville Studio</span></p>
+        <p class="admin-eyebrow" style="margin: 0 0 0.5rem">${escapeHtml(v.label)} · Madisonville Studio</p>
         <dl class="admin-quantities" style="margin: 0">
           <div><dt>On hand</dt><dd>${v.onHand}</dd></div>
           <div><dt>Held</dt><dd>${v.held}</dd></div>
           <div><dt>Committed</dt><dd>${v.committed}</dd></div>
-          <div><dt>Unavailable</dt><dd>${v.unavailable}</dd></div>
+          <div><dt>Curing</dt><dd>${v.unavailable}</dd></div>
           <div><dt>Available</dt><dd>${sellableUnits(v)}</dd></div>
           <div><dt>Rev</dt><dd>${v.revision}</dd></div>
         </dl>
@@ -278,9 +356,12 @@ function renderProductEdit() {
     .join("");
 }
 
+/* =====================================================================
+   VIEW 3: /inventory/supplies
+   ===================================================================== */
 function renderSupplies() {
   const u = state.unit;
-  document.getElementById("sup-shelf-count").textContent = `${state.supplies.length} tracked materials`;
+  document.getElementById("sup-shelf-count").textContent = `${state.supplies.length} tracked`;
   const tbody = document.getElementById("supplies-tbody");
   tbody.innerHTML = "";
   for (const s of state.supplies) {
@@ -288,16 +369,45 @@ function renderSupplies() {
     const re = formatDualMass(s.reorderMg, u);
     const st = s.onHandMg === 0 ? "out" : s.onHandMg <= s.reorderMg ? "low" : "in";
     const tr = document.createElement("tr");
-    tr.className = s.key === state.selectedSupplyKey ? "is-selected" : "";
+    tr.className = `is-interactive${s.key === state.selectedSupplyKey ? " is-selected" : ""}`;
     tr.innerHTML = `
-      <td><strong>${escapeHtml(s.name)}</strong><span class="sub-line"><code>${escapeHtml(s.key)}</code> &middot; ${escapeHtml(s.category)}</span></td>
-      <td class="num"><strong>${on.main}</strong><span class="sub-line">${on.sub}</span></td>
-      <td class="num">${re.main}<span class="sub-line">${re.sub}</span></td>
-      <td><span class="inventory-stock-badge" data-state="${st}">${st === "out" ? "Out of stock" : st === "low" ? "Low stock" : "Ready"}</span></td>
+      <td class="cell-main">
+        <strong>${escapeHtml(s.name)}</strong>
+        <span class="sub-line">${escapeHtml(s.category)}</span>
+      </td>
+      <td class="num cell-metric-a" data-label="On hand">
+        <strong>${on.main}</strong>
+        <span class="sub-line">${on.sub}</span>
+      </td>
+      <td class="num cell-metric-b" data-label="Reorder at">
+        <strong>${re.main}</strong>
+        <span class="sub-line">${re.sub}</span>
+      </td>
+      <td class="cell-status">
+        <span class="stock-badge" data-state="${st}">
+          ${st === "out" ? "Out of stock" : st === "low" ? "Low stock" : "Ready"}
+        </span>
+      </td>
+      <td class="cell-chevron row-chevron">
+        <button
+          type="button"
+          class="row-action-btn"
+          data-inspect-supply="${s.key}"
+          aria-label="Restock or inspect ${escapeHtml(s.name)}"
+        >
+          <span aria-hidden="true">&rsaquo;</span>
+        </button>
+      </td>
     `;
-    tr.addEventListener("click", () => {
+    const activateSupply = () => {
       state.selectedSupplyKey = s.key;
       renderSupplies();
+      openMobileSheet("supply", `Restock · ${s.name}`);
+    };
+    tr.addEventListener("click", activateSupply);
+    tr.querySelector("[data-inspect-supply]").addEventListener("click", (e) => {
+      e.stopPropagation();
+      activateSupply();
     });
     tbody.appendChild(tr);
   }
@@ -305,10 +415,11 @@ function renderSupplies() {
   const sel = supplyByKey(state, state.selectedSupplyKey) || state.supplies[0];
   if (sel) {
     const cur = formatDualMass(sel.onHandMg, u);
-    document.getElementById("sup-insp-rev").textContent = `Rev ${sel.revision}`;
+    document.getElementById("sup-insp-meta").textContent = `Raw supply · Rev ${sel.revision}`;
     document.getElementById("sup-insp-name").textContent = sel.name;
-    document.getElementById("sup-insp-key").textContent = `${sel.key} · reorder threshold ${formatDualMass(sel.reorderMg, u).main}`;
-    document.getElementById("sup-insp-balance").innerHTML = `<strong>On hand:</strong> ${cur.main} <span class="muted">(${cur.sub})</span>`;
+    document.getElementById("sup-insp-key").textContent = `Reorder alert at ${formatDualMass(sel.reorderMg, u).main}`;
+    document.getElementById("sup-insp-balance").innerHTML =
+      `<strong>On hand:</strong> ${cur.main} <span class="muted">(${cur.sub})</span>`;
     renderSupplyAdjustPreview();
   }
 }
@@ -330,19 +441,22 @@ function renderSupplyAdjustPreview() {
     btn.disabled = true;
   } else if (after < 0) {
     el.className = "admin-notice danger";
-    el.innerHTML = `<strong>409 INSUFFICIENT_SUPPLY:</strong> Cannot subtract more than ${formatDualMass(sel.onHandMg, state.unit).main}.`;
+    el.innerHTML = `<strong>Not enough on hand:</strong> Only ${formatDualMass(sel.onHandMg, state.unit).main} available.`;
     btn.disabled = true;
   } else {
     el.className = "admin-notice ok";
-    el.innerHTML = `<strong>Preview:</strong> ${formatDualMass(sel.onHandMg, state.unit).main} &rarr; <strong>${formatDualMass(after, state.unit).main}</strong>`;
+    el.innerHTML = `<strong>New balance:</strong> ${formatDualMass(sel.onHandMg, state.unit).main} &rarr; <strong>${formatDualMass(after, state.unit).main}</strong>`;
     btn.disabled = false;
   }
 }
 
+/* =====================================================================
+   VIEW 4: /inventory/batches (Zero-Clip Deduction Ledger!)
+   ===================================================================== */
 function renderBatches() {
   const u = state.unit;
   const cap = calculateCapacity(state);
-  document.getElementById("batch-cap-pill").textContent = `Max ${cap.maxLoaves} loaves ready`;
+  document.getElementById("batch-cap-pill").textContent = `${cap.maxLoaves} loaves ready`;
 
   const loaves = Math.max(0.5, Number(document.getElementById("b-loaves").value) || 0.5);
   const barQty = Math.max(0, Math.round(Number(document.getElementById("b-bar").value) || 0));
@@ -356,31 +470,43 @@ function renderBatches() {
 
   if (prev.shortages.length) {
     notice.className = "admin-notice danger";
-    notice.innerHTML = `<strong>409 INSUFFICIENT_SUPPLY (Strict Zero-Floor):</strong> Short on ${prev.shortages.map((s) => `${escapeHtml(s.name)} (${formatDualMass(s.shortageMg, u).main})`).join(", ")}. Log a restock first.`;
+    notice.innerHTML = `<strong>Not enough supplies on hand:</strong> Short on ${prev.shortages.map((s) => `${escapeHtml(s.name)} (${formatDualMass(s.shortageMg, u).main})`).join(", ")}. Log a restock before recording this batch.`;
     commitBtn.disabled = true;
     restockBtn.hidden = false;
     restockBtn.dataset.shortKey = prev.shortages[0].key;
   } else {
     notice.className = `admin-notice ${curing ? "" : "ok"}`;
     notice.innerHTML = curing
-      ? `<strong>Ready (Curing Hold):</strong> Deducts all 5 supplies and adds +${barQty} Bar / +${wolfQty} Wolf to <code>on_hand</code> + <code>unavailable</code>.`
-      : `<strong>Ready (Direct Sellable):</strong> Deducts all 5 supplies and adds +${barQty} Bar / +${wolfQty} Wolf straight to sellable stock.`;
+      ? `<strong>Ready (curing hold):</strong> Deducts all 5 supplies and holds +${barQty} Bar / +${wolfQty} Wolf out of storefront stock until released.`
+      : `<strong>Ready to record:</strong> Deducts all 5 supplies and adds +${barQty} Bar / +${wolfQty} Wolf directly to sellable stock.`;
     commitBtn.disabled = false;
     restockBtn.hidden = true;
   }
 
-  document.getElementById("b-preview-tbody").innerHTML = prev.deductions
+  document.getElementById("b-preview-list").innerHTML = prev.deductions
     .map((d) => {
       const b = formatDualMass(d.beforeMg, u);
       const ded = formatDualMass(d.deductedMg, u);
       const a = formatDualMass(d.afterMg, u);
-      return `<tr>
-        <td><strong>${escapeHtml(d.name)}</strong></td>
-        <td class="num">${b.main}<span class="sub-line">${b.sub}</span></td>
-        <td class="num">-${ded.main}</td>
-        <td class="num" style="${d.shortageMg ? "color: var(--tomato); font-weight: 700" : ""}">${a.main}</td>
-        <td>${d.shortageMg ? `<span class="pill pill-danger">Short ${formatDualMass(d.shortageMg, u).main}</span>` : d.lowAfter ? '<span class="pill pill-warn">Low after</span>' : '<span class="pill pill-ok">OK</span>'}</td>
-      </tr>`;
+      return `
+        <div class="deduct-row${d.shortageMg ? " is-short" : ""}">
+          <div class="deduct-name"><strong>${escapeHtml(d.name)}</strong></div>
+          <div class="deduct-metric num"><span class="deduct-cell-label">Before</span>${b.main}</div>
+          <div class="deduct-metric num"><span class="deduct-cell-label">Deduct</span>&minus;${ded.main}</div>
+          <div class="deduct-metric num" style="${d.shortageMg ? "color: var(--tomato); font-weight: 700" : ""}">
+            <span class="deduct-cell-label">After</span>${a.main}
+          </div>
+          <div class="deduct-status">
+            ${
+              d.shortageMg
+                ? `<span class="pill pill-danger">Short ${formatDualMass(d.shortageMg, u).main}</span>`
+                : d.lowAfter
+                  ? '<span class="pill pill-warn">Low after</span>'
+                  : '<span class="pill pill-ok">OK</span>'
+            }
+          </div>
+        </div>
+      `;
     })
     .join("");
 
@@ -395,10 +521,10 @@ function renderBatches() {
         (b) => `
         <div class="movement-card" style="margin-bottom: 0.7rem">
           <div class="movement-top"><strong>${escapeHtml(b.code)}</strong><span class="pill pill-warn">${b.curingUnits} bars curing</span></div>
-          <p class="muted" style="margin: 0.3rem 0 0.55rem">Target: ${escapeHtml(b.cureTargetDate || "Unset")} · ${b.outputs.map((o) => `${o.bars} ${escapeHtml(o.label)}`).join(" + ")}</p>
-          <div class="form-2">
-            <label class="f" style="margin-bottom: 0"><span>Damaged/discarded</span><input type="number" min="0" max="${b.curingUnits}" value="1" data-disc="${b.id}" /></label>
-            <div style="display: flex; align-items: end"><button type="button" class="btn btn-sm" style="width: 100%" data-rel="${b.id}">Release Cured Batch</button></div>
+          <p class="muted" style="margin: 0.3rem 0 0.6rem">Ready target: ${escapeHtml(b.cureTargetDate || "Unset")} · ${b.outputs.map((o) => `${o.bars} ${escapeHtml(o.label)}`).join(" + ")}</p>
+          <div class="form-2 keep-pair" style="align-items: end">
+            <label class="f" style="margin-bottom: 0"><span>Damaged / lost</span><input type="number" min="0" max="${b.curingUnits}" value="1" data-disc="${b.id}" /></label>
+            <button type="button" class="btn btn-sm" style="width: 100%" data-rel="${b.id}">Release Batch</button>
           </div>
         </div>
       `,
@@ -411,7 +537,7 @@ function renderBatches() {
         const res = releaseCuringBatch(state, id, disc);
         if (res.ok) {
           toast(
-            `Released ${res.batch.code}: +${res.batch.releasedUnits} bars are now sellable on /inventory/products${res.batch.discardedUnits ? ` (${res.batch.discardedUnits} discarded)` : ""}.`,
+            `Released ${res.batch.code}: +${res.batch.releasedUnits} bars are now sellable${res.batch.discardedUnits ? ` (${res.batch.discardedUnits} discarded)` : ""}.`,
           );
           renderAll();
         }
@@ -426,7 +552,7 @@ function renderBatches() {
         <div class="movement-top"><strong>${escapeHtml(b.code)}</strong><span class="pill ${b.curingStatus === "curing" ? "pill-warn" : "pill-ok"}">${escapeHtml(b.curingStatus)}</span></div>
         <p class="muted" style="margin: 0.3rem 0 0">${escapeHtml(b.productTitle)} · ${b.loaves} loaves (${b.totalBars} bars)${b.discardedUnits ? ` · ${b.discardedUnits} discarded` : ""}</p>
         <details style="margin-top: 0.45rem"><summary class="muted" style="cursor: pointer">Recipe snapshot (${b.consumptions.length} supplies)</summary>
-          <ul style="margin: 0.35rem 0 0; padding-left: 1.1rem; font-size: 0.78rem">
+          <ul style="margin: 0.35rem 0 0; padding-left: 1.1rem; font-size: 0.8rem">
             ${b.consumptions.map((c) => `<li>${escapeHtml(c.name)}: <strong>${formatDualMass(c.mg, u).main}</strong></li>`).join("")}
           </ul>
         </details>
@@ -436,31 +562,66 @@ function renderBatches() {
     .join("");
 }
 
+/* =====================================================================
+   VIEW 7: /inventory/sales (Thumb-Friendly POS Stepper Cards + OCR!)
+   ===================================================================== */
 function renderSales() {
-  const tbody = document.getElementById("ss-manual-tbody");
-  tbody.innerHTML = "";
+  const container = document.getElementById("ss-manual-cards");
+  container.innerHTML = "";
   const blockers = [];
   let total = 0;
+
   for (const v of state.variants) {
     const avail = sellableUnits(v);
     const qty = state.manualSaleQty[v.key] || 0;
     total += qty;
     const aft = avail - qty;
     if (aft < 0) blockers.push(`${v.label} short ${Math.abs(aft)}`);
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><strong>${escapeHtml(v.title)}</strong> · ${escapeHtml(v.label)}</td>
-      <td class="num"><strong>${avail}</strong></td>
-      <td class="num">${v.held + v.committed} ord · ${v.unavailable} cur</td>
-      <td class="num"><input type="number" class="inline-num" min="0" value="${qty}" data-msq="${v.key}" aria-label="Sold quantity for ${escapeHtml(v.title)} ${escapeHtml(v.label)}" /></td>
-      <td class="num" style="${aft < 0 ? "color: var(--tomato); font-weight: 700" : ""}">${aft}</td>
+
+    const row = document.createElement("div");
+    row.className = `pos-row${aft < 0 ? " is-over" : ""}`;
+    row.innerHTML = `
+      <div class="pos-info">
+        <strong>${escapeHtml(v.title)}</strong> · ${escapeHtml(v.label)}
+        <span class="sub-line">${avail} sellable · ${v.held + v.committed} online · ${v.unavailable} curing</span>
+      </div>
+      <div class="pos-controls">
+        <div class="stepper">
+          <button type="button" class="stepper-btn" data-step-dec="${v.key}" aria-label="Decrease sold ${escapeHtml(v.title)} ${escapeHtml(v.label)}">&minus;</button>
+          <input type="number" min="0" value="${qty}" data-msq="${v.key}" aria-label="Sold quantity for ${escapeHtml(v.title)} ${escapeHtml(v.label)}" />
+          <button type="button" class="stepper-btn" data-step-inc="${v.key}" aria-label="Increase sold ${escapeHtml(v.title)} ${escapeHtml(v.label)}">+</button>
+        </div>
+        <div class="pos-after">
+          After sale
+          <strong>${aft}</strong>
+        </div>
+      </div>
     `;
-    tbody.appendChild(tr);
+    container.appendChild(row);
   }
-  tbody.querySelectorAll("[data-msq]").forEach((el) => {
-    el.addEventListener("change", () => {
-      state.manualSaleQty[el.getAttribute("data-msq")] = Math.max(0, Math.round(Number(el.value) || 0));
+
+  container.querySelectorAll("[data-step-dec]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const k = btn.getAttribute("data-step-dec");
+      state.manualSaleQty[k] = Math.max(0, (state.manualSaleQty[k] || 0) - 1);
       renderSales();
+      container.querySelector(`[data-step-dec="${k}"]`)?.focus();
+    });
+  });
+  container.querySelectorAll("[data-step-inc]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const k = btn.getAttribute("data-step-inc");
+      state.manualSaleQty[k] = (state.manualSaleQty[k] || 0) + 1;
+      renderSales();
+      container.querySelector(`[data-step-inc="${k}"]`)?.focus();
+    });
+  });
+  container.querySelectorAll("[data-msq]").forEach((el) => {
+    el.addEventListener("change", () => {
+      const k = el.getAttribute("data-msq");
+      state.manualSaleQty[k] = Math.max(0, Math.round(Number(el.value) || 0));
+      renderSales();
+      container.querySelector(`[data-msq="${k}"]`)?.focus();
     });
   });
 
@@ -468,40 +629,48 @@ function renderSales() {
   const btn = document.getElementById("btn-ss-commit");
   if (blockers.length) {
     notice.className = "admin-notice danger";
-    notice.innerHTML = `<strong>409 INSUFFICIENT_STOCK:</strong> Protects online holds &amp; curing (${escapeHtml(blockers.join(", "))}).`;
+    notice.innerHTML = `<strong>Exceeds sellable stock:</strong> Online reservations and curing holds stay protected (${escapeHtml(blockers.join(", "))}).`;
     btn.disabled = true;
   } else if (total === 0) {
     notice.className = "admin-notice";
-    notice.textContent = "Enter sold quantities above.";
+    notice.textContent = "Tap + or enter sold counts above to preview deductions.";
     btn.disabled = true;
   } else {
     notice.className = "admin-notice ok";
-    notice.innerHTML = `<strong>Ready:</strong> Atomic deduction of <strong>-${total}</strong> sellable bars.`;
+    notice.innerHTML = `<strong>Ready:</strong> Deduct <strong>${total} bars</strong> atomically (online reservations and curing stay untouched).`;
     btn.disabled = false;
   }
 
-  const oBody = document.getElementById("ss-ocr-tbody");
-  oBody.innerHTML = state.ocrDraft
+  const ocrCards = document.getElementById("ss-ocr-cards");
+  ocrCards.innerHTML = state.ocrDraft
     .map(
-      (r) => `<tr>
-        <td><strong>${escapeHtml(r.raw)}</strong></td>
-        <td>
-          <select class="inline-sel" style="width: 100% !important" data-ov="${r.id}" aria-label="Variant for ${escapeHtml(r.raw)}">
-            <option value="">-- Pick variant or ignore --</option>
+      (r) => `
+      <div class="item-card">
+        <div class="item-card-top">
+          <strong>${escapeHtml(r.raw)}</strong>
+          <span class="pill ${r.variantKey ? "pill-ok" : "pill-warn"}">${r.variantKey ? "Matched" : "Review"}</span>
+        </div>
+        <div class="item-card-grid">
+          <select data-ov="${r.id}" aria-label="Mapped variant for ${escapeHtml(r.raw)}">
+            <option value="">Ignore / choose variant...</option>
             ${state.variants.map((v) => `<option value="${v.key}" ${r.variantKey === v.key ? "selected" : ""}>${escapeHtml(v.title)} · ${escapeHtml(v.label)} (${sellableUnits(v)} avail)</option>`).join("")}
           </select>
-        </td>
-        <td class="num"><input type="number" class="inline-num" min="0" value="${r.qty}" data-oq="${r.id}" aria-label="Quantity for ${escapeHtml(r.raw)}" /></td>
-      </tr>`,
+          <input type="number" min="0" value="${r.qty}" data-oq="${r.id}" aria-label="Sold quantity for ${escapeHtml(r.raw)}" />
+        </div>
+      </div>
+    `,
     )
     .join("");
-  oBody.querySelectorAll("[data-ov]").forEach((el) => {
+  ocrCards.querySelectorAll("[data-ov]").forEach((el) => {
     el.addEventListener("change", () => {
       const r = state.ocrDraft.find((x) => x.id === el.getAttribute("data-ov"));
-      if (r) r.variantKey = el.value;
+      if (r) {
+        r.variantKey = el.value;
+        renderSales();
+      }
     });
   });
-  oBody.querySelectorAll("[data-oq]").forEach((el) => {
+  ocrCards.querySelectorAll("[data-oq]").forEach((el) => {
     el.addEventListener("change", () => {
       const r = state.ocrDraft.find((x) => x.id === el.getAttribute("data-oq"));
       if (r) r.qty = Math.max(0, Math.round(Number(el.value) || 0));
@@ -521,6 +690,9 @@ function renderSales() {
     .join("");
 }
 
+/* =====================================================================
+   VIEW 5: /inventory/assistant
+   ===================================================================== */
 function renderAssistant() {
   document.getElementById("ai-thread").innerHTML = state.aiMessages
     .map((m) => `<div class="chat-bubble ${m.role}">${escapeHtml(m.text)}</div>`)
@@ -533,14 +705,14 @@ function renderAssistant() {
     pill.textContent = "Missing 1 supply";
     pill.className = "pill pill-warn";
     box.innerHTML = `
-      <div class="admin-notice"><strong>Unpublished draft only:</strong> AI never auto-publishes to the public storefront.</div>
-      <label class="f"><span>Title</span><input type="text" value="${escapeHtml(state.aiDraft.title)}" /></label>
+      <div class="admin-notice"><strong>Unpublished draft only:</strong> New products stay private until you publish them.</div>
+      <label class="f"><span>Draft title</span><input type="text" value="${escapeHtml(state.aiDraft.title)}" /></label>
       <div class="form-2">
         <label class="f"><span>Slug</span><input type="text" value="${escapeHtml(state.aiDraft.slug)}" /></label>
-        <label class="f"><span>SKU</span><input type="text" value="${escapeHtml(state.aiDraft.sku)}" /></label>
+        <label class="f"><span>Suggested SKU</span><input type="text" value="${escapeHtml(state.aiDraft.sku)}" /></label>
       </div>
-      <p class="muted">Per-bar math: Olive Oil 1.200 oz <span class="pill pill-danger">Missing</span> · Coconut Oil 0.600 oz · Beeswax 0.100 oz</p>
-      <button type="button" class="btn btn-secondary" style="width: 100%" data-go-sup>Create missing "Olive Oil" in Supplies &rarr;</button>
+      <p class="muted">Per bar: Olive Oil 1.200 oz <span class="pill pill-danger">Missing</span> · Coconut Oil 0.600 oz · Beeswax 0.100 oz</p>
+      <button type="button" class="btn btn-secondary" style="width: 100%" data-go-sup>Create "Olive Oil" in Supplies &rarr;</button>
     `;
     box.querySelector("[data-go-sup]").addEventListener("click", () => openView("supplies"));
     return;
@@ -549,30 +721,38 @@ function renderAssistant() {
   const d = state.aiDraft;
   const prev = previewBatch(state, { loaves: d.loaves, barQty: d.barQty, wolfQty: d.wolfQty, curing: d.curing });
   const u = state.unit;
-  pill.textContent = prev.canCommit ? "Ready to Confirm" : "Blocked: Shortage";
+  pill.textContent = prev.canCommit ? "Ready to confirm" : "Supply short";
   pill.className = prev.canCommit ? "pill pill-ok" : "pill pill-danger";
 
   box.innerHTML = `
     <div class="admin-notice ${prev.canCommit ? (d.curing ? "" : "ok") : "danger"}">
       ${
         prev.canCommit
-          ? `<strong>Passed zero-floor check:</strong> ${d.loaves} loaves (${d.barQty} Bar + ${d.wolfQty} Wolf).`
-          : `<strong>409 INSUFFICIENT_SUPPLY:</strong> Short on ${prev.shortages.map((s) => `${escapeHtml(s.name)} (${formatDualMass(s.shortageMg, u).main})`).join(", ")}.`
+          ? `<strong>All 5 supplies sufficient:</strong> ${d.loaves} loaves (${d.barQty} Bar + ${d.wolfQty} Wolf).`
+          : `<strong>Not enough supplies on hand:</strong> Short on ${prev.shortages.map((s) => `${escapeHtml(s.name)} (${formatDualMass(s.shortageMg, u).main})`).join(", ")}.`
       }
     </div>
-    <div class="form-2">
+    <div class="form-2 keep-pair">
       <label class="f"><span>4 oz Bar split</span><input type="number" id="ai-bar" min="0" value="${d.barQty}" /></label>
       <label class="f"><span>4 oz Wolf split</span><input type="number" id="ai-wolf" min="0" value="${d.wolfQty}" /></label>
     </div>
     <label class="check-box" style="margin-bottom: 0.75rem"><input type="checkbox" id="ai-cur" ${d.curing ? "checked" : ""} /><span>Hold in curing</span></label>
-    <div class="table-wrap" tabindex="0" style="border: 1px solid var(--line); border-radius: 0.4rem; margin-bottom: 0.75rem">
-      <table class="inventory-stock-table">
-        <thead><tr><th scope="col">Supply</th><th scope="col" class="num">Deduct</th><th scope="col" class="num">After</th></tr></thead>
-        <tbody>${prev.deductions.map((x) => `<tr><td>${escapeHtml(x.name)}</td><td class="num">-${formatDualMass(x.deductedMg, u).main}</td><td class="num" style="${x.shortageMg ? "color: var(--tomato); font-weight: 700" : ""}">${formatDualMass(x.afterMg, u).main}</td></tr>`).join("")}</tbody>
-      </table>
+    <div class="item-card-list">
+      ${prev.deductions
+        .map(
+          (x) => `
+          <div class="item-card${x.shortageMg ? " is-short" : ""}" style="padding: 0.6rem 0.75rem">
+            <div class="item-card-top">
+              <strong>${escapeHtml(x.name)}</strong>
+              <span style="${x.shortageMg ? "color: var(--tomato); font-weight: 700" : ""}">&minus;${formatDualMass(x.deductedMg, u).main} &rarr; ${formatDualMass(x.afterMg, u).main}</span>
+            </div>
+          </div>
+        `,
+        )
+        .join("")}
     </div>
-    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
-      <button type="button" class="btn" id="btn-ai-commit" ${prev.canCommit ? "" : "disabled"} style="flex: 1">Confirm &amp; Commit Batch</button>
+    <div class="form-2" style="gap: 0.5rem">
+      <button type="button" class="btn" id="btn-ai-commit" ${prev.canCommit ? "" : "disabled"}>Confirm &amp; Save</button>
       ${!prev.canCommit ? `<button type="button" class="btn btn-danger" id="btn-ai-restock">Restock &rarr;</button>` : ""}
     </div>
   `;
@@ -595,14 +775,14 @@ function renderAssistant() {
       wolfQty: d.wolfQty,
       curing: d.curing,
       cureTargetDate: "2027-01-12",
-      note: "via AI Assistant",
+      note: "via AI Entry",
     });
     if (res.ok) {
       state.aiDraft = null;
-      pill.textContent = "Committed";
+      pill.textContent = "Saved";
       box.innerHTML =
-        '<div class="admin-notice ok"><strong>Committed!</strong> Check Products, Supplies, or History to see live updated records.</div>';
-      toast(`Recorded ${res.batch.code} via AI preview confirmation.`);
+        '<div class="admin-notice ok"><strong>Saved!</strong> Supplies, Products, and History have been updated.</div>';
+      toast(`Recorded ${res.batch.code} after preview confirmation.`);
       renderAll();
     }
   });
@@ -615,6 +795,9 @@ function renderAssistant() {
   }
 }
 
+/* =====================================================================
+   VIEW 8: /inventory/history
+   ===================================================================== */
 function renderHistory() {
   document.querySelectorAll("[data-hist-tab]").forEach((b) => {
     if (b.getAttribute("data-hist-tab") === state.histTab) b.setAttribute("aria-current", "page");
@@ -627,7 +810,7 @@ function renderHistory() {
         (m) => `
         <li class="movement-card">
           <div class="movement-top">
-            <div><strong>${escapeHtml(m.variant)}</strong> <span class="pill" style="margin-left: 0.4rem">${escapeHtml(m.source)}</span></div>
+            <div><strong>${escapeHtml(m.variant)}</strong> <span class="pill" style="margin-left: 0.35rem">${escapeHtml(m.source)}</span></div>
             <span class="movement-delta ${m.delta < 0 ? "neg" : ""}">${m.delta > 0 ? "+" : ""}${m.delta}</span>
           </div>
           <p class="muted" style="margin: 0.35rem 0 0">On hand: ${m.before} &rarr; <strong>${m.after}</strong> · ${escapeHtml(m.time)}</p>
@@ -644,7 +827,7 @@ function renderHistory() {
         return `
           <li class="movement-card">
             <div class="movement-top">
-              <div><strong>${escapeHtml(m.supplyName)}</strong> <span class="pill" style="margin-left: 0.4rem">${escapeHtml(m.type.replace("_", " "))}</span></div>
+              <div><strong>${escapeHtml(m.supplyName)}</strong> <span class="pill" style="margin-left: 0.35rem">${escapeHtml(m.type.replace("_", " "))}</span></div>
               <span class="movement-delta ${m.deltaMg < 0 ? "neg" : ""}">${m.deltaMg > 0 ? "+" : ""}${d.main} (${d.sub})</span>
             </div>
             <p class="muted" style="margin: 0.35rem 0 0">After: <strong>${a.main}</strong> (${a.sub}) · ${escapeHtml(m.time)}</p>
@@ -679,7 +862,22 @@ function runAiPrompt(text) {
 }
 
 function wireEvents() {
+  mobileQuery.addEventListener("change", () => {
+    if (!mobileQuery.matches) restoreSheetContent();
+  });
+  document.getElementById("btn-close-sheet").addEventListener("click", restoreSheetContent);
+  document.getElementById("mobile-inspector-dialog").addEventListener("cancel", (e) => {
+    e.preventDefault();
+    restoreSheetContent();
+  });
+
   document.getElementById("form-prod-filters").addEventListener("submit", (e) => e.preventDefault());
+  document.getElementById("btn-mobile-filters").addEventListener("click", (e) => {
+    const form = document.getElementById("form-prod-filters");
+    const collapsed = form.classList.toggle("filters-collapsed");
+    e.currentTarget.setAttribute("aria-expanded", String(!collapsed));
+  });
+
   document.querySelectorAll("[data-nav]").forEach((b) =>
     b.addEventListener("click", () => openView(b.getAttribute("data-nav"))),
   );
@@ -695,7 +893,8 @@ function wireEvents() {
   });
 
   document.querySelectorAll("[data-unit-btn]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
       state.unit = btn.getAttribute("data-unit-btn");
       document
         .querySelectorAll("[data-unit-btn]")
@@ -728,7 +927,7 @@ function wireEvents() {
     const qty = Math.max(1, Math.round(Number(document.getElementById("mc-qty").value) || 0));
     const delta = dir === "reduce" ? -qty : qty;
     if (v.onHand + delta < v.held + v.committed + v.unavailable) {
-      toast("409 CONFLICT: Cannot reduce below held + committed + unavailable.");
+      toast("Cannot reduce below held, committed, and curing units.");
       return;
     }
     const before = v.onHand;
@@ -745,18 +944,19 @@ function wireEvents() {
       time: "2026-12-01 20:33",
     });
     document.getElementById("mc-reason").value = "";
-    toast(`Manual count updated for ${v.title} · ${v.label} (${delta > 0 ? "+" : ""}${delta}).`);
+    restoreSheetContent();
+    toast(`Updated ${v.title} · ${v.label} (${delta > 0 ? "+" : ""}${delta}).`);
     renderAll();
   });
 
   document.getElementById("rec-yield").addEventListener("change", renderAll);
   document.getElementById("btn-rec-save").addEventListener("click", () => {
     state.recipe.revision += 1;
-    toast(`Saved private recipe for The True Soap (Revision ${state.recipe.revision}).`);
+    toast(`Saved private recipe for The True Soap (Rev ${state.recipe.revision}).`);
     renderAll();
   });
   document.getElementById("btn-rec-suggest").addEventListener("click", () => {
-    toast("Copied descending-weight ingredient names (no weights) into IngredientTools above.");
+    toast("Copied descending-weight ingredient names (no weights) into the public label field.");
   });
 
   for (const id of ["sa-type", "sa-unit", "sa-qty"]) {
@@ -776,6 +976,7 @@ function wireEvents() {
       toast(res.error);
       return;
     }
+    restoreSheetContent();
     toast(`Updated ${res.supply.name}: ${res.deltaMg > 0 ? "+" : ""}${formatDualMass(res.deltaMg, state.unit).main} logged.`);
     renderAll();
   });
@@ -836,23 +1037,25 @@ function wireEvents() {
       cureTargetDate: document.getElementById("b-cure-date").value,
     });
     if (res.ok) {
-      toast(`Recorded ${res.batch.code}: deducted 5 supplies and added +${res.batch.totalBars} bars across Products & History.`);
+      toast(`Recorded ${res.batch.code}: deducted 5 supplies and added +${res.batch.totalBars} bars.`);
       renderAll();
     }
   });
   document.getElementById("btn-b-restock").addEventListener("click", (e) => {
     state.selectedSupplyKey = e.currentTarget.dataset.shortKey || "coconut-oil";
     openView("supplies");
+    if (mobileQuery.matches) {
+      const s = supplyByKey(state, state.selectedSupplyKey);
+      if (s) openMobileSheet("supply", `Restock · ${s.name}`);
+    }
   });
 
   document.querySelectorAll("[data-sales-mode]").forEach((btn) =>
     btn.addEventListener("click", () => {
       const m = btn.getAttribute("data-sales-mode");
-      document.querySelectorAll("[data-sales-mode]").forEach((b) => {
-        const active = b === btn;
-        b.setAttribute("aria-selected", String(active));
-        b.className = active ? "btn btn-sm" : "btn btn-secondary btn-sm";
-      });
+      document.querySelectorAll("[data-sales-mode]").forEach((b) =>
+        b.setAttribute("aria-selected", String(b === btn)),
+      );
       document.querySelectorAll("[data-sales-box]").forEach((box) => {
         box.hidden = box.getAttribute("data-sales-box") !== m;
       });
@@ -873,7 +1076,7 @@ function wireEvents() {
     Object.keys(state.manualSaleQty).forEach((k) => {
       state.manualSaleQty[k] = 0;
     });
-    toast(`Recorded Manual stand sale (-${res.sale.totalUnits} bars) and logged in Stock History.`);
+    toast(`Recorded Manual stand sale (-${res.sale.totalUnits} bars).`);
     renderAll();
   });
 
@@ -888,18 +1091,25 @@ function wireEvents() {
     const box = document.getElementById("ss-ai-draft");
     box.innerHTML = `
       <div class="admin-notice ${ambig ? "" : "ok"}">${ambig ? "<strong>Clarify variant:</strong> 'True Soap' matches Bar and Wolf." : "<strong>Draft ready:</strong> Review before deducting."}</div>
-      <div class="table-wrap" tabindex="0" style="border: 1px solid var(--line); border-radius: 0.45rem; margin-bottom: 0.7rem">
-        <table class="inventory-stock-table">
-          <thead><tr><th scope="col">Mention</th><th scope="col">Variant</th><th scope="col" class="num">Qty</th></tr></thead>
-          <tbody>${rows
-            .map(
-              (r, i) =>
-                `<tr><td>${escapeHtml(r.raw)}</td><td><select class="inline-sel" style="width:100%!important" data-asv="${i}" aria-label="Variant for ${escapeHtml(r.raw)}"><option value="">-- Pick --</option>${state.variants.map((v) => `<option value="${v.key}" ${r.variantKey === v.key ? "selected" : ""}>${escapeHtml(v.title)} · ${escapeHtml(v.label)} (${sellableUnits(v)} avail)</option>`).join("")}</select></td><td class="num"><input type="number" class="inline-num" min="1" value="${r.qty}" data-asq="${i}" aria-label="Quantity for ${escapeHtml(r.raw)}" /></td></tr>`,
-            )
-            .join("")}</tbody>
-        </table>
+      <div class="item-card-list">
+        ${rows
+          .map(
+            (r, i) => `
+            <div class="item-card">
+              <div class="item-card-top"><strong>${escapeHtml(r.raw)}</strong></div>
+              <div class="item-card-grid">
+                <select data-asv="${i}" aria-label="Variant for ${escapeHtml(r.raw)}">
+                  <option value="">Choose variant...</option>
+                  ${state.variants.map((v) => `<option value="${v.key}" ${r.variantKey === v.key ? "selected" : ""}>${escapeHtml(v.title)} · ${escapeHtml(v.label)} (${sellableUnits(v)} avail)</option>`).join("")}
+                </select>
+                <input type="number" min="1" value="${r.qty}" data-asq="${i}" aria-label="Quantity for ${escapeHtml(r.raw)}" />
+              </div>
+            </div>
+          `,
+          )
+          .join("")}
       </div>
-      <button type="button" class="btn btn-sm" id="btn-as-commit">Confirm &amp; Deduct AI Stand Sale</button>
+      <button type="button" class="btn" id="btn-as-commit" style="width: 100%">Confirm &amp; Deduct Stand Sale</button>
     `;
     document.getElementById("btn-as-commit").addEventListener("click", () => {
       const lines = rows.map((_, i) => ({
@@ -916,7 +1126,7 @@ function wireEvents() {
         toast(res.error);
         return;
       }
-      box.innerHTML = '<div class="admin-notice ok"><strong>Committed!</strong> Updated Products &amp; Stock History.</div>';
+      box.innerHTML = '<div class="admin-notice ok"><strong>Saved!</strong> Updated Products and Stock History.</div>';
       toast(`Recorded AI Text stand sale (-${res.sale.totalUnits} bars).`);
       renderAll();
     });
@@ -949,7 +1159,7 @@ function wireEvents() {
       toast(res.error);
       return;
     }
-    toast(`Recorded AI Photo OCR stand sale (-${res.sale.totalUnits} bars).`);
+    toast(`Recorded OCR stand sale (-${res.sale.totalUnits} bars).`);
     renderAll();
   });
 
@@ -982,7 +1192,7 @@ function wireEvents() {
     document.getElementById("b-wolf").value = "30";
     document.getElementById("b-curing").checked = false;
     openView("products");
-    toast("Reset integrated prototype to initial demo state.");
+    toast("Reset prototype to initial demo state.");
   });
 }
 
