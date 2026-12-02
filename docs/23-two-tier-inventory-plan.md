@@ -2,7 +2,7 @@
 
 Status: **design review and interactive prototype active; production schema, APIs, and AI adapter planned in GitHub Epic [#67](https://github.com/Cody-Sims/the-true-hive/issues/67)**. No real inventory, recipe, or AI provider call is connected in this memory-only studio prototype.
 
-- [Open integrated workspace prototype (Products)](../prototypes/two-tier-inventory/index.html?view=products)
+- [Open integrated workspace prototype (Products)](../prototypes/two-tier-inventory/index.html?view=products) *(mobile-first card rows, native inspector dialog sheet, and thumb-friendly Stand Sales steppers)*
 - [Try Raw Supplies &amp; Restock ledger](../prototypes/two-tier-inventory/index.html?view=supplies)
 - [Try Soap Batches &amp; Curing queue](../prototypes/two-tier-inventory/index.html?view=batches)
 - [Try Stand Sales &amp; Handwritten Tally Photo OCR](../prototypes/two-tier-inventory/index.html?view=sales)
