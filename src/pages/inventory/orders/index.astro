@@ -18,10 +18,17 @@ try {
 ---
 
 <AdminLayout title="Test orders">
-  <a href="/inventory/pickups" slot="page-actions">
-    Appointment desk
-  </a>
+  <Fragment slot="page-actions">
+    <a href="/inventory/sales">Record stand sale</a>
+    <a href="/inventory/pickups">Appointment desk</a>
+  </Fragment>
   <div class="inventory-pages">
+    <nav class="inventory-stock-filters" aria-label="Sales channels">
+      <a href="/inventory/orders" aria-current="page">
+        Online orders
+      </a>
+      <a href="/inventory/sales">Stand sales</a>
+    </nav>
     <p class="admin-page-intro">
       Review a checkout, see its merchandise, and record a physical pickup.
       Merchandise and inventory state only. No customer or payment credentials

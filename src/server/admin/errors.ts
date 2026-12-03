@@ -8,17 +8,20 @@ export class AdminError extends Error {
   status: 400 | 404 | 409 | 503;
   code: string;
   fields?: Record<string, string>;
+  details?: Record<string, unknown>;
 
   constructor(
     status: 400 | 404 | 409 | 503,
     code: string,
     message: string,
     fields?: Record<string, string>,
+    details?: Record<string, unknown>,
   ) {
     super(message);
     this.status = status;
     this.code = code;
     if (fields !== undefined) this.fields = fields;
+    if (details !== undefined) this.details = details;
   }
 }
 

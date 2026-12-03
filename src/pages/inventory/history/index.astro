@@ -37,10 +37,17 @@ function href(next: number) {
 ---
 
 <AdminLayout title="Stock history">
-  <a href="/inventory/products" slot="page-actions">
-    Back to products
-  </a>
+  <Fragment slot="page-actions">
+    <a href="/inventory/products">Back to products</a>
+    <a href="/inventory/supplies/history">Supply history</a>
+  </Fragment>
   <div class="inventory-pages">
+    <nav class="inventory-stock-filters" aria-label="Audit ledger type">
+      <a href="/inventory/history" aria-current="page">
+        Finished products
+      </a>
+      <a href="/inventory/supplies/history">Raw supplies</a>
+    </nav>
     <p class="admin-page-intro">
       Follow the counted-stock record, one verified change at a time. Private,
       append-only history. Audit text is displayed as text, never rendered as

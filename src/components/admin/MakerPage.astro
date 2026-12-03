@@ -1,0 +1,67 @@
+---
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import ReadState from "./ReadState.astro";
+import MakerPanel from "./MakerPanel.astro";
+import {
+  getMakerWorkspace,
+  type MakerWorkspace,
+} from "../../server/inventory/maker.ts";
+import { getAdminPool } from "../../server/admin/pool.ts";
+interface Props {
+  view: "supplies" | "batches" | "sales" | "assistant" | "history";
+}
+const { view } = Astro.props;
+if (!Astro.locals.admin || !Astro.locals.csrfToken)
+  return new Response(null, { status: 403 });
+let state: MakerWorkspace | null = null;
+try {
+  state = await getMakerWorkspace(getAdminPool());
+} catch {
+  Astro.response.status = 503;
+}
+const titles = {
+  supplies: "Supplies",
+  batches: "Batches & Curing",
+  sales: "Stand Sales",
+  assistant: "AI Quick Entry",
+  history: "Supply History",
+};
+---
+
+<AdminLayout title={titles[view]} compact>
+  <Fragment slot="page-actions">
+    {view === "supplies" ? (
+      <>
+        <a class="btn" href="/inventory/supplies/new">
+          + New supply
+        </a>
+        <a class="btn btn-soft" href="/inventory/batches">
+          Log soap batch
+        </a>
+      </>
+    ) : (
+      <>
+        <a class="btn btn-secondary" href="/inventory/products">
+          Products
+        </a>
+        <a
+          class="btn btn-soft"
+          href={
+            view === "sales" ? "/inventory/history" : "/inventory/assistant"
+          }
+        >
+          {view === "sales" ? "Stock history" : "AI quick entry"}
+        </a>
+      </>
+    )}
+  </Fragment>
+  {state ? (
+    <MakerPanel
+      state={state}
+      view={view}
+      aiEnabled={process.env["AI_WORKFLOWS_ENABLED"] === "true"}
+    />
+  ) : (
+    <ReadState unavailable />
+  )}
+</AdminLayout>

@@ -80,7 +80,7 @@ domTest(
       });
       assert.equal(
         await nav.getByRole("link").count(),
-        7,
+        8,
         "the no-JavaScript fallback retains all destinations",
       );
       const script = stripTypeScriptTypes(

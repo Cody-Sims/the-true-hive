@@ -498,6 +498,7 @@ test("repeat migrations verify checksums and reject rewritten history without ch
       "007_catalog_record_actions.sql",
       "008_pickup_scheduling.sql",
       "009_team_board_editing.sql",
+      "010_supplies_recipes_batches.sql",
     ])
       await writeFile(
         join(directory, migration),

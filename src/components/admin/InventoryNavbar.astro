@@ -8,14 +8,34 @@ interface Props {
 const { path, admin, publicShell = false } = Astro.props;
 const links = [
   ["/inventory/products", "Products"],
-  ["/team-sprint", "Team board"],
-  ["/inventory/locations", "Locations"],
-  ["/inventory/store", "Store settings"],
+  ["/inventory/supplies", "Supplies"],
   ["/inventory/orders", "Orders"],
   ["/inventory/pickups", "Pickups"],
+  ["/inventory/locations", "Locations"],
   ["/inventory/history", "History"],
+  ["/inventory/store", "Store settings"],
+  ["/team-sprint", "Team board"],
 ] as const;
-const active = (href: string) => path === href || path.startsWith(`${href}/`);
+const active = (href: string) => {
+  if (href === "/inventory/supplies") {
+    return (
+      path === "/inventory/supplies" ||
+      path.startsWith("/inventory/supplies/") ||
+      path === "/inventory/batches" ||
+      path.startsWith("/inventory/batches/") ||
+      path === "/inventory/assistant"
+    );
+  }
+  if (href === "/inventory/orders") {
+    return (
+      path === "/inventory/orders" ||
+      path.startsWith("/inventory/orders/") ||
+      path === "/inventory/sales" ||
+      path.startsWith("/inventory/sales/")
+    );
+  }
+  return path === href || path.startsWith(`${href}/`);
+};
 ---
 
 <header class="admin-header" data-inventory-navbar>

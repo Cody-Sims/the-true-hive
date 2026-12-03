@@ -3,10 +3,15 @@ import AdminLayout from "../../../layouts/AdminLayout.astro";
 import ProductForm from "../../../components/admin/ProductForm.astro";
 import CountForm from "../../../components/admin/CountForm.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
+import MakerPanel from "../../../components/admin/MakerPanel.astro";
 import {
   getAdminProduct,
   listAdminLocations,
 } from "../../../server/admin/catalog.ts";
+import {
+  getMakerWorkspace,
+  type MakerWorkspace,
+} from "../../../server/inventory/maker.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
 import { isRecordKey } from "../../../server/inventory/rules.ts";
 import type { AdminProduct, AdminLocation } from "../../../domain/admin.ts";
@@ -15,13 +20,15 @@ if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
 let product: AdminProduct | null = null;
 let locations: AdminLocation[] = [];
+let maker: MakerWorkspace | null = null;
 let unavailable = false;
 if (isRecordKey(Astro.params.key)) {
   try {
     const pool = getAdminPool();
-    [product, locations] = await Promise.all([
+    [product, locations, maker] = await Promise.all([
       getAdminProduct(pool, Astro.params.key),
       listAdminLocations(pool),
+      getMakerWorkspace(pool).catch(() => null),
     ]);
   } catch {
     unavailable = true;
@@ -40,6 +47,9 @@ if (!product) Astro.response.status = unavailable ? 503 : 404;
         product={product}
         photosEnabled={readProductImagesConfig().enabled}
       />
+      {product.category === "soap" && maker && (
+        <MakerPanel state={maker} view="recipe" productKey={product.key} />
+      )}
       <section aria-label="Location balances" class="admin-record-section">
         <p class="admin-eyebrow">Separate from product editing</p>
         <h2>Physical stock and allocations</h2>
