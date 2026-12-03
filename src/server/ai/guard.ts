@@ -40,13 +40,15 @@ export function readAiInput(input: unknown): {
     !onlyKeys(input, ["kind", "text", "imageBase64"]) ||
     typeof input["kind"] !== "string" ||
     !["batch", "sale", "product"].includes(input["kind"]) ||
-    (input["text"] !== undefined && !string(input["text"], 4000)) ||
+    (input["text"] !== undefined &&
+      (typeof input["text"] !== "string" || input["text"].length > 4000)) ||
     (input["imageBase64"] !== undefined &&
       (typeof input["imageBase64"] !== "string" ||
         !/^(?:data:image\/(?:jpeg|png|webp);base64,)?[A-Za-z0-9+/]+={0,2}$/.test(
           input["imageBase64"],
         ))) ||
-    (!input["text"] && !input["imageBase64"])
+    ((typeof input["text"] !== "string" || !input["text"].trim()) &&
+      !input["imageBase64"])
   )
     throw new AiError(
       400,
@@ -279,6 +281,26 @@ export function validateDraft(
       const selected = context.variants.find(
         (variant) => variant.key === line["variantKey"],
       )!;
+      const productRows = [
+        ...new Map(
+          context.variants.map((variant) => [
+            variant.title.toLowerCase(),
+            { key: variant.title.toLowerCase(), name: variant.title },
+          ]),
+        ).values(),
+      ];
+      const selectedTitleKey = selected.title.toLowerCase();
+      const productMatches = nameMatches(productRows, line["raw"]);
+      if (
+        productRows.length > 1 &&
+        (productMatches.length !== 1 ||
+          productMatches[0]?.key !== selectedTitleKey ||
+          (sourceText !== undefined &&
+            !nameMatches(productRows, sourceText).some(
+              (row) => row.key === selectedTitleKey,
+            )))
+      )
+        ambiguous = true;
       const alternatives = context.variants.filter(
         (variant) =>
           variant.title.toLowerCase() === selected.title.toLowerCase(),

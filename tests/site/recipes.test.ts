@@ -109,6 +109,21 @@ test("batch outputs match exact equivalent yield for mixed formats and decimal e
   }
 });
 
+test("fractional-loaf batches validate exact decimal yield and reject mismatched counts", () => {
+  validateBatchOutputs(recipe, 0.5, [
+    { variantKey: "true-bar", quantity: 5, barEquivalent: 1 },
+  ]);
+  validateBatchOutputs(recipe, 1.5, [
+    { variantKey: "true-bar", quantity: 10, barEquivalent: 1 },
+    { variantKey: "true-wolf", quantity: 5, barEquivalent: 1 },
+  ]);
+  assert.throws(() =>
+    validateBatchOutputs(recipe, 0.5, [
+      { variantKey: "true-bar", quantity: 6, barEquivalent: 1 },
+    ]),
+  );
+});
+
 test("invalid recipes, scales, stock and arithmetic overflow fail closed", () => {
   for (const loaves of [0, -1, NaN, Infinity, 10001]) {
     assert.throws(() => batchConsumptions(recipe, loaves));

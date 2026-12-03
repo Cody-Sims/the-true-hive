@@ -107,8 +107,7 @@ export function validateBatchOutputs(
   outputs: { variantKey: string; quantity: number; barEquivalent: number }[],
 ): void {
   validateRecipe(recipe);
-  scale(loaves);
-  whole(loaves, 10000);
+  const [loafNumerator, loafDenominator] = scale(loaves);
   if (!recipe.ingredients.length || !Array.isArray(outputs) || !outputs.length)
     throw new Error("A batch needs a recipe and at least one output.");
   const seen = new Set<string>();
@@ -138,7 +137,8 @@ export function validateBatchOutputs(
   }
   if (
     totalUnits > 1000000 ||
-    numerator !== BigInt(loaves) * BigInt(recipe.yieldBarsPerLoaf) * denominator
+    numerator * loafDenominator !==
+      loafNumerator * BigInt(recipe.yieldBarsPerLoaf) * denominator
   )
     throw new Error("Batch outputs must exactly match the recipe yield.");
 }

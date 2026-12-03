@@ -217,6 +217,54 @@ test("explicit ambiguity and insufficient variant evidence remove all suggested 
   }
 });
 
+test("blank optional description accepts tally photo uploads and wrong-product variant selection stays unresolved", async () => {
+  const photo = await sharp({
+    create: {
+      width: 32,
+      height: 24,
+      channels: 3,
+      background: { r: 240, g: 240, b: 230 },
+    },
+  })
+    .jpeg()
+    .toBuffer();
+  const photoDraft = await extractInventoryDraft(
+    { kind: "sale", text: "", imageBase64: photo.toString("base64") },
+    context,
+    options(),
+  );
+  assert.equal(photoDraft.lines[0]?.variantKey, "bar");
+
+  const multiProduct = {
+    ...context,
+    products: [
+      ...context.products,
+      { key: "coconut", title: "Coconut Milk Delight" },
+    ],
+    variants: [
+      ...context.variants,
+      {
+        key: "coconut-bar",
+        title: "Coconut Milk Delight",
+        label: "4 oz Bar",
+      },
+    ],
+  };
+  const mismatched = await extractInventoryDraft(
+    { kind: "sale", text: "20 True Soap Bars" },
+    multiProduct,
+    options({
+      ...draft,
+      lines: [
+        { raw: "20 True Soap Bars", variantKey: "coconut-bar", quantity: 20 },
+      ],
+    }),
+  );
+  assert.deepEqual(mismatched.lines, [
+    { raw: "20 True Soap Bars", quantity: 20, ambiguous: true },
+  ]);
+});
+
 test("a provider cannot invent a variant label absent from the operator's note to bypass ambiguity", async () => {
   const result = await extractInventoryDraft(
     { kind: "sale", text: "20 True Soap" },

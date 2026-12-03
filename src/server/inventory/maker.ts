@@ -62,6 +62,7 @@ export interface MakerWorkspace {
   locations: { key: string; name: string }[];
   recipes: MakerRecipe[];
   batches: MakerBatch[];
+  curingBatches?: MakerBatch[];
   sales: {
     id: string;
     channel: string;
@@ -286,6 +287,7 @@ export async function getMakerWorkspace(pool: Pool): Promise<MakerWorkspace> {
           )
         ).rows,
         batches: await readBatches(db),
+        curingBatches: await readBatches(db, undefined, "curing"),
         sales: await readSales(db),
         movements: (
           await db.query(
@@ -297,11 +299,22 @@ export async function getMakerWorkspace(pool: Pool): Promise<MakerWorkspace> {
     true,
   );
 }
-async function readBatches(db: DB, id?: string): Promise<MakerBatch[]> {
+async function readBatches(
+  db: DB,
+  id?: string,
+  curingStatus?: string,
+): Promise<MakerBatch[]> {
+  const where = id
+    ? "WHERE b.batch_id=$1"
+    : curingStatus
+      ? "WHERE b.curing_status=$1"
+      : "";
+  const limitClause = curingStatus ? "" : "LIMIT 50";
+  const params = id ? [uuid(id)] : curingStatus ? [curingStatus] : [];
   const rows = (
     await db.query(
-      `SELECT b.batch_id AS id,b.batch_code AS code,b.product_key AS "productKey",p.title AS "productTitle",b.location_key AS "locationKey",b.loaves,b.total_units AS "totalUnits",b.curing_status AS "curingStatus",b.cure_target_date::text AS "cureTargetDate",b.revision FROM production_batches b JOIN products p USING(product_key) ${id ? "WHERE b.batch_id=$1" : ""} ORDER BY b.created_at DESC,b.batch_id DESC LIMIT 50`,
-      id ? [uuid(id)] : [],
+      `SELECT b.batch_id AS id,b.batch_code AS code,b.product_key AS "productKey",p.title AS "productTitle",b.location_key AS "locationKey",b.loaves::float8 AS loaves,b.total_units AS "totalUnits",b.curing_status AS "curingStatus",b.cure_target_date::text AS "cureTargetDate",b.revision FROM production_batches b JOIN products p USING(product_key) ${where} ORDER BY b.created_at DESC,b.batch_id DESC ${limitClause}`,
+      params,
     )
   ).rows;
   for (const row of rows) {

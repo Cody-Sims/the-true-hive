@@ -18,7 +18,9 @@ const firstRecipe =
   state.recipes[0];
 const group = ["supplies", "batches", "assistant"].includes(view);
 const mass = (mg: number) => formatDualMass(mg);
-const curing = state.batches.filter((b) => b.curingStatus === "curing");
+const curing =
+  state.curingBatches ??
+  state.batches.filter((b) => b.curingStatus === "curing");
 ---
 
 <section
