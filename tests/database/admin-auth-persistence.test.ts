@@ -63,6 +63,15 @@ beforeEach(async () => {
     `GRANT SELECT, UPDATE(assignee,status,revision,updated_at,updated_by)
      ON team_tasks TO "${role}"`,
   );
+  await operator.query(
+    `GRANT SELECT,INSERT,UPDATE ON supply_items,production_batches TO "${role}"`,
+  );
+  await operator.query(
+    `GRANT SELECT,INSERT,UPDATE,DELETE ON product_recipes,recipe_ingredients TO "${role}"`,
+  );
+  await operator.query(
+    `GRANT SELECT,INSERT ON supply_movements,production_batch_outputs,production_batch_consumptions,production_batch_releases,stand_sales,stand_sale_lines TO "${role}"`,
+  );
   runtime = new Pool({ ...options, max: 1 });
   await runtime.query(`SET ROLE "${role}"`);
   await runtime.query("SET search_path=public");
@@ -73,7 +82,10 @@ afterEach(async () => {
   await runtime?.end();
   if (migrated) {
     await operator.query(`
-      DROP TABLE public.pickup_help_requests,public.pickup_bookings,public.pickup_site_stock_locations,
+      DROP TABLE public.stand_sale_lines,public.stand_sales,public.production_batch_releases,
+        public.production_batch_consumptions,public.production_batch_outputs,public.production_batches,
+        public.recipe_ingredients,public.product_recipes,public.supply_movements,public.supply_items,
+        public.pickup_help_requests,public.pickup_bookings,public.pickup_site_stock_locations,
         public.pickup_sites,public.pickup_settings,public.admin_sessions,public.admin_memberships,public.admin_operations,
         public.payment_events,public.order_lines,public.orders,public.inventory_movements,
         public.inventory_levels,public.inventory_locations,public.product_variants,
@@ -81,7 +93,9 @@ afterEach(async () => {
       DROP FUNCTION public.prevent_inventory_history_changes(),
         public.prevent_admin_commerce_history_changes(),
         public.valid_product_ingredients(jsonb),
-        public.prevent_pickup_buyer_rebinding();
+        public.prevent_pickup_buyer_rebinding(),
+        public.prevent_two_tier_history_changes(),
+        public.preserve_production_batch_provenance();
       DROP FUNCTION IF EXISTS public.pause_session_insert_fixture();
     `);
     migrated = false;

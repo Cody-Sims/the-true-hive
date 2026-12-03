@@ -31,7 +31,7 @@ export default defineConfig({
   outDir: "./dist-site",
   adapter: node({
     mode: "standalone",
-    bodySizeLimit: 8 * 1024 * 1024 + 65536,
+    bodySizeLimit: 12 * 1024 * 1024,
   }),
   security: { allowedDomains },
   session: false,

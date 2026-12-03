@@ -110,6 +110,8 @@ test("002 preserves applied 001 checksums, stable keys and append-only legacy re
       "007_catalog_record_actions.sql",
       "008_pickup_scheduling.sql",
       "009_team_board_editing.sql",
+      "010_supplies_recipes_batches.sql",
+      "011_fractional_batch_loaves.sql",
     ]);
     assert.deepEqual(await migrateDatabase(pool), []);
     assert.equal(
@@ -127,7 +129,15 @@ test("002 preserves applied 001 checksums, stable keys and append-only legacy re
           [change.operationId],
         )
       ).rows,
-      [{ ...legacy, before_revision: null, after_revision: null }],
+      [
+        {
+          ...legacy,
+          before_revision: null,
+          after_revision: null,
+          batch_id: null,
+          sale_id: null,
+        },
+      ],
     );
     assert.deepEqual(await adjustStock(pool, change), {
       operationId: change.operationId,
@@ -186,6 +196,8 @@ test("new allocation and archive constraints reject invalid counts with overflow
     "007_catalog_record_actions.sql",
     "008_pickup_scheduling.sql",
     "009_team_board_editing.sql",
+    "010_supplies_recipes_batches.sql",
+    "011_fractional_batch_loaves.sql",
   ]);
   await fixture();
   for (const sql of [

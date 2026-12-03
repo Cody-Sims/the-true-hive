@@ -74,6 +74,7 @@ export function adminRoute(
             code: safe.code,
             message: safe.message,
             ...(safe.fields ? { fields: safe.fields } : {}),
+            ...(safe.details ? { details: safe.details } : {}),
           },
         },
         safe.status,

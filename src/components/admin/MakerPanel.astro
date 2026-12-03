@@ -1,0 +1,1113 @@
+---
+import type { MakerWorkspace } from "../../server/inventory/maker.ts";
+import { formatDualMass } from "../../domain/mass.ts";
+import "../../styles/maker.css";
+interface Props {
+  state: MakerWorkspace;
+  view: "supplies" | "batches" | "sales" | "assistant" | "recipe" | "history";
+  productKey?: string;
+  aiEnabled?: boolean;
+}
+const { state, view, productKey = "", aiEnabled = false } = Astro.props;
+const selected =
+  state.supplies.find((s) => s.key === Astro.url.searchParams.get("supply")) ??
+  state.supplies.find((s) => !s.archived);
+const recipe = state.recipes.find((r) => r.productKey === productKey);
+const firstRecipe =
+  state.recipes.find((r) => r.productKey === state.products[0]?.key) ??
+  state.recipes[0];
+const group = ["supplies", "batches", "assistant"].includes(view);
+const mass = (mg: number) => formatDualMass(mg);
+const curing =
+  state.curingBatches ??
+  state.batches.filter((b) => b.curingStatus === "curing");
+---
+
+<section
+  class="maker-workspace"
+  data-maker-state={JSON.stringify(state)}
+  data-maker-view={view}
+  data-product-key={productKey}
+>
+  {group && (
+    <nav class="segmented-nav" aria-label="Supplies and making views">
+      <a
+        href="/inventory/supplies"
+        aria-current={view === "supplies" ? "page" : undefined}
+      >
+        Raw supplies
+      </a>
+      <a
+        href="/inventory/batches"
+        aria-current={view === "batches" ? "page" : undefined}
+      >
+        Batches{" "}
+        {curing.length > 0 && <span class="seg-count">{curing.length}</span>}
+      </a>
+      <a
+        href="/inventory/assistant"
+        aria-current={view === "assistant" ? "page" : undefined}
+      >
+        AI Entry
+      </a>
+    </nav>
+  )}
+  {view === "sales" && (
+    <nav class="segmented-nav" aria-label="Sales channels">
+      <a href="/inventory/orders">Online orders</a>
+      <a href="/inventory/sales" aria-current="page">
+        Stand sales
+      </a>
+    </nav>
+  )}
+  <p
+    class="status-toast"
+    role="status"
+    tabindex="-1"
+    data-maker-status
+    hidden
+  ></p>
+
+  {view === "supplies" && (
+    <>
+      <details
+        class="inventory-page-card maker-new"
+        open={Astro.url.pathname.endsWith("/new")}
+      >
+        <summary>+ New supply</summary>
+        <form data-maker-form="create-supply">
+          <h2>Add supply item</h2>
+          <div class="form-3">
+            <label class="f">
+              <span>Name</span>
+              <input
+                name="name"
+                required
+                maxlength="160"
+                placeholder="e.g. Olive Oil"
+              />
+            </label>
+            <label class="f">
+              <span>Stable key</span>
+              <input
+                name="key"
+                required
+                pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                maxlength="80"
+                placeholder="olive-oil"
+              />
+            </label>
+            <label class="f">
+              <span>Category</span>
+              <select name="category">
+                <option value="oil">Oils &amp; Butters</option>
+                <option value="wax">Waxes</option>
+                <option value="additive">Additives &amp; Fragrances</option>
+                <option value="lye">Lye</option>
+                <option value="liquid">Liquids</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-3">
+            <label class="f">
+              <span>Opening amount</span>
+              <input
+                name="opening"
+                type="number"
+                min="0"
+                step="any"
+                value="0"
+                required
+              />
+            </label>
+            <label class="f">
+              <span>Reorder alert at</span>
+              <input
+                name="threshold"
+                type="number"
+                min="0"
+                step="any"
+                value="0"
+                required
+              />
+            </label>
+            <label class="f">
+              <span>Entry unit</span>
+              <select name="unit">
+                <option>oz</option>
+                <option>g</option>
+              </select>
+            </label>
+          </div>
+          <label class="f">
+            <span>Opening note</span>
+            <input
+              name="reason"
+              required
+              maxlength="500"
+              value="Initial scale weigh-in"
+            />
+          </label>
+          <button class="btn" type="submit">
+            Save supply &amp; opening stock
+          </button>
+        </form>
+      </details>
+      <form class="maker-supply-search" role="search" data-maker-filters>
+        <label class="f">
+          <span>Search supplies</span>
+          <input type="search" name="search" maxlength="160" />
+        </label>
+        <label class="f">
+          <span>Category</span>
+          <select name="category">
+            <option value="all">All categories</option>
+            <option value="oil">Oils</option>
+            <option value="wax">Waxes</option>
+            <option value="additive">Additives</option>
+            <option value="lye">Lye</option>
+            <option value="liquid">Liquids</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label class="f">
+          <span>Status</span>
+          <select name="status">
+            <option value="all">All supplies</option>
+            <option value="low">Low stock</option>
+            <option value="out">Out of stock</option>
+            <option value="archived">Archived</option>
+          </select>
+        </label>
+      </form>
+      <div class="inventory-grid">
+        <div class="inventory-shelves">
+          <section class="inventory-shelf" aria-label="Base Oils and Waxes">
+            <div class="shelf-header">
+              <strong>
+                Base Oils &amp; Waxes{" "}
+                <small>
+                  {state.supplies.filter((s) => !s.archived).length} supplies
+                </small>
+              </strong>
+              <span
+                class="unit-toggle"
+                role="group"
+                aria-label="Primary mass unit"
+              >
+                <button type="button" data-maker-unit="oz" aria-pressed="true">
+                  oz
+                </button>
+                <button type="button" data-maker-unit="g" aria-pressed="false">
+                  g
+                </button>
+              </span>
+            </div>
+            <table class="stock-table is-card-mobile">
+              <thead>
+                <tr>
+                  <th scope="col">Supply</th>
+                  <th scope="col" class="num">
+                    On hand
+                  </th>
+                  <th scope="col" class="num">
+                    Reorder at
+                  </th>
+                  <th scope="col">Status</th>
+                  <th scope="col">
+                    <span class="maker-sr-only">Restock</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {state.supplies.map((s) => (
+                  <tr
+                    class:list={[
+                      "is-interactive",
+                      { "is-selected": s.key === selected?.key },
+                    ]}
+                    data-supply-row={s.key}
+                    hidden={s.archived}
+                  >
+                    <td class="cell-main">
+                      <strong>{s.name}</strong>
+                      <span class="sub-line">
+                        {s.category} · Rev {s.revision}
+                      </span>
+                    </td>
+                    <td class="num cell-metric-a" data-label="On hand">
+                      <strong data-mass-main={s.onHandMg}>
+                        {mass(s.onHandMg).main}
+                      </strong>
+                      <span class="sub-line" data-mass-sub={s.onHandMg}>
+                        {mass(s.onHandMg).sub}
+                      </span>
+                    </td>
+                    <td class="num cell-metric-b" data-label="Reorder at">
+                      <strong data-mass-main={s.reorderThresholdMg}>
+                        {mass(s.reorderThresholdMg).main}
+                      </strong>
+                      <span
+                        class="sub-line"
+                        data-mass-sub={s.reorderThresholdMg}
+                      >
+                        {mass(s.reorderThresholdMg).sub}
+                      </span>
+                    </td>
+                    <td class="cell-status">
+                      <span
+                        class="stock-badge"
+                        data-state={
+                          !s.onHandMg
+                            ? "out"
+                            : s.onHandMg <= s.reorderThresholdMg
+                              ? "low"
+                              : "in"
+                        }
+                      >
+                        {s.archived
+                          ? "Archived"
+                          : !s.onHandMg
+                            ? "Out of stock"
+                            : s.onHandMg <= s.reorderThresholdMg
+                              ? "Low stock"
+                              : "Ready"}
+                      </span>
+                    </td>
+                    <td class="cell-chevron row-chevron">
+                      <button
+                        type="button"
+                        class="row-action-btn"
+                        data-inspect-supply={s.key}
+                        aria-label={`Restock or inspect ${s.name}`}
+                      >
+                        <span aria-hidden="true">&rsaquo;</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!state.supplies.length && (
+              <p class="admin-notice">
+                No supplies yet. Weigh each container and add its opening
+                balance to begin.
+              </p>
+            )}
+          </section>
+        </div>
+        <aside
+          class="inventory-inspector is-sticky"
+          data-supply-inspector-host
+          aria-label="Selected supply restock panel"
+        >
+          <div data-supply-inspector hidden={!selected}>
+            <div class="inspector-top">
+              <div class="inspector-thumb is-supply" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+                  <path
+                    d="M9 3h6v4l3 4v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-8l3-4V3Z"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                  />
+                </svg>
+              </div>
+              <div>
+                <p class="admin-eyebrow" data-supply-revision>
+                  Raw supply · Rev {selected?.revision}
+                </p>
+                <h2 class="inspector-title" data-supply-name>
+                  {selected?.name}
+                </h2>
+                <p class="muted" data-supply-key>
+                  {selected?.key}
+                </p>
+              </div>
+            </div>
+            <div class="admin-notice" data-supply-balance>
+              {selected && (
+                <>
+                  <strong>{mass(selected.onHandMg).main}</strong> on hand{" "}
+                  <span class="muted">({mass(selected.onHandMg).sub})</span>
+                </>
+              )}
+            </div>
+            <form data-maker-form="adjust-supply">
+              <input type="hidden" name="supplyKey" value={selected?.key} />
+              <input
+                type="hidden"
+                name="expectedRevision"
+                value={selected?.revision}
+              />
+              <div class="form-2 keep-pair">
+                <label class="f">
+                  <span>Action</span>
+                  <select name="action">
+                    <option value="restock">Restock (+)</option>
+                    <option value="correction-add">Recount (+)</option>
+                    <option value="correction-sub">Recount (−)</option>
+                    <option value="waste">Waste (−)</option>
+                  </select>
+                </label>
+                <label class="f">
+                  <span>Unit</span>
+                  <select name="unit">
+                    <option>oz</option>
+                    <option>g</option>
+                    <option>lb</option>
+                    <option>kg</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-2 keep-pair">
+                <label class="f">
+                  <span>Quantity</span>
+                  <input
+                    name="quantity"
+                    type="number"
+                    min="0.001"
+                    step="any"
+                    value="64"
+                    required
+                  />
+                </label>
+                <label class="f">
+                  <span>Cost (opt. $)</span>
+                  <input
+                    name="cost"
+                    type="number"
+                    min="0"
+                    max="21474836"
+                    step="0.01"
+                    placeholder="24.50"
+                  />
+                </label>
+              </div>
+              <label class="f">
+                <span>Reason</span>
+                <input
+                  name="reason"
+                  maxlength="500"
+                  value="Supplier restock delivery"
+                  required
+                />
+              </label>
+              <div class="admin-notice" data-supply-adjust-preview></div>
+              <button type="submit" class="btn maker-full">
+                Save supply update
+              </button>
+            </form>
+            <div class="inspector-links">
+              <a href="/inventory/supplies/history">Supply ledger history</a>
+              <a href="/inventory/batches">Log soap batch</a>
+              <button type="button" data-maker-archive>
+                Archive supply
+              </button>
+            </div>
+            <details class="maker-edit-supply">
+              <summary>Edit supply details</summary>
+              <form data-maker-form="edit-supply">
+                <label class="f">
+                  <span>Supply name</span>
+                  <input
+                    name="name"
+                    value={selected?.name}
+                    required
+                    maxlength="160"
+                  />
+                </label>
+                <label class="f">
+                  <span>Reorder threshold (oz)</span>
+                  <input
+                    name="threshold"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={
+                      selected ? selected.reorderThresholdMg / 28349.523125 : 0
+                    }
+                    required
+                  />
+                </label>
+                <label class="f">
+                  <span>Supply notes</span>
+                  <textarea
+                    name="notes"
+                    maxlength="1000"
+                  >{selected?.notes}</textarea>
+                </label>
+                <button type="submit" class="btn btn-secondary">
+                  Save supply details
+                </button>
+              </form>
+            </details>
+          </div>
+        </aside>
+      </div>
+      <details class="inventory-page-card maker-onboarding">
+        <summary>Initial Setup &amp; Restock Discipline</summary>
+        <ol>
+          <li>
+            Create a storage location in{" "}
+            <a href="/inventory/locations">Locations</a>.
+          </li>
+          <li>
+            Weigh every raw ingredient and record its actual opening balance.
+          </li>
+          <li>Map supplies to a private recipe in the product editor.</li>
+          <li>
+            Preview a small batch and review deductions before confirming.
+          </li>
+          <li>
+            Log new deliveries immediately. Recount instead of guessing when
+            balances differ.
+          </li>
+        </ol>
+        <p>
+          Current readiness: {state.supplies.filter((s) => !s.archived).length}{" "}
+          supplies · {state.recipes.length} recipes · {state.locations.length}{" "}
+          locations.
+        </p>
+      </details>
+      <dialog
+        class="maker-sheet"
+        data-maker-sheet
+        aria-labelledby="maker-sheet-title"
+      >
+        <header>
+          <h2 id="maker-sheet-title">Supply details</h2>
+          <button
+            class="btn btn-secondary"
+            type="button"
+            data-close-maker-sheet
+          >
+            Close
+          </button>
+        </header>
+        <div data-maker-sheet-body></div>
+      </dialog>
+    </>
+  )}
+
+  {view === "batches" && (
+    <div class="inventory-grid-wide">
+      <div class="inventory-page-card">
+        <div class="card-heading">
+          <div>
+            <p class="admin-eyebrow">
+              Auto-deducts supplies → adds finished bars
+            </p>
+            <h2>Log New Soap Batch</h2>
+          </div>
+          <div class="maker-heading-tools">
+            <span class="pill" data-batch-capacity>
+              {firstRecipe
+                ? `${firstRecipe.capacity.maxLoaves} loaves ready`
+                : "No recipe mapped"}
+            </span>
+            <span
+              class="unit-toggle"
+              role="group"
+              aria-label="Primary mass unit for batches"
+            >
+              <button type="button" data-maker-unit="oz" aria-pressed="true">
+                oz
+              </button>
+              <button type="button" data-maker-unit="g" aria-pressed="false">
+                g
+              </button>
+            </span>
+          </div>
+        </div>
+        <form data-maker-form="batch">
+          <div class="form-2">
+            <label class="f">
+              <span>Soap product</span>
+              <select name="productKey" required>
+                {state.products.map((p) => (
+                  <option value={p.key}>{p.title}</option>
+                ))}
+              </select>
+            </label>
+            <label class="f">
+              <span>Storage location</span>
+              <select name="locationKey" required>
+                {state.locations.map((l) => (
+                  <option value={l.key}>{l.name}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div class="form-2 keep-pair">
+            <label class="f">
+              <span>Loaves poured</span>
+              <input
+                name="loaves"
+                type="number"
+                min="0.001"
+                max="10000"
+                step="0.001"
+                value="10"
+                required
+              />
+            </label>
+            <label class="f">
+              <span>Bars per loaf</span>
+              <input name="yield" type="number" min="1" value="10" readonly />
+            </label>
+          </div>
+          <div class="form-2" data-batch-outputs></div>
+          <div class="form-2">
+            <label class="check-box">
+              <input type="checkbox" name="curing" />
+              <span>Hold in curing until ready to sell</span>
+            </label>
+            <label class="f">
+              <span>Target ready date (optional)</span>
+              <input name="cureTargetDate" type="date" />
+            </label>
+          </div>
+          <label class="f">
+            <span>Batch notes</span>
+            <input name="notes" maxlength="1000" />
+          </label>
+          <div class="admin-notice" data-batch-notice>
+            Preview exact supply deductions before recording.
+          </div>
+          <div class="item-card-list" data-batch-preview></div>
+          <div class="form-2">
+            <button type="submit" class="btn btn-secondary">
+              Preview deductions
+            </button>
+            <button type="button" class="btn" data-confirm-batch disabled>
+              Confirm &amp; Record Batch
+            </button>
+          </div>
+        </form>
+      </div>
+      <aside aria-label="Curing queue and batch history">
+        <section class="inventory-page-card">
+          <div class="card-heading">
+            <div>
+              <p class="admin-eyebrow">Held unavailable until released</p>
+              <h2>Active Curing Queue</h2>
+            </div>
+            <span class="pill pill-warn">{curing.length} curing</span>
+          </div>
+          {!curing.length && (
+            <p class="muted">No batches are currently curing.</p>
+          )}
+          {curing.map((b) => (
+            <details class="maker-curing" id={`batch-${b.id}`} open>
+              <summary>
+                <strong>{b.code}</strong> · {b.totalUnits} bars
+              </summary>
+              <p>
+                {b.productTitle} · Ready {b.cureTargetDate ?? "when verified"}
+              </p>
+              <form
+                data-maker-form="release"
+                data-batch-id={b.id}
+                data-revision={b.revision}
+              >
+                {b.outputs
+                  .filter((o) => o.remaining > 0)
+                  .map((o) => (
+                    <fieldset
+                      class="item-card"
+                      data-release-variant={o.variantKey}
+                    >
+                      <legend>
+                        {o.label} · {o.remaining} curing
+                      </legend>
+                      <div class="form-2 keep-pair">
+                        <label class="f">
+                          <span>Release units</span>
+                          <input
+                            name="release"
+                            type="number"
+                            min="0"
+                            max={o.remaining}
+                            value={o.remaining}
+                            required
+                          />
+                        </label>
+                        <label class="f">
+                          <span>Discard units</span>
+                          <input
+                            name="discard"
+                            type="number"
+                            min="0"
+                            max={o.remaining}
+                            value="0"
+                            required
+                          />
+                        </label>
+                      </div>
+                    </fieldset>
+                  ))}
+                <label class="f">
+                  <span>Release reason</span>
+                  <input
+                    name="reason"
+                    value="Cure complete; physical count verified"
+                    required
+                    maxlength="500"
+                  />
+                </label>
+                <button type="submit" class="btn maker-full">
+                  Release cured batch
+                </button>
+              </form>
+            </details>
+          ))}
+        </section>
+        <section class="inventory-page-card">
+          <div class="card-heading">
+            <div>
+              <p class="admin-eyebrow">Traceability snapshots</p>
+              <h2>Recent Batches</h2>
+            </div>
+          </div>
+          <ul class="movement-list">
+            {state.batches.map((b) => (
+              <li class="item-card">
+                <div class="item-card-top">
+                  <strong>{b.code}</strong>
+                  <span class="pill">{b.curingStatus}</span>
+                </div>
+                <p class="muted maker-card-line">
+                  {b.productTitle} · {b.loaves} loaves · {b.totalUnits} bars
+                </p>
+              </li>
+            ))}
+          </ul>
+          {!state.batches.length && (
+            <p class="muted">No production batches recorded yet.</p>
+          )}
+        </section>
+      </aside>
+    </div>
+  )}
+
+  {view === "sales" && (
+    <div class="inventory-grid-wide">
+      <section class="inventory-page-card">
+        <div
+          class="segmented-nav is-full"
+          role="group"
+          aria-label="Stand sale entry mode"
+        >
+          <button type="button" data-sale-mode="manual" aria-pressed="true">
+            Manual
+          </button>
+          <button type="button" data-sale-mode="ai-text" aria-pressed="false">
+            AI Text
+          </button>
+          <button type="button" data-sale-mode="ai-photo" aria-pressed="false">
+            Photo OCR
+          </button>
+        </div>
+        <div data-sales-ai hidden>
+          <p class="admin-notice">
+            {aiEnabled
+              ? "Extraction only. Verify each product and quantity, then preview stock impact."
+              : "AI is not configured. Manual tally remains fully available."}
+          </p>
+          <label class="f">
+            <span>Describe what sold today</span>
+            <textarea data-sale-ai-text maxlength="8000" rows="3"></textarea>
+          </label>
+          <label class="f" data-sale-photo-field hidden>
+            <span>Upload tally photo</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              data-sale-photo
+            />
+          </label>
+          <button
+            type="button"
+            class="btn"
+            data-extract-sale
+            disabled={!aiEnabled}
+          >
+            Generate sale draft
+          </button>
+          <div class="item-card-list" data-sale-ai-review></div>
+        </div>
+        <form data-maker-form="sale">
+          <div class="form-3">
+            <label class="f">
+              <span>Location</span>
+              <select name="locationKey" required>
+                {state.locations.map((l) => (
+                  <option value={l.key}>{l.name}</option>
+                ))}
+              </select>
+            </label>
+            <label class="f">
+              <span>Channel</span>
+              <select name="channel">
+                <option value="farm_stand">Farm Stand</option>
+                <option value="farmers_market">Farmers Market</option>
+                <option value="in_person">In-Person</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label class="f">
+              <span>Sale date</span>
+              <input
+                name="saleDate"
+                type="date"
+                value={new Date().toISOString().slice(0, 10)}
+                required
+              />
+            </label>
+          </div>
+          <label class="f">
+            <span>Find a product or SKU</span>
+            <input type="search" data-sale-search maxlength="160" />
+          </label>
+          <div class="item-card-list">
+            {state.variants.map((v) => (
+              <div class="item-card" data-sale-variant={v.key}>
+                <div class="item-card-top">
+                  <div>
+                    <strong>{v.title}</strong>
+                    <span class="sub-line">
+                      {v.label} · {v.sku}
+                    </span>
+                  </div>
+                  <div class="maker-stepper">
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      data-step="-1"
+                      aria-label={`Remove one ${v.title} ${v.label}`}
+                    >
+                      <span aria-hidden="true">&minus;</span>
+                    </button>
+                    <label>
+                      <span class="maker-sr-only">
+                        {v.title} {v.label} quantity
+                      </span>
+                      <input
+                        name={v.key}
+                        type="number"
+                        min="0"
+                        max="10000"
+                        value="0"
+                        required
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      data-step="1"
+                      aria-label={`Add one ${v.title} ${v.label}`}
+                    >
+                      <span aria-hidden="true">+</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <label class="f">
+            <span>Sale notes</span>
+            <input name="notes" maxlength="1000" />
+          </label>
+          <div class="admin-notice" data-sale-notice>
+            Reserved, paid and curing stock stay protected.
+          </div>
+          <div class="item-card-list" data-sale-preview></div>
+          <div class="form-2">
+            <button type="submit" class="btn btn-secondary">
+              Preview stock impact
+            </button>
+            <button type="button" class="btn" data-confirm-sale disabled>
+              Confirm &amp; Deduct Stand Sale
+            </button>
+          </div>
+        </form>
+      </section>
+      <aside class="inventory-page-card" aria-label="Recent stand sales">
+        <div class="card-heading">
+          <div>
+            <p class="admin-eyebrow">Recorded offline sales</p>
+            <h2>Recent Stand Sales</h2>
+          </div>
+        </div>
+        <ul class="movement-list">
+          {state.sales.map((s) => (
+            <li class="item-card">
+              <div class="item-card-top">
+                <strong>
+                  {new Date(s.soldAt).toISOString().slice(0, 10)} ·{" "}
+                  {s.channel.replaceAll("_", " ")}
+                </strong>
+                <span class="pill pill-danger">−{s.totalUnits}</span>
+              </div>
+              <div class="maker-card-badge">
+                <span class="pill">{s.source.replaceAll("_", " ")}</span>
+              </div>
+              <p class="muted maker-card-line">
+                {s.lines
+                  .map((l) => `${l.quantity}× ${l.title} · ${l.label}`)
+                  .join(" · ")}
+              </p>
+            </li>
+          ))}
+        </ul>
+        {!state.sales.length && (
+          <p class="muted">No stand sales recorded yet.</p>
+        )}
+      </aside>
+    </div>
+  )}
+
+  {view === "recipe" && (
+    <section
+      class="inventory-page-card maker-recipe"
+      aria-labelledby="maker-recipe-title"
+    >
+      <div class="card-heading">
+        <div>
+          <p class="admin-eyebrow">
+            Private formula · Separate from product editing
+          </p>
+          <h2 id="maker-recipe-title">05 / Formula &amp; Recipe</h2>
+        </div>
+        <span class="pill">Rev {recipe?.revision ?? 0}</span>
+      </div>
+      <p class="admin-notice">
+        {recipe
+          ? `${recipe.capacity.maxLoaves} whole loaves / ${recipe.capacity.maxBars} bars possible from current supplies.`
+          : "No recipe mapped yet. Add ingredients to connect production with raw supplies."}{" "}
+        Recipe weights never appear on the public product page.
+      </p>
+      <form data-maker-form="recipe" data-revision={recipe?.revision ?? 0}>
+        <div class="inventory-grid-wide">
+          <div>
+            <div class="form-2 keep-pair">
+              <label class="f">
+                <span>Bars per loaf</span>
+                <input
+                  name="yield"
+                  type="number"
+                  min="1"
+                  max="1000"
+                  value={recipe?.yieldBarsPerLoaf ?? 10}
+                  required
+                />
+              </label>
+              <label class="f">
+                <span>Standard bar (oz)</span>
+                <input
+                  name="standardBarOz"
+                  type="number"
+                  min="0.001"
+                  step="any"
+                  value={recipe?.standardBarOz ?? 4}
+                  required
+                />
+              </label>
+            </div>
+            <div class="item-card-list">
+              {state.supplies
+                .filter((s) => !s.archived)
+                .map((s) => {
+                  const ingredient = recipe?.ingredients.find(
+                    (i) => i.supplyKey === s.key,
+                  );
+                  return (
+                    <div class="item-card" data-recipe-supply={s.key}>
+                      <div class="item-card-top">
+                        <strong>{s.name}</strong>
+                        <span class="muted">
+                          {mass(s.onHandMg).main} on hand
+                        </span>
+                      </div>
+                      <div class="form-2 keep-pair">
+                        <label class="f">
+                          <span>{s.name} per loaf</span>
+                          <input
+                            name="quantity"
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={ingredient?.enteredQuantity ?? 0}
+                            required
+                          />
+                        </label>
+                        <label class="f">
+                          <span>{s.name} unit</span>
+                          <select name="unit">
+                            <option
+                              value="oz"
+                              selected={ingredient?.enteredUnit !== "g"}
+                            >
+                              oz
+                            </option>
+                            <option
+                              value="g"
+                              selected={ingredient?.enteredUnit === "g"}
+                            >
+                              g
+                            </option>
+                          </select>
+                        </label>
+                      </div>
+                      <p class="muted" data-recipe-breakdown></p>
+                    </div>
+                  );
+                })}
+            </div>
+            <label class="f">
+              <span>Private formula notes</span>
+              <textarea
+                name="notes"
+                maxlength="1000"
+              >{recipe?.notes ?? ""}</textarea>
+            </label>
+            <div class="form-2">
+              <button type="submit" class="btn">
+                Save private recipe
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                data-suggest-label
+              >
+                Suggest public label order
+              </button>
+            </div>
+            <p class="admin-notice" data-label-suggestion hidden></p>
+          </div>
+          <aside class="inventory-inspector">
+            <p class="admin-eyebrow">Variant scaling</p>
+            <h3>Bar equivalents</h3>
+            <p class="muted">
+              Use 1.0 for a standard bar, 10.0 for a whole loaf, or 0.5 for a
+              mini bar.
+            </p>
+            {state.variants
+              .filter((v) => v.productKey === productKey)
+              .map((v) => (
+                <label class="f">
+                  <span>{v.label} equivalent</span>
+                  <input
+                    data-equivalent-variant={v.key}
+                    type="number"
+                    min="0.001"
+                    max="1000"
+                    step="0.001"
+                    value={v.recipeBarEquivalent}
+                    required
+                  />
+                </label>
+              ))}
+            <a href="/inventory/supplies">Manage raw supplies →</a>
+          </aside>
+        </div>
+      </form>
+    </section>
+  )}
+
+  {view === "assistant" && (
+    <div class="inventory-grid-wide">
+      <section class="inventory-page-card">
+        <div class="card-heading">
+          <div>
+            <p class="admin-eyebrow">
+              Tell the workshop assistant what you made
+            </p>
+            <h2>Describe a Batch or New Soap</h2>
+          </div>
+        </div>
+        <p class="admin-notice">
+          {aiEnabled
+            ? "AI only extracts a draft. You review all fields, deterministic deductions, and confirm through the standard workspace."
+            : "AI is disabled until a provider is configured. Manual batches and product editing remain available."}
+        </p>
+        <form data-maker-form="assistant">
+          <label class="f">
+            <span>Draft type</span>
+            <select name="kind">
+              <option value="batch">Production batch</option>
+              <option value="product">New soap recipe</option>
+            </select>
+          </label>
+          <label class="f">
+            <span>What did you pour or create?</span>
+            <textarea
+              name="text"
+              rows="4"
+              maxlength="8000"
+              required
+              placeholder="I just made 10 loaves of The True Soap, 10 bars each"
+            ></textarea>
+          </label>
+          <button type="submit" class="btn maker-full" disabled={!aiEnabled}>
+            Generate Draft Preview
+          </button>
+        </form>
+      </section>
+      <aside
+        class="inventory-page-card"
+        aria-label="Draft and preview confirmation"
+      >
+        <div class="card-heading">
+          <div>
+            <p class="admin-eyebrow">Review before saving</p>
+            <h2>Draft &amp; Preview</h2>
+          </div>
+          <span class="pill">Human approval</span>
+        </div>
+        <div data-assistant-draft>
+          <p class="muted">
+            Nothing changes until you review the exact before → after counts and
+            confirm.
+          </p>
+        </div>
+      </aside>
+    </div>
+  )}
+
+  {view === "history" && (
+    <>
+      <nav class="segmented-nav" aria-label="Audit ledger type">
+        <a href="/inventory/history">Finished products</a>
+        <a href="/inventory/supplies/history" aria-current="page">
+          Raw supplies
+        </a>
+      </nav>
+      <ul class="movement-list">
+        {state.movements.map((m) => (
+          <li>
+            <strong>
+              {m.supplyName} · {m.deltaMg > 0 ? "+" : ""}
+              {mass(m.deltaMg).main} ({mass(m.deltaMg).sub})
+            </strong>
+            <span>Balance after: {mass(m.afterMg).main}</span>
+            <span>{m.reason}</span>
+            <small>{new Date(m.createdAt).toISOString()}</small>
+            {m.batchId && (
+              <a href={`/inventory/batches#batch-${m.batchId}`}>
+                Production batch →
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!state.movements.length && (
+        <p class="admin-notice">No supply movements have been recorded.</p>
+      )}
+    </>
+  )}
+</section>
+<script>
+  import "../../client/maker.ts";
+</script>
