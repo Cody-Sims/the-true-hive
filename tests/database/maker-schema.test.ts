@@ -240,7 +240,7 @@ test("curing changes preserve the immutable original production recipe and prove
       {
         recipe_snapshot: {},
         recipe_revision: 1,
-        loaves: 1,
+        loaves: "1.000",
         released_units: 9,
         discarded_units: 1,
       },
