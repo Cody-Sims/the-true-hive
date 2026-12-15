@@ -2008,3 +2008,311 @@ test("checkout.session.completed falls back to session.customer_email when custo
   );
   assert.equal(h.payments[0]!.receiptReference, "pi_offlineFixture");
 });
+
+test("discounted checkout creates deterministic single-use amount_off Stripe Coupon and passes discounts while keeping allow_promotion_codes false", async () => {
+  const h = harness();
+  h.stored.subtotalMinor = 3600;
+  h.stored.discountMinor = 1100;
+  h.stored.totalMinor = 2500;
+  h.stored.lines = [
+    {
+      variantKey: "soap-bar",
+      title: "Soap",
+      label: "Unscented",
+      quantity: 3,
+      priceMinor: 1200,
+    },
+  ];
+  h.current.amount_subtotal = 3600;
+  h.current.amount_total = 2500;
+  h.current.total_details = {
+    amount_discount: 1100,
+    amount_tax: 0,
+    amount_shipping: 0,
+  };
+  h.current.line_items!.data[0]!.quantity = 3;
+  h.current.line_items!.data[0]!.amount_subtotal = 3600;
+  h.current.line_items!.data[0]!.amount_discount = 1100;
+  h.current.line_items!.data[0]!.amount_total = 2500;
+  h.current.line_items!.data[0]!.price!.unit_amount = 1200;
+
+  const couponCreations: {
+    input: Stripe.CouponCreateParams;
+    options?: Stripe.RequestOptions | undefined;
+  }[] = [];
+  h.provider.coupons = {
+    async create(input, options) {
+      h.effects.push("coupon");
+      couponCreations.push({ input, options });
+      return {
+        id: "cpn_bundle_3for25",
+        object: "coupon",
+        livemode: false,
+        amount_off: input.amount_off ?? null,
+        currency: input.currency ?? null,
+        duration: input.duration ?? "once",
+        name: input.name ?? null,
+        valid: true,
+        metadata: input.metadata ?? {},
+      } as unknown as Stripe.Coupon;
+    },
+  };
+  h.persistence.reserveCheckout = async (_pool, input) => {
+    assert.equal(input.promoCode, "FIRST25");
+    h.effects.push("reserve");
+    return structuredClone(h.stored);
+  };
+
+  const discountedIntent = {
+    operationId: orderId,
+    lines: [{ variantKey: "soap-bar", quantity: 3 }],
+    promoCode: "  first25 ",
+  };
+  assert.deepEqual(await h.services.createCheckout(discountedIntent), {
+    checkoutUrl: h.current.url,
+  });
+  assert.deepEqual(h.effects.slice(0, 4), [
+    "reserve",
+    "coupon",
+    "create",
+    "attach",
+  ]);
+  assert.equal(couponCreations.length, 1);
+  assert.equal(
+    couponCreations[0]!.options?.idempotencyKey,
+    `${orderId}:coupon`,
+  );
+  assert.equal(couponCreations[0]!.input.amount_off, 1100);
+  assert.equal(couponCreations[0]!.input.currency, "usd");
+  assert.equal(couponCreations[0]!.input.duration, "once");
+  assert.deepEqual(couponCreations[0]!.input.metadata, {
+    app: "the-true-hive",
+    orderId,
+  });
+  assert.equal(h.creations[0]!.input.allow_promotion_codes, false);
+  assert.deepEqual(h.creations[0]!.input.discounts, [
+    { coupon: "cpn_bundle_3for25" },
+  ]);
+
+  // Webhook settles discounted session when session and line item discounts match order.discountMinor exactly.
+  h.current.status = "complete";
+  h.current.payment_status = "paid";
+  assert.deepEqual(
+    await h.webhook("checkout.session.completed", {
+      data: { object: h.current },
+    }),
+    { result: "paid" },
+  );
+  assert.equal(h.payments.length, 1);
+  assert.equal(h.payments[0]!.subtotalMinor, 3600);
+  assert.equal(h.payments[0]!.discountMinor, 1100);
+  assert.equal(h.payments[0]!.totalMinor, 2500);
+});
+
+test("discounted checkout with Stripe Tax verifies subtotal - discount + tax across multi-line prorated discounts", async () => {
+  const h = harness(taxConfig);
+  h.stored.subtotalMinor = 3400;
+  h.stored.discountMinor = 900;
+  h.stored.totalMinor = 2500;
+  h.stored.checkoutSessionId = sessionId;
+  h.stored.state = "open";
+  h.stored.lines = [
+    {
+      variantKey: "soap-a",
+      title: "True Soap",
+      label: "4 oz Bar",
+      quantity: 2,
+      priceMinor: 1200,
+    },
+    {
+      variantKey: "soap-b",
+      title: "Coconut Milk",
+      label: "4 oz Bar",
+      quantity: 1,
+      priceMinor: 1000,
+    },
+  ];
+  h.current.status = "complete";
+  h.current.payment_status = "paid";
+  h.current.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: "complete",
+  };
+  h.current.amount_subtotal = 3400;
+  h.current.amount_total = 2744;
+  h.current.total_details = {
+    amount_discount: 900,
+    amount_tax: 244,
+    amount_shipping: 0,
+  };
+  h.current.line_items!.data = [
+    {
+      id: "li_a",
+      object: "item",
+      currency: "usd",
+      quantity: 2,
+      amount_subtotal: 2400,
+      amount_discount: 635,
+      amount_tax: 172,
+      amount_total: 1937,
+      price: {
+        id: "price_a",
+        object: "price",
+        livemode: false,
+        currency: "usd",
+        unit_amount: 1200,
+        type: "one_time",
+        billing_scheme: "per_unit",
+        product: {
+          id: "prod_a",
+          object: "product",
+          livemode: false,
+          name: "True Soap — 4 oz Bar",
+          metadata: { app: "the-true-hive", variantKey: "soap-a" },
+        },
+      },
+    },
+    {
+      id: "li_b",
+      object: "item",
+      currency: "usd",
+      quantity: 1,
+      amount_subtotal: 1000,
+      amount_discount: 265,
+      amount_tax: 72,
+      amount_total: 807,
+      price: {
+        id: "price_b",
+        object: "price",
+        livemode: false,
+        currency: "usd",
+        unit_amount: 1000,
+        type: "one_time",
+        billing_scheme: "per_unit",
+        product: {
+          id: "prod_b",
+          object: "product",
+          livemode: false,
+          name: "Coconut Milk — 4 oz Bar",
+          metadata: { app: "the-true-hive", variantKey: "soap-b" },
+        },
+      },
+    },
+  ] as unknown as Stripe.LineItem[];
+
+  assert.deepEqual(
+    await h.webhook("checkout.session.completed", {
+      data: { object: h.current },
+    }),
+    { result: "paid" },
+  );
+  assert.equal(h.payments.length, 1);
+  assert.equal(h.payments[0]!.subtotalMinor, 3400);
+  assert.equal(h.payments[0]!.discountMinor, 900);
+  assert.equal(h.payments[0]!.taxMinor, 244);
+  assert.equal(h.payments[0]!.totalMinor, 2744);
+});
+
+test("tampered coupon, mismatched amount_discount, or unexpected line discount quarantines without payment", async () => {
+  // 1. Missing coupons provider when order has discountMinor > 0 quarantines instead of charging full price.
+  const noCoupons = harness();
+  noCoupons.stored.subtotalMinor = 1500;
+  noCoupons.stored.discountMinor = 300;
+  noCoupons.stored.totalMinor = 1200;
+  await assert.rejects(noCoupons.services.createCheckout(intent));
+  assert(noCoupons.effects.includes("quarantine"));
+  assert.equal(noCoupons.creations.length, 0);
+
+  // 2. Provider returns tampered coupon amount_off or wrong livemode -> quarantines before session create.
+  for (const badCoupon of [
+    { amount_off: 500 },
+    { livemode: true },
+    { currency: "eur" },
+    { duration: "forever" },
+    { valid: false },
+  ]) {
+    const bad = harness();
+    bad.stored.subtotalMinor = 1500;
+    bad.stored.discountMinor = 300;
+    bad.stored.totalMinor = 1200;
+    bad.provider.coupons = {
+      async create(input) {
+        return {
+          id: "cpn_bad",
+          object: "coupon",
+          livemode: false,
+          amount_off: input.amount_off ?? null,
+          currency: "usd",
+          duration: "once",
+          valid: true,
+          ...badCoupon,
+        } as unknown as Stripe.Coupon;
+      },
+    };
+    await assert.rejects(bad.services.createCheckout(intent));
+    assert(bad.effects.includes("quarantine"));
+    assert.equal(bad.creations.length, 0);
+  }
+
+  // 3. Webhook reports tampered session/line discount amounts -> quarantines strictly.
+  for (const mutate of [
+    // Session discount does not match reserved discountMinor (300 vs 400)
+    (s: Stripe.Checkout.Session) => {
+      s.total_details!.amount_discount = 400;
+      s.amount_total = 1100;
+      s.line_items!.data[0]!.amount_discount = 400;
+      s.line_items!.data[0]!.amount_total = 1100;
+    },
+    // Line discount sum disagrees with session amount_discount
+    (s: Stripe.Checkout.Session) => {
+      s.total_details!.amount_discount = 300;
+      s.amount_total = 1200;
+      s.line_items!.data[0]!.amount_discount = 250;
+      s.line_items!.data[0]!.amount_total = 1250;
+    },
+    // Line total disagrees with line subtotal - discount
+    (s: Stripe.Checkout.Session) => {
+      s.total_details!.amount_discount = 300;
+      s.amount_total = 1200;
+      s.line_items!.data[0]!.amount_discount = 300;
+      s.line_items!.data[0]!.amount_total = 1201;
+    },
+  ]) {
+    const tampered = harness();
+    tampered.stored.subtotalMinor = 1500;
+    tampered.stored.discountMinor = 300;
+    tampered.stored.totalMinor = 1200;
+    tampered.stored.checkoutSessionId = sessionId;
+    tampered.stored.state = "open";
+    tampered.current.status = "complete";
+    tampered.current.payment_status = "paid";
+    mutate(tampered.current);
+    assert.deepEqual(
+      await tampered.webhook("checkout.session.completed", {
+        data: { object: tampered.current },
+      }),
+      { result: "reconciliation_required" },
+    );
+    assert(tampered.effects.includes("quarantine"));
+    assert.equal(tampered.payments.length, 0);
+  }
+
+  // 4. Zero-discount order strictly rejects any non-zero line item discount.
+  const zeroDiscount = harness();
+  zeroDiscount.stored.checkoutSessionId = sessionId;
+  zeroDiscount.stored.state = "open";
+  zeroDiscount.current.status = "complete";
+  zeroDiscount.current.payment_status = "paid";
+  zeroDiscount.current.line_items!.data[0]!.amount_discount = 50;
+  zeroDiscount.current.line_items!.data[0]!.amount_total = 1450;
+  assert.deepEqual(
+    await zeroDiscount.webhook("checkout.session.completed", {
+      data: { object: zeroDiscount.current },
+    }),
+    { result: "reconciliation_required" },
+  );
+  assert(zeroDiscount.effects.includes("quarantine"));
+  assert.equal(zeroDiscount.payments.length, 0);
+});

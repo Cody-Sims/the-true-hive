@@ -11,6 +11,12 @@ import {
 
 export type CheckoutPhase =
   "idle" | "pending" | "uncertain" | "redirecting" | "blocked" | "closed";
+
+export interface CheckoutDiscountCodes {
+  promoCode?: string | undefined;
+  voucherCode?: string | undefined;
+}
+
 export interface CheckoutClientOptions {
   pendingStorage(): PendingStorage;
   request(body: string): Promise<Pick<Response, "ok" | "status" | "json">>;
@@ -20,8 +26,97 @@ export interface CheckoutClientOptions {
   mode?: CheckoutMode;
 }
 
+const PENDING_CODES_KEY = "true-hive-checkout-pending-codes";
+
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeDiscountCodes(
+  codes?: CheckoutDiscountCodes,
+): CheckoutDiscountCodes | null {
+  const promoCode = codes?.promoCode?.trim().toUpperCase() || undefined;
+  const voucherCode = codes?.voucherCode?.trim().toUpperCase() || undefined;
+  if (!promoCode && !voucherCode) return null;
+  return {
+    ...(promoCode ? { promoCode } : {}),
+    ...(voucherCode ? { voucherCode } : {}),
+  };
+}
+
+function buildCheckoutBody(
+  intent: PendingIntent,
+  codes: CheckoutDiscountCodes | null,
+): string {
+  if (!codes) return pendingBody(intent);
+  return JSON.stringify({
+    operationId: intent.operationId,
+    lines: intent.lines.map(({ variantKey, quantity }) => ({
+      variantKey,
+      quantity,
+    })),
+    ...(codes.promoCode ? { promoCode: codes.promoCode } : {}),
+    ...(codes.voucherCode ? { voucherCode: codes.voucherCode } : {}),
+  });
+}
+
+function readPendingCodes(
+  storage: () => PendingStorage,
+  operationId: string,
+): CheckoutDiscountCodes | null {
+  try {
+    const raw = storage().getItem(PENDING_CODES_KEY);
+    if (!raw || raw.length > 512) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      !record(parsed) ||
+      parsed["operationId"] !== operationId ||
+      Object.keys(parsed).some(
+        (key) => !["operationId", "promoCode", "voucherCode"].includes(key),
+      )
+    )
+      return null;
+    return normalizeDiscountCodes({
+      promoCode:
+        typeof parsed["promoCode"] === "string"
+          ? parsed["promoCode"]
+          : undefined,
+      voucherCode:
+        typeof parsed["voucherCode"] === "string"
+          ? parsed["voucherCode"]
+          : undefined,
+    });
+  } catch {
+    return null;
+  }
+}
+
+function writePendingCodes(
+  storage: () => PendingStorage,
+  operationId: string,
+  codes: CheckoutDiscountCodes | null,
+): void {
+  if (!codes) return;
+  try {
+    storage().setItem(
+      PENDING_CODES_KEY,
+      JSON.stringify({ operationId, ...codes }),
+    );
+  } catch {
+    // Best-effort companion metadata; primary pending intent storage governs safety.
+  }
+}
+
+function clearPendingCodes(
+  storage: () => PendingStorage,
+  hasCodes: boolean,
+): void {
+  if (!hasCodes) return;
+  try {
+    storage().removeItem(PENDING_CODES_KEY);
+  } catch {
+    // Ignored when primary pending intent cleanup succeeded.
+  }
 }
 
 function acknowledgedOutcome(
@@ -65,7 +160,10 @@ export function createCartCheckout(options: CheckoutClientOptions) {
   const recovered = readPendingIntent(options.pendingStorage);
   let intent: PendingIntent | null =
     recovered.kind === "pending" ? recovered.intent : null;
-  let body: string | null = intent ? pendingBody(intent) : null;
+  let codes: CheckoutDiscountCodes | null = intent
+    ? readPendingCodes(options.pendingStorage, intent.operationId)
+    : null;
+  let body: string | null = intent ? buildCheckoutBody(intent, codes) : null;
   let phase: CheckoutPhase =
     recovered.kind === "blocked" ? "blocked" : intent ? "uncertain" : "idle";
   let uncertain = recovered.kind === "pending";
@@ -86,6 +184,7 @@ export function createCartCheckout(options: CheckoutClientOptions) {
       state("blocked", blockedMessage);
       return;
     }
+    writePendingCodes(options.pendingStorage, intent.operationId, codes);
     state(
       "pending",
       live
@@ -108,8 +207,10 @@ export function createCartCheckout(options: CheckoutClientOptions) {
           state("blocked", blockedMessage);
           return;
         }
+        clearPendingCodes(options.pendingStorage, codes !== null);
         body = null;
         intent = null;
+        codes = null;
         const closed =
           response.status === 403 &&
           record(result) &&
@@ -135,8 +236,10 @@ export function createCartCheckout(options: CheckoutClientOptions) {
           state("blocked", blockedMessage);
           return;
         }
+        clearPendingCodes(options.pendingStorage, codes !== null);
         body = null;
         intent = null;
+        codes = null;
         uncertain = false;
         state(
           "idle",
@@ -167,6 +270,7 @@ export function createCartCheckout(options: CheckoutClientOptions) {
         state("blocked", blockedMessage);
         return;
       }
+      writePendingCodes(options.pendingStorage, intent.operationId, codes);
       state(
         "redirecting",
         live
@@ -201,7 +305,7 @@ export function createCartCheckout(options: CheckoutClientOptions) {
       if (phase === "uncertain") options.onState(phase, recoveryMessage);
       else if (phase === "blocked") options.onState(phase, blockedMessage);
     },
-    async start(lines: CartLine[]) {
+    async start(lines: CartLine[], discountCodes?: CheckoutDiscountCodes) {
       if (phase !== "idle" || !lines.length) return;
       intent = {
         operationId: options.operationId(),
@@ -210,7 +314,8 @@ export function createCartCheckout(options: CheckoutClientOptions) {
           quantity,
         })),
       };
-      body = pendingBody(intent);
+      codes = normalizeDiscountCodes(discountCodes);
+      body = buildCheckoutBody(intent, codes);
       await send();
     },
     async retry() {

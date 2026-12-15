@@ -24,6 +24,7 @@ import type {
   OrderReleaseResult,
   OrderSettlementHooks,
 } from "../../domain/commerce.ts";
+import type { QuoteLineInput } from "../../domain/promotions.ts";
 import {
   MAX_INTEGER,
   MIN_TEST_TOTAL_MINOR,
@@ -33,6 +34,11 @@ import {
   StoreClosedError,
   requestHash,
   validateCheckout,
+  validateFreeBarRedemption,
+  optionalPromoCode,
+  optionalVoucherCode,
+  optionalReferralCode,
+  sha256Hex,
   uuid,
   providerId,
   expiryDate,
@@ -46,6 +52,14 @@ import {
   validateDispute,
   validateOrderRelease,
 } from "./rules.ts";
+import { evaluateCheckoutQuoteWithClient } from "./promotions.ts";
+
+export interface ReserveCheckoutOptions {
+  promoCode?: string | null | undefined;
+  voucherCode?: string | null | undefined;
+  referralCode?: string | null | undefined;
+  customerEmailHash?: string | null | undefined;
+}
 
 interface OrderRow extends QueryResultRow {
   order_key: string;
@@ -72,6 +86,10 @@ interface OrderRow extends QueryResultRow {
   reconciliation_reason: string | null;
   buyer_hash: string | null;
   buyer_access_expires_at: Date | null;
+  customer_id: string | null;
+  applied_promotion_key: string | null;
+  applied_voucher_id: string | null;
+  applied_referral_code: string | null;
 }
 
 interface LineRow extends QueryResultRow {
@@ -292,6 +310,7 @@ export async function reserveCheckout(
   input: unknown,
   locationKey: string,
   buyerHash?: string,
+  options?: ReserveCheckoutOptions,
 ): Promise<CheckoutReservation> {
   if (
     buyerHash !== undefined &&
@@ -301,9 +320,29 @@ export async function reserveCheckout(
       "Browser checkout access could not be verified.",
     );
   const intent = validateCheckout(input, locationKey);
+  const promoCode =
+    options?.promoCode !== undefined
+      ? optionalPromoCode(options.promoCode)
+      : intent.promoCode;
+  const voucherCode =
+    options?.voucherCode !== undefined
+      ? optionalVoucherCode(options.voucherCode)
+      : intent.voucherCode;
+  const referralCode =
+    options?.referralCode !== undefined
+      ? optionalReferralCode(options.referralCode)
+      : intent.referralCode;
+  const customerEmailHash =
+    options?.customerEmailHash !== undefined &&
+    options.customerEmailHash !== null
+      ? sha256Hex(options.customerEmailHash)
+      : undefined;
   const hash = requestHash({
     locationKey: intent.locationKey,
     lines: intent.lines,
+    ...(promoCode !== undefined ? { promoCode } : {}),
+    ...(voucherCode !== undefined ? { voucherCode } : {}),
+    ...(referralCode !== undefined ? { referralCode } : {}),
   });
   return transaction(pool, async (client) => {
     await lockIdentity(client, intent.operationId);
@@ -348,9 +387,10 @@ export async function reserveCheckout(
           product_key: string;
           active: boolean;
           currency: string;
+          recipe_bar_equivalent: string | number | null;
         }
       >(
-        `SELECT variant_key,product_key,label,price_minor,active,currency FROM product_variants
+        `SELECT variant_key,product_key,label,price_minor,active,currency,recipe_bar_equivalent FROM product_variants
        WHERE variant_key=ANY($1::text[]) ORDER BY variant_key COLLATE "C" FOR UPDATE`,
         [keys],
       )
@@ -368,11 +408,17 @@ export async function reserveCheckout(
     )
       throw new OrderConflictError("The requested checkout is not available.");
     const eligible = (
-      await client.query<{ product_key: string; title: string }>(
-        "SELECT product_key,title FROM products WHERE product_key=ANY($1::text[]) AND published AND kind='active' AND NOT archived",
+      await client.query<{
+        product_key: string;
+        title: string;
+        category: string;
+        line_key: string | null;
+      }>(
+        "SELECT product_key,title,category,line_key FROM products WHERE product_key=ANY($1::text[]) AND published AND kind='active' AND NOT archived",
         [products],
       )
     ).rows;
+    const quoteLines: QuoteLineInput[] = [];
     const lines: AdminOrderLine[] = intent.lines.map((line) => {
       const variant = variants.find(
         (row) => row.variant_key === line.variantKey,
@@ -390,6 +436,20 @@ export async function reserveCheckout(
         throw new OrderConflictError(
           "The requested merchandise is not eligible for checkout.",
         );
+      const barEq =
+        variant.recipe_bar_equivalent === null
+          ? null
+          : Number(variant.recipe_bar_equivalent);
+      quoteLines.push({
+        variantKey: line.variantKey,
+        productKey: product.product_key,
+        category: product.category,
+        lineKey: product.line_key,
+        label: variant.label,
+        quantity: line.quantity,
+        priceMinor: variant.price_minor,
+        barEquivalent: barEq !== null && Number.isFinite(barEq) ? barEq : null,
+      });
       return {
         ...line,
         priceMinor: variant.price_minor,
@@ -401,12 +461,66 @@ export async function reserveCheckout(
       (sum, line) => sum + line.quantity * line.priceMinor,
       0,
     );
-    const discount = 0;
+    const resolvedQuote = await evaluateCheckoutQuoteWithClient(client, {
+      quoteLines,
+      code: promoCode,
+      voucherCode,
+      referralCode,
+      customerEmailHash,
+      buyerHash,
+      lockVoucher: true,
+    });
+    if (resolvedQuote.voucherRequestedUnavailable)
+      throw new OrderConflictError(
+        "The reward voucher is unavailable or expired.",
+      );
+    if (resolvedQuote.quote.standaloneFreeBarEligible)
+      throw new OrderConflictError(
+        "Use the free bar reward redemption flow for standalone $0 vouchers.",
+      );
+    const discount = resolvedQuote.quote.discountMinor;
     const total = subtotal - discount;
-    if (total < MIN_TEST_TOTAL_MINOR || total > MAX_TEST_TOTAL_MINOR)
+    if (
+      resolvedQuote.quote.subtotalMinor !== subtotal ||
+      resolvedQuote.quote.totalMinor !== total ||
+      total < MIN_TEST_TOTAL_MINOR ||
+      total > MAX_TEST_TOTAL_MINOR
+    )
       throw new OrderConflictError(
         "The checkout total is outside the supported USD test-payment range.",
       );
+    const appliedPromotionKey =
+      resolvedQuote.quote.appliedKind === "promotion"
+        ? resolvedQuote.quote.appliedKey
+        : null;
+    const appliedVoucherId =
+      resolvedQuote.quote.appliedKind === "voucher"
+        ? resolvedQuote.quote.appliedKey
+        : null;
+    const appliedReferralCode =
+      resolvedQuote.quote.appliedKind === "referral"
+        ? resolvedQuote.quote.appliedCode
+        : null;
+    const customerId =
+      appliedVoucherId && resolvedQuote.voucherRow
+        ? resolvedQuote.voucherRow.customerId
+        : null;
+    if (appliedVoucherId) {
+      const voucher = resolvedQuote.voucherRow;
+      if (
+        !voucher ||
+        voucher.voucherId !== appliedVoucherId ||
+        voucher.state !== "active" ||
+        voucher.reservedOrderKey !== null ||
+        voucher.redeemedOrderKey !== null ||
+        (voucher.expiresAt !== null &&
+          voucher.expiresAt.getTime() <= Date.now())
+      )
+        throw new OrderConflictError(
+          "The reward voucher is unavailable or expired.",
+        );
+      nextRevision(voucher.revision);
+    }
     const stocks = await lockStock(client, lines, intent.locationKey);
     for (const line of lines) {
       const stock = stocks.find((row) => row.variant_key === line.variantKey)!;
@@ -423,10 +537,12 @@ export async function reserveCheckout(
         `INSERT INTO orders (
            order_key,request_hash,location_key,
            subtotal_minor,discount_minor,tax_minor,total_minor,
-           checkout_expires_at,buyer_hash,buyer_access_expires_at
+           checkout_expires_at,buyer_hash,buyer_access_expires_at,
+           customer_id,applied_promotion_key,applied_voucher_id,applied_referral_code
          )
          VALUES ($1,$2,$3,$4,$5,0,$6,clock_timestamp() + interval '1 hour',$7,
-           CASE WHEN $7::text IS NULL THEN NULL ELSE CURRENT_TIMESTAMP + interval '720 hours' END)
+           CASE WHEN $7::text IS NULL THEN NULL ELSE CURRENT_TIMESTAMP + interval '720 hours' END,
+           $8,$9,$10,$11)
          RETURNING *`,
         [
           intent.operationId,
@@ -436,9 +552,31 @@ export async function reserveCheckout(
           discount,
           total,
           buyerHash ?? null,
+          customerId,
+          appliedPromotionKey,
+          appliedVoucherId,
+          appliedReferralCode,
         ],
       )
     ).rows[0]!;
+    if (appliedVoucherId) {
+      const voucherUpdate = await client.query(
+        `UPDATE reward_vouchers
+         SET state='reserved',
+             reserved_order_key=$2,
+             revision=revision+1,
+             updated_at=CURRENT_TIMESTAMP
+         WHERE voucher_id=$1
+           AND state='active'
+           AND reserved_order_key IS NULL
+           AND redeemed_order_key IS NULL`,
+        [appliedVoucherId, row.order_key],
+      );
+      if (voucherUpdate.rowCount !== 1)
+        throw new OrderConflictError(
+          "The reward voucher is no longer available.",
+        );
+    }
     for (const line of lines) {
       await client.query(
         "INSERT INTO order_lines (order_key,variant_key,quantity,price_minor,title,label) VALUES ($1,$2,$3,$4,$5,$6)",
@@ -640,6 +778,32 @@ export async function applyCheckoutPayment(
         );
         return "reconciliation_required";
       }
+      if (row.applied_voucher_id) {
+        const voucherRow = (
+          await client.query<{
+            voucher_id: string;
+            state: string;
+            reserved_order_key: string | null;
+            revision: number;
+          }>(
+            "SELECT voucher_id,state,reserved_order_key,revision FROM reward_vouchers WHERE voucher_id=$1 FOR UPDATE",
+            [row.applied_voucher_id],
+          )
+        ).rows[0];
+        if (
+          !voucherRow ||
+          voucherRow.state !== "reserved" ||
+          voucherRow.reserved_order_key !== row.order_key ||
+          voucherRow.revision >= MAX_INTEGER
+        ) {
+          await quarantine(
+            client,
+            row,
+            "The reserved reward voucher needs reconciliation.",
+          );
+          return "reconciliation_required";
+        }
+      }
       nextRevision(row.revision);
       for (const line of lines) {
         await client.query(
@@ -670,6 +834,30 @@ export async function applyCheckoutPayment(
           receipt.receiptReference ?? null,
         ],
       );
+      if (row.applied_voucher_id) {
+        await client.query(
+          `UPDATE reward_vouchers
+           SET state='redeemed',
+               redeemed_order_key=$2,
+               revision=revision+1,
+               updated_at=CURRENT_TIMESTAMP
+           WHERE voucher_id=$1
+             AND state='reserved'
+             AND reserved_order_key=$2`,
+          [row.applied_voucher_id, row.order_key],
+        );
+      }
+      if (row.applied_promotion_key) {
+        await client.query(
+          `UPDATE promotions
+           SET redemption_count=redemption_count+1,
+               revision=revision+1,
+               updated_at=CURRENT_TIMESTAMP
+           WHERE promo_key=$1
+             AND (max_redemptions IS NULL OR redemption_count < max_redemptions)`,
+          [row.applied_promotion_key],
+        );
+      }
       if (onOrderPaid) {
         await onOrderPaid(client, row.order_key, receipt.totalMinor);
       }
@@ -742,9 +930,239 @@ export async function releaseExpiredCheckout(
        updated_at=CURRENT_TIMESTAMP WHERE order_key=$1`,
         [row.order_key],
       );
+      if (row.applied_voucher_id) {
+        await client.query(
+          `UPDATE reward_vouchers
+           SET state='active',
+               reserved_order_key=NULL,
+               revision=revision+1,
+               updated_at=CURRENT_TIMESTAMP
+           WHERE voucher_id=$1
+             AND state='reserved'
+             AND reserved_order_key=$2`,
+          [row.applied_voucher_id, row.order_key],
+        );
+      }
       return "expired";
     },
   );
+}
+
+export async function createFreeBarRedemptionOrder(
+  pool: Pool,
+  input: {
+    operationId: string;
+    variantKey: string;
+    voucherCode: string;
+    locationKey: string;
+    buyerHash?: string | undefined;
+  },
+): Promise<{ order: AdminOrder; replayed: boolean }> {
+  const intent = validateFreeBarRedemption(input);
+  const hash = requestHash({
+    action: "free_bar_redemption",
+    locationKey: intent.locationKey,
+    variantKey: intent.variantKey,
+    voucherCode: intent.voucherCode,
+  });
+  return transaction(pool, async (client) => {
+    await lockIdentity(client, intent.operationId);
+    const old = await findOrder(client, intent.operationId, true);
+    if (old) {
+      if (
+        old.buyer_hash &&
+        (old.buyer_hash !== intent.buyerHash ||
+          !old.buyer_access_expires_at ||
+          old.buyer_access_expires_at.getTime() <= Date.now())
+      )
+        throw new OrderConflictError(
+          "This redemption requires its original authorized browser.",
+        );
+      if (old.request_hash !== hash)
+        throw new OrderConflictError(
+          "This operation ID was used for a different order.",
+        );
+      return { order: await adminOrder(client, old), replayed: true };
+    }
+
+    const settings = await client.query(
+      "SELECT purchases_enabled FROM storefront_settings WHERE id=1 FOR SHARE",
+    );
+    if (settings.rows[0]?.purchases_enabled !== true)
+      throw new StoreClosedError();
+
+    const productRow = (
+      await client.query<{
+        product_key: string;
+        title: string;
+        category: string;
+        published: boolean;
+        kind: string;
+        archived: boolean;
+      }>(
+        `SELECT p.product_key,p.title,p.category,p.published,p.kind,p.archived
+         FROM products p
+         WHERE p.product_key = (SELECT product_key FROM product_variants WHERE variant_key=$1)
+         FOR UPDATE`,
+        [intent.variantKey],
+      )
+    ).rows[0];
+    const variantRow = (
+      await client.query<{
+        variant_key: string;
+        product_key: string;
+        label: string;
+        price_minor: number | null;
+        active: boolean;
+        currency: string;
+      }>(
+        `SELECT variant_key,product_key,label,price_minor,active,currency
+         FROM product_variants
+         WHERE variant_key=$1
+         FOR UPDATE`,
+        [intent.variantKey],
+      )
+    ).rows[0];
+    const location = (
+      await client.query<{ active: boolean; pickup_enabled: boolean }>(
+        "SELECT active,pickup_enabled FROM inventory_locations WHERE location_key=$1 FOR UPDATE",
+        [intent.locationKey],
+      )
+    ).rows[0];
+    if (
+      !location?.active ||
+      !location.pickup_enabled ||
+      !productRow ||
+      !variantRow ||
+      !variantRow.active ||
+      variantRow.currency !== "USD" ||
+      !variantRow.price_minor ||
+      variantRow.price_minor < 1 ||
+      !productRow.published ||
+      productRow.kind !== "active" ||
+      productRow.archived ||
+      productRow.category !== "soap"
+    )
+      throw new OrderConflictError(
+        "The selected item is not eligible for free bar redemption.",
+      );
+
+    const voucher = (
+      await client.query<{
+        voucher_id: string;
+        customer_id: string;
+        kind: string;
+        max_value_minor: number | null;
+        state: string;
+        reserved_order_key: string | null;
+        redeemed_order_key: string | null;
+        expires_at: Date | null;
+        revision: number;
+      }>(
+        `SELECT voucher_id,customer_id,kind,max_value_minor,state,
+                reserved_order_key,redeemed_order_key,expires_at,revision
+         FROM reward_vouchers
+         WHERE code=$1
+         FOR UPDATE`,
+        [intent.voucherCode],
+      )
+    ).rows[0];
+    if (
+      !voucher ||
+      voucher.kind !== "free_bar" ||
+      voucher.state !== "active" ||
+      voucher.reserved_order_key !== null ||
+      voucher.redeemed_order_key !== null ||
+      (voucher.expires_at !== null &&
+        voucher.expires_at.getTime() <= Date.now()) ||
+      voucher.max_value_minor === null ||
+      variantRow.price_minor > voucher.max_value_minor
+    )
+      throw new OrderConflictError(
+        "The reward voucher is unavailable, expired, or does not cover this bar.",
+      );
+    nextRevision(voucher.revision);
+
+    const line: AdminOrderLine = {
+      variantKey: variantRow.variant_key,
+      quantity: 1,
+      priceMinor: variantRow.price_minor,
+      title: productRow.title,
+      label: variantRow.label,
+    };
+    const stocks = await lockStock(client, [line], intent.locationKey);
+    const stock = stocks[0]!;
+    if (
+      stock.on_hand - stock.held - stock.committed - stock.unavailable < 1 ||
+      stock.committed + 1 > MAX_INTEGER
+    )
+      throw new OrderConflictError(
+        "The requested item is currently out of stock.",
+      );
+
+    await client.query(
+      `UPDATE inventory_levels
+       SET committed=committed+1,revision=revision+1
+       WHERE variant_key=$1 AND location_key=$2`,
+      [line.variantKey, intent.locationKey],
+    );
+    const orderRow = (
+      await client.query<OrderRow>(
+        `INSERT INTO orders (
+           order_key,request_hash,location_key,state,
+           subtotal_minor,discount_minor,tax_minor,total_minor,
+           payment_channel,paid_at,
+           applied_voucher_id,customer_id,
+           buyer_hash,buyer_access_expires_at
+         )
+         VALUES (
+           $1,$2,$3,'paid',
+           $4,$4,0,0,
+           'reward_voucher',CURRENT_TIMESTAMP,
+           $5,$6,
+           $7,
+           CASE WHEN $7::text IS NULL THEN NULL ELSE CURRENT_TIMESTAMP + interval '720 hours' END
+         )
+         RETURNING *`,
+        [
+          intent.operationId,
+          hash,
+          intent.locationKey,
+          line.priceMinor,
+          voucher.voucher_id,
+          voucher.customer_id,
+          intent.buyerHash ?? null,
+        ],
+      )
+    ).rows[0]!;
+    await client.query(
+      "INSERT INTO order_lines (order_key,variant_key,quantity,price_minor,title,label) VALUES ($1,$2,1,$3,$4,$5)",
+      [
+        orderRow.order_key,
+        line.variantKey,
+        line.priceMinor,
+        line.title,
+        line.label,
+      ],
+    );
+    const voucherUpdate = await client.query(
+      `UPDATE reward_vouchers
+       SET state='redeemed',
+           redeemed_order_key=$2,
+           revision=revision+1,
+           updated_at=CURRENT_TIMESTAMP
+       WHERE voucher_id=$1
+         AND state='active'
+         AND reserved_order_key IS NULL
+         AND redeemed_order_key IS NULL`,
+      [voucher.voucher_id, orderRow.order_key],
+    );
+    if (voucherUpdate.rowCount !== 1)
+      throw new OrderConflictError(
+        "The reward voucher is no longer available.",
+      );
+    return { order: await adminOrder(client, orderRow), replayed: false };
+  });
 }
 
 async function wasReleased(
@@ -966,6 +1384,27 @@ export async function recordOrderPickup(
           "The paid inventory allocation needs reconciliation.",
         );
     }
+    let movementType:
+      "order_pickup" | "loyalty_redemption" | "referral_redemption" =
+      "order_pickup";
+    let voucherId: string | null = null;
+    if (row.payment_channel === "reward_voucher" || row.applied_voucher_id) {
+      voucherId = row.applied_voucher_id;
+      if (voucherId) {
+        const voucherSource = (
+          await client.query<{ source: string }>(
+            "SELECT source FROM reward_vouchers WHERE voucher_id=$1",
+            [voucherId],
+          )
+        ).rows[0]?.source;
+        movementType =
+          voucherSource === "referral_reward"
+            ? "referral_redemption"
+            : "loyalty_redemption";
+      } else {
+        movementType = "loyalty_redemption";
+      }
+    }
     const afterStocks = [];
     for (const line of before.lines) {
       const stock = stocks.find(
@@ -978,8 +1417,8 @@ export async function recordOrderPickup(
       );
       await client.query(
         `INSERT INTO inventory_movements (operation_id,variant_key,location_key,delta,actor_id,reason,
-         before_on_hand,after_on_hand,before_revision,after_revision)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+         before_on_hand,after_on_hand,before_revision,after_revision,movement_type,voucher_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
         [
           pickupMovementId(intent.operationId, line.variantKey),
           line.variantKey,
@@ -991,6 +1430,8 @@ export async function recordOrderPickup(
           stock.on_hand - line.quantity,
           stock.revision,
           stock.revision + 1,
+          movementType,
+          voucherId,
         ],
       );
       afterStocks.push({

@@ -16,12 +16,14 @@ import { markCheckoutActivity } from "../../server/commerce/reconcile-scheduler.
 import { requireBuyerMutation } from "../../server/pickup/access.ts";
 import { PickupError } from "../../server/pickup/rules.ts";
 import { pickupErrorResponse } from "../../server/pickup/http.ts";
+import { readVerifiedReferralCookie } from "../../server/commerce/promotions.ts";
 
 export interface CheckoutHttpDependencies {
   getConfig(): CheckoutConfig;
   readJsonBody(request: Request, maxBytes: number): Promise<unknown>;
   getServices(): Promise<Pick<CheckoutServices, "createCheckout">>;
   allowAttempt(): boolean;
+  readReferralCode?(request: Request): string | null;
 }
 
 export function createCheckoutAttemptLimiter(
@@ -91,9 +93,16 @@ export function createCheckoutHandler(dependencies: CheckoutHttpDependencies) {
         );
       }
       const buyer = requireBuyerMutation(request, config.siteOrigin);
-      const input = validateCheckoutIntent(
+      const parsed = validateCheckoutIntent(
         await dependencies.readJsonBody(request, CHECKOUT_JSON_LIMIT),
       );
+      const verifiedReferral = (
+        dependencies.readReferralCode ?? readVerifiedReferralCookie
+      )(request);
+      const input =
+        verifiedReferral && !parsed.referralCode
+          ? { ...parsed, referralCode: verifiedReferral }
+          : parsed;
       const services = await dependencies.getServices();
       markCheckoutActivity();
       const result = await services.createCheckout(input, buyer.hash);

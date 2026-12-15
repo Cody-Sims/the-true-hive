@@ -44,6 +44,12 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
       aria-busy="true"
     >
       <div data-cart-items-column>
+        <aside
+          class="cart-bundle-nudge"
+          data-cart-bundle-nudge
+          role="status"
+          hidden
+        ></aside>
         <ul
           class="cart-lines"
           data-cart-lines
@@ -72,9 +78,50 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
         <div id="pickup" tabindex="-1">
           <PickupLocation />
         </div>
-        <p class="cart-subtotal">
-          Subtotal: <strong data-cart-subtotal>Not yet verified</strong>
-        </p>
+        <details class="cart-promo" data-cart-promo>
+          <summary>Promo, referral, or free-bar code</summary>
+          <form class="cart-promo-form" data-cart-promo-form>
+            <label>
+              <span>Code</span>
+              <input
+                type="text"
+                name="code"
+                autocomplete="off"
+                spellcheck="false"
+                maxlength="32"
+                placeholder="e.g. FIRST25 or FREE-8N2P"
+                data-cart-promo-input
+              />
+            </label>
+            <div class="cart-promo-actions">
+              <button type="submit" class="button" data-cart-promo-apply>
+                Apply code
+              </button>
+              <button type="button" class="button" data-cart-promo-clear hidden>
+                Remove code
+              </button>
+            </div>
+          </form>
+          <p class="cart-promo-status" data-cart-promo-status role="status"></p>
+        </details>
+        <div class="cart-summary" data-cart-summary>
+          <p class="cart-subtotal">
+            Subtotal: <strong data-cart-subtotal>Not yet verified</strong>
+          </p>
+          <p class="cart-discount" data-cart-discount-row hidden>
+            Discount (<span data-cart-discount-label></span>):{" "}
+            <strong data-cart-discount></strong>
+          </p>
+          <p
+            class="cart-stacking-note"
+            data-cart-stacking-note
+            role="status"
+            hidden
+          ></p>
+          <p class="cart-total" data-cart-total-row hidden>
+            Total: <strong data-cart-total></strong>
+          </p>
+        </div>
         {paymentReady ? (
           <section
             class:list={[
@@ -90,6 +137,7 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
               class="button button-primary"
               type="button"
               data-cart-checkout
+              data-default-label={checkoutCopy.submitLabel}
               disabled
             >
               {checkoutCopy.submitLabel}
@@ -234,7 +282,73 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
     outline-offset: 3px;
   }
   .cart-page .cart-subtotal {
+    font-size: 1.15rem;
+    margin-block: 0.5rem;
+  }
+  .cart-page .cart-bundle-nudge {
+    padding: 0.85rem 1rem;
+    margin-block: 0 1rem;
+    border: 1px solid var(--forest);
+    border-radius: 0.75rem;
+    background: var(--paper);
+    font-weight: 600;
+  }
+  .cart-page .cart-promo {
+    margin-block: 1rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background: var(--paper);
+  }
+  .cart-page .cart-promo summary {
+    cursor: pointer;
+    font-weight: 600;
+    min-height: 2.75rem;
+    display: flex;
+    align-items: center;
+  }
+  .cart-page .cart-promo-form {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+  }
+  .cart-page .cart-promo-form label {
+    display: grid;
+    gap: 0.35rem;
+    font-weight: 600;
+  }
+  .cart-page .cart-promo-form input {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.65rem;
+    font: inherit;
+    text-transform: uppercase;
+    background: var(--white);
+    color: var(--forest);
+    border: 1px solid var(--forest);
+    border-radius: 0.35rem;
+  }
+  .cart-page .cart-promo-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .cart-page .cart-promo-status,
+  .cart-page .cart-stacking-note {
+    margin-block: 0.5rem 0;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .cart-page .cart-summary {
+    margin-block: 1rem;
+  }
+  .cart-page .cart-discount {
+    margin-block: 0.35rem;
+    color: var(--forest);
+  }
+  .cart-page .cart-total {
     font-size: 1.35rem;
+    margin-block: 0.5rem 0;
   }
   .cart-page .cart-issue {
     font-weight: 700;

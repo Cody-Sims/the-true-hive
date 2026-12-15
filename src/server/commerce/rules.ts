@@ -61,6 +61,72 @@ export interface CheckoutIntent {
   operationId: string;
   locationKey: string;
   lines: { variantKey: string; quantity: number }[];
+  promoCode?: string;
+  voucherCode?: string;
+  referralCode?: string;
+}
+
+const CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f\u2028\u2029]/;
+const PROMO_CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{2,31}$/;
+const VOUCHER_CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{3,39}$/;
+const REFERRAL_CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{3,31}$/;
+
+export function optionalPromoCode(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (
+    typeof value !== "string" ||
+    !value.isWellFormed() ||
+    CONTROL_CHAR_PATTERN.test(value)
+  )
+    throw new OrderInputError("Enter a valid promo code.");
+  const normalized = value.trim().toUpperCase();
+  if (!normalized) return undefined;
+  if (!PROMO_CODE_PATTERN.test(normalized))
+    throw new OrderInputError(
+      "Promo codes must be 3 to 32 uppercase letters, digits, or hyphens.",
+    );
+  return normalized;
+}
+
+export function optionalVoucherCode(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (
+    typeof value !== "string" ||
+    !value.isWellFormed() ||
+    CONTROL_CHAR_PATTERN.test(value)
+  )
+    throw new OrderInputError("Enter a valid voucher code.");
+  const normalized = value.trim().toUpperCase();
+  if (!normalized) return undefined;
+  if (!VOUCHER_CODE_PATTERN.test(normalized))
+    throw new OrderInputError(
+      "Voucher codes must be 4 to 40 uppercase letters, digits, or hyphens.",
+    );
+  return normalized;
+}
+
+export function optionalReferralCode(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (
+    typeof value !== "string" ||
+    !value.isWellFormed() ||
+    CONTROL_CHAR_PATTERN.test(value)
+  )
+    throw new OrderInputError("Enter a valid referral code.");
+  const normalized = value.trim().toUpperCase();
+  if (!normalized) return undefined;
+  if (!REFERRAL_CODE_PATTERN.test(normalized))
+    throw new OrderInputError(
+      "Referral codes must be 4 to 32 uppercase letters, digits, or hyphens.",
+    );
+  return normalized;
+}
+
+export function requiredVoucherCode(value: unknown): string {
+  const normalized = optionalVoucherCode(value);
+  if (!normalized)
+    throw new OrderInputError("A valid voucher code is required.");
+  return normalized;
 }
 
 export function validateCheckout(
@@ -89,7 +155,46 @@ export function validateCheckout(
   lines.sort((a, b) =>
     a.variantKey < b.variantKey ? -1 : a.variantKey > b.variantKey ? 1 : 0,
   );
-  return { operationId, locationKey: location, lines };
+  const promoCode = optionalPromoCode(value["promoCode"]);
+  const voucherCode = optionalVoucherCode(value["voucherCode"]);
+  const referralCode = optionalReferralCode(value["referralCode"]);
+  return {
+    operationId,
+    locationKey: location,
+    lines,
+    ...(promoCode !== undefined ? { promoCode } : {}),
+    ...(voucherCode !== undefined ? { voucherCode } : {}),
+    ...(referralCode !== undefined ? { referralCode } : {}),
+  };
+}
+
+export interface FreeBarRedemptionIntent {
+  operationId: string;
+  variantKey: string;
+  voucherCode: string;
+  locationKey: string;
+  buyerHash?: string;
+}
+
+export function validateFreeBarRedemption(
+  input: unknown,
+): FreeBarRedemptionIntent {
+  const value = record(input);
+  const operationId = uuid(value["operationId"]);
+  const variantKey = key(value["variantKey"]);
+  const voucherCode = requiredVoucherCode(value["voucherCode"]);
+  const locationKey = key(value["locationKey"]);
+  const buyerHash =
+    value["buyerHash"] === undefined || value["buyerHash"] === null
+      ? undefined
+      : sha256Hex(value["buyerHash"]);
+  return {
+    operationId,
+    variantKey,
+    voucherCode,
+    locationKey,
+    ...(buyerHash !== undefined ? { buyerHash } : {}),
+  };
 }
 
 export function providerId(value: unknown): string {

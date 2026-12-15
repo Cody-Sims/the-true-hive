@@ -1,0 +1,371 @@
+---
+import ReadState from "./ReadState.astro";
+import type { AdminPromotion } from "../../server/commerce/promotions.ts";
+import "../../styles/inventory-pages.css";
+
+interface Props {
+  promotions: AdminPromotion[] | null;
+}
+
+const { promotions } = Astro.props;
+const activeCount = (promotions ?? []).filter((promo) => promo.active).length;
+
+function formatUsd(minor: number): string {
+  return `$${(minor / 100).toFixed(2)}`;
+}
+
+function summarizePromotion(promo: AdminPromotion): string {
+  if (promo.kind === "percent_off" && promo.percentBps !== null) {
+    const pct = promo.percentBps / 100;
+    const label = Number.isInteger(pct)
+      ? `${pct}% off`
+      : `${pct.toFixed(2)}% off`;
+    return promo.maxDiscountMinor
+      ? `${label} (max ${formatUsd(promo.maxDiscountMinor)})`
+      : label;
+  }
+  if (promo.kind === "fixed_off" && promo.amountMinor !== null) {
+    return `${formatUsd(promo.amountMinor)} off`;
+  }
+  if (
+    promo.kind === "bundle_fixed_price" &&
+    promo.bundleQty !== null &&
+    promo.bundlePriceMinor !== null
+  ) {
+    return `${promo.bundleQty} for ${formatUsd(promo.bundlePriceMinor)}`;
+  }
+  return promo.kind;
+}
+---
+
+<section
+  class="inventory-page-card inventory-promotions-card"
+  aria-label="Promotions and bundles"
+  data-promotions-panel
+>
+  <header class="inventory-card-heading">
+    <div>
+      <p class="admin-eyebrow">Growth &amp; pricing</p>
+      <h2>Promotions &amp; bundles</h2>
+    </div>
+    <span class="inventory-state" data-promotions-active-count>
+      {promotions === null ? "Status unverified" : `${activeCount} active`}
+    </span>
+  </header>
+
+  <p class="inventory-promotions-intro">
+    Configure server-authoritative discount codes (such as <code>FIRST25</code>)
+    and automatic multi-bar bundles (such as <strong>3-for-$25</strong>). Only
+    one discount applies per checkout; exact single-use Stripe coupons are
+    created server-side.
+  </p>
+
+  <p
+    class="inventory-reconcile-status"
+    data-promotions-status
+    role="status"
+    tabindex="-1"
+  ></p>
+
+  {promotions === null ? (
+    <ReadState unavailable />
+  ) : (
+    <div class="inventory-promotions-list" data-promotions-list>
+      {promotions.length === 0 ? (
+        <p class="inventory-promotions-empty" data-promotions-empty>
+          No promotions saved yet. Use a preset or create a promotion below.
+        </p>
+      ) : (
+        <ul class="inventory-promotions-items">
+          {promotions.map((promo) => (
+            <li
+              class="inventory-promotion-row"
+              data-promotion-item={promo.promoKey}
+            >
+              <div class="inventory-promotion-meta">
+                <strong>{promo.title}</strong>
+                <span class="inventory-promotion-badges">
+                  <span class="inventory-state">
+                    {promo.code ? `Code: ${promo.code}` : "Auto-applied"}
+                  </span>
+                  <span class="inventory-state">
+                    {summarizePromotion(promo)}
+                  </span>
+                  {promo.eligibleCategory && (
+                    <span class="inventory-state">
+                      {promo.eligibleCategory}
+                    </span>
+                  )}
+                  {promo.firstOrderOnly && (
+                    <span class="inventory-state">First order only</span>
+                  )}
+                  <span class="inventory-state" data-promo-state-badge>
+                    {promo.active ? "Active" : "Paused"}
+                  </span>
+                </span>
+                <p class="inventory-promotion-details">
+                  Key: <code>{promo.promoKey}</code> · Redemptions:{" "}
+                  {promo.redemptionCount}
+                  {promo.maxRedemptions !== null
+                    ? ` / ${promo.maxRedemptions}`
+                    : " (no cap)"}{" "}
+                  · Revision {promo.revision}
+                </p>
+              </div>
+              <div class="inventory-promotion-actions">
+                <button
+                  type="button"
+                  data-promo-toggle
+                  data-promo-key={promo.promoKey}
+                  data-promo-revision={String(promo.revision)}
+                  data-promo-next-active={String(!promo.active)}
+                >
+                  {promo.active ? "Pause" : "Activate"}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )}
+
+  <div
+    class="inventory-promotions-presets"
+    aria-label="Quick promotion presets"
+  >
+    <button type="button" data-promo-preset="first25">
+      Preset: FIRST25 (25% off first bar)
+    </button>
+    <button type="button" data-promo-preset="bundle3for25">
+      Preset: 3-for-$25 Soap Bundle
+    </button>
+  </div>
+
+  <form
+    class="admin-form inventory-promotions-form"
+    data-promotions-create-form
+  >
+    <fieldset>
+      <legend>Create promotion or bundle</legend>
+      <div class="inventory-promotions-fields">
+        <label>
+          <span>Promotion key (lowercase slug)</span>
+          <input
+            type="text"
+            name="promoKey"
+            required
+            maxlength="80"
+            pattern="[a-z0-9][a-z0-9-]{0,79}"
+            placeholder="e.g. bundle-3-for-25"
+          />
+        </label>
+        <label>
+          <span>Display title</span>
+          <input
+            type="text"
+            name="title"
+            required
+            maxlength="160"
+            placeholder="e.g. 3-for-$25 Soap Bundle"
+          />
+        </label>
+        <label>
+          <span>Code (blank = auto-applied)</span>
+          <input
+            type="text"
+            name="code"
+            maxlength="32"
+            pattern="[A-Za-z0-9][A-Za-z0-9-]{2,31}"
+            placeholder="e.g. FIRST25"
+          />
+        </label>
+        <label>
+          <span>Discount kind</span>
+          <select name="kind" data-promo-kind-select>
+            <option value="percent_off">Percent off (percent_off)</option>
+            <option value="bundle_fixed_price">
+              Multi-item bundle (bundle_fixed_price)
+            </option>
+            <option value="fixed_off">Fixed cents off (fixed_off)</option>
+          </select>
+        </label>
+        <label data-promo-kind-field="percent_off">
+          <span>Percent (basis points, 2500 = 25%)</span>
+          <input
+            type="number"
+            name="percentBps"
+            min="1"
+            max="10000"
+            step="1"
+            value="2500"
+          />
+        </label>
+        <label data-promo-kind-field="fixed_off" hidden>
+          <span>Amount off (cents, e.g. 500 = $5.00)</span>
+          <input
+            type="number"
+            name="amountMinor"
+            min="1"
+            max="99999999"
+            step="1"
+            disabled
+          />
+        </label>
+        <label data-promo-kind-field="bundle_fixed_price" hidden>
+          <span>Bundle quantity (e.g. 3)</span>
+          <input
+            type="number"
+            name="bundleQty"
+            min="2"
+            max="50"
+            step="1"
+            disabled
+          />
+        </label>
+        <label data-promo-kind-field="bundle_fixed_price" hidden>
+          <span>Bundle price (cents, e.g. 2500 = $25.00)</span>
+          <input
+            type="number"
+            name="bundlePriceMinor"
+            min="50"
+            max="99999999"
+            step="1"
+            disabled
+          />
+        </label>
+        <label>
+          <span>Eligible category</span>
+          <select name="eligibleCategory">
+            <option value="soap">Soap</option>
+            <option value="">All categories</option>
+            <option value="honey">Honey</option>
+            <option value="candles">Candles</option>
+            <option value="gifts">Gifts</option>
+          </select>
+        </label>
+        <label>
+          <span>Max discount cap (cents, optional)</span>
+          <input
+            type="number"
+            name="maxDiscountMinor"
+            min="1"
+            max="99999999"
+            step="1"
+            placeholder="Optional"
+          />
+        </label>
+        <label>
+          <span>Max redemptions (optional)</span>
+          <input
+            type="number"
+            name="maxRedemptions"
+            min="1"
+            max="2147483647"
+            step="1"
+            placeholder="Unlimited"
+          />
+        </label>
+      </div>
+      <div class="inventory-promotions-checks">
+        <label class="admin-check">
+          <input type="checkbox" name="firstOrderOnly" /> First order only
+        </label>
+        <label class="admin-check">
+          <input type="checkbox" name="active" checked /> Active immediately
+        </label>
+      </div>
+    </fieldset>
+    <div class="inventory-form-actions">
+      <button type="submit" data-promotions-submit>
+        Create promotion
+      </button>
+    </div>
+  </form>
+</section>
+
+<script>
+  import "../../client/promotions-admin.ts";
+</script>
+
+<style is:global>
+  .inventory-promotions-card {
+    margin-top: 1.25rem;
+  }
+  .inventory-promotions-intro {
+    margin: 0 0 1rem;
+    color: var(--inventory-page-muted);
+    font-size: 0.9rem;
+  }
+  .inventory-promotions-items {
+    display: grid;
+    gap: 0.85rem;
+    margin: 0 0 1.25rem;
+    padding: 0;
+    list-style: none;
+  }
+  .inventory-promotion-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--inventory-page-line);
+    border-radius: 0.75rem;
+    background: #fafbf6;
+  }
+  .inventory-promotion-meta {
+    min-width: 0;
+    flex: 1 1 16rem;
+    display: grid;
+    gap: 0.4rem;
+  }
+  .inventory-promotion-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .inventory-promotion-details {
+    margin: 0;
+    color: var(--inventory-page-muted);
+    font-size: 0.8rem;
+  }
+  .inventory-promotions-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin: 1rem 0;
+  }
+  .inventory-promotions-form {
+    max-width: none;
+    margin: 0;
+  }
+  .inventory-promotions-form fieldset {
+    padding: 1rem;
+    background: #fafbf6;
+  }
+  .inventory-promotions-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: 0.85rem 1rem;
+  }
+  .inventory-promotions-fields label {
+    display: grid;
+    gap: 0.35rem;
+    min-width: 0;
+    font-size: 0.85rem;
+    font-weight: 650;
+  }
+  .inventory-promotions-fields input,
+  .inventory-promotions-fields select {
+    width: 100%;
+    min-width: 0;
+  }
+  .inventory-promotions-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.5rem;
+    margin-top: 0.85rem;
+  }
+</style>
