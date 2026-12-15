@@ -1048,6 +1048,21 @@ code {
   align-items: start;
 }
 
+.cart-split > *,
+.cart-split .card,
+.cart-split .card-tint,
+.cart-split .row-between > *,
+.cart-split .row-wrap > *,
+.cart-split select,
+.cart-split input[type="text"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cart-split .row-between {
+  flex-wrap: wrap;
+}
+
 @media (max-width: 880px) {
   .cart-split {
     grid-template-columns: minmax(0, 1fr);
