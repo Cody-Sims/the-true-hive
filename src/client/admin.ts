@@ -99,6 +99,12 @@ function serialize(form: HTMLFormElement, action: string): Payload {
         category: text(data, "category"),
         imageKey: text(data, "imageKey"),
         kind: text(data, "kind"),
+        ...(data.has("stripeTaxCode")
+          ? { stripeTaxCode: text(data, "stripeTaxCode") || null }
+          : {}),
+        ...(data.has("taxBehavior")
+          ? { taxBehavior: text(data, "taxBehavior") || null }
+          : {}),
       };
       const variants = [
         ...form.querySelectorAll<HTMLFieldSetElement>("[data-admin-variant]"),

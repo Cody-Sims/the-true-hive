@@ -316,7 +316,8 @@ test("the admin access guard accepts exact maker grants and rejects table and co
           public.valid_product_ingredients(jsonb),
           public.prevent_pickup_buyer_rebinding(),
           public.prevent_two_tier_history_changes(),
-          public.preserve_production_batch_provenance();
+          public.preserve_production_batch_provenance(),
+          public.preserve_order_reserved_totals();
       `);
     }
     await operator

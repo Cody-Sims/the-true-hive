@@ -432,7 +432,7 @@ test("hasPendingCheckoutWork and countOrderAlerts query safe bounded aggregates"
   );
   assert.match(
     queries[1]!,
-    /SELECT count\(\*\)::int AS total FROM orders WHERE state = 'reconciliation_required'/,
+    /SELECT count\(\*\)::int AS total FROM orders WHERE state = 'reconciliation_required' OR dispute_state = 'needs_response'/,
   );
 });
 

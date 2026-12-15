@@ -73,7 +73,7 @@ export async function countOrderAlerts(
   pool: Pick<Pool, "query">,
 ): Promise<number> {
   const result = await pool.query<{ total: number }>(
-    "SELECT count(*)::int AS total FROM orders WHERE state = 'reconciliation_required'",
+    "SELECT count(*)::int AS total FROM orders WHERE state = 'reconciliation_required' OR dispute_state = 'needs_response'",
   );
   const total = Number(result.rows[0]?.total ?? 0);
   return Number.isSafeInteger(total) && total > 0 ? total : 0;
