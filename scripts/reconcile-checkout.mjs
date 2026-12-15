@@ -6,7 +6,7 @@ import {
   createStripeProvider,
 } from "../src/server/commerce/stripe.ts";
 
-/** @param {import("../src/server/commerce/config.ts").StripeTestConfig} config */
+/** @param {import("../src/server/commerce/config.ts").StripeCheckoutConfig} config */
 async function openRuntime(config) {
   const [persistence, { getAdminPool }] = await Promise.all([
     import("../src/server/commerce/orders.ts"),
@@ -25,12 +25,12 @@ async function openRuntime(config) {
 }
 
 /**
- * @param {{ environment?: NodeJS.ProcessEnv, openRuntime?: (config: import("../src/server/commerce/config.ts").StripeTestConfig) => Promise<{ services: Pick<import("../src/server/commerce/stripe.ts").CheckoutServices, "reconcilePending">, close: () => Promise<void> }> }} [options]
+ * @param {{ environment?: NodeJS.ProcessEnv, openRuntime?: (config: import("../src/server/commerce/config.ts").StripeCheckoutConfig) => Promise<{ services: Pick<import("../src/server/commerce/stripe.ts").CheckoutServices, "reconcilePending">, close: () => Promise<void> }> }} [options]
  */
 export async function runCheckoutReconciliation(options = {}) {
   const environment = options.environment ?? process.env;
   const config = readCheckoutConfig(environment);
-  if (config.mode !== "stripe-test") {
+  if (config.mode !== "stripe-test" && config.mode !== "stripe-live") {
     throw new Error("Checkout reconciliation is not configured.");
   }
   const value = environment["RECONCILE_CHECKOUT_LIMIT"] ?? "25";

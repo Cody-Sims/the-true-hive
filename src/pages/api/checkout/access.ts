@@ -23,11 +23,11 @@ export function createCheckoutAccessHandler(
   return async (request: Request): Promise<Response> => {
     try {
       const config = dependencies.getConfig();
-      if (config.mode !== "stripe-test")
+      if (config.mode !== "stripe-test" && config.mode !== "stripe-live")
         throw new PickupError(
           503,
           "CHECKOUT_DISABLED",
-          "Test checkout is disabled.",
+          "Checkout is disabled.",
         );
       if (!dependencies.allowAttempt())
         throw new PickupError(

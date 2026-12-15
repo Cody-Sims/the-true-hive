@@ -57,11 +57,11 @@ export function createCheckoutHandler(dependencies: CheckoutHttpDependencies) {
   return async (request: Request): Promise<Response> => {
     try {
       const config = dependencies.getConfig();
-      if (config.mode !== "stripe-test") {
+      if (config.mode !== "stripe-test" && config.mode !== "stripe-live") {
         throw new CheckoutBoundaryError(
           "CHECKOUT_DISABLED",
           503,
-          "Test checkout is disabled.",
+          "Checkout is disabled.",
         );
       }
       if (

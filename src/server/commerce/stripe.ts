@@ -7,7 +7,7 @@ import type {
   CheckoutExpiry,
   CheckoutSettlement,
 } from "../../domain/commerce.ts";
-import { readCheckoutConfig, type StripeTestConfig } from "./config.ts";
+import { readCheckoutConfig, type StripeCheckoutConfig } from "./config.ts";
 import {
   isRecordKey,
   InventoryInputError,
@@ -46,7 +46,7 @@ function unavailable() {
   return new CheckoutBoundaryError(
     "CHECKOUT_UNAVAILABLE",
     503,
-    "Test checkout is unavailable. Retry the same intent or contact the operator.",
+    "Checkout is unavailable. Retry the same intent or contact the operator.",
   );
 }
 
@@ -109,7 +109,7 @@ export function checkoutErrorResponse(error: unknown): Response {
       {
         error: {
           code: "CHECKOUT_UNAVAILABLE",
-          message: "Test checkout cannot be completed.",
+          message: "Checkout cannot be completed.",
         },
       },
       status,
@@ -201,7 +201,7 @@ export interface CheckoutProvider {
 }
 
 export interface CheckoutDependencies {
-  config: StripeTestConfig;
+  config: StripeCheckoutConfig;
   provider: CheckoutProvider;
   persistence: CheckoutPersistence;
   pool: Pool;
@@ -268,10 +268,14 @@ export function validateCheckoutIntent(input: unknown): CheckoutIntent {
   };
 }
 
-function validSessionId(value: unknown): value is string {
-  return (
-    typeof value === "string" && /^cs_test_[a-zA-Z0-9_]{1,240}$/.test(value)
-  );
+function validSessionId(
+  value: unknown,
+  expectedLivemode: boolean,
+): value is string {
+  const pattern = expectedLivemode
+    ? /^cs_live_[a-zA-Z0-9_]{1,240}$/
+    : /^cs_test_[a-zA-Z0-9_]{1,240}$/;
+  return typeof value === "string" && pattern.test(value);
 }
 
 function lineName(line: CheckoutReservation["lines"][number]) {
@@ -323,13 +327,14 @@ function validSession(
   session: Stripe.Checkout.Session,
   order: CheckoutReservation,
   expectedId: string,
+  expectedLivemode: boolean,
 ): boolean {
   return (
     validReservation(order) &&
-    validSessionId(session.id) &&
+    validSessionId(session.id, expectedLivemode) &&
     session.id === expectedId &&
     session.object === "checkout.session" &&
-    session.livemode === false &&
+    session.livemode === expectedLivemode &&
     session.mode === "payment" &&
     session.client_reference_id === order.id &&
     session.metadata?.["app"] === "the-true-hive" &&
@@ -352,6 +357,7 @@ function validSession(
 function validLines(
   session: Stripe.Checkout.Session,
   order: CheckoutReservation,
+  expectedLivemode: boolean,
 ): boolean {
   const items = session.line_items;
   if (
@@ -373,10 +379,10 @@ function validLines(
       typeof variantKey === "string" ? expected.get(variantKey) : undefined;
     if (
       !line ||
-      product.livemode !== false ||
+      product.livemode !== expectedLivemode ||
       metadata?.["app"] !== "the-true-hive" ||
       product.name !== lineName(line) ||
-      price.livemode !== false ||
+      price.livemode !== expectedLivemode ||
       price.currency !== "usd" ||
       price.unit_amount !== line.priceMinor ||
       price.type !== "one_time" ||
@@ -415,6 +421,10 @@ function checkoutUrl(session: Stripe.Checkout.Session): string | null {
 
 export function createCheckoutServices(dependencies: CheckoutDependencies) {
   const { config, provider, persistence, pool } = dependencies;
+  if (config.mode !== "stripe-test" && config.mode !== "stripe-live") {
+    throw new ConfigurationError("Unsupported checkout mode.");
+  }
+  const expectedLivemode = config.mode === "stripe-live";
   const now = dependencies.now ?? Date.now;
 
   async function quarantine(order: CheckoutReservation, reason: string) {
@@ -423,7 +433,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
   }
 
   async function retrieve(order: CheckoutReservation) {
-    if (!validSessionId(order.checkoutSessionId)) return null;
+    if (!validSessionId(order.checkoutSessionId, expectedLivemode)) return null;
     const session = await provider.checkout.sessions.retrieve(
       order.checkoutSessionId,
       {
@@ -448,8 +458,13 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
     eventId: string,
   ) {
     if (
-      !validSession(session, order, order.checkoutSessionId ?? "") ||
-      !validLines(session, order)
+      !validSession(
+        session,
+        order,
+        order.checkoutSessionId ?? "",
+        expectedLivemode,
+      ) ||
+      !validLines(session, order, expectedLivemode)
     ) {
       return quarantine(order, "checkout_session_mismatch");
     }
@@ -459,7 +474,9 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
       if (
         !paymentIntentId ||
         !/^pi_[a-zA-Z0-9_]{1,240}$/.test(paymentIntentId) ||
-        (intent && typeof intent !== "string" && intent.livemode !== false)
+        (intent &&
+          typeof intent !== "string" &&
+          intent.livemode !== expectedLivemode)
       )
         return quarantine(order, "checkout_payment_mismatch");
       const result = await persistence.applyCheckoutPayment(pool, {
@@ -541,8 +558,13 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
           const existing = await retrieve(order);
           if (
             !existing ||
-            !validSession(existing, order, order.checkoutSessionId) ||
-            !validLines(existing, order) ||
+            !validSession(
+              existing,
+              order,
+              order.checkoutSessionId,
+              expectedLivemode,
+            ) ||
+            !validLines(existing, order, expectedLivemode) ||
             existing.status !== "open" ||
             existing.payment_status !== "unpaid" ||
             existing.expires_at <= now() / 1000 ||
@@ -599,7 +621,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
         );
         reason = "checkout_create_mismatch";
         if (
-          !validSession(session, order, session.id) ||
+          !validSession(session, order, session.id, expectedLivemode) ||
           session.status !== "open" ||
           session.payment_status !== "unpaid" ||
           !checkoutUrl(session)
@@ -656,11 +678,13 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
           event.type,
         )
       ) {
-        if (event.livemode !== false) {
+        if (event.livemode !== expectedLivemode) {
           throw new CheckoutBoundaryError(
             "INVALID_MODE",
             400,
-            "Only Stripe test-mode events are accepted.",
+            expectedLivemode
+              ? "Only Stripe live-mode events are accepted."
+              : "Only Stripe test-mode events are accepted.",
           );
         }
         return { result: "ignored" };
@@ -681,7 +705,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
           order.checkoutSessionId ??
           (typeof object?.["id"] === "string" ? object["id"] : "");
         if (
-          event.livemode !== false ||
+          event.livemode !== expectedLivemode ||
           event.account ||
           event.context ||
           event.api_version !== STRIPE_API_VERSION ||
@@ -690,6 +714,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
             object as unknown as Stripe.Checkout.Session,
             order,
             sessionId,
+            expectedLivemode,
           )
         )
           return await quarantine(order, "checkout_event_association_mismatch");
@@ -701,8 +726,8 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
           return await quarantine(order, "checkout_session_unknown");
         if (!order.checkoutSessionId) {
           if (
-            !validSession(session, order, sessionId) ||
-            !validLines(session, order)
+            !validSession(session, order, sessionId, expectedLivemode) ||
+            !validLines(session, order, expectedLivemode)
           )
             return await quarantine(order, "checkout_session_mismatch");
           order = await persistence.recoverCheckoutSession(
@@ -747,8 +772,13 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
             continue;
           }
           if (
-            !validSession(session, order, order.checkoutSessionId ?? "") ||
-            !validLines(session, order)
+            !validSession(
+              session,
+              order,
+              order.checkoutSessionId ?? "",
+              expectedLivemode,
+            ) ||
+            !validLines(session, order, expectedLivemode)
           ) {
             await quarantine(order, "checkout_session_mismatch");
             summary.quarantined++;
@@ -795,7 +825,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
 
 export type CheckoutServices = ReturnType<typeof createCheckoutServices>;
 
-export function createStripeProvider(config: StripeTestConfig): Stripe {
+export function createStripeProvider(config: StripeCheckoutConfig): Stripe {
   return new Stripe(config.secretKey, {
     apiVersion: STRIPE_API_VERSION,
     timeout: 5_000,
@@ -806,7 +836,8 @@ export function createStripeProvider(config: StripeTestConfig): Stripe {
 
 export async function getCheckoutServices(): Promise<CheckoutServices> {
   const config = readCheckoutConfig();
-  if (config.mode !== "stripe-test") throw unavailable();
+  if (config.mode !== "stripe-test" && config.mode !== "stripe-live")
+    throw unavailable();
   const [persistence, { getAdminPool }] = await Promise.all([
     import("./orders.ts"),
     import("../admin/pool.ts"),
