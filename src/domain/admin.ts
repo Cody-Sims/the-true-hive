@@ -156,6 +156,7 @@ export interface AdminMovement {
   delta: number;
   actorId: string;
   reason: string;
+  movementType?: string;
   beforeOnHand: number;
   onHand: number;
   createdAt: string;
