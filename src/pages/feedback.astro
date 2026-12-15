@@ -1,0 +1,429 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+import { readConfig } from "../server/config.ts";
+import { getCatalog } from "../server/catalog.ts";
+import { getAdminPool } from "../server/admin/pool.ts";
+import {
+  lookupPublicSampleByCode,
+  type PublicSampleMetadata,
+} from "../server/growth/sampling.ts";
+import { SamplingInputError, validateSampleCode } from "../domain/sampling.ts";
+import type { Product } from "../domain/catalog.ts";
+import "../styles/feedback.css";
+
+const rawSampleParam = Astro.url.searchParams.get("s")?.trim() ?? "";
+if (rawSampleParam) {
+  Astro.response.headers.set("Referrer-Policy", "no-referrer");
+}
+
+let prefilledSample: PublicSampleMetadata | null = null;
+let sampleLookupNotice: string | null = null;
+
+if (rawSampleParam) {
+  let validCode: string | null = null;
+  try {
+    validCode = validateSampleCode(rawSampleParam);
+  } catch (error) {
+    if (error instanceof SamplingInputError) {
+      sampleLookupNotice =
+        "That sample card code format wasn't recognized. You can still pick your soap below.";
+    }
+  }
+  if (validCode) {
+    try {
+      prefilledSample = await lookupPublicSampleByCode(
+        getAdminPool(),
+        validCode,
+      );
+      if (!prefilledSample) {
+        sampleLookupNotice =
+          "We couldn't find that sample card code. Double-check the card or select your soap below.";
+      }
+    } catch {
+      sampleLookupNotice =
+        "Sample card lookup is temporarily unavailable. You can still select your soap below.";
+    }
+  }
+}
+
+let catalogSoaps: Product[] = [];
+try {
+  const catalog = await getCatalog(readConfig());
+  const activeSoaps = catalog.products.filter(
+    (p) => p.category === "soap" && p.kind === "active",
+  );
+  catalogSoaps =
+    activeSoaps.length > 0
+      ? activeSoaps
+      : catalog.products.filter((p) => p.category === "soap");
+} catch {
+  catalogSoaps = [];
+}
+
+const catalogSelectionData = catalogSoaps.map((product) => ({
+  key: product.key,
+  title: product.title,
+  variants: product.variants.map((variant) => ({
+    key: variant.key,
+    label: variant.label,
+  })),
+}));
+
+const initialProduct = catalogSoaps[0] ?? null;
+
+const washOptions = [
+  ["direct_skin", "Direct on skin"],
+  ["washcloth_rag", "Washcloth / rag"],
+  ["loofah_sponge", "Loofah / sponge"],
+  ["hand_wash", "Hand wash"],
+  ["mixed", "Mixed"],
+] as const;
+
+const storageOptions = [
+  ["draining_dish", "Draining dish"],
+  ["wet_ledge", "Wet shower ledge"],
+  ["sink_edge", "Sink edge"],
+  ["other", "Other"],
+] as const;
+
+const ratingFields = [
+  ["comfortScore", "Skin comfort & gentleness (1 = rough, 10 = great)"],
+  ["latherScore", "Lather richness (1 = thin, 10 = plush)"],
+  ["scentScore", "Scent strength (1 = faint, 10 = bold)"],
+  [
+    "overallScore",
+    "Overall satisfaction (1–10 — every honest rating earns the same progress)",
+  ],
+] as const;
+
+const ratingValues = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+const prefilledLabel = prefilledSample
+  ? `${prefilledSample.productTitle}${prefilledSample.scentLabel ? ` — ${prefilledSample.scentLabel}` : ""} · ${prefilledSample.variantLabel}`
+  : "";
+---
+
+<SiteLayout
+  title="60-Second Soap Feedback"
+  description="Tell us how your True Hive small-batch soap bar held up in everyday use."
+  path="/feedback"
+  noIndex={Boolean(rawSampleParam)}
+>
+  <section class="feedback-page" aria-labelledby="feedback-heading">
+    <div class="feedback-shell">
+      <header class="feedback-hero">
+        <p class="eyebrow">Small-Batch Bar Longevity &amp; Comfort</p>
+        <h1 id="feedback-heading">60-Second Soap Feedback</h1>
+        <p class="feedback-lead">
+          Tell us how this bar lasted in your real shower or sink. Honest notes
+          help us tune curing time, hardness, and lather for every batch.
+        </p>
+      </header>
+
+      {sampleLookupNotice && (
+        <div class="feedback-notice" role="status">
+          {sampleLookupNotice}
+        </div>
+      )}
+
+      {prefilledSample?.alreadySubmitted && (
+        <div class="feedback-notice" role="status">
+          Feedback for sample card <strong>{prefilledSample.sampleCode}</strong>{" "}
+          has already been recorded — thank you for testing this bar!
+        </div>
+      )}
+
+      <div
+        class="feedback-notice feedback-notice-error"
+        role="alert"
+        tabindex="-1"
+        data-feedback-error
+        hidden
+      ></div>
+
+      <section
+        class="feedback-card"
+        aria-labelledby="feedback-receipt-heading"
+        data-feedback-receipt
+        hidden
+      >
+        <div class="feedback-receipt-header">
+          <span
+            class="feedback-bar-pill-badge"
+            data-receipt-bonus-badge
+            hidden
+          ></span>
+          <span class="feedback-field-help" data-receipt-balance hidden></span>
+        </div>
+        <h2 id="feedback-receipt-heading" tabindex="-1">
+          Thank you for your honest feedback
+        </h2>
+        <p data-receipt-summary>
+          Your longevity notes have been saved to our small-batch studio ledger.
+        </p>
+
+        <div data-receipt-referral-block hidden>
+          <h3>Share The True Hive with friends</h3>
+          <p class="feedback-field-help">
+            Disclosure: Friends get 25% off their first bar — and you earn a
+            free bar when they order.
+          </p>
+          <div class="feedback-share-box">
+            <code data-receipt-referral-url></code>
+            <button type="button" class="feedback-copy-btn" data-copy-referral>
+              Copy link
+            </button>
+          </div>
+          <p
+            class="feedback-copy-status"
+            role="status"
+            aria-live="polite"
+            data-copy-status
+          ></p>
+        </div>
+
+        <p>
+          <a class="button" href="/goods">
+            Explore small-batch soaps
+          </a>
+        </p>
+      </section>
+
+      <form
+        class="feedback-card"
+        method="post"
+        action="/api/feedback"
+        data-feedback-form
+        data-feedback-catalog={JSON.stringify(catalogSelectionData)}
+        hidden={Boolean(prefilledSample?.alreadySubmitted)}
+      >
+        {prefilledSample ? (
+          <div class="feedback-bar-pill" data-prefilled-sample>
+            <div>
+              <p class="eyebrow">Verified Sample Card</p>
+              <p class="feedback-bar-pill-title">{prefilledLabel}</p>
+            </div>
+            <span class="feedback-bar-pill-badge">
+              {prefilledSample.sampleCode}
+            </span>
+            <input
+              type="hidden"
+              name="sampleCode"
+              value={prefilledSample.sampleCode}
+            />
+            <input
+              type="hidden"
+              name="productKey"
+              value={prefilledSample.productKey}
+            />
+            <input
+              type="hidden"
+              name="variantKey"
+              value={prefilledSample.variantKey}
+            />
+            <input type="hidden" name="receivedFreeSample" value="true" />
+          </div>
+        ) : (
+          <div class="feedback-grid-2">
+            <div class="feedback-field">
+              <label for="fb-product">Which soap did you use?</label>
+              <select id="fb-product" name="productKey" required>
+                {catalogSoaps.length > 0 ? (
+                  catalogSoaps.map((soap) => (
+                    <option value={soap.key}>{soap.title}</option>
+                  ))
+                ) : (
+                  <option value="">No active soaps available right now</option>
+                )}
+              </select>
+            </div>
+            <div class="feedback-field">
+              <label for="fb-variant">Format (optional)</label>
+              <select id="fb-variant" name="variantKey">
+                <option value="">Any format</option>
+                {(initialProduct?.variants ?? []).map((variant) => (
+                  <option value={variant.key}>{variant.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
+        <fieldset class="feedback-fieldset">
+          <legend>1. How did you use the bar?</legend>
+          <div class="feedback-pill-group">
+            {washOptions.map(([value, label]) => (
+              <label class="feedback-pill">
+                <input type="radio" name="washMethod" value={value} required />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div class="feedback-grid-2">
+          <div class="feedback-field">
+            <label for="fb-days">2. How many days did it last?</label>
+            <input
+              id="fb-days"
+              name="daysLasted"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max="365"
+              step="1"
+              placeholder="e.g. 28"
+              required
+            />
+          </div>
+          <div class="feedback-field">
+            <label for="fb-washes">Estimated washes</label>
+            <input
+              id="fb-washes"
+              name="washesLasted"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max="1000"
+              step="1"
+              placeholder="e.g. 35"
+              required
+            />
+          </div>
+        </div>
+
+        <fieldset class="feedback-fieldset">
+          <legend>3. Where did the bar rest between uses?</legend>
+          <div class="feedback-pill-group">
+            {storageOptions.map(([value, label]) => (
+              <label class="feedback-pill">
+                <input
+                  type="radio"
+                  name="storageMethod"
+                  value={value}
+                  required
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        {ratingFields.map(([name, legend], index) => (
+          <fieldset class="feedback-fieldset">
+            <legend>
+              {index + 4}. {legend}
+            </legend>
+            <div class="feedback-rating-group">
+              {ratingValues.map((score) => (
+                <label class="feedback-rating-cell">
+                  <input
+                    type="radio"
+                    name={name}
+                    value={String(score)}
+                    required
+                  />
+                  <span>{score}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ))}
+
+        <fieldset class="feedback-fieldset">
+          <legend>8. Would you buy or recommend this bar?</legend>
+          <div class="feedback-pill-group">
+            <label class="feedback-pill">
+              <input type="radio" name="wouldBuy" value="yes" required />
+              <span>Yes</span>
+            </label>
+            <label class="feedback-pill">
+              <input type="radio" name="wouldBuy" value="maybe" required />
+              <span>Maybe</span>
+            </label>
+            <label class="feedback-pill">
+              <input type="radio" name="wouldBuy" value="no" required />
+              <span>No</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="feedback-field">
+          <label for="fb-notes">
+            Optional short note (up to 500 characters)
+          </label>
+          <textarea
+            id="fb-notes"
+            name="notes"
+            maxlength="500"
+            rows="3"
+            placeholder="Share how the bar held up, rinsed, or smelled in everyday use..."
+          ></textarea>
+          <span class="feedback-field-help" data-notes-counter>
+            0 / 500 characters
+          </span>
+        </div>
+
+        <div class="feedback-field">
+          <label for="fb-email">
+            Optional email (unlock +50 Hive Points &amp; your personal referral
+            link)
+          </label>
+          <input
+            id="fb-email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            maxlength="320"
+            placeholder="you@example.com"
+          />
+          <span class="feedback-field-help">
+            {prefilledSample
+              ? "Verified sample card: adding your email credits +50 Hive Points (halfway to your first honeycomb cell) and creates your personal referral link."
+              : "Adding your email creates your personal referral link. (+50 Hive Points bonus applies when scanning a verified sample bar card.)"}
+          </span>
+        </div>
+
+        {!prefilledSample && (
+          <label class="feedback-consent">
+            <input
+              id="fb-free-sample"
+              type="checkbox"
+              name="receivedFreeSample"
+            />
+            <span>
+              I received this bar as a free sample or evaluation tester.
+            </span>
+          </label>
+        )}
+
+        <label class="feedback-consent">
+          <input
+            id="fb-quote-consent"
+            type="checkbox"
+            name="publicQuoteConsent"
+          />
+          <span data-quote-consent-copy>
+            {prefilledSample
+              ? "You may quote my anonymous feedback on thetruehive.com (labeled as a gifted sample)."
+              : "You may quote my anonymous feedback on thetruehive.com (labeled as a gifted sample when received free)."}
+          </span>
+        </label>
+
+        <p class="feedback-notice feedback-notice-honest">
+          <strong>Honest feedback only:</strong> whether you rate this bar 1/10
+          or 10/10, every honest rating receives the exact same thank-you
+          progress — zero review-gating.
+        </p>
+
+        <button type="submit" class="feedback-submit" data-feedback-submit>
+          {prefilledSample
+            ? "Submit 60-Second Feedback (+50 Hive Points)"
+            : "Submit 60-Second Feedback"}
+        </button>
+      </form>
+    </div>
+  </section>
+  <script>
+    import "../client/feedback.ts";
+  </script>
+</SiteLayout>
