@@ -1,0 +1,458 @@
+---
+import BrandMark from "../BrandMark.astro";
+import type { SiteConfig } from "../../server/config.ts";
+import { QrInputError, renderQrSvg } from "../../server/qr.ts";
+import "../../styles/cards-print.css";
+
+export type CardTemplateId = "general" | "tester" | "ambassador";
+export type CardSheetSide = "back" | "front" | "both";
+
+interface Props {
+  template: CardTemplateId;
+  code: string;
+  codeInvalid?: boolean;
+  side: CardSheetSide;
+  count: number;
+  siteOrigin: string;
+  contact: SiteConfig["contact"];
+}
+
+const CODE_PATTERN = /^[A-Z0-9-]{3,32}$/i;
+
+function formatSocialDisplay(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./, "");
+    const cleanPath = parsed.pathname.replace(/\/+$/, "");
+    return `${host}${cleanPath}`;
+  } catch {
+    return null;
+  }
+}
+
+const {
+  template,
+  code: rawCode,
+  codeInvalid = false,
+  side,
+  count: rawCount,
+  siteOrigin,
+  contact,
+} = Astro.props;
+
+const safeCount =
+  Number.isInteger(rawCount) && rawCount >= 1 ? Math.min(40, rawCount) : 10;
+
+const trimmedCode = rawCode.trim();
+const validCode = CODE_PATTERN.test(trimmedCode)
+  ? trimmedCode.toUpperCase()
+  : "";
+const hasInvalidCode =
+  codeInvalid || (trimmedCode.length > 0 && validCode.length === 0);
+
+const origin = siteOrigin.replace(/\/+$/, "");
+const siteHost = new URL(origin).host;
+
+const frontContactItems: string[] = [siteHost];
+if (contact.phone.trim()) frontContactItems.push(contact.phone.trim());
+const instagramDisplay = formatSocialDisplay(contact.instagram);
+if (instagramDisplay) frontContactItems.push(instagramDisplay);
+const facebookDisplay = formatSocialDisplay(contact.facebook);
+if (facebookDisplay) frontContactItems.push(facebookDisplay);
+
+interface CardTemplateSpec {
+  id: CardTemplateId;
+  label: string;
+  backHeadline: string;
+  backBody: string;
+  disclosure: string;
+  qrUrl: string | null;
+  codeCaption: string;
+  validationMessage: string | null;
+}
+
+function buildTemplateSpec(): CardTemplateSpec {
+  if (template === "tester") {
+    const qrUrl = validCode
+      ? `${origin}/feedback?s=${encodeURIComponent(validCode)}`
+      : `${origin}/feedback`;
+    return {
+      id: "tester",
+      label: "Tester Evaluation Insert Card",
+      backHeadline: "How did this bar hold up?",
+      backBody:
+        "Thanks for testing this small-batch bar! Scan when finished (60 sec) for +50 Hive Points & your friend referral link.",
+      disclosure:
+        "Gifted evaluation bar · Honest feedback earns +50 Hive Points at any rating.",
+      qrUrl,
+      codeCaption: validCode || "/feedback",
+      validationMessage: hasInvalidCode
+        ? "Sample code must be 3 to 32 letters, numbers, or hyphens. Showing the generic /feedback QR code instead."
+        : null,
+    };
+  }
+
+  if (template === "ambassador") {
+    const qrUrl = validCode
+      ? `${origin}/r/${encodeURIComponent(validCode)}`
+      : null;
+    return {
+      id: "ambassador",
+      label: "Ambassador Referral Card",
+      backHeadline: "Gifted by a friend",
+      backBody:
+        "Gifted by a friend! Scan for 25% off your first True Hive soap bar — your friend earns a free bar when you order.",
+      disclosure:
+        "FTC Disclosure (16 CFR Part 255): Both you (25% off) and your referring friend (free bar) receive a reward.",
+      qrUrl,
+      codeCaption: validCode || "Code required",
+      validationMessage: !validCode
+        ? "Enter a valid ambassador referral code (3 to 32 letters, numbers, or hyphens, e.g. HIVE-7K4M) to generate the /r/<code> QR sheet."
+        : null,
+    };
+  }
+
+  return {
+    id: "general",
+    label: "General Brand & First-Bar Card",
+    backHeadline: "25% off your first bar",
+    backBody:
+      "25% off your first bar — code FIRST25 · Earn a free bar every 5 bars!",
+    disclosure:
+      "1 promotion per order · Local pickup & small-batch soap collection.",
+    qrUrl: `${origin}/goods`,
+    codeCaption: "FIRST25",
+    validationMessage: null,
+  };
+}
+
+const spec = buildTemplateSpec();
+
+let qrSvg: string | null = null;
+let qrError: string | null = spec.validationMessage;
+
+if (spec.qrUrl) {
+  try {
+    qrSvg = renderQrSvg(spec.qrUrl, {
+      label: `${spec.label} QR code`,
+    });
+  } catch (error) {
+    qrError =
+      error instanceof QrInputError
+        ? error.message
+        : "Unable to generate QR code for this destination URL.";
+  }
+}
+
+const qrRequiredForPrint = side === "back" || side === "both";
+const qrUnavailableForPrint = qrRequiredForPrint && !qrSvg;
+
+interface PrintableSheet {
+  sheetSide: "front" | "back";
+  sheetNumber: number;
+  cardCount: number;
+}
+
+function buildSheets(targetSide: "front" | "back"): PrintableSheet[] {
+  const result: PrintableSheet[] = [];
+  let remaining = safeCount;
+  let sheetNumber = 1;
+  while (remaining > 0) {
+    const batch = Math.min(10, remaining);
+    result.push({ sheetSide: targetSide, sheetNumber, cardCount: batch });
+    remaining -= batch;
+    sheetNumber++;
+  }
+  return result;
+}
+
+const printableSheets: PrintableSheet[] =
+  side === "both"
+    ? [...buildSheets("front"), ...buildSheets("back")]
+    : buildSheets(side);
+---
+
+<section
+  data-business-card-sheets
+  class="cards-workspace"
+  aria-label="Printable QR business card sheets"
+>
+  <div class="cards-controls-panel cards-no-print">
+    <p class="cards-intro">
+      Generate 10-up <strong>3.5&Prime; &times; 2.0&Prime;</strong> US Letter
+      business cards and soap insert sheets (Avery 8871 / 5371 compatible) with
+      100% local inline SVG QR codes. Use your browser&apos;s Print command even
+      with JavaScript off — choose US Letter at <strong>100% scale</strong> and
+      disable browser headers and footers.
+    </p>
+
+    <form
+      method="get"
+      action="/inventory/growth/cards"
+      class="cards-controls-form"
+      aria-label="Configure printable QR card sheet"
+    >
+      <fieldset class="cards-template-fieldset">
+        <legend>Back-side card template</legend>
+        <div class="cards-radio-group">
+          <label class="cards-radio-pill">
+            <input
+              type="radio"
+              name="template"
+              value="general"
+              checked={template === "general"}
+            />
+            <span>1. General / FIRST25</span>
+          </label>
+          <label class="cards-radio-pill">
+            <input
+              type="radio"
+              name="template"
+              value="tester"
+              checked={template === "tester"}
+            />
+            <span>2. Tester Feedback QR</span>
+          </label>
+          <label class="cards-radio-pill">
+            <input
+              type="radio"
+              name="template"
+              value="ambassador"
+              checked={template === "ambassador"}
+            />
+            <span>3. Ambassador Referral QR</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <div class="cards-fields-row">
+        <label class="cards-field">
+          <span>
+            {template === "tester"
+              ? "Optional sample code (/feedback?s=)"
+              : template === "ambassador"
+                ? "Ambassador referral code (/r/)"
+                : "Optional sample or ambassador code"}
+          </span>
+          <input
+            type="text"
+            name="code"
+            value={template === "general" ? "" : validCode}
+            maxlength="32"
+            pattern="[A-Za-z0-9-]{3,32}"
+            placeholder={
+              template === "tester"
+                ? "e.g. SMP-4K9R (leave blank for /feedback)"
+                : template === "ambassador"
+                  ? "e.g. HIVE-7K4M"
+                  : "Used for Tester or Ambassador templates"
+            }
+          />
+          <small>3–32 letters, numbers, or hyphens (A–Z, 0–9, -).</small>
+        </label>
+
+        <label class="cards-field">
+          <span>Sheet side to print</span>
+          <select name="side">
+            <option value="back" selected={side === "back"}>
+              Back side (QR code &amp; offer copy)
+            </option>
+            <option value="front" selected={side === "front"}>
+              Front side (The True Hive brand mark)
+            </option>
+            <option value="both" selected={side === "both"}>
+              Front &amp; back sheets (duplex, page-broken)
+            </option>
+          </select>
+          <small>For duplex printing, flip on the long edge.</small>
+        </label>
+
+        <label class="cards-field">
+          <span>Cards per side</span>
+          <input
+            type="number"
+            name="count"
+            min="1"
+            max="40"
+            value={safeCount}
+          />
+          <small>10 cards fill 1 US Letter sheet.</small>
+        </label>
+      </div>
+
+      <div class="cards-form-actions">
+        <button type="submit">Update sheet</button>
+        <button type="button" class="cards-print-btn" data-print-cards hidden>
+          Print card sheet
+        </button>
+        <p class="cards-status-line" data-print-card-status role="status"></p>
+      </div>
+    </form>
+
+    {spec.qrUrl && (
+      <p class="cards-target-notice">
+        <strong>Encoded local QR destination:</strong>{" "}
+        <code data-qr-destination>{spec.qrUrl}</code>
+      </p>
+    )}
+
+    {qrError && (
+      <p class="cards-error-notice" role="alert">
+        {qrError}
+      </p>
+    )}
+  </div>
+
+  <div class="cards-no-print">
+    <div class="cards-section-head">
+      <h2>Front &amp; back close-up (3.5&Prime; &times; 2.0&Prime;)</h2>
+      <span class="cards-meta-pill">{spec.label}</span>
+    </div>
+    <div class="cards-closeup-grid">
+      <article class="biz-card biz-card-front" aria-label="Card front preview">
+        <div class="biz-card-front-head">
+          <p class="biz-card-brand-title">THE TRUE HIVE</p>
+          <span class="biz-card-front-mark" aria-hidden="true">
+            <BrandMark />
+          </span>
+        </div>
+        <p class="biz-card-front-subtitle">
+          Small-Batch Soaps &amp; Local Apiary · Madisonville, TN
+        </p>
+        <ul
+          class="biz-card-front-contact"
+          aria-label="Configured contact details"
+        >
+          {frontContactItems.map((item) => (
+            <li>{item}</li>
+          ))}
+        </ul>
+      </article>
+
+      <article
+        class="biz-card biz-card-back"
+        aria-label={`${spec.label} back preview`}
+      >
+        <div class="biz-card-copy">
+          <p class="biz-card-eyebrow">{spec.label}</p>
+          <h3>{spec.backHeadline}</h3>
+          <p class="biz-card-body">{spec.backBody}</p>
+          <p class="biz-card-disclosure">{spec.disclosure}</p>
+        </div>
+        <div class="biz-card-qr">
+          {qrSvg ? (
+            <Fragment set:html={qrSvg} />
+          ) : (
+            <div class="biz-card-qr-missing" data-card-qr-unavailable>
+              Valid code required
+            </div>
+          )}
+          <span class="biz-card-code">{spec.codeCaption}</span>
+        </div>
+      </article>
+    </div>
+  </div>
+
+  <div class="cards-section-head cards-no-print">
+    <h2>Printable US Letter sheet (2 &times; 5 Avery 8871 / 5371 grid)</h2>
+    <span class="cards-meta-pill">
+      {safeCount} {safeCount === 1 ? "card" : "cards"} &middot;{" "}
+      {side === "both" ? "Front + Back" : side === "front" ? "Front" : "Back"}
+    </span>
+  </div>
+
+  <div
+    class="cards-sheet-frame"
+    data-card-sheet-host
+    data-qr-unavailable={qrUnavailableForPrint ? "true" : undefined}
+  >
+    {printableSheets.map((sheet) => (
+      <>
+        <p class="cards-sheet-label cards-no-print">
+          {sheet.sheetSide === "front" ? "Front sheet" : "Back sheet"}{" "}
+          {sheet.sheetNumber} ({sheet.cardCount}{" "}
+          {sheet.cardCount === 1 ? "card" : "cards"})
+        </p>
+        <div
+          class="cards-sheet-grid"
+          data-card-sheet-grid={sheet.sheetSide}
+          role="group"
+          aria-label={`Printable ${sheet.sheetSide} card sheet ${sheet.sheetNumber}`}
+        >
+          {Array.from({ length: sheet.cardCount }).map(() =>
+            sheet.sheetSide === "front" ? (
+              <article
+                class="biz-card biz-card-front"
+                data-printable-card="front"
+              >
+                <div class="biz-card-front-head">
+                  <p class="biz-card-brand-title">THE TRUE HIVE</p>
+                  <span class="biz-card-front-mark" aria-hidden="true">
+                    <BrandMark />
+                  </span>
+                </div>
+                <p class="biz-card-front-subtitle">
+                  Small-Batch Soaps &amp; Local Apiary · Madisonville, TN
+                </p>
+                <ul class="biz-card-front-contact">
+                  {frontContactItems.map((item) => (
+                    <li>{item}</li>
+                  ))}
+                </ul>
+              </article>
+            ) : (
+              <article
+                class="biz-card biz-card-back"
+                data-printable-card="back"
+              >
+                <div class="biz-card-copy">
+                  <p class="biz-card-eyebrow">{spec.label}</p>
+                  <h3>{spec.backHeadline}</h3>
+                  <p class="biz-card-body">{spec.backBody}</p>
+                  <p class="biz-card-disclosure">{spec.disclosure}</p>
+                </div>
+                <div class="biz-card-qr">
+                  {qrSvg ? (
+                    <Fragment set:html={qrSvg} />
+                  ) : (
+                    <div class="biz-card-qr-missing" data-card-qr-unavailable>
+                      Valid code required
+                    </div>
+                  )}
+                  <span class="biz-card-code">{spec.codeCaption}</span>
+                </div>
+              </article>
+            ),
+          )}
+        </div>
+      </>
+    ))}
+  </div>
+</section>
+
+<script>
+  const buttons =
+    document.querySelectorAll<HTMLButtonElement>("[data-print-cards]");
+  for (const button of buttons) {
+    button.hidden = false;
+    button.addEventListener("click", () => {
+      const workspace = button.closest("[data-business-card-sheets]");
+      const status = workspace?.querySelector<HTMLElement>(
+        "[data-print-card-status]",
+      );
+      const host = workspace?.querySelector<HTMLElement>(
+        "[data-card-sheet-host]",
+      );
+      if (!workspace || !status) return;
+      if (host?.hasAttribute("data-qr-unavailable")) {
+        status.textContent =
+          "QR code is awaiting a valid code. Enter a valid code and update the sheet before printing.";
+        return;
+      }
+      status.textContent =
+        "Review US Letter paper size, 100% scale, and margins in print preview. Test a phone scan before cutting or distributing cards.";
+      window.print();
+    });
+  }
+</script>
