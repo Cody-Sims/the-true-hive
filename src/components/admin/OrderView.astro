@@ -240,10 +240,12 @@ const fullRefund = refundedMinor >= order.totalMinor && refundedMinor > 0;
           </header>
           {canReleaseCommitment && releaseOperationId ? (
             <form
+              method="post"
               data-admin-form="order-release"
               data-endpoint={`/api/admin/orders/${order.id}/release`}
               data-method="POST"
               data-refresh={`/api/admin/orders/${order.id}`}
+              data-csrf-token={csrfToken}
               class="admin-form inventory-pickup-form"
             >
               <input
@@ -256,9 +258,6 @@ const fullRefund = refundedMinor >= order.totalMinor && refundedMinor > 0;
                 type="hidden"
                 value={releaseOperationId}
               />
-              {csrfToken && (
-                <input name="csrfToken" type="hidden" value={csrfToken} />
-              )}
               <fieldset data-intent-fields>
                 <legend>Choose audited stock disposition</legend>
                 <label class="admin-check">

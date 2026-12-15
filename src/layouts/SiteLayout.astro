@@ -34,7 +34,8 @@ const storePage =
   cartPage ||
   path.startsWith("/checkout/");
 const shoppingPage = path === "/" || storePage;
-const testCheckout = getCheckoutPresentation().mode === "stripe-test";
+const checkoutMode = getCheckoutPresentation().mode;
+const testCheckout = checkoutMode === "stripe-test";
 const isErrorDocument = notFound || (Astro.response.status ?? 200) >= 400;
 const isSearchResults =
   (Astro.url.pathname === "/goods" || Astro.url.pathname === "/goods/") &&
@@ -106,7 +107,7 @@ const schema = JSON.stringify({
       set:html={schema}
     />
   </head>
-  <body>
+  <body data-checkout-mode={checkoutMode}>
     <a class="skip-link" href="#main">
       Skip to content
     </a>

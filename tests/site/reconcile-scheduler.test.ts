@@ -428,12 +428,77 @@ test("hasPendingCheckoutWork and countOrderAlerts query safe bounded aggregates"
   assert.equal(queries.length, 2);
   assert.match(
     queries[0]!,
-    /SELECT EXISTS \(SELECT 1 FROM orders WHERE state IN \('creating', 'open', 'reconciliation_required'\)\) AS pending/,
+    /SELECT EXISTS \(SELECT 1 FROM orders WHERE state IN \('creating', 'open'\) OR \(state = 'reconciliation_required' AND checkout_session_id IS NOT NULL\)\) AS pending/,
   );
   assert.match(
     queries[1]!,
-    /SELECT count\(\*\)::int AS total FROM orders WHERE state = 'reconciliation_required' OR dispute_state = 'needs_response'/,
+    /SELECT count\(\*\)::int AS total FROM orders WHERE state = 'reconciliation_required' OR dispute_state = 'needs_response' OR reconciliation_reason IS NOT NULL/,
   );
+});
+
+test("reconcile scheduler discards client when lock query times out or unlock returns false, and avoids SKIP LOCKED backoff", async () => {
+  const releases: boolean[] = [];
+  const lockTimeoutPool = {
+    async connect() {
+      return {
+        async query() {
+          throw new Error("query timeout");
+        },
+        release(destroy = false) {
+          releases.push(Boolean(destroy));
+        },
+      };
+    },
+  } as unknown as Pool;
+  const timeoutScheduler = createReconcileScheduler({
+    intervalSeconds: 0,
+    pool: lockTimeoutPool,
+    reconcile: async () => ({
+      checked: 0,
+      settled: 0,
+      pending: 0,
+      quarantined: 0,
+      failed: 0,
+    }),
+    onError: () => {},
+  });
+  assert.equal((await timeoutScheduler.runOnce()).status, "error");
+  assert.deepEqual(releases, [true]);
+
+  const unlockFalseReleases: boolean[] = [];
+  let reconcileCalls = 0;
+  const poolerPool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          if (sql.includes("pg_try_advisory_lock"))
+            return { rows: [{ locked: true }] };
+          return { rows: [{ unlocked: false }] };
+        },
+        release(destroy = false) {
+          unlockFalseReleases.push(Boolean(destroy));
+        },
+      };
+    },
+  } as unknown as Pool;
+  let clock = 1_000;
+  const skipLockedScheduler = createReconcileScheduler({
+    intervalSeconds: 0,
+    idleBackoffMs: 600_000,
+    now: () => clock,
+    pool: poolerPool,
+    hasPendingWork: async () => true,
+    reconcile: async () => {
+      reconcileCalls++;
+      return { checked: 0, settled: 0, pending: 0, quarantined: 0, failed: 0 };
+    },
+  });
+  assert.equal((await skipLockedScheduler.runOnce()).status, "completed");
+  assert.deepEqual(unlockFalseReleases, [true]);
+  clock += 5_000;
+  // Must NOT enter 10-minute idle backoff when hasPendingWork was true and SKIP LOCKED returned 0 rows.
+  assert.equal((await skipLockedScheduler.runOnce()).status, "completed");
+  assert.equal(reconcileCalls, 2);
 });
 
 test("POST /api/admin/orders/reconcile enforces admin auth and CSRF boundary before opening services", async () => {

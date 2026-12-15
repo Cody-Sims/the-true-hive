@@ -210,7 +210,7 @@ async function request(
   const csrf =
     document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
       ?.content ||
-    document.querySelector<HTMLInputElement>('input[name="csrfToken"]')?.value;
+    document.querySelector<HTMLElement>("[data-csrf-token]")?.dataset.csrfToken;
   if (method !== "GET" && !csrf)
     throw new Error("A signed session token is required. Sign in again.");
   const controller = new AbortController();

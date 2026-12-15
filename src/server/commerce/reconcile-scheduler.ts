@@ -10,7 +10,7 @@ const INTERVAL_ERROR_MESSAGE =
 const ADVISORY_LOCK_SQL =
   "SELECT pg_try_advisory_lock(hashtextextended('true-hive:checkout-reconcile', 0)) AS locked";
 const ADVISORY_UNLOCK_SQL =
-  "SELECT pg_advisory_unlock(hashtextextended('true-hive:checkout-reconcile', 0))";
+  "SELECT pg_advisory_unlock(hashtextextended('true-hive:checkout-reconcile', 0)) AS unlocked";
 
 export interface ReconcileSummary {
   checked: number;
@@ -42,10 +42,21 @@ export interface ReconcileScheduler {
   stop(): void;
 }
 
-let checkoutActivityVersion = 0;
+const ACTIVITY_VERSION_SYMBOL = Symbol.for(
+  "true-hive:checkout-activity-version",
+);
+
+function getActivityVersion(): number {
+  const store = globalThis as Record<symbol, unknown>;
+  const current = store[ACTIVITY_VERSION_SYMBOL];
+  return typeof current === "number" && Number.isSafeInteger(current)
+    ? current
+    : 0;
+}
 
 export function markCheckoutActivity(): void {
-  checkoutActivityVersion += 1;
+  const store = globalThis as Record<symbol, unknown>;
+  store[ACTIVITY_VERSION_SYMBOL] = getActivityVersion() + 1;
 }
 
 export function readReconcileIntervalSeconds(
@@ -64,7 +75,7 @@ export async function hasPendingCheckoutWork(
   pool: Pick<Pool, "query">,
 ): Promise<boolean> {
   const result = await pool.query<{ pending: boolean }>(
-    "SELECT EXISTS (SELECT 1 FROM orders WHERE state IN ('creating', 'open', 'reconciliation_required')) AS pending",
+    "SELECT EXISTS (SELECT 1 FROM orders WHERE state IN ('creating', 'open') OR (state = 'reconciliation_required' AND checkout_session_id IS NOT NULL)) AS pending",
   );
   return result.rows[0]?.pending === true;
 }
@@ -73,7 +84,7 @@ export async function countOrderAlerts(
   pool: Pick<Pool, "query">,
 ): Promise<number> {
   const result = await pool.query<{ total: number }>(
-    "SELECT count(*)::int AS total FROM orders WHERE state = 'reconciliation_required' OR dispute_state = 'needs_response'",
+    "SELECT count(*)::int AS total FROM orders WHERE state = 'reconciliation_required' OR dispute_state = 'needs_response' OR reconciliation_reason IS NOT NULL",
   );
   const total = Number(result.rows[0]?.total ?? 0);
   return Number.isSafeInteger(total) && total > 0 ? total : 0;
@@ -114,7 +125,7 @@ export function createReconcileScheduler(
 
   async function runOnce(): Promise<ReconcileTickOutcome> {
     if (running) return { status: "skipped_overlap" };
-    const seenActivity = checkoutActivityVersion;
+    const seenActivity = getActivityVersion();
     if (
       cleanSince !== null &&
       idleBackoffMs > 0 &&
@@ -125,6 +136,7 @@ export function createReconcileScheduler(
     }
     running = true;
     try {
+      let sawPendingFromProbe = false;
       if (hasPendingWork) {
         const pending = await hasPendingWork();
         if (!pending) {
@@ -132,18 +144,38 @@ export function createReconcileScheduler(
           cleanActivityVersion = seenActivity;
           return { status: "idle" };
         }
+        sawPendingFromProbe = true;
       }
       const client = await pool.connect();
       let locked = false;
       let discard = false;
       try {
-        const lockResult = await client.query<{ locked: boolean }>(
-          ADVISORY_LOCK_SQL,
-        );
+        let lockResult: { rows: Array<{ locked?: boolean }> };
+        try {
+          lockResult = await client.query<{ locked: boolean }>(
+            ADVISORY_LOCK_SQL,
+          );
+        } catch (lockError) {
+          // A query timeout can reject after PostgreSQL acquired the session lock;
+          // destroy the connection rather than returning a potentially locked client.
+          discard = true;
+          throw lockError;
+        }
         locked = lockResult.rows[0]?.locked === true;
         if (!locked) return { status: "locked" };
         const summary = await reconcile();
-        if (summary.checked === 0 && summary.failed === 0) {
+        const noProgressQuarantineOnly =
+          summary.checked > 0 &&
+          summary.settled === 0 &&
+          summary.pending === 0 &&
+          summary.failed === 0 &&
+          summary.quarantined === summary.checked;
+        if (
+          (!sawPendingFromProbe &&
+            summary.checked === 0 &&
+            summary.failed === 0) ||
+          noProgressQuarantineOnly
+        ) {
           cleanSince = now();
           cleanActivityVersion = seenActivity;
         } else {
@@ -153,7 +185,14 @@ export function createReconcileScheduler(
       } finally {
         if (locked) {
           try {
-            await client.query(ADVISORY_UNLOCK_SQL);
+            const unlockResult = await client.query<{
+              unlocked?: boolean;
+              pg_advisory_unlock?: boolean;
+            }>(ADVISORY_UNLOCK_SQL);
+            const row = unlockResult?.rows?.[0];
+            if (row?.unlocked === false || row?.pg_advisory_unlock === false) {
+              discard = true;
+            }
           } catch {
             discard = true;
           }

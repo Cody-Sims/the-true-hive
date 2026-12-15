@@ -103,6 +103,22 @@ try {
                 </td>
                 <td data-label="State">
                   <span class="inventory-state">{order.state}</span>
+                  {order.disputeState && (
+                    <span
+                      class="inventory-state"
+                      data-order-list-dispute={order.disputeState}
+                    >
+                      Dispute: {order.disputeState}
+                    </span>
+                  )}
+                  {order.reconciliationReason && (
+                    <span
+                      class="inventory-state"
+                      data-order-list-reconciliation
+                    >
+                      Needs reconciliation
+                    </span>
+                  )}
                 </td>
                 <td data-label="Location">{order.locationKey}</td>
                 <td data-label="Total">{money(order.totalMinor)}</td>

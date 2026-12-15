@@ -1248,10 +1248,9 @@ test("OrderView renders prominent dispute banners, refund status, and audited re
     refundedHtml,
     /name="operationId"[^>]*value="[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"/i,
   );
-  assert.match(
-    refundedHtml,
-    /name="csrfToken"[^>]*value="signed-csrf-fixture"/,
-  );
+  assert.match(refundedHtml, /method="post"/i);
+  assert.match(refundedHtml, /data-csrf-token="signed-csrf-fixture"/);
+  assert.doesNotMatch(refundedHtml, /name="csrfToken"/);
   assert.match(refundedHtml, /value="release_to_sellable"/);
   assert.match(refundedHtml, /Release unpicked bars back to sellable/);
   assert.match(refundedHtml, /value="write_off"/);
