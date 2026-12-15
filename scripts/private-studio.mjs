@@ -10,6 +10,7 @@ import { workbenchFiles } from "../prototypes/workbench-next/manifest.mjs";
 import { pickupFiles } from "../prototypes/pickup/manifest.mjs";
 import { redesignPrototypes, redesignFiles } from "../prototypes/redesign-2026/manifest.mjs";
 import { twoTierInventoryFiles } from "../prototypes/two-tier-inventory/manifest.mjs";
+import { growthEngineFiles } from "../prototypes/growth-engine/manifest.mjs";
 
 export function privateStudioFiles() {
   const pages = ["index.html", "archive.html", "store.html", "product.html", "cart.html", "checkout.html", "inventory.html", "plan.html"];
@@ -37,6 +38,7 @@ export function privateStudioFiles() {
     ...pickupFiles.map((file) => `prototypes/pickup/${file}`),
     ...redesignFiles.map((file) => `prototypes/redesign-2026/${file}`),
     ...twoTierInventoryFiles.map((file) => `prototypes/two-tier-inventory/${file}`),
+    ...growthEngineFiles.map((file) => `prototypes/growth-engine/${file}`),
     "prototypes/team-sprint/index.html",
   ]);
   for (const file of files) {
@@ -111,6 +113,10 @@ export function validateStudioApproval(approval) {
   if (!twoTier || twoTier.public !== true || twoTier.scope !== "fictional-two-tier-inventory-prototypes"
     || !/^\d{4}-\d{2}-\d{2}$/.test(twoTier.approvedOn))
     throw new Error("Two-tier soap inventory prototypes require explicit fictional-data preview approval.");
+  const growth = approval.growthEngine;
+  if (!growth || growth.public !== true || growth.scope !== "fictional-growth-engine-prototypes"
+    || !/^\d{4}-\d{2}-\d{2}$/.test(growth.approvedOn))
+    throw new Error("Growth engine prototypes require explicit fictional-data preview approval.");
   return true;
 }
 
