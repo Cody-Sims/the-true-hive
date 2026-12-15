@@ -1,8 +1,8 @@
 # Audit & Roadmap: Completing Live Stripe Payments Configuration
 
-Date: 2026-12-14  
+Date: 2026-12-15  
 Baseline Audited: `origin/main` (`81d83d3`, `stripe@23.1.0`, pinned Stripe API `2026-10-28.endive`)  
-Status: **evidence-backed gap audit & execution roadmap — live payments remain disabled until every gate passes**
+Status: **engineering workstreams P1–P5 implemented and verified locally (`#87`, `#85`, `#92`, `#89`, `#95`); live payments remain disabled until owner-gated P6 (`#98`) Stripe Dashboard, TN tax, and Sandbox rehearsal pass**
 
 Related planning documents:
 - [Secure Inventory Admin & Connected Checkout](15-inventory-admin-and-commerce.md)
