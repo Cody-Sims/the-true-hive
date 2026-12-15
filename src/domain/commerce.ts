@@ -1,4 +1,5 @@
 import type {
+  AdminOrder,
   AdminOrderLine,
   AdminOrderState,
   OrderDisputeState,
@@ -52,3 +53,63 @@ export interface CheckoutExpiry {
 
 export type CheckoutSettlement =
   "paid" | "expired" | "already_processed" | "reconciliation_required";
+
+export interface OrderRefundReceipt {
+  eventId: string;
+  paymentIntentId: string;
+  refundedMinor: number;
+  currency: "USD";
+}
+
+export type OrderRefundSettlement =
+  | "partially_refunded"
+  | "refunded"
+  | "already_processed"
+  | "ignored"
+  | "reconciliation_required";
+
+export interface OrderDisputeReceipt {
+  eventId: string;
+  eventType: "charge.dispute.created" | "charge.dispute.closed";
+  paymentIntentId: string;
+  disputeState: OrderDisputeState;
+}
+
+export type OrderDisputeSettlement =
+  | "dispute_updated"
+  | "already_processed"
+  | "ignored"
+  | "reconciliation_required";
+
+export type OrderReleaseResolution = "release_to_sellable" | "write_off";
+
+export interface OrderReleaseInput {
+  operationId: string;
+  expectedRevision: number;
+  resolution: OrderReleaseResolution;
+  reason: string;
+}
+
+export interface OrderReleaseResult {
+  order: AdminOrder;
+  resolution: OrderReleaseResolution;
+  replayed: boolean;
+}
+
+export type OrderPaidHook<TClient = unknown> = (
+  client: TClient,
+  orderId: string,
+  totalMinor: number,
+) => Promise<void>;
+
+export type OrderRefundedHook<TClient = unknown> = (
+  client: TClient,
+  orderId: string,
+  refundedMinor: number,
+  fullRefund: boolean,
+) => Promise<void>;
+
+export interface OrderSettlementHooks<TClient = unknown> {
+  onOrderPaid?: OrderPaidHook<TClient>;
+  onOrderRefunded?: OrderRefundedHook<TClient>;
+}

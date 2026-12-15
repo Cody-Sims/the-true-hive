@@ -7,6 +7,8 @@ import type {
   CheckoutReservation,
   CheckoutPayment,
   CheckoutExpiry,
+  OrderRefundReceipt,
+  OrderDisputeReceipt,
 } from "../../src/domain/commerce.ts";
 import {
   createCheckoutServices,
@@ -157,6 +159,9 @@ function harness(activeConfig: StripeCheckoutConfig = config) {
   const effects: string[] = [];
   const payments: CheckoutPayment[] = [];
   const expiries: CheckoutExpiry[] = [];
+  const refunds: OrderRefundReceipt[] = [];
+  const disputes: OrderDisputeReceipt[] = [];
+  const seenEvents = new Set<string>();
   const creations: {
     input: Stripe.Checkout.SessionCreateParams;
     options: Stripe.RequestOptions;
@@ -194,6 +199,35 @@ function harness(activeConfig: StripeCheckoutConfig = config) {
       effects.push("expired");
       expiries.push(input);
       return "expired";
+    },
+    async applyOrderRefund(_pool, input) {
+      effects.push("refund");
+      refunds.push(input);
+      if (seenEvents.has(input.eventId)) return "already_processed";
+      seenEvents.add(input.eventId);
+      if (input.paymentIntentId === "pi_unknownDashboardCharge")
+        return "ignored";
+      if (input.refundedMinor > stored.totalMinor)
+        return "reconciliation_required";
+      stored.refundedMinor = Math.max(
+        stored.refundedMinor,
+        input.refundedMinor,
+      );
+      stored.state =
+        stored.refundedMinor === stored.totalMinor
+          ? "refunded"
+          : "partially_refunded";
+      return stored.state;
+    },
+    async applyOrderDispute(_pool, input) {
+      effects.push("dispute");
+      disputes.push(input);
+      if (seenEvents.has(input.eventId)) return "already_processed";
+      seenEvents.add(input.eventId);
+      if (input.paymentIntentId === "pi_unknownDashboardCharge")
+        return "ignored";
+      stored.disputeState = input.disputeState;
+      return "dispute_updated";
     },
     async markCheckoutReconciliation(_pool, id, reason) {
       assert.equal(id, orderId);
@@ -272,6 +306,8 @@ function harness(activeConfig: StripeCheckoutConfig = config) {
     effects,
     payments,
     expiries,
+    refunds,
+    disputes,
     creations,
     persistence,
     provider,
@@ -614,11 +650,11 @@ test("late paid sessions after release defer to core reconciliation, never alloc
   assert.equal(h.payments.length, 1);
 });
 
-test("unsupported asynchronous/refund events never change payment or stock", async () => {
+test("unsupported asynchronous events never change payment or stock", async () => {
   for (const type of [
     "checkout.session.async_payment_succeeded",
     "checkout.session.async_payment_failed",
-    "charge.refunded",
+    "payment_intent.created",
   ]) {
     const h = harness();
     assert.deepEqual(await h.webhook(type), { result: "ignored" });
@@ -1091,7 +1127,7 @@ test("stripe-live creates, replays, and settles cs_live_ livemode sessions acros
   assert.equal(expiring.expiries[0]!.sessionId, liveSessionId);
 
   const ignored = harness(liveConfig);
-  assert.deepEqual(await ignored.webhook("charge.refunded"), {
+  assert.deepEqual(await ignored.webhook("payment_intent.created"), {
     result: "ignored",
   });
   assert.deepEqual(ignored.effects, []);
@@ -1684,4 +1720,291 @@ test("strict component-wise verifier quarantines tampered tax, subtotal, discoun
     );
     assert.equal(h.payments.length, 0);
   }
+});
+
+test("charge.refunded settles partial and full refunds idempotently without payment or stock release side effects", async () => {
+  const h = harness();
+  h.stored.state = "paid";
+
+  const partialCharge = {
+    id: "ch_offlinePartial",
+    object: "charge",
+    livemode: false,
+    currency: "usd",
+    amount: 1500,
+    amount_refunded: 500,
+    payment_intent: "pi_offlineFixture",
+  };
+  assert.deepEqual(
+    await h.webhook("charge.refunded", {
+      id: "evt_refundPartial",
+      data: { object: partialCharge },
+    }),
+    { result: "partially_refunded" },
+  );
+  assert.deepEqual(h.refunds, [
+    {
+      eventId: "evt_refundPartial",
+      paymentIntentId: "pi_offlineFixture",
+      refundedMinor: 500,
+      currency: "USD",
+    },
+  ]);
+  assert.equal(h.payments.length, 0);
+  assert.equal(h.expiries.length, 0);
+
+  // Duplicate event replay returns already_processed
+  assert.deepEqual(
+    await h.webhook("charge.refunded", {
+      id: "evt_refundPartial",
+      data: { object: partialCharge },
+    }),
+    { result: "already_processed" },
+  );
+
+  // Expanded payment_intent object with full refund
+  const fullCharge = {
+    ...partialCharge,
+    amount_refunded: 1500,
+    payment_intent: {
+      id: "pi_offlineFixture",
+      object: "payment_intent",
+      livemode: false,
+    },
+  };
+  assert.deepEqual(
+    await h.webhook("charge.refunded", {
+      id: "evt_refundFull",
+      data: { object: fullCharge },
+    }),
+    { result: "refunded" },
+  );
+  assert.equal(h.stored.state, "refunded");
+  assert.equal(h.stored.refundedMinor, 1500);
+
+  // Non-checkout Dashboard charge (payment_intent: null) is ignored without failing
+  assert.deepEqual(
+    await h.webhook("charge.refunded", {
+      id: "evt_dashboardCharge",
+      data: { object: { ...partialCharge, payment_intent: null } },
+    }),
+    { result: "ignored" },
+  );
+
+  // Unmatched payment_intent is ignored cleanly
+  assert.deepEqual(
+    await h.webhook("charge.refunded", {
+      id: "evt_unknownPi",
+      data: {
+        object: {
+          ...partialCharge,
+          payment_intent: "pi_unknownDashboardCharge",
+        },
+      },
+    }),
+    { result: "ignored" },
+  );
+
+  // Live mode full refund
+  const live = harness(liveConfig);
+  live.stored.state = "paid";
+  assert.deepEqual(
+    await live.webhook("charge.refunded", {
+      id: "evt_liveRefund",
+      data: {
+        object: {
+          id: "ch_liveRefund",
+          object: "charge",
+          livemode: true,
+          currency: "usd",
+          amount: 1500,
+          amount_refunded: 1500,
+          payment_intent: "pi_liveFixture",
+        },
+      },
+    }),
+    { result: "refunded" },
+  );
+  assert.equal(live.refunds[0]!.paymentIntentId, "pi_liveFixture");
+});
+
+test("charge.refunded rejects cross-mode livemode, account/context/api_version, currency, and invalid amount_refunded", async () => {
+  const validCharge = {
+    id: "ch_offline",
+    object: "charge",
+    livemode: false,
+    currency: "usd",
+    amount: 1500,
+    amount_refunded: 500,
+    payment_intent: "pi_offlineFixture",
+  };
+  for (const change of [
+    { livemode: true, data: { object: validCharge } },
+    { data: { object: { ...validCharge, livemode: true } } },
+    {
+      data: {
+        object: {
+          ...validCharge,
+          payment_intent: {
+            id: "pi_offlineFixture",
+            object: "payment_intent",
+            livemode: true,
+          },
+        },
+      },
+    },
+    { account: "acct_unexpected", data: { object: validCharge } },
+    { context: "acct_unexpected", data: { object: validCharge } },
+    { api_version: "2020-08-27", data: { object: validCharge } },
+    { data: { object: { ...validCharge, object: "refund" } } },
+    { data: { object: { ...validCharge, currency: "eur" } } },
+    { data: { object: { ...validCharge, amount_refunded: -1 } } },
+    { data: { object: { ...validCharge, amount_refunded: 12.5 } } },
+    { data: { object: { ...validCharge, amount_refunded: "500" } } },
+    { data: { object: { ...validCharge, payment_intent: "not_a_pi" } } },
+  ]) {
+    const h = harness();
+    await assert.rejects(h.webhook("charge.refunded", change));
+    assert.deepEqual(h.effects, []);
+    assert.equal(h.refunds.length, 0);
+  }
+});
+
+test("charge.dispute.created and charge.dispute.closed map all Stripe statuses and reject mismatched envelopes", async () => {
+  const mappings: [
+    "charge.dispute.created" | "charge.dispute.closed",
+    string,
+    string,
+  ][] = [
+    ["charge.dispute.created", "warning_needs_response", "needs_response"],
+    ["charge.dispute.created", "needs_response", "needs_response"],
+    ["charge.dispute.created", "warning_under_review", "under_review"],
+    ["charge.dispute.created", "under_review", "under_review"],
+    ["charge.dispute.closed", "won", "won"],
+    ["charge.dispute.closed", "warning_closed", "won"],
+    ["charge.dispute.closed", "lost", "lost"],
+  ];
+
+  for (const [
+    index,
+    [type, stripeStatus, expectedState],
+  ] of mappings.entries()) {
+    const h = harness();
+    const eventId = `evt_dispute_${index}`;
+    const disputeObject = {
+      id: `dp_${index}`,
+      object: "dispute",
+      livemode: false,
+      currency: "usd",
+      amount: 1500,
+      status: stripeStatus,
+      payment_intent:
+        index % 2 === 0
+          ? "pi_offlineFixture"
+          : {
+              id: "pi_offlineFixture",
+              object: "payment_intent",
+              livemode: false,
+            },
+    };
+    assert.deepEqual(
+      await h.webhook(type, { id: eventId, data: { object: disputeObject } }),
+      { result: "dispute_updated" },
+    );
+    assert.deepEqual(h.disputes, [
+      {
+        eventId,
+        eventType: type,
+        paymentIntentId: "pi_offlineFixture",
+        disputeState: expectedState,
+      },
+    ]);
+    assert.deepEqual(
+      await h.webhook(type, { id: eventId, data: { object: disputeObject } }),
+      { result: "already_processed" },
+    );
+  }
+
+  // Non-checkout dispute without payment_intent is ignored safely
+  const nonCheckout = harness();
+  assert.deepEqual(
+    await nonCheckout.webhook("charge.dispute.created", {
+      id: "evt_dispute_nonCheckout",
+      data: {
+        object: {
+          id: "dp_nonCheckout",
+          object: "dispute",
+          livemode: false,
+          status: "needs_response",
+          payment_intent: null,
+        },
+      },
+    }),
+    { result: "ignored" },
+  );
+  assert.deepEqual(nonCheckout.effects, []);
+
+  // Cross-mode / invalid envelopes rejected before touching persistence
+  const validDispute = {
+    id: "dp_valid",
+    object: "dispute",
+    livemode: false,
+    status: "needs_response",
+    payment_intent: "pi_offlineFixture",
+  };
+  for (const change of [
+    { livemode: true, data: { object: validDispute } },
+    { data: { object: { ...validDispute, livemode: true } } },
+    {
+      data: {
+        object: {
+          ...validDispute,
+          payment_intent: {
+            id: "pi_offlineFixture",
+            object: "payment_intent",
+            livemode: true,
+          },
+        },
+      },
+    },
+    { account: "acct_unexpected", data: { object: validDispute } },
+    { context: "acct_unexpected", data: { object: validDispute } },
+    { api_version: "2020-08-27", data: { object: validDispute } },
+    { data: { object: { ...validDispute, object: "charge" } } },
+    { data: { object: { ...validDispute, status: "unsupported_status" } } },
+    { data: { object: { ...validDispute, payment_intent: "bad_pi" } } },
+  ]) {
+    const h = harness();
+    await assert.rejects(h.webhook("charge.dispute.created", change));
+    assert.deepEqual(h.effects, []);
+    assert.equal(h.disputes.length, 0);
+  }
+
+  // Live mode rejects test-mode dispute
+  const live = harness(liveConfig);
+  await assert.rejects(
+    live.webhook("charge.dispute.closed", {
+      livemode: false,
+      data: { object: validDispute },
+    }),
+    /live-mode/i,
+  );
+  assert.deepEqual(live.effects, []);
+});
+
+test("checkout.session.completed falls back to session.customer_email when customer_details.email is absent", async () => {
+  const h = harness();
+  h.stored.checkoutSessionId = sessionId;
+  h.stored.state = "open";
+  h.current.status = "complete";
+  h.current.payment_status = "paid";
+  h.current.customer_email = "Fallback@Example.COM ";
+  assert.deepEqual(await h.webhook("checkout.session.completed"), {
+    result: "paid",
+  });
+  assert.equal(
+    h.payments[0]!.customerEmailHash,
+    createHash("sha256").update("fallback@example.com").digest("hex"),
+  );
+  assert.equal(h.payments[0]!.receiptReference, "pi_offlineFixture");
 });

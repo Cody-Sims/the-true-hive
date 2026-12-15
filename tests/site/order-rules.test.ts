@@ -9,10 +9,14 @@ import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import type { AdminOrder, AdminProduct } from "../../src/domain/admin.ts";
 import {
   OrderInputError,
+  mapStripeDisputeStatus,
   orderQuery,
   validateCheckout,
+  validateDispute,
+  validateOrderRelease,
   validatePayment,
   validatePickup,
+  validateRefund,
 } from "../../src/server/commerce/rules.ts";
 
 test("checkout strips browser prices and uses only server location and line intent", () => {
@@ -194,6 +198,295 @@ test("order query accepts post-012 refund and cancellation states and rejects un
     assert.equal(orderQuery({ state }).state, state);
   }
   assert.throws(() => orderQuery({ state: "unknown_state" }), OrderInputError);
+});
+
+test("validateRefund normalizes refund receipts and rejects invalid amounts, currencies, or provider IDs", () => {
+  assert.deepEqual(
+    validateRefund({
+      eventId: "evt_refund_1",
+      paymentIntentId: "pi_refund_1",
+      refundedMinor: 500,
+      currency: "USD",
+      rawCharge: { ignored: true },
+    }),
+    {
+      eventId: "evt_refund_1",
+      paymentIntentId: "pi_refund_1",
+      refundedMinor: 500,
+      currency: "USD",
+    },
+  );
+  assert.equal(
+    validateRefund({
+      eventId: "evt_refund_zero",
+      paymentIntentId: "pi_refund_1",
+      refundedMinor: 0,
+      currency: "USD",
+    }).refundedMinor,
+    0,
+  );
+  for (const invalid of [
+    null,
+    {
+      eventId: "",
+      paymentIntentId: "pi_1",
+      refundedMinor: 500,
+      currency: "USD",
+    },
+    {
+      eventId: "e".repeat(256),
+      paymentIntentId: "pi_1",
+      refundedMinor: 500,
+      currency: "USD",
+    },
+    {
+      eventId: "evt_1",
+      paymentIntentId: "contains space",
+      refundedMinor: 500,
+      currency: "USD",
+    },
+    {
+      eventId: "evt_1",
+      paymentIntentId: "pi_1",
+      refundedMinor: -1,
+      currency: "USD",
+    },
+    {
+      eventId: "evt_1",
+      paymentIntentId: "pi_1",
+      refundedMinor: 1.5,
+      currency: "USD",
+    },
+    {
+      eventId: "evt_1",
+      paymentIntentId: "pi_1",
+      refundedMinor: NaN,
+      currency: "USD",
+    },
+    {
+      eventId: "evt_1",
+      paymentIntentId: "pi_1",
+      refundedMinor: 2147483648,
+      currency: "USD",
+    },
+    {
+      eventId: "evt_1",
+      paymentIntentId: "pi_1",
+      refundedMinor: "500",
+      currency: "USD",
+    },
+    {
+      eventId: "evt_1",
+      paymentIntentId: "pi_1",
+      refundedMinor: 500,
+      currency: "usd",
+    },
+    {
+      eventId: "evt_1",
+      paymentIntentId: "pi_1",
+      refundedMinor: 500,
+      currency: "US",
+    },
+  ]) {
+    assert.throws(() => validateRefund(invalid), OrderInputError);
+  }
+});
+
+test("validateDispute and mapStripeDisputeStatus validate and map Stripe dispute statuses", () => {
+  assert.equal(
+    mapStripeDisputeStatus("warning_needs_response"),
+    "needs_response",
+  );
+  assert.equal(mapStripeDisputeStatus("needs_response"), "needs_response");
+  assert.equal(mapStripeDisputeStatus("warning_under_review"), "under_review");
+  assert.equal(mapStripeDisputeStatus("under_review"), "under_review");
+  assert.equal(mapStripeDisputeStatus("won"), "won");
+  assert.equal(mapStripeDisputeStatus("warning_closed"), "won");
+  assert.equal(mapStripeDisputeStatus("lost"), "lost");
+  for (const unknown of ["prevented", "open", "", null, undefined, 42]) {
+    assert.equal(mapStripeDisputeStatus(unknown), null);
+  }
+
+  for (const eventType of [
+    "charge.dispute.created",
+    "charge.dispute.closed",
+  ] as const) {
+    for (const disputeState of [
+      "needs_response",
+      "under_review",
+      "won",
+      "lost",
+    ] as const) {
+      assert.deepEqual(
+        validateDispute({
+          eventId: "evt_disp_1",
+          eventType,
+          paymentIntentId: "pi_disp_1",
+          disputeState,
+          extra: "stripped",
+        }),
+        {
+          eventId: "evt_disp_1",
+          eventType,
+          paymentIntentId: "pi_disp_1",
+          disputeState,
+        },
+      );
+    }
+  }
+
+  for (const invalid of [
+    null,
+    {
+      eventId: "evt_1",
+      eventType: "charge.dispute.updated",
+      paymentIntentId: "pi_1",
+      disputeState: "needs_response",
+    },
+    {
+      eventId: "evt_1",
+      eventType: "charge.dispute.created",
+      paymentIntentId: "pi_1",
+      disputeState: "warning_needs_response",
+    },
+    {
+      eventId: "",
+      eventType: "charge.dispute.created",
+      paymentIntentId: "pi_1",
+      disputeState: "needs_response",
+    },
+    {
+      eventId: "evt_1",
+      eventType: "charge.dispute.closed",
+      paymentIntentId: "bad id",
+      disputeState: "won",
+    },
+  ]) {
+    assert.throws(() => validateDispute(invalid), OrderInputError);
+  }
+});
+
+test("validateOrderRelease enforces resolution, bounded reason, expectedRevision, and trusted actor", () => {
+  const operationId = randomUUID();
+  assert.deepEqual(
+    validateOrderRelease(
+      {
+        operationId,
+        expectedRevision: 5,
+        resolution: "release_to_sellable",
+        reason: "  Customer cancelled before pickup  ",
+        actorId: "forged-actor",
+      },
+      "operator:verified",
+    ),
+    {
+      operationId,
+      expectedRevision: 5,
+      resolution: "release_to_sellable",
+      reason: "Customer cancelled before pickup",
+      actorId: "operator:verified",
+    },
+  );
+  assert.deepEqual(
+    validateOrderRelease(
+      {
+        operationId,
+        expectedRevision: 1,
+        resolution: "write_off",
+        reason: "a".repeat(500),
+      },
+      "operator:verified",
+    ),
+    {
+      operationId,
+      expectedRevision: 1,
+      resolution: "write_off",
+      reason: "a".repeat(500),
+      actorId: "operator:verified",
+    },
+  );
+
+  for (const invalid of [
+    null,
+    {
+      operationId: "not-uuid",
+      expectedRevision: 1,
+      resolution: "release_to_sellable",
+      reason: "ok",
+    },
+    {
+      operationId,
+      expectedRevision: 0,
+      resolution: "release_to_sellable",
+      reason: "ok",
+    },
+    {
+      operationId,
+      expectedRevision: -1,
+      resolution: "release_to_sellable",
+      reason: "ok",
+    },
+    {
+      operationId,
+      expectedRevision: 1.5,
+      resolution: "release_to_sellable",
+      reason: "ok",
+    },
+    {
+      operationId,
+      expectedRevision: 2147483648,
+      resolution: "release_to_sellable",
+      reason: "ok",
+    },
+    {
+      operationId,
+      expectedRevision: 1,
+      resolution: "auto_restock",
+      reason: "ok",
+    },
+    {
+      operationId,
+      expectedRevision: 1,
+      resolution: "release_to_sellable",
+      reason: "",
+    },
+    {
+      operationId,
+      expectedRevision: 1,
+      resolution: "release_to_sellable",
+      reason: "   ",
+    },
+    {
+      operationId,
+      expectedRevision: 1,
+      resolution: "write_off",
+      reason: "r".repeat(501),
+    },
+    {
+      operationId,
+      expectedRevision: 1,
+      resolution: "write_off",
+      reason: 123,
+    },
+  ]) {
+    assert.throws(
+      () => validateOrderRelease(invalid, "operator:verified"),
+      OrderInputError,
+    );
+  }
+  assert.throws(
+    () =>
+      validateOrderRelease(
+        {
+          operationId,
+          expectedRevision: 1,
+          resolution: "release_to_sellable",
+          reason: "Valid reason",
+        },
+        "invalid actor!",
+      ),
+    OrderInputError,
+  );
 });
 
 const root = new URL("../../", import.meta.url);

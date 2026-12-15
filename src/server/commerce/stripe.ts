@@ -1,11 +1,18 @@
 import Stripe from "stripe";
 import { createHash } from "node:crypto";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type {
   CheckoutReservation,
   CheckoutPayment,
   CheckoutExpiry,
   CheckoutSettlement,
+  OrderDisputeReceipt,
+  OrderDisputeSettlement,
+  OrderPaidHook,
+  OrderRefundReceipt,
+  OrderRefundSettlement,
+  OrderRefundedHook,
+  OrderSettlementHooks,
 } from "../../domain/commerce.ts";
 import { readCheckoutConfig, type StripeCheckoutConfig } from "./config.ts";
 import {
@@ -17,12 +24,14 @@ import {
 import { jsonResponse } from "../http.ts";
 import { ConfigurationError } from "../config.ts";
 import {
+  MAX_INTEGER,
   OrderInputError,
   OrderConflictError,
   OrderNotFoundError,
   StoreClosedError,
   MIN_TEST_TOTAL_MINOR,
   MAX_TEST_TOTAL_MINOR,
+  mapStripeDisputeStatus,
 } from "./rules.ts";
 
 export { getCheckoutPresentation, prepareCheckoutStartup } from "./config.ts";
@@ -163,11 +172,25 @@ export interface CheckoutPersistence {
   applyCheckoutPayment(
     pool: Pool,
     input: CheckoutPayment,
+    hooks?:
+      | OrderPaidHook<PoolClient>
+      | Pick<OrderSettlementHooks<PoolClient>, "onOrderPaid">,
   ): Promise<CheckoutSettlement>;
   releaseExpiredCheckout(
     pool: Pool,
     input: CheckoutExpiry,
   ): Promise<CheckoutSettlement>;
+  applyOrderRefund(
+    pool: Pool,
+    input: OrderRefundReceipt,
+    hooks?:
+      | OrderRefundedHook<PoolClient>
+      | Pick<OrderSettlementHooks<PoolClient>, "onOrderRefunded">,
+  ): Promise<OrderRefundSettlement>;
+  applyOrderDispute(
+    pool: Pool,
+    input: OrderDisputeReceipt,
+  ): Promise<OrderDisputeSettlement>;
   markCheckoutReconciliation(
     pool: Pool,
     orderId: string,
@@ -206,6 +229,7 @@ export interface CheckoutDependencies {
   persistence: CheckoutPersistence;
   pool: Pool;
   now?: () => number;
+  hooks?: OrderSettlementHooks<PoolClient>;
 }
 
 function isUuid(value: unknown): value is string {
@@ -283,6 +307,36 @@ function lineName(line: CheckoutReservation["lines"][number]) {
 }
 
 const STRIPE_TAX_CODE_PATTERN = /^txcd_[0-9]{8}$/;
+const PAYMENT_INTENT_ID_PATTERN = /^pi_[a-zA-Z0-9_]{1,240}$/;
+
+function extractPaymentIntentId(
+  raw: unknown,
+  expectedLivemode: boolean,
+): { id: string | null; crossMode: boolean; invalid: boolean } {
+  if (raw === null || raw === undefined) {
+    return { id: null, crossMode: false, invalid: false };
+  }
+  if (typeof raw === "string") {
+    return PAYMENT_INTENT_ID_PATTERN.test(raw)
+      ? { id: raw, crossMode: false, invalid: false }
+      : { id: null, crossMode: false, invalid: true };
+  }
+  const object = record(raw);
+  if (!object) {
+    return { id: null, crossMode: false, invalid: true };
+  }
+  if (
+    object["livemode"] !== undefined &&
+    object["livemode"] !== expectedLivemode
+  ) {
+    return { id: null, crossMode: true, invalid: false };
+  }
+  const id = object["id"];
+  if (typeof id === "string" && PAYMENT_INTENT_ID_PATTERN.test(id)) {
+    return { id, crossMode: false, invalid: false };
+  }
+  return { id: null, crossMode: false, invalid: true };
+}
 
 function hashCustomerEmail(email: unknown): string | null {
   if (typeof email !== "string") return null;
@@ -509,13 +563,27 @@ function checkoutUrl(session: Stripe.Checkout.Session): string | null {
 }
 
 export function createCheckoutServices(dependencies: CheckoutDependencies) {
-  const { config, provider, persistence, pool } = dependencies;
+  const { config, provider, persistence, pool, hooks } = dependencies;
   if (config.mode !== "stripe-test" && config.mode !== "stripe-live") {
     throw new ConfigurationError("Unsupported checkout mode.");
   }
   const expectedLivemode = config.mode === "stripe-live";
   const taxEnabled = config.taxEnabled === true;
   const now = dependencies.now ?? Date.now;
+
+  function invalidModeError() {
+    return new CheckoutBoundaryError(
+      "INVALID_MODE",
+      400,
+      expectedLivemode
+        ? "Only Stripe live-mode events are accepted."
+        : "Only Stripe test-mode events are accepted.",
+    );
+  }
+
+  function invalidEventError(message: string) {
+    return new CheckoutBoundaryError("INVALID_EVENT", 400, message);
+  }
 
   async function quarantine(order: CheckoutReservation, reason: string) {
     await persistence.markCheckoutReconciliation(pool, order.id, reason);
@@ -575,7 +643,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
         return quarantine(order, "checkout_payment_mismatch");
       const taxMinor = session.total_details?.amount_tax ?? 0;
       const totalMinor = session.amount_total!;
-      const result = await persistence.applyCheckoutPayment(pool, {
+      const paymentReceipt: CheckoutPayment = {
         eventId,
         orderId: order.id,
         sessionId: session.id,
@@ -585,9 +653,18 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
         taxMinor,
         totalMinor,
         currency: "USD",
-        customerEmailHash: hashCustomerEmail(session.customer_details?.email),
+        customerEmailHash: hashCustomerEmail(
+          session.customer_details?.email ?? session.customer_email,
+        ),
         receiptReference: paymentIntentId,
-      });
+      };
+      const result = hooks?.onOrderPaid
+        ? await persistence.applyCheckoutPayment(
+            pool,
+            paymentReceipt,
+            hooks.onOrderPaid,
+          )
+        : await persistence.applyCheckoutPayment(pool, paymentReceipt);
       return { result };
     }
     if (session.status === "expired" && session.payment_status === "unpaid") {
@@ -788,19 +865,115 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
           "Invalid Stripe signature.",
         );
       }
+      if (event.type === "charge.refunded") {
+        if (event.livemode !== expectedLivemode) throw invalidModeError();
+        if (
+          event.account ||
+          event.context ||
+          event.api_version !== STRIPE_API_VERSION ||
+          typeof event.id !== "string" ||
+          !/^evt_[a-zA-Z0-9_]{1,240}$/.test(event.id)
+        ) {
+          throw invalidEventError("Unsupported Stripe refund event envelope.");
+        }
+        const charge = record(event.data?.object);
+        if (!charge || charge["object"] !== "charge") {
+          throw invalidEventError("Invalid Stripe charge payload.");
+        }
+        if (charge["livemode"] !== expectedLivemode) throw invalidModeError();
+        const pi = extractPaymentIntentId(
+          charge["payment_intent"],
+          expectedLivemode,
+        );
+        if (pi.crossMode) throw invalidModeError();
+        if (pi.invalid) {
+          throw invalidEventError("Invalid Stripe payment intent reference.");
+        }
+        if (!pi.id) return { result: "ignored" };
+        if (charge["currency"] !== "usd") {
+          throw invalidEventError("Only USD charge refunds are supported.");
+        }
+        const refundedMinor = charge["amount_refunded"];
+        if (
+          typeof refundedMinor !== "number" ||
+          !Number.isSafeInteger(refundedMinor) ||
+          refundedMinor < 0 ||
+          refundedMinor > MAX_INTEGER
+        ) {
+          throw invalidEventError("Invalid Stripe refund amount.");
+        }
+        try {
+          const receipt: OrderRefundReceipt = {
+            eventId: event.id,
+            paymentIntentId: pi.id,
+            refundedMinor,
+            currency: "USD",
+          };
+          const result = hooks?.onOrderRefunded
+            ? await persistence.applyOrderRefund(
+                pool,
+                receipt,
+                hooks.onOrderRefunded,
+              )
+            : await persistence.applyOrderRefund(pool, receipt);
+          return { result };
+        } catch (error) {
+          if (error instanceof CheckoutBoundaryError) throw error;
+          throw unavailable();
+        }
+      }
+      if (
+        event.type === "charge.dispute.created" ||
+        event.type === "charge.dispute.closed"
+      ) {
+        if (event.livemode !== expectedLivemode) throw invalidModeError();
+        if (
+          event.account ||
+          event.context ||
+          event.api_version !== STRIPE_API_VERSION ||
+          typeof event.id !== "string" ||
+          !/^evt_[a-zA-Z0-9_]{1,240}$/.test(event.id)
+        ) {
+          throw invalidEventError("Unsupported Stripe dispute event envelope.");
+        }
+        const dispute = record(event.data?.object);
+        if (!dispute || dispute["object"] !== "dispute") {
+          throw invalidEventError("Invalid Stripe dispute payload.");
+        }
+        if (dispute["livemode"] !== expectedLivemode) throw invalidModeError();
+        const pi = extractPaymentIntentId(
+          dispute["payment_intent"],
+          expectedLivemode,
+        );
+        if (pi.crossMode) throw invalidModeError();
+        if (pi.invalid) {
+          throw invalidEventError("Invalid Stripe payment intent reference.");
+        }
+        if (!pi.id) return { result: "ignored" };
+        const disputeState = mapStripeDisputeStatus(dispute["status"]);
+        if (!disputeState) {
+          throw invalidEventError("Unsupported Stripe dispute status.");
+        }
+        try {
+          const result = await persistence.applyOrderDispute(pool, {
+            eventId: event.id,
+            eventType: event.type,
+            paymentIntentId: pi.id,
+            disputeState,
+          });
+          return { result };
+        } catch (error) {
+          if (error instanceof CheckoutBoundaryError) throw error;
+          throw unavailable();
+        }
+      }
       if (
         !["checkout.session.completed", "checkout.session.expired"].includes(
           event.type,
         )
       ) {
         if (event.livemode !== expectedLivemode) {
-          throw new CheckoutBoundaryError(
-            "INVALID_MODE",
-            400,
-            expectedLivemode
-              ? "Only Stripe live-mode events are accepted."
-              : "Only Stripe test-mode events are accepted.",
-          );
+          throw invalidModeError();
         }
         return { result: "ignored" };
       }

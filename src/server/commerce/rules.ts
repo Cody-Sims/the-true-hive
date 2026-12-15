@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
-import type { AdminOrderState } from "../../domain/admin.ts";
-import type { CheckoutExpiry } from "../../domain/commerce.ts";
+import type { AdminOrderState, OrderDisputeState } from "../../domain/admin.ts";
+import type {
+  CheckoutExpiry,
+  OrderDisputeReceipt,
+  OrderReleaseInput,
+} from "../../domain/commerce.ts";
 
 export class OrderInputError extends Error {}
 export class OrderConflictError extends Error {}
@@ -271,6 +275,113 @@ export function validatePickup(
   return {
     operationId: uuid(value["operationId"]),
     expectedRevision: positiveInteger(value["expectedRevision"]),
+    actorId,
+  };
+}
+
+export interface ValidatedRefundReceipt {
+  eventId: string;
+  paymentIntentId: string;
+  refundedMinor: number;
+  currency: string;
+}
+
+export function validateRefund(input: unknown): ValidatedRefundReceipt {
+  const value = record(input);
+  const currency = value["currency"];
+  if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency))
+    throw new OrderInputError("A normalized refund currency is required.");
+  return {
+    eventId: providerId(value["eventId"]),
+    paymentIntentId: providerId(value["paymentIntentId"]),
+    refundedMinor: nonNegativeInteger(value["refundedMinor"]),
+    currency,
+  };
+}
+
+const STRIPE_DISPUTE_STATUS_MAP: Record<string, OrderDisputeState> = {
+  warning_needs_response: "needs_response",
+  needs_response: "needs_response",
+  warning_under_review: "under_review",
+  under_review: "under_review",
+  won: "won",
+  warning_closed: "won",
+  lost: "lost",
+};
+
+export function mapStripeDisputeStatus(
+  status: unknown,
+): OrderDisputeState | null {
+  if (typeof status !== "string") return null;
+  return Object.hasOwn(STRIPE_DISPUTE_STATUS_MAP, status)
+    ? STRIPE_DISPUTE_STATUS_MAP[status]!
+    : null;
+}
+
+const DISPUTE_EVENT_TYPES = [
+  "charge.dispute.created",
+  "charge.dispute.closed",
+] as const;
+
+const DISPUTE_STATES: readonly OrderDisputeState[] = [
+  "needs_response",
+  "under_review",
+  "won",
+  "lost",
+];
+
+export function validateDispute(input: unknown): OrderDisputeReceipt {
+  const value = record(input);
+  const eventType = value["eventType"];
+  if (
+    typeof eventType !== "string" ||
+    !(DISPUTE_EVENT_TYPES as readonly string[]).includes(eventType)
+  )
+    throw new OrderInputError("A supported dispute event type is required.");
+  const disputeState = value["disputeState"];
+  if (
+    typeof disputeState !== "string" ||
+    !(DISPUTE_STATES as readonly string[]).includes(disputeState)
+  )
+    throw new OrderInputError("A valid dispute state is required.");
+  return {
+    eventId: providerId(value["eventId"]),
+    eventType: eventType as OrderDisputeReceipt["eventType"],
+    paymentIntentId: providerId(value["paymentIntentId"]),
+    disputeState: disputeState as OrderDisputeState,
+  };
+}
+
+export interface ValidatedOrderRelease extends OrderReleaseInput {
+  actorId: string;
+}
+
+export function validateOrderRelease(
+  input: unknown,
+  actorId: unknown,
+): ValidatedOrderRelease {
+  const value = record(input);
+  if (typeof actorId !== "string" || !/^[a-zA-Z0-9._:-]{1,128}$/.test(actorId))
+    throw new OrderInputError("A trusted operator identity is required.");
+  const resolution = value["resolution"];
+  if (resolution !== "release_to_sellable" && resolution !== "write_off")
+    throw new OrderInputError(
+      "Choose either release_to_sellable or write_off.",
+    );
+  const rawReason = value["reason"];
+  if (
+    typeof rawReason !== "string" ||
+    !rawReason.trim() ||
+    rawReason.trim().length > 500
+  )
+    throw new OrderInputError(
+      "A bounded operator reason (1–500 characters) is required.",
+    );
+  return {
+    operationId: uuid(value["operationId"]),
+    expectedRevision: positiveInteger(value["expectedRevision"]),
+    resolution,
+    reason: rawReason.trim(),
     actorId,
   };
 }
