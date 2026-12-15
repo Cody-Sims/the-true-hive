@@ -137,10 +137,13 @@ const checkout = createCartCheckout({
   },
 });
 
+let quoting = false;
+
 function locked() {
   return (
     verifying ||
     refreshing ||
+    quoting ||
     redeeming ||
     latestCartUnavailable ||
     checkout.phase !== "idle"
@@ -202,6 +205,8 @@ async function refreshQuote(explicitSubmission = false): Promise<void> {
     return;
   }
   const sequence = ++quoteSequence;
+  quoting = true;
+  render();
   try {
     const response = await requestCartQuote({
       lines: displayedLines,
@@ -217,7 +222,6 @@ async function refreshQuote(explicitSubmission = false): Promise<void> {
         promoStatus.textContent =
           body.error?.message ?? "Code could not be verified.";
       }
-      render();
       return;
     }
     const parsed = parseQuoteResult(await response.json());
@@ -239,14 +243,17 @@ async function refreshQuote(explicitSubmission = false): Promise<void> {
         promoStatus.textContent = "";
       }
     }
-    render();
   } catch {
     if (sequence !== quoteSequence) return;
     quote = null;
     if (explicitSubmission && promoStatus) {
       promoStatus.textContent = "Unable to verify code right now.";
     }
-    render();
+  } finally {
+    if (sequence === quoteSequence) {
+      quoting = false;
+      render();
+    }
   }
 }
 
@@ -629,6 +636,9 @@ submit?.addEventListener("click", async () => {
     return;
   }
   if (!resolveCart(lines, catalog).canCheckout) return;
+  if (activeCode || quote === null) {
+    await refreshQuote();
+  }
   if (isStandaloneFreeBar(lines) && quote?.appliedCode) {
     redeeming = true;
     render();
@@ -797,8 +807,11 @@ if (page) {
       "true-hive:pending-promo-code",
     );
     if (stored) {
-      window.sessionStorage.removeItem("true-hive:pending-promo-code");
       pendingCode = stored.trim().toUpperCase();
+      // Preserve the voucher code across navigation to /goods if the cart is currently empty.
+      if (lines.length > 0) {
+        window.sessionStorage.removeItem("true-hive:pending-promo-code");
+      }
     }
   } catch {
     pendingCode = null;

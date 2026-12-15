@@ -85,7 +85,11 @@ function validateQuoteBody(input: unknown): {
       quantity: line["quantity"],
     };
   });
-  const code = optionalPromoCode(value["code"] ?? value["promoCode"]);
+  const rawEntered = value["code"] ?? value["promoCode"];
+  const code =
+    typeof rawEntered === "string" && rawEntered.trim().length > 32
+      ? optionalVoucherCode(rawEntered)
+      : optionalPromoCode(rawEntered);
   const voucherCode = optionalVoucherCode(value["voucherCode"]);
   return {
     lines,
@@ -172,7 +176,11 @@ export function createCartQuoteHandler(
         ...(referralCode ? { referralCode } : {}),
         ...(buyerHash ? { buyerHash } : {}),
       });
-      return jsonResponse(quote);
+      const safeQuote =
+        quote.appliedKind === "voucher"
+          ? { ...quote, appliedKey: "voucher" }
+          : quote;
+      return jsonResponse(safeQuote);
     } catch (error) {
       if (error instanceof HttpInputError) {
         return jsonResponse(

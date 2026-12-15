@@ -42,7 +42,7 @@ export type ReferralEligibilityResult =
 const CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f\u2028\u2029]/;
 const EMAIL_LOCAL_PATTERN = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/;
 const DOMAIN_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const DOMAIN_TLD_PATTERN = /^[a-z]{2,63}$/;
+const DOMAIN_TLD_PATTERN = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
 const REFERRAL_CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{3,31}$/;
 const CODE_PREFIX_PATTERN = /^[A-Z0-9]{2,12}$/;
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/;

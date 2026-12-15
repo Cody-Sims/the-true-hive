@@ -797,7 +797,7 @@ test("submitSampleFeedback awards identical +50 bonus for score 2/10 and 10/10, 
           ],
         };
       if (sql.includes("FROM growth_settings"))
-        return { rows: [{ feedback_bonus_points: 50 }] };
+        return { rows: [{ loyalty_enabled: true, feedback_bonus_points: 50 }] };
       if (sql.includes("UPDATE customer_accounts"))
         return { rows: [{ points_balance: 50 }] };
       if (sql.includes("INSERT INTO loyalty_ledger")) {
@@ -865,7 +865,7 @@ test("submitSampleFeedback awards identical +50 bonus for score 2/10 and 10/10, 
     true,
   );
 
-  // Direct feedback (no sampleCode) does NOT insert feedback_bonus into loyalty_ledger
+  // Direct feedback (no sampleCode) does NOT insert feedback_bonus or disclose existing accounts
   const direct = createMockPool(async (sql) => {
     if (sql.includes("FROM products"))
       return { rows: [{ product_key: "the-true-soap" }] };
@@ -889,7 +889,9 @@ test("submitSampleFeedback awards identical +50 bonus for score 2/10 and 10/10, 
     origin,
   );
   assert.equal(directReceipt.bonusPointsAwarded, 0);
-  assert.equal(directReceipt.pointsBalance, 100);
+  assert.equal(directReceipt.pointsBalance, null);
+  assert.equal(directReceipt.referralCode, null);
+  assert.equal(directReceipt.referralUrl, null);
   assert.equal(
     direct.log.some((entry) =>
       entry.sql.includes("INSERT INTO loyalty_ledger"),

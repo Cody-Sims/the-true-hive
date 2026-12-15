@@ -206,7 +206,7 @@ test("settleOrderReferral mints single-use Free Bar Voucher on eligible paid ord
   assert.equal(settled.referrerCustomerId, created.ambassador.customerId);
   assert.match(
     settled.voucher.code,
-    /^FREE-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/,
+    /^FREE-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/,
   );
   assert.equal(settled.voucher.source, "referral_reward");
   assert.equal(settled.voucher.kind, "free_bar");

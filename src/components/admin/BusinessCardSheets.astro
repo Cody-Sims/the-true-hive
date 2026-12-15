@@ -17,7 +17,7 @@ interface Props {
   contact: SiteConfig["contact"];
 }
 
-const CODE_PATTERN = /^[A-Z0-9-]{3,32}$/i;
+const CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{3,31}$/i;
 
 function formatSocialDisplay(url: string | null): string | null {
   if (!url) return null;

@@ -3,14 +3,16 @@ import { resolve } from "node:path";
 import { readCheckoutConfig } from "../src/server/commerce/config.ts";
 import {
   createCheckoutServices,
+  createOrderSettlementHooks,
   createStripeProvider,
 } from "../src/server/commerce/stripe.ts";
 
 /** @param {import("../src/server/commerce/config.ts").StripeCheckoutConfig} config */
 async function openRuntime(config) {
-  const [persistence, { getAdminPool }] = await Promise.all([
+  const [persistence, { getAdminPool }, hooks] = await Promise.all([
     import("../src/server/commerce/orders.ts"),
     import("../src/server/admin/pool.ts"),
+    createOrderSettlementHooks(),
   ]);
   const pool = getAdminPool();
   return {
@@ -19,6 +21,7 @@ async function openRuntime(config) {
       persistence,
       pool,
       provider: createStripeProvider(config),
+      hooks,
     }),
     close: () => pool.end(),
   };

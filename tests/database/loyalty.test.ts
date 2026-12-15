@@ -509,3 +509,68 @@ test("record_stand_sale awards Stand Sale Hive Points inside the same transactio
       err.code === "INSUFFICIENT_POINTS",
   );
 });
+
+test("security regression (#1/#2): unpaid reservations and $0 bearer voucher orders cannot take over another customer's /rewards account", async () => {
+  await seedCatalogAndOrderFixture({ loyaltyEnabled: true });
+
+  const victimEmail = "victim.owner@example.com";
+  const victimHash = "1".repeat(64);
+  const attackerHash = "9".repeat(64);
+  const victimOrderId = await insertOrder({
+    buyerHash: victimHash,
+    state: "paid",
+    totalMinor: 7200,
+  });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await awardOrderLoyaltyPoints(client, {
+      orderId: victimOrderId,
+      buyerEmail: victimEmail,
+      lines: [{ variantKey: "true-4oz-bar", quantity: 6 }],
+      paymentChannel: "stripe",
+    });
+    await client.query("COMMIT");
+  } finally {
+    client.release();
+  }
+
+  // Victim claims a voucher, leaving 600 -> 100 points
+  const claimed = await claimFreeBarVoucher(pool, {
+    buyerHash: victimHash,
+    operationId: randomUUID(),
+  });
+  assert.equal(claimed.pointsBalance, 100);
+
+  // Attacker inserts an unpaid 'open' order AND a $0 'reward_voucher' order linked to victim's customer_id
+  const victimCustomerId = (
+    await pool.query<{ customer_id: string }>(
+      "SELECT customer_id FROM customer_accounts WHERE email_normalized = $1",
+      [victimEmail],
+    )
+  ).rows[0]!.customer_id;
+
+  await insertOrder({
+    buyerHash: attackerHash,
+    state: "open",
+    paymentChannel: "stripe",
+    totalMinor: 1200,
+    customerId: victimCustomerId,
+  });
+  await insertOrder({
+    buyerHash: attackerHash,
+    state: "paid",
+    paymentChannel: "reward_voucher",
+    totalMinor: 0,
+    customerId: victimCustomerId,
+  });
+
+  // Attacker's browser must NEVER resolve to victim's customer account or steal victim's points!
+  const attackerSummary = await getBuyerRewardsSummary(pool, attackerHash, {
+    siteOrigin,
+  });
+  assert.equal(attackerSummary.enrolled, false);
+  assert.equal(attackerSummary.pointsBalance, 0);
+  assert.equal(attackerSummary.referralCode, null);
+  assert.deepEqual(attackerSummary.activeVouchers, []);
+});

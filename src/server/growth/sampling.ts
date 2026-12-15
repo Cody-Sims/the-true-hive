@@ -18,7 +18,6 @@ import {
   computeEmailHash,
   generateReadableCode,
 } from "../../domain/referrals.ts";
-import { DEFAULT_LOYALTY_POLICY } from "../../domain/loyalty.ts";
 
 export class FeedbackBoundaryError extends Error {
   readonly status: 400 | 404 | 409 | 503;
@@ -842,7 +841,11 @@ export async function submitSampleFeedback(
       points_balance: number;
     } | null = null;
 
-    if (validated.email) {
+    let createdNewCustomer = false;
+    // Only link or create a customer_accounts record when a verified single-use
+    // physical sample code was scanned — preventing unauthenticated email enumeration
+    // or account pollution from direct /feedback submissions.
+    if (sampleId && validated.email) {
       const emailHash = computeEmailHash(validated.email);
       const aliasGuardHash = computeAliasGuardHash(validated.email);
       await client.query(
@@ -891,6 +894,7 @@ export async function submitSampleFeedback(
           );
           if (insertedCustomer.rows[0]) {
             customer = insertedCustomer.rows[0];
+            createdNewCustomer = true;
             break;
           }
           const raced = (
@@ -970,20 +974,25 @@ export async function submitSampleFeedback(
     }
 
     let bonusPointsAwarded = 0;
-    let pointsBalance: number | null = customer
-      ? customer.points_balance
-      : null;
+    // Never disclose an existing customer's cumulative Hive Points balance or referral
+    // code to an unauthenticated email string; return only newly minted tester details.
+    let pointsBalance: number | null = createdNewCustomer ? 0 : null;
 
-    // Zero review-gating (FTC 16 CFR Part 255): every verified sample bar earns identical endowed progress.
+    // Zero review-gating (FTC 16 CFR Part 255): every verified sample bar earns identical endowed progress
+    // whenever loyalty is enabled in growth_settings.
     if (sampleId && customer) {
       const settingsRow = (
-        await client.query<{ feedback_bonus_points: number }>(
-          "SELECT feedback_bonus_points FROM growth_settings WHERE id = 1",
+        await client.query<{
+          loyalty_enabled: boolean;
+          feedback_bonus_points: number;
+        }>(
+          "SELECT loyalty_enabled, feedback_bonus_points FROM growth_settings WHERE id = 1",
         )
       ).rows[0];
       const configuredBonus =
-        settingsRow?.feedback_bonus_points ??
-        DEFAULT_LOYALTY_POLICY.feedbackBonusPoints;
+        settingsRow?.loyalty_enabled === true
+          ? settingsRow.feedback_bonus_points
+          : 0;
 
       if (configuredBonus > 0) {
         const updatedCustomer = (
@@ -1016,7 +1025,9 @@ export async function submitSampleFeedback(
         );
 
         bonusPointsAwarded = configuredBonus;
-        pointsBalance = nextBalance;
+        if (createdNewCustomer) {
+          pointsBalance = nextBalance;
+        }
       }
     }
 
@@ -1024,10 +1035,13 @@ export async function submitSampleFeedback(
       feedbackId,
       bonusPointsAwarded,
       pointsBalance,
-      referralCode: customer?.referral_code ?? null,
-      referralUrl: customer
-        ? `${cleanOrigin}/r/${customer.referral_code}`
+      referralCode: createdNewCustomer
+        ? (customer?.referral_code ?? null)
         : null,
+      referralUrl:
+        createdNewCustomer && customer
+          ? `${cleanOrigin}/r/${customer.referral_code}`
+          : null,
     };
   });
 }

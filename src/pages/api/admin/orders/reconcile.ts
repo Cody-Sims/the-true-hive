@@ -14,6 +14,7 @@ import {
 import {
   CheckoutBoundaryError,
   createCheckoutServices,
+  createOrderSettlementHooks,
   createStripeProvider,
   getCheckoutServices,
 } from "../../../../server/commerce/stripe.ts";
@@ -211,10 +212,12 @@ const handler = createReconcileOrdersHandler({
   async reconcileOrder(orderId) {
     const config = requireActiveCheckoutConfig();
     const pool = getAdminPool();
+    const hooks = await createOrderSettlementHooks();
     const services = createCheckoutServices({
       config,
       pool,
       provider: createStripeProvider(config),
+      hooks,
       persistence: {
         ...orderPersistence,
         async listPendingCheckoutReservations(targetPool) {

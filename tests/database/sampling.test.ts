@@ -264,6 +264,9 @@ test("recordSampleDistribution deducts sellable stock atomically, enforces holds
 
 test("submitSampleFeedback enforces unique verified sample bonus, zero review-gating, customer upsert, and longevity aggregation", async () => {
   const { batchId, otherBatchId } = await seedCatalogAndStock();
+  await pool.query(
+    "UPDATE growth_settings SET loyalty_enabled = true WHERE id = 1",
+  );
 
   const sampleA = await recordSampleDistribution(
     pool,
@@ -387,10 +390,20 @@ test("submitSampleFeedback enforces unique verified sample bonus, zero review-ga
     siteOrigin,
   );
   assert.equal(highResult.bonusPointsAwarded, 50);
-  assert.equal(highResult.pointsBalance, 100);
-  assert.equal(highResult.referralCode, lowResult.referralCode);
+  // Existing customer's cumulative balance & referral code are NEVER disclosed to an unauthenticated email string,
+  // while the authoritative DB balance still increments cleanly to 100!
+  assert.equal(highResult.pointsBalance, null);
+  assert.equal(highResult.referralCode, null);
+  assert.equal(
+    (
+      await pool.query(
+        "SELECT points_balance FROM customer_accounts WHERE email_normalized='tester.one@example.com'",
+      )
+    ).rows[0]?.points_balance,
+    100,
+  );
 
-  // Direct feedback (without sampleCode) upserts customer referral link but awards 0 sample bonus points
+  // Direct feedback (without sampleCode) neither touches customer_accounts nor discloses balances/codes
   const directResult = await submitSampleFeedback(
     pool,
     {
@@ -406,13 +419,14 @@ test("submitSampleFeedback enforces unique verified sample bonus, zero review-ga
       overallScore: 9,
       wouldBuy: "yes",
       receivedFreeSample: false,
-      email: "buyer@example.com",
+      email: "tester.one@example.com",
     },
     siteOrigin,
   );
   assert.equal(directResult.bonusPointsAwarded, 0);
-  assert.equal(directResult.pointsBalance, 0);
-  assert.match(directResult.referralCode!, /^HIVE-/);
+  assert.equal(directResult.pointsBalance, null);
+  assert.equal(directResult.referralCode, null);
+  assert.equal(directResult.referralUrl, null);
 
   // Anonymous feedback without email succeeds with null loyalty fields
   const anonResult = await submitSampleFeedback(

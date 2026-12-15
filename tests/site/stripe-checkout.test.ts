@@ -1539,7 +1539,7 @@ test("tax-enabled checkout settles taxable and zero-tax exempt payments with nor
       totalMinor: 1646,
       currency: "USD",
       customerEmailHash: createHash("sha256")
-        .update("buyer@example.com")
+        .update("true-hive:customer-email:v1:buyer@example.com")
         .digest("hex"),
       receiptReference: "pi_offlineFixture",
     },
@@ -2005,7 +2005,9 @@ test("checkout.session.completed falls back to session.customer_email when custo
   });
   assert.equal(
     h.payments[0]!.customerEmailHash,
-    createHash("sha256").update("fallback@example.com").digest("hex"),
+    createHash("sha256")
+      .update("true-hive:customer-email:v1:fallback@example.com")
+      .digest("hex"),
   );
   assert.equal(h.payments[0]!.receiptReference, "pi_offlineFixture");
 });

@@ -582,7 +582,7 @@ test("admin product tax fields round-trip, forward to tax-enabled checkout, sett
         tax_minor: 73,
         total_minor: 823,
         customer_email_hash: createHash("sha256")
-          .update("buyer@example.com")
+          .update("true-hive:customer-email:v1:buyer@example.com")
           .digest("hex"),
         receipt_reference: "pi_taxFixture",
       },

@@ -403,7 +403,11 @@ function hashCustomerEmail(email: unknown): string | null {
   if (typeof email !== "string") return null;
   const normalized = email.trim().toLowerCase();
   if (!normalized || normalized.length > 320) return null;
-  return createHash("sha256").update(normalized).digest("hex");
+  // Matches computeEmailHash() in src/domain/referrals.ts so orders.customer_email_hash
+  // joins identically against customer_accounts.email_hash across loyalty, referrals, and promos.
+  return createHash("sha256")
+    .update(`true-hive:customer-email:v1:${normalized}`)
+    .digest("hex");
 }
 
 function validReservation(order: CheckoutReservation): boolean {
@@ -1327,41 +1331,35 @@ export function createStripeProvider(config: StripeCheckoutConfig): Stripe {
   });
 }
 
-export async function getCheckoutServices(): Promise<CheckoutServices> {
-  const config = readCheckoutConfig();
-  if (config.mode !== "stripe-test" && config.mode !== "stripe-live")
-    throw unavailable();
+export async function createOrderSettlementHooks(): Promise<
+  OrderSettlementHooks<PoolClient>
+> {
   const [
-    persistence,
-    { getAdminPool },
     { awardOrderLoyaltyPoints, clawbackOrderLoyaltyPoints },
     { settleOrderReferral, clawbackOrderReferral },
   ] = await Promise.all([
-    import("./orders.ts"),
-    import("../admin/pool.ts"),
     import("../growth/loyalty.ts"),
     import("../growth/referrals.ts"),
   ]);
-  return createCheckoutServices({
-    config,
-    persistence,
-    pool: getAdminPool(),
-    provider: createStripeProvider(config),
-    hooks: {
-      async onOrderPaid(client, orderId, totalMinor, meta) {
-        const orderRow = (
-          await client.query<{
-            subtotal_minor: number;
-            buyer_hash: string | null;
-            applied_referral_code: string | null;
-            payment_channel: "stripe" | "reward_voucher";
-          }>(
-            "SELECT subtotal_minor,buyer_hash,applied_referral_code,payment_channel FROM orders WHERE order_key=$1",
-            [orderId],
-          )
-        ).rows[0];
-        if (!orderRow) return;
-        const buyerEmail = meta?.customerEmail ?? null;
+  return {
+    async onOrderPaid(client, orderId, totalMinor, meta) {
+      const orderRow = (
+        await client.query<{
+          subtotal_minor: number;
+          buyer_hash: string | null;
+          applied_referral_code: string | null;
+          payment_channel: "stripe" | "reward_voucher";
+        }>(
+          "SELECT subtotal_minor,buyer_hash,applied_referral_code,payment_channel FROM orders WHERE order_key=$1",
+          [orderId],
+        )
+      ).rows[0];
+      if (!orderRow) return;
+      const buyerEmail = meta?.customerEmail ?? null;
+      // Isolate optional growth enrollment inside a SAVEPOINT so an unusual email
+      // format never aborts verified Stripe payment settlement.
+      await client.query("SAVEPOINT growth_order_paid_hooks");
+      try {
         await awardOrderLoyaltyPoints(client, {
           orderId,
           buyerEmail,
@@ -1377,12 +1375,43 @@ export async function getCheckoutServices(): Promise<CheckoutServices> {
             referralCode: orderRow.applied_referral_code,
           });
         }
-      },
-      async onOrderRefunded(client, orderId, _refundedMinor, fullRefund) {
-        if (!fullRefund) return;
-        await clawbackOrderReferral(client, orderId);
-        await clawbackOrderLoyaltyPoints(client, { orderId });
-      },
+        await client.query("RELEASE SAVEPOINT growth_order_paid_hooks");
+      } catch (error) {
+        await client.query("ROLLBACK TO SAVEPOINT growth_order_paid_hooks");
+        await client.query("RELEASE SAVEPOINT growth_order_paid_hooks");
+        const name = error instanceof Error ? error.name : "";
+        const code =
+          typeof error === "object" && error !== null && "code" in error
+            ? String((error as { code?: unknown }).code ?? "")
+            : "";
+        if (name === "ReferralInputError" || code === "INVALID_LOYALTY_INPUT") {
+          return;
+        }
+        throw error;
+      }
     },
+    async onOrderRefunded(client, orderId, _refundedMinor, fullRefund) {
+      if (!fullRefund) return;
+      await clawbackOrderReferral(client, orderId);
+      await clawbackOrderLoyaltyPoints(client, { orderId });
+    },
+  };
+}
+
+export async function getCheckoutServices(): Promise<CheckoutServices> {
+  const config = readCheckoutConfig();
+  if (config.mode !== "stripe-test" && config.mode !== "stripe-live")
+    throw unavailable();
+  const [persistence, { getAdminPool }, hooks] = await Promise.all([
+    import("./orders.ts"),
+    import("../admin/pool.ts"),
+    createOrderSettlementHooks(),
+  ]);
+  return createCheckoutServices({
+    config,
+    persistence,
+    pool: getAdminPool(),
+    provider: createStripeProvider(config),
+    hooks,
   });
 }

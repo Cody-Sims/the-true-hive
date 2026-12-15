@@ -562,8 +562,15 @@ async function stockMovement(
   batchId: string | null,
   saleId: string | null,
 ) {
+  const movementType = saleId
+    ? "stand_sale"
+    : batchId
+      ? delta < 0
+        ? "curing_discard"
+        : "batch_output"
+      : "adjustment";
   await db.query(
-    `INSERT INTO inventory_movements(operation_id,variant_key,location_key,delta,actor_id,reason,before_on_hand,after_on_hand,before_revision,after_revision,batch_id,sale_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    `INSERT INTO inventory_movements(operation_id,variant_key,location_key,delta,actor_id,reason,movement_type,before_on_hand,after_on_hand,before_revision,after_revision,batch_id,sale_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
     [
       movementId(operationId, variantKey),
       variantKey,
@@ -571,6 +578,7 @@ async function stockMovement(
       delta,
       actor,
       reason,
+      movementType,
       before,
       before + delta,
       rev,

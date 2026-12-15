@@ -373,6 +373,7 @@ function initRewardsRoot(root: HTMLElement) {
           "Could not verify your same-browser checkout session. Refresh this page and try again.",
           true,
         );
+        claimBtn.disabled = false;
         return;
       }
       pendingOperationId = pendingOperationId ?? crypto.randomUUID();
@@ -414,6 +415,7 @@ function initRewardsRoot(root: HTMLElement) {
         "Could not reach The True Hive server. Click Claim again to retry safely.",
         true,
       );
+      claimBtn.disabled = false;
     } finally {
       root.removeAttribute("aria-busy");
     }

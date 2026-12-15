@@ -37,7 +37,7 @@ const count = /^\d+$/.test(rawCount)
   : 10;
 
 const rawCode = params.get("code")?.trim() ?? "";
-const codeValid = /^[A-Z0-9-]{3,32}$/i.test(rawCode);
+const codeValid = /^[A-Z0-9][A-Z0-9-]{3,31}$/i.test(rawCode);
 const code = codeValid ? rawCode.toUpperCase() : "";
 const codeInvalid = rawCode.length > 0 && !codeValid;
 

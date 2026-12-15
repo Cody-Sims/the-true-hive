@@ -101,10 +101,9 @@ export function createCheckoutHandler(dependencies: CheckoutHttpDependencies) {
         ? dependencies.readReferralCode(request)
         : (readVerifiedReferralCode(request, config.siteOrigin) ??
           readVerifiedReferralCookie(request));
-      const input =
-        verifiedReferral && !parsed.referralCode
-          ? { ...parsed, referralCode: verifiedReferral }
-          : parsed;
+      const input = verifiedReferral
+        ? { ...parsed, referralCode: verifiedReferral }
+        : parsed;
       const services = await dependencies.getServices();
       markCheckoutActivity();
       const result = await services.createCheckout(input, buyer.hash);

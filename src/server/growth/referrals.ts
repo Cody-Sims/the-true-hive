@@ -792,7 +792,7 @@ export async function settleOrderReferral(
 
   for (let attempt = 0; attempt < MAX_CODE_RETRIES; attempt++) {
     const candidateId = randomUUID();
-    const candidateCode = generateReadableCode("FREE", rng);
+    const candidateCode = generateReadableCode("FREE", rng, 8);
     const inserted = await client.query<{ voucher_id: string }>(
       `INSERT INTO reward_vouchers (
          voucher_id, code, customer_id, source, kind,

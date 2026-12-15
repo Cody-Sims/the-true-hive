@@ -421,6 +421,8 @@ async function resolveBuyerCustomer(
          )
        WHERE o.buyer_hash = $1
          AND o.buyer_access_expires_at > $2
+         AND o.payment_channel = 'stripe'
+         AND o.state IN ('paid', 'picked_up', 'partially_refunded', 'refunded')
          AND NOT EXISTS (
            SELECT 1 FROM admin_operations a
            WHERE a.action = 'revoke_pickup_access'

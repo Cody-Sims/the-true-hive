@@ -1955,16 +1955,35 @@ async function deleteCatalogRecord(
       )
     )
       blocked("Inventory balances and allocations must all be zero.");
-    const used = (
+    let used = (
       await client.query<{ used: boolean }>(
         `SELECT EXISTS(SELECT 1 FROM inventory_movements WHERE variant_key=ANY($1::text[]))
         OR EXISTS(SELECT 1 FROM order_lines WHERE variant_key=ANY($1::text[])) AS used`,
         [keys],
       )
     ).rows[0]!.used;
+    if (!used) {
+      try {
+        used = (
+          await client.query<{ used: boolean }>(
+            `SELECT EXISTS(
+               SELECT 1 FROM sample_feedback
+               WHERE ($1::text IS NOT NULL AND product_key=$1)
+                  OR variant_key=ANY($2::text[])
+             )
+             OR EXISTS(
+               SELECT 1 FROM sample_distributions WHERE variant_key=ANY($2::text[])
+             ) AS used`,
+            [variantKey === null ? resourceKey : null, keys],
+          )
+        ).rows[0]!.used;
+      } catch (error) {
+        if ((error as { code?: string })?.code !== "42P01") throw error;
+      }
+    }
     if (used)
       blocked(
-        "Movement history or order references prevent permanent deletion.",
+        "Movement history, order, or sample feedback references prevent permanent deletion.",
       );
     await client.query(
       "DELETE FROM inventory_levels WHERE variant_key=ANY($1::text[])",

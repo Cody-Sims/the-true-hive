@@ -509,10 +509,41 @@ export async function reserveCheckout(
       resolvedQuote.quote.appliedKind === "referral"
         ? resolvedQuote.quote.appliedCode
         : null;
-    const customerId =
-      appliedVoucherId && resolvedQuote.voucherRow
-        ? resolvedQuote.voucherRow.customerId
-        : null;
+    // Never bind an unpaid reservation to a voucher owner's customer_id;
+    // customer_id is established only from verified Stripe payment settlement.
+    const customerId: string | null = null;
+    if (appliedPromotionKey) {
+      const promoLock = (
+        await client.query<{
+          active: boolean;
+          max_redemptions: number | null;
+          redemption_count: number;
+        }>(
+          "SELECT active,max_redemptions,redemption_count FROM promotions WHERE promo_key=$1 FOR UPDATE",
+          [appliedPromotionKey],
+        )
+      ).rows[0];
+      if (!promoLock?.active)
+        throw new OrderConflictError("This promotion is no longer available.");
+      if (promoLock.max_redemptions !== null) {
+        const reservedCount = (
+          await client.query<{ active_reserved: number }>(
+            `SELECT count(*)::int AS active_reserved
+             FROM orders
+             WHERE applied_promotion_key=$1
+               AND state IN ('creating','open','reconciliation_required')`,
+            [appliedPromotionKey],
+          )
+        ).rows[0]!.active_reserved;
+        if (
+          promoLock.redemption_count + reservedCount >=
+          promoLock.max_redemptions
+        )
+          throw new OrderConflictError(
+            "This promotion has reached its redemption limit.",
+          );
+      }
+    }
     if (appliedVoucherId) {
       const voucher = resolvedQuote.voucherRow;
       if (

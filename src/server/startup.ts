@@ -16,6 +16,7 @@ import {
 } from "./commerce/reconcile-scheduler.ts";
 import {
   createCheckoutServices,
+  createOrderSettlementHooks,
   createStripeProvider,
 } from "./commerce/stripe.ts";
 import * as orderPersistence from "./commerce/orders.ts";
@@ -84,13 +85,25 @@ export function startReconcileSchedulerIfConfigured(
     });
   let reconcile = dependencies?.reconcile;
   if (!reconcile) {
-    const services = createCheckoutServices({
-      config: checkoutConfig,
-      persistence: orderPersistence,
-      pool,
-      provider: createStripeProvider(checkoutConfig),
-    });
-    reconcile = () => services.reconcilePending(DEFAULT_RECONCILE_BATCH_LIMIT);
+    let servicesPromise: Promise<
+      ReturnType<typeof createCheckoutServices>
+    > | null = null;
+    const getServices = () => {
+      if (!servicesPromise) {
+        servicesPromise = createOrderSettlementHooks().then((hooks) =>
+          createCheckoutServices({
+            config: checkoutConfig,
+            persistence: orderPersistence,
+            pool,
+            provider: createStripeProvider(checkoutConfig),
+            hooks,
+          }),
+        );
+      }
+      return servicesPromise;
+    };
+    reconcile = async () =>
+      (await getServices()).reconcilePending(DEFAULT_RECONCILE_BATCH_LIMIT);
   }
   return createReconcileScheduler({
     intervalSeconds,
