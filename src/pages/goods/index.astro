@@ -12,6 +12,7 @@ import {
 } from "../../domain/catalog-presentation.ts";
 import { pricedVariants, projectedStock } from "../../domain/cart.ts";
 import { isRecordKey } from "../../server/inventory/rules.ts";
+import { readVerifiedReferralCode } from "../../server/growth/referrals.ts";
 import PickupSteps from "../../components/PickupSteps.astro";
 
 const collections: { value: ProductCategory | "all"; label: string }[] = [
@@ -58,6 +59,17 @@ const filtersActive =
   Boolean(lineSlug);
 
 const config = readConfig();
+const refAppliedParam =
+  params.getAll("ref").length === 1 && params.get("ref") === "applied";
+const verifiedReferralCode = readVerifiedReferralCode(
+  Astro.request,
+  config.siteOrigin,
+);
+const showReferralRibbon = refAppliedParam && verifiedReferralCode !== null;
+if (showReferralRibbon) {
+  Astro.response.headers.set("Cache-Control", "private, no-store");
+  Astro.response.headers.set("Vary", "Cookie");
+}
 let catalog: Catalog | undefined;
 let unavailable = false;
 try {
@@ -150,6 +162,42 @@ const lineCards = publishedLines.map((line) => {
   title="Shop the collection"
   description="Explore The True Hive's soaps, ingredients and available formats. Local pickup only in Madisonville, Tennessee."
 >
+  {showReferralRibbon && (
+    <div class="wrap referral-welcome-wrap">
+      <aside
+        class="referral-welcome"
+        data-referral-welcome
+        role="status"
+        aria-label="Friend referral offer"
+      >
+        <div class="referral-welcome-copy">
+          <p class="eyebrow">Friend Referral Applied</p>
+          <p>
+            Welcome from a True Hive friend! 25% off your first bar is ready in
+            your cart — and your friend earns a free bar when you order.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="referral-welcome-dismiss"
+          data-dismiss-referral
+          aria-label="Dismiss referral welcome banner"
+        >
+          Dismiss
+        </button>
+      </aside>
+      <script is:inline nonce={Astro.locals.nonce}>
+        (() => {
+          const banner = document.querySelector("[data-referral-welcome]");
+          const button = banner?.querySelector("[data-dismiss-referral]");
+          if (!banner || !button) return;
+          button.addEventListener("click", () => {
+            banner.setAttribute("hidden", "");
+          });
+        })();
+      </script>
+    </div>
+  )}
   <section class="page-intro collection-intro wrap">
     <div>
       <nav class="breadcrumbs" aria-label="Breadcrumb">
@@ -485,6 +533,52 @@ const lineCards = publishedLines.map((line) => {
 </SiteLayout>
 
 <style>
+  .referral-welcome-wrap {
+    padding-top: 1.25rem;
+  }
+  .referral-welcome {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--tomato);
+    border-radius: 0.75rem;
+    background: var(--surface);
+    color: var(--forest);
+  }
+  .referral-welcome[hidden] {
+    display: none;
+  }
+  .referral-welcome-copy {
+    flex: 1 1 18rem;
+    min-width: 0;
+  }
+  .referral-welcome-copy p {
+    margin: 0;
+  }
+  .referral-welcome-copy .eyebrow {
+    margin-bottom: 0.25rem;
+  }
+  .referral-welcome-dismiss {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.5rem 0.9rem;
+    border: 1px solid var(--forest);
+    border-radius: 0.5rem;
+    background: var(--paper);
+    color: var(--forest);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .referral-welcome-dismiss:focus-visible {
+    outline: 3px solid var(--tomato);
+    outline-offset: 3px;
+  }
   .collection-intro {
     padding-block: clamp(2rem, 4vw, 3.5rem) 1.25rem;
     display: flex;
