@@ -553,10 +553,10 @@ promoForm?.addEventListener("submit", (event) => {
     void refreshQuote();
     return;
   }
-  if (!/^[A-Z0-9][A-Z0-9-]{2,31}$/.test(entered)) {
+  if (!/^[A-Z0-9][A-Z0-9-]{2,39}$/.test(entered)) {
     if (promoStatus) {
       promoStatus.textContent =
-        "Codes must be 3 to 32 letters, numbers, or hyphens.";
+        "Codes must be 3 to 40 letters, numbers, or hyphens.";
     }
     return;
   }
@@ -791,11 +791,24 @@ window.addEventListener("beforeunload", (event) => {
 checkout.announceRecovery();
 updateCounts();
 if (page) {
-  const queryCode = new URLSearchParams(window.location.search)
-    .get("code")
-    ?.trim()
-    .toUpperCase();
-  if (queryCode && /^[A-Z0-9][A-Z0-9-]{2,31}$/.test(queryCode)) {
+  let pendingCode: string | null = null;
+  try {
+    const stored = window.sessionStorage.getItem(
+      "true-hive:pending-promo-code",
+    );
+    if (stored) {
+      window.sessionStorage.removeItem("true-hive:pending-promo-code");
+      pendingCode = stored.trim().toUpperCase();
+    }
+  } catch {
+    pendingCode = null;
+  }
+  const queryCode =
+    new URLSearchParams(window.location.search)
+      .get("code")
+      ?.trim()
+      .toUpperCase() || pendingCode;
+  if (queryCode && /^[A-Z0-9][A-Z0-9-]{2,39}$/.test(queryCode)) {
     activeCode = queryCode;
     if (promoInput) promoInput.value = queryCode;
     if (promoDetails) promoDetails.open = true;

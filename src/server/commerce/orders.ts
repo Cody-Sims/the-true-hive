@@ -697,6 +697,7 @@ export async function applyCheckoutPayment(
   hooks?:
     | OrderPaidHook<PoolClient>
     | Pick<OrderSettlementHooks<PoolClient>, "onOrderPaid">,
+  meta?: { customerEmail?: string | null },
 ): Promise<CheckoutSettlement> {
   const receipt = validatePayment(input);
   const onOrderPaid = typeof hooks === "function" ? hooks : hooks?.onOrderPaid;
@@ -871,7 +872,7 @@ export async function applyCheckoutPayment(
         );
       }
       if (onOrderPaid) {
-        await onOrderPaid(client, row.order_key, receipt.totalMinor);
+        await onOrderPaid(client, row.order_key, receipt.totalMinor, meta);
       }
       return "paid";
     },

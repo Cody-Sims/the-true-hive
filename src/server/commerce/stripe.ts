@@ -178,6 +178,7 @@ export interface CheckoutPersistence {
     hooks?:
       | OrderPaidHook<PoolClient>
       | Pick<OrderSettlementHooks<PoolClient>, "onOrderPaid">,
+    meta?: { customerEmail?: string | null },
   ): Promise<CheckoutSettlement>;
   releaseExpiredCheckout(
     pool: Pool,
@@ -769,6 +770,8 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
         return quarantine(order, "checkout_payment_mismatch");
       const taxMinor = session.total_details?.amount_tax ?? 0;
       const totalMinor = session.amount_total!;
+      const rawCustomerEmail =
+        session.customer_details?.email ?? session.customer_email ?? null;
       const paymentReceipt: CheckoutPayment = {
         eventId,
         orderId: order.id,
@@ -782,9 +785,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
           : {}),
         totalMinor,
         currency: "USD",
-        customerEmailHash: hashCustomerEmail(
-          session.customer_details?.email ?? session.customer_email,
-        ),
+        customerEmailHash: hashCustomerEmail(rawCustomerEmail),
         receiptReference: paymentIntentId,
       };
       const result = hooks?.onOrderPaid
@@ -792,6 +793,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
             pool,
             paymentReceipt,
             hooks.onOrderPaid,
+            { customerEmail: rawCustomerEmail },
           )
         : await persistence.applyCheckoutPayment(pool, paymentReceipt);
       return { result };
@@ -1329,14 +1331,58 @@ export async function getCheckoutServices(): Promise<CheckoutServices> {
   const config = readCheckoutConfig();
   if (config.mode !== "stripe-test" && config.mode !== "stripe-live")
     throw unavailable();
-  const [persistence, { getAdminPool }] = await Promise.all([
+  const [
+    persistence,
+    { getAdminPool },
+    { awardOrderLoyaltyPoints, clawbackOrderLoyaltyPoints },
+    { settleOrderReferral, clawbackOrderReferral },
+  ] = await Promise.all([
     import("./orders.ts"),
     import("../admin/pool.ts"),
+    import("../growth/loyalty.ts"),
+    import("../growth/referrals.ts"),
   ]);
   return createCheckoutServices({
     config,
     persistence,
     pool: getAdminPool(),
     provider: createStripeProvider(config),
+    hooks: {
+      async onOrderPaid(client, orderId, totalMinor, meta) {
+        const orderRow = (
+          await client.query<{
+            subtotal_minor: number;
+            buyer_hash: string | null;
+            applied_referral_code: string | null;
+            payment_channel: "stripe" | "reward_voucher";
+          }>(
+            "SELECT subtotal_minor,buyer_hash,applied_referral_code,payment_channel FROM orders WHERE order_key=$1",
+            [orderId],
+          )
+        ).rows[0];
+        if (!orderRow) return;
+        const buyerEmail = meta?.customerEmail ?? null;
+        await awardOrderLoyaltyPoints(client, {
+          orderId,
+          buyerEmail,
+          paymentChannel: orderRow.payment_channel,
+          totalMinor,
+        });
+        if (buyerEmail && orderRow.applied_referral_code) {
+          await settleOrderReferral(client, {
+            orderId,
+            buyerEmail,
+            buyerHash: orderRow.buyer_hash,
+            orderSubtotalMinor: orderRow.subtotal_minor,
+            referralCode: orderRow.applied_referral_code,
+          });
+        }
+      },
+      async onOrderRefunded(client, orderId, _refundedMinor, fullRefund) {
+        if (!fullRefund) return;
+        await clawbackOrderReferral(client, orderId);
+        await clawbackOrderLoyaltyPoints(client, { orderId });
+      },
+    },
   });
 }

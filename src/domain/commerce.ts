@@ -101,10 +101,15 @@ export interface OrderReleaseResult {
   replayed: boolean;
 }
 
+export interface OrderPaidHookMeta {
+  customerEmail?: string | null;
+}
+
 export type OrderPaidHook<TClient = unknown> = (
   client: TClient,
   orderId: string,
   totalMinor: number,
+  meta?: OrderPaidHookMeta,
 ) => Promise<void>;
 
 export type OrderRefundedHook<TClient = unknown> = (
