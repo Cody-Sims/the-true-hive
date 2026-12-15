@@ -55,6 +55,22 @@ try {
           </p>
         )}
       </header>
+      <div class="inventory-reconcile-bar" data-admin-reconcile-panel>
+        <button
+          type="button"
+          data-admin-reconcile
+          data-endpoint="/api/admin/orders/reconcile"
+        >
+          Reconcile pending checkouts
+        </button>
+        <p
+          class="inventory-reconcile-status"
+          data-admin-reconcile-status
+          role="status"
+          aria-live="polite"
+          tabindex="-1"
+        ></p>
+      </div>
       {!result ? (
         <ReadState unavailable />
       ) : result.orders.length ? (

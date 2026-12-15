@@ -5,6 +5,7 @@ import { CatalogUnavailableError } from "../../src/server/catalog.ts";
 import {
   prepareStartup,
   prepareAdminStartup,
+  startReconcileSchedulerIfConfigured,
 } from "../../src/server/startup.ts";
 import { readAdminConfig } from "../../src/server/admin/config.ts";
 
@@ -86,4 +87,88 @@ test("enabled admin startup requires ready TOTP configuration, not just database
     ),
   );
   assert.equal(databaseCalls, 1);
+});
+
+test("native startup validates CHECKOUT_RECONCILE_INTERVAL_SECONDS fail-fast", async () => {
+  const previous = process.env["CHECKOUT_RECONCILE_INTERVAL_SECONDS"];
+  try {
+    process.env["CHECKOUT_RECONCILE_INTERVAL_SECONDS"] = "30";
+    await assert.rejects(
+      prepareStartup(readConfig({}), undefined, readAdminConfig({})),
+      ConfigurationError,
+    );
+    process.env["CHECKOUT_RECONCILE_INTERVAL_SECONDS"] = "300";
+    await assert.doesNotReject(
+      prepareStartup(readConfig({}), undefined, readAdminConfig({})),
+    );
+  } finally {
+    if (previous === undefined)
+      delete process.env["CHECKOUT_RECONCILE_INTERVAL_SECONDS"];
+    else process.env["CHECKOUT_RECONCILE_INTERVAL_SECONDS"] = previous;
+  }
+});
+
+test("startReconcileSchedulerIfConfigured is a safe no-op when interval is 0 or checkout is disabled", () => {
+  assert.equal(startReconcileSchedulerIfConfigured({}), null);
+  assert.equal(
+    startReconcileSchedulerIfConfigured({
+      CHECKOUT_RECONCILE_INTERVAL_SECONDS: "0",
+    }),
+    null,
+  );
+  assert.equal(
+    startReconcileSchedulerIfConfigured({
+      CHECKOUT_MODE: "disabled",
+      CHECKOUT_RECONCILE_INTERVAL_SECONDS: "300",
+    }),
+    null,
+  );
+  assert.throws(
+    () =>
+      startReconcileSchedulerIfConfigured({
+        CHECKOUT_RECONCILE_INTERVAL_SECONDS: "59",
+      }),
+    ConfigurationError,
+  );
+});
+
+test("startReconcileSchedulerIfConfigured starts a leader-safe scheduler when checkout and interval are configured", async (t) => {
+  const configured: NodeJS.ProcessEnv = {
+    CHECKOUT_MODE: "stripe-test",
+    INVENTORY_ENABLED: "true",
+    CATALOG_SOURCE: "database",
+    DATABASE_URL: "postgresql://offline:offline@db.example/hive",
+    ADMIN_DATABASE_URL: "postgresql://offline_writer:offline@db.example/hive",
+    CHECKOUT_LOCATION_KEY: "pickup-main",
+    SITE_URL: "https://shop.example",
+    STRIPE_SECRET_KEY: "sk_test_offlineFixture",
+    STRIPE_WEBHOOK_SECRET: "whsec_offlineFixture",
+    CHECKOUT_RECONCILE_INTERVAL_SECONDS: "300",
+  };
+  let reconciled = 0;
+  const mockPool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          if (sql.includes("pg_try_advisory_lock"))
+            return { rows: [{ locked: true }] };
+          return { rows: [{ pg_advisory_unlock: true }] };
+        },
+        release() {},
+      };
+    },
+  };
+  const scheduler = startReconcileSchedulerIfConfigured(configured, {
+    pool: mockPool as never,
+    hasPendingWork: async () => true,
+    reconcile: async () => {
+      reconciled += 1;
+      return { checked: 1, settled: 1, pending: 0, quarantined: 0, failed: 0 };
+    },
+  });
+  assert.ok(scheduler);
+  t.after(() => scheduler.stop());
+  const result = await scheduler.runOnce();
+  assert.equal(result.status, "completed");
+  assert.equal(reconciled, 1);
 });

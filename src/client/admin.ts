@@ -28,6 +28,13 @@ type Envelope = {
     replayed: boolean;
   };
   level?: AdminInventoryLevel;
+  summary?: {
+    checked: number;
+    settled: number;
+    pending: number;
+    quarantined: number;
+    failed: number;
+  };
   error?: { code?: string; message?: string; fields?: Record<string, string> };
 };
 type Phase = "idle" | "pending" | "uncertain" | "conflict" | "confirmed";
@@ -166,7 +173,12 @@ function serialize(form: HTMLFormElement, action: string): Payload {
   }
 }
 
-async function request(path: string, method = "GET", body?: string) {
+async function request(
+  path: string,
+  method = "GET",
+  body?: string,
+  timeoutMs = 15000,
+) {
   const url = new URL(path, window.location.origin);
   if (
     url.origin !== window.location.origin ||
@@ -180,7 +192,7 @@ async function request(path: string, method = "GET", body?: string) {
   if (method !== "GET" && !csrf)
     throw new Error("A signed session token is required. Sign in again.");
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 15000);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url.href, {
       method,
@@ -1407,3 +1419,64 @@ logout?.addEventListener("click", async () => {
     status.focus();
   }
 });
+
+for (const panel of document.querySelectorAll<HTMLElement>(
+  "[data-admin-reconcile-panel]",
+)) {
+  const button = panel.querySelector<HTMLButtonElement>(
+    "[data-admin-reconcile], [data-admin-reconcile-order]",
+  );
+  const status = panel.querySelector<HTMLElement>(
+    "[data-admin-reconcile-status]",
+  );
+  if (!button || !status) continue;
+  button.addEventListener("click", async () => {
+    if (button.disabled) return;
+    const endpoint = button.dataset.endpoint || "/api/admin/orders/reconcile";
+    const orderId = button.dataset.adminReconcileOrder;
+    button.disabled = true;
+    panel.setAttribute("aria-busy", "true");
+    status.textContent = orderId
+      ? "Refreshing order status from Stripe…"
+      : "Reconciling pending checkouts with Stripe…";
+    try {
+      const payload = orderId ? { orderId } : {};
+      const { response, body } = await request(
+        endpoint,
+        "POST",
+        JSON.stringify(payload),
+        30000,
+      );
+      if (!response.ok || !body.summary) {
+        status.textContent =
+          body.error?.message ||
+          "Reconciliation could not be completed. Retry or review order records.";
+        return;
+      }
+      const { checked, settled, pending, quarantined, failed } = body.summary;
+      if (body.order) {
+        const stateNode =
+          document.querySelector<HTMLElement>("[data-order-state]");
+        const revisionNode = document.querySelector<HTMLElement>(
+          "[data-order-revision]",
+        );
+        if (stateNode) stateNode.textContent = body.order.state;
+        if (revisionNode)
+          revisionNode.textContent = String(body.order.revision);
+        status.textContent = `Refreshed order (${body.order.state}): ${checked} checked, ${settled} settled, ${pending} pending, ${quarantined} quarantined, ${failed} failed. Reload this page to update available actions.`;
+      } else if (checked === 0) {
+        status.textContent =
+          "Checked 0 pending checkouts. No pending holds need attention.";
+      } else {
+        status.textContent = `Checked ${checked}: ${settled} settled, ${pending} pending, ${quarantined} quarantined, ${failed} failed. Reload this page to view updated order states.`;
+      }
+    } catch {
+      status.textContent =
+        "Reconciliation is unverified. Retry or review current order records.";
+    } finally {
+      button.disabled = false;
+      panel.removeAttribute("aria-busy");
+      status.focus();
+    }
+  });
+}

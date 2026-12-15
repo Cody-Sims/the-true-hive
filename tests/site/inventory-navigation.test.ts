@@ -29,12 +29,13 @@ for (const item of [...parse(code)[0]].reverse()) {
 const component = await import(
   `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
 );
-async function navigation() {
+async function navigation(props: Record<string, unknown> = {}) {
   const container = await AstroContainer.create();
   return container.renderToString(component.default, {
     props: {
       path: "/inventory/locations",
       admin: { uid: "synthetic-nav-uid", actorId: "synthetic-nav-actor" },
+      ...props,
     },
     locals: { nonce: "nav-test" },
   });
@@ -45,6 +46,40 @@ test("inventory navigation separates the unified Locations workspace from the pi
   assert.match(html, /href="\/inventory\/locations"[^>]*aria-current="page"/);
   assert.match(html, /href="\/inventory\/pickups"[^>]*>\s*Pickups\s*</);
   assert.match(html, /data-inventory-menu-toggle/);
+});
+
+test("inventory navigation renders an accessible order alert pill inside Orders while keeping exactly 8 links", async () => {
+  const linkCount = (html: string) => {
+    const navMatch = html.match(
+      /<nav[^>]*id="inventory-navigation"[^>]*>([\s\S]*?)<\/nav>/,
+    );
+    assert.ok(navMatch, "inventory navigation landmark must render");
+    return (navMatch[1]!.match(/<a\b/g) ?? []).length;
+  };
+
+  const zero = await navigation({ orderAlertCount: 0 });
+  assert.equal(linkCount(zero), 8);
+  assert.doesNotMatch(zero, /inventory-nav-alert/);
+
+  const single = await navigation({ orderAlertCount: 1 });
+  assert.equal(linkCount(single), 8);
+  assert.match(
+    single,
+    /<a[^>]*href="\/inventory\/orders"[^>]*>[\s\S]*?Orders[\s\S]*?<span[^>]*class="inventory-nav-alert(?:\s+[^"]*)?"[^>]*aria-label="1 order needs attention"[^>]*>\s*1\s*<\/span>[\s\S]*?<\/a>/,
+  );
+
+  const multiple = await navigation({ orderAlertCount: 4 });
+  assert.equal(linkCount(multiple), 8);
+  assert.match(
+    multiple,
+    /<a[^>]*href="\/inventory\/orders"[^>]*>[\s\S]*?Orders[\s\S]*?<span[^>]*class="inventory-nav-alert(?:\s+[^"]*)?"[^>]*aria-label="4 orders need attention"[^>]*>\s*4\s*<\/span>[\s\S]*?<\/a>/,
+  );
+
+  const publicHtml = await navigation({
+    publicShell: true,
+    orderAlertCount: 5,
+  });
+  assert.doesNotMatch(publicHtml, /inventory-nav-alert/);
 });
 
 let browser: Browser;
