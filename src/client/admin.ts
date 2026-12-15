@@ -19,6 +19,7 @@ type Envelope = {
   location?: AdminLocation;
   locations?: AdminLocation[];
   order?: AdminOrder;
+  resolution?: "release_to_sellable" | "write_off";
   settings?: StoreSettings;
   deleted?: AdminDeletionReceipt;
   adjustment?: {
@@ -65,6 +66,7 @@ function serialize(form: HTMLFormElement, action: string): Payload {
   const editing = form.dataset.method === "PUT";
   const revision =
     form.dataset.adminForm === "pickup" ||
+    form.dataset.adminForm === "order-release" ||
     form.dataset.adminForm === "adjustment" ||
     editing
       ? {
@@ -172,6 +174,19 @@ function serialize(form: HTMLFormElement, action: string): Payload {
       if (!data.has("confirmedPickup"))
         throw new Error("Confirm physical pickup before recording it.");
       return revision;
+    case "order-release": {
+      const resolution = text(data, "resolution");
+      if (resolution !== "release_to_sellable" && resolution !== "write_off")
+        throw new Error(
+          "Choose whether to release unpicked bars to sellable or write them off.",
+        );
+      const reason = text(data, "reason");
+      if (!reason || reason.length > 500)
+        throw new Error(
+          "Enter an operator reason between 1 and 500 characters.",
+        );
+      return { ...revision, resolution, reason };
+    }
     default:
       throw new Error(
         "This form is not configured for an inventory operation.",
@@ -192,9 +207,10 @@ async function request(
   ) {
     throw new Error("Only same-origin inventory requests are allowed.");
   }
-  const csrf = document.querySelector<HTMLMetaElement>(
-    'meta[name="csrf-token"]',
-  )?.content;
+  const csrf =
+    document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
+      ?.content ||
+    document.querySelector<HTMLInputElement>('input[name="csrfToken"]')?.value;
   if (method !== "GET" && !csrf)
     throw new Error("A signed session token is required. Sign in again.");
   const controller = new AbortController();
@@ -511,6 +527,7 @@ function setup(form: HTMLFormElement) {
             )?.revision;
         break;
       case "pickup":
+      case "order-release":
         currentOrder = body.order ?? null;
         revision = body.order?.revision;
         if (body.order) {
@@ -577,6 +594,9 @@ function setup(form: HTMLFormElement) {
                   locationKey: body.order.locationKey,
                   lines: body.order.lines,
                   totalMinor: body.order.totalMinor,
+                  refundedMinor: body.order.refundedMinor ?? 0,
+                  disputeState: body.order.disputeState ?? null,
+                  pickedUpAt: body.order.pickedUpAt,
                 }
               : body.level));
     currentText.textContent = JSON.stringify(record, null, 2);
@@ -643,7 +663,8 @@ function setup(form: HTMLFormElement) {
     } else if (body.location) {
       receiptText.textContent = `Operation ${operationId} confirmed: location ${body.location.key}, revision ${body.location.revision}.`;
     } else if (body.order) {
-      receiptText.textContent = `Operation ${operationId} confirmed: order ${body.order.id}, ${body.order.state}, revision ${body.order.revision}.`;
+      const disposition = body.resolution ? ` (${body.resolution})` : "";
+      receiptText.textContent = `Operation ${operationId} confirmed: order ${body.order.id}, ${body.order.state}${disposition}, revision ${body.order.revision}.`;
     }
     const resource =
       body.deleted?.type === "product"
@@ -752,6 +773,11 @@ function setup(form: HTMLFormElement) {
         body.order?.state !== "picked_up"
       )
         throw new Error("Pickup is not confirmed.");
+      if (
+        form.dataset.adminForm === "order-release" &&
+        body.order?.state !== "cancelled"
+      )
+        throw new Error("Stock disposition is not confirmed.");
       if (intent.deletion) {
         const deleted = body.deleted;
         if (
@@ -889,9 +915,20 @@ function setup(form: HTMLFormElement) {
     if (action !== "archive" && action !== "restore" && !form.reportValidity())
       return;
     try {
+      const existingOperationId =
+        form.dataset.adminForm === "order-release"
+          ? input(form, "operationId")?.value.trim()
+          : "";
+      const operationId =
+        existingOperationId &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          existingOperationId,
+        )
+          ? existingOperationId
+          : crypto.randomUUID();
       const payload = {
         ...serialize(form, action),
-        operationId: crypto.randomUUID(),
+        operationId,
       };
       intent = { payload, body: JSON.stringify(payload) };
       fieldErrors();
@@ -990,8 +1027,20 @@ function setup(form: HTMLFormElement) {
       );
       return;
     }
+    if (
+      form.dataset.adminForm === "order-release" &&
+      (currentOrder?.state !== "refunded" || currentOrder.pickedUpAt !== null)
+    ) {
+      state(
+        "confirmed",
+        "The current order is not an unpicked refunded order eligible for stock disposition. No new release action is permitted.",
+      );
+      return;
+    }
     const expected = input(form, "expectedRevision");
     if (expected) expected.value = String(reviewedRevision);
+    const opField = input(form, "operationId");
+    if (opField) opField.value = crypto.randomUUID();
     intent = null;
     reviewedRevision = null;
     state(

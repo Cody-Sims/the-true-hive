@@ -1,19 +1,68 @@
 ---
-import type { AdminOrder } from "../../domain/admin.ts";
+import { randomUUID } from "node:crypto";
+import type { AdminOrder, OrderDisputeState } from "../../domain/admin.ts";
 import FormFeedback from "./FormFeedback.astro";
 import { money } from "./presentation.ts";
 import "../../styles/inventory-pages.css";
 interface Props {
   order: AdminOrder;
+  csrfToken?: string;
+  commitmentReleased?: boolean;
 }
-const { order } = Astro.props;
+const { order, csrfToken, commitmentReleased = false } = Astro.props;
 const subtotalMinor = order.subtotalMinor ?? order.totalMinor;
 const discountMinor = order.discountMinor ?? 0;
 const taxMinor = order.taxMinor ?? 0;
 const refundedMinor = order.refundedMinor ?? 0;
+const canReleaseCommitment =
+  order.state === "refunded" && !order.pickedUpAt && !commitmentReleased;
+const releaseOperationId = canReleaseCommitment ? randomUUID() : null;
+
+const disputeMeta: Record<
+  OrderDisputeState,
+  { heading: string; copy: string; urgent: boolean }
+> = {
+  needs_response: {
+    heading: "Dispute requires response",
+    copy: "Stripe dispute status: needs_response. Action required — submit evidence in the Stripe Dashboard before the deadline. Physical inventory is never auto-restocked.",
+    urgent: true,
+  },
+  under_review: {
+    heading: "Dispute under review",
+    copy: "Stripe dispute status: under_review. Evidence has been submitted and is under card-network review. Physical inventory is never auto-restocked.",
+    urgent: false,
+  },
+  won: {
+    heading: "Dispute closed — won",
+    copy: "Stripe dispute status: won. The dispute closed in your favor.",
+    urgent: false,
+  },
+  lost: {
+    heading: "Dispute closed — lost",
+    copy: "Stripe dispute status: lost. Funds were debited by the card network. Review physical fulfillment separately — inventory is never auto-restocked.",
+    urgent: true,
+  },
+};
+const dispute = order.disputeState ? disputeMeta[order.disputeState] : null;
+const fullRefund = refundedMinor >= order.totalMinor && refundedMinor > 0;
 ---
 
 <div class="inventory-pages inventory-order-workspace">
+  {dispute && order.disputeState && (
+    <section
+      class:list={[
+        "admin-notice",
+        "order-dispute-banner",
+        { "order-dispute-banner--urgent": dispute.urgent },
+      ]}
+      data-order-dispute={order.disputeState}
+      role={dispute.urgent ? "alert" : "status"}
+      aria-label="Order dispute notice"
+    >
+      <h2>{dispute.heading}</h2>
+      <p>{dispute.copy}</p>
+    </section>
+  )}
   <section class="inventory-page-card" aria-label="Order record">
     <header class="inventory-card-heading">
       <div>
@@ -79,6 +128,15 @@ const refundedMinor = order.refundedMinor ?? 0;
         <dd>{order.pickedUpAt ?? "Not recorded"}</dd>
       </div>
     </dl>
+    {(refundedMinor > 0 ||
+      order.state === "partially_refunded" ||
+      order.state === "refunded") && (
+      <p class="admin-notice" data-order-refund-status>
+        {fullRefund ? "Full refund" : "Partial refund"} recorded (
+        {money(refundedMinor)} of {money(order.totalMinor)}). Stripe refunds
+        never automatically restock physical inventory.
+      </p>
+    )}
     {order.reconciliationReason && (
       <p class="admin-notice">
         Reconciliation required: {order.reconciliationReason}
@@ -117,46 +175,190 @@ const refundedMinor = order.refundedMinor ?? 0;
         </tbody>
       </table>
     </section>
-    <section class="inventory-page-card" aria-label="Physical collection">
-      <header class="inventory-card-heading">
-        <div>
-          <p class="admin-eyebrow">Physical collection</p>
-          <h2>Record the handover</h2>
-        </div>
-      </header>
-      {order.state === "paid" ? (
-        <form
-          data-admin-form="pickup"
-          data-endpoint={`/api/admin/orders/${order.id}/pickup`}
-          data-method="POST"
-          data-refresh={`/api/admin/orders/${order.id}`}
-          class="admin-form inventory-pickup-form"
-        >
-          <input name="expectedRevision" type="hidden" value={order.revision} />
-          <fieldset data-intent-fields>
-            <legend>Record physical departure</legend>
-            <label class="admin-check">
-              <input name="confirmedPickup" type="checkbox" required /> I
-              confirm all listed merchandise has physically been picked up.
-            </label>
-            <p>
-              This decreases physical on-hand and paid commitments together,
-              once. It does not refund or automatically restock anything.
-            </p>
-          </fieldset>
-          <button type="submit">Record pickup</button>
-          <FormFeedback />
-        </form>
-      ) : (
-        <p class="admin-notice">
-          Pickup can be recorded only after the server confirms payment. Browser
-          callbacks do not prove payment or release.
+    <div class="order-operations-stack">
+      <section class="inventory-page-card" aria-label="Physical collection">
+        <header class="inventory-card-heading">
+          <div>
+            <p class="admin-eyebrow">Physical collection</p>
+            <h2>Record the handover</h2>
+          </div>
+        </header>
+        {order.state === "paid" ? (
+          <form
+            data-admin-form="pickup"
+            data-endpoint={`/api/admin/orders/${order.id}/pickup`}
+            data-method="POST"
+            data-refresh={`/api/admin/orders/${order.id}`}
+            class="admin-form inventory-pickup-form"
+          >
+            <input
+              name="expectedRevision"
+              type="hidden"
+              value={order.revision}
+            />
+            <fieldset data-intent-fields>
+              <legend>Record physical departure</legend>
+              <label class="admin-check">
+                <input name="confirmedPickup" type="checkbox" required /> I
+                confirm all listed merchandise has physically been picked up.
+              </label>
+              <p>
+                This decreases physical on-hand and paid commitments together,
+                once. It does not refund or automatically restock anything.
+              </p>
+            </fieldset>
+            <button type="submit">Record pickup</button>
+            <FormFeedback />
+          </form>
+        ) : (
+          <p class="admin-notice">
+            Pickup can be recorded only after the server confirms payment.
+            Browser callbacks do not prove payment or release.
+          </p>
+        )}
+        <p class="inventory-collection-note">
+          Appointments do not record collection.{" "}
+          <a href="/inventory/pickups">Review pickup scheduling</a>.
         </p>
+      </section>
+      {(canReleaseCommitment ||
+        order.state === "refunded" ||
+        order.state === "partially_refunded" ||
+        order.state === "cancelled" ||
+        commitmentReleased) && (
+        <section
+          class="inventory-page-card"
+          aria-labelledby="order-release-heading"
+        >
+          <header class="inventory-card-heading">
+            <div>
+              <p class="admin-eyebrow">Post-refund stock disposition</p>
+              <h2 id="order-release-heading">
+                Release or write off unpicked stock
+              </h2>
+            </div>
+          </header>
+          {canReleaseCommitment && releaseOperationId ? (
+            <form
+              data-admin-form="order-release"
+              data-endpoint={`/api/admin/orders/${order.id}/release`}
+              data-method="POST"
+              data-refresh={`/api/admin/orders/${order.id}`}
+              class="admin-form inventory-pickup-form"
+            >
+              <input
+                name="expectedRevision"
+                type="hidden"
+                value={order.revision}
+              />
+              <input
+                name="operationId"
+                type="hidden"
+                value={releaseOperationId}
+              />
+              {csrfToken && (
+                <input name="csrfToken" type="hidden" value={csrfToken} />
+              )}
+              <fieldset data-intent-fields>
+                <legend>Choose audited stock disposition</legend>
+                <label class="admin-check">
+                  <input
+                    name="resolution"
+                    type="radio"
+                    value="release_to_sellable"
+                    required
+                  />
+                  Release unpicked bars back to sellable
+                </label>
+                <p>
+                  Decreases paid commitments only; physical on-hand stock stays
+                  unchanged because the bars never left the shelf.
+                </p>
+                <label class="admin-check">
+                  <input
+                    name="resolution"
+                    type="radio"
+                    value="write_off"
+                    required
+                  />
+                  Write off damaged/unsellable bars
+                </label>
+                <p>
+                  Decreases both paid commitments and physical on-hand stock,
+                  recording an append-only negative inventory movement per line.
+                </p>
+                <label class="order-release-reason">
+                  Operator reason (required)
+                  <textarea
+                    name="reason"
+                    required
+                    maxlength="500"
+                    rows="3"
+                    placeholder="Explain why stock is being returned to sellable or written off"
+                  ></textarea>
+                </label>
+              </fieldset>
+              <button type="submit">Record stock disposition</button>
+              <FormFeedback />
+            </form>
+          ) : order.pickedUpAt ? (
+            <p class="admin-notice">
+              This refunded order was already physically picked up. Committed
+              stock was fulfilled at handover and cannot be released back to
+              sellable.
+            </p>
+          ) : order.state === "cancelled" || commitmentReleased ? (
+            <p class="admin-notice">
+              Post-refund stock disposition has already been recorded for this
+              order.
+            </p>
+          ) : (
+            <p class="admin-notice">
+              Partially refunded orders retain their committed stock until fully
+              refunded or reconciled manually.
+            </p>
+          )}
+        </section>
       )}
-      <p class="inventory-collection-note">
-        Appointments do not record collection.{" "}
-        <a href="/inventory/pickups">Review pickup scheduling</a>.
-      </p>
-    </section>
+    </div>
   </div>
 </div>
+
+<style is:global>
+  .inventory-order-workspace .order-dispute-banner {
+    margin-block: 0;
+  }
+
+  .inventory-order-workspace .order-dispute-banner p:last-child {
+    margin-bottom: 0;
+  }
+
+  .inventory-order-workspace .order-dispute-banner--urgent {
+    border-color: #d9a098;
+    border-left: 4px solid #a63226;
+    background: #fdf1ef;
+    color: #5c1912;
+  }
+
+  .inventory-order-workspace .order-operations-stack {
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .inventory-order-workspace .order-release-reason {
+    display: block;
+    margin-top: 1rem;
+    font-weight: 650;
+  }
+
+  .inventory-order-workspace .order-release-reason textarea {
+    margin-top: 0.4rem;
+    font-weight: 400;
+  }
+
+  .inventory-order-workspace .admin-check input[type="radio"] {
+    width: 1.5rem;
+    height: 1.5rem;
+    min-height: 0;
+  }
+</style>

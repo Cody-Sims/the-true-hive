@@ -14,6 +14,15 @@ import type {
   CheckoutPayment,
   CheckoutExpiry,
   CheckoutSettlement,
+  OrderDisputeReceipt,
+  OrderDisputeSettlement,
+  OrderPaidHook,
+  OrderRefundReceipt,
+  OrderRefundSettlement,
+  OrderRefundedHook,
+  OrderReleaseResolution,
+  OrderReleaseResult,
+  OrderSettlementHooks,
 } from "../../domain/commerce.ts";
 import {
   MAX_INTEGER,
@@ -33,6 +42,9 @@ import {
   validatePayment,
   validateExpiry,
   validatePickup,
+  validateRefund,
+  validateDispute,
+  validateOrderRelease,
 } from "./rules.ts";
 
 interface OrderRow extends QueryResultRow {
@@ -239,7 +251,8 @@ async function quarantine(client: PoolClient, row: OrderRow, reason: string) {
     row.state === "paid" ||
     row.state === "picked_up" ||
     row.state === "partially_refunded" ||
-    row.state === "refunded"
+    row.state === "refunded" ||
+    row.state === "cancelled"
       ? row.state
       : "reconciliation_required";
   if (row.state === state && row.reconciliation_reason === reason) return;
@@ -535,8 +548,12 @@ export async function getCheckoutReservation(
 export async function applyCheckoutPayment(
   pool: Pool,
   input: CheckoutPayment,
+  hooks?:
+    | OrderPaidHook<PoolClient>
+    | Pick<OrderSettlementHooks<PoolClient>, "onOrderPaid">,
 ): Promise<CheckoutSettlement> {
   const receipt = validatePayment(input);
+  const onOrderPaid = typeof hooks === "function" ? hooks : hooks?.onOrderPaid;
   return processEvent(
     pool,
     receipt,
@@ -568,7 +585,8 @@ export async function applyCheckoutPayment(
         row.state === "paid" ||
         row.state === "picked_up" ||
         row.state === "partially_refunded" ||
-        row.state === "refunded"
+        row.state === "refunded" ||
+        row.state === "cancelled"
       ) {
         if (
           row.total_minor !== receipt.totalMinor ||
@@ -652,6 +670,9 @@ export async function applyCheckoutPayment(
           receipt.receiptReference ?? null,
         ],
       );
+      if (onOrderPaid) {
+        await onOrderPaid(client, row.order_key, receipt.totalMinor);
+      }
       return "paid";
     },
   );
@@ -1015,4 +1036,407 @@ function pickupMovementId(operationId: string, variantKey: string): string {
   bytes[8] = (bytes[8]! & 0x3f) | 0x80;
   const hex = bytes.toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function releaseMovementId(operationId: string, variantKey: string): string {
+  const bytes = createHash("sha256")
+    .update(JSON.stringify(["order_release", operationId, variantKey]))
+    .digest()
+    .subarray(0, 16);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x80;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function writeOffMovementReason(
+  orderId: string,
+  reason: string,
+  operationId: string,
+): string {
+  const prefix = `Order write-off ${orderId}: `;
+  const suffix = `; operation ${operationId}`;
+  const maxReasonLength = 500 - prefix.length - suffix.length;
+  const bounded =
+    reason.length <= maxReasonLength
+      ? reason
+      : reason.slice(0, maxReasonLength).trimEnd();
+  return `${prefix}${bounded}${suffix}`;
+}
+
+async function findOrderByPaymentIntent(
+  client: PoolClient,
+  paymentIntentId: string,
+): Promise<OrderRow | null> {
+  const rows = (
+    await client.query<OrderRow>(
+      "SELECT * FROM orders WHERE payment_intent_id=$1 ORDER BY order_key FOR UPDATE",
+      [paymentIntentId],
+    )
+  ).rows;
+  if (rows.length > 1)
+    throw new OrderConflictError(
+      "Multiple orders match the same payment intent.",
+    );
+  return rows[0] ?? null;
+}
+
+function isPostPaymentOrder(row: OrderRow): boolean {
+  if (
+    row.state === "paid" ||
+    row.state === "picked_up" ||
+    row.state === "partially_refunded" ||
+    row.state === "refunded"
+  )
+    return true;
+  if (
+    (row.state === "cancelled" || row.state === "reconciliation_required") &&
+    (row.paid_at !== null || row.refunded_minor > 0)
+  )
+    return true;
+  return false;
+}
+
+export async function applyOrderRefund(
+  pool: Pool,
+  input: OrderRefundReceipt,
+  hooks?:
+    | OrderRefundedHook<PoolClient>
+    | Pick<OrderSettlementHooks<PoolClient>, "onOrderRefunded">,
+): Promise<OrderRefundSettlement> {
+  const receipt = validateRefund(input);
+  const onOrderRefunded =
+    typeof hooks === "function" ? hooks : hooks?.onOrderRefunded;
+  const hash = requestHash({ type: "charge.refunded", ...receipt });
+  return transaction(pool, async (client) => {
+    await lockIdentity(client, `event:${receipt.eventId}`);
+    const previous = (
+      await client.query<{
+        event_type: string;
+        order_key: string;
+        request_hash: string;
+        result: OrderRefundSettlement;
+      }>(
+        "SELECT event_type,order_key,request_hash,result FROM payment_events WHERE event_key=$1",
+        [receipt.eventId],
+      )
+    ).rows[0];
+    if (previous) {
+      if (
+        previous.event_type !== "charge.refunded" ||
+        previous.request_hash !== hash
+      )
+        throw new OrderConflictError(
+          "The event identity was already used for a different receipt.",
+        );
+      return previous.result === "reconciliation_required"
+        ? "reconciliation_required"
+        : "already_processed";
+    }
+    const row = await findOrderByPaymentIntent(client, receipt.paymentIntentId);
+    if (!row) return "ignored";
+    const recordEvent = async (result: OrderRefundSettlement) => {
+      await client.query(
+        "INSERT INTO payment_events (event_key,event_type,order_key,request_hash,result) VALUES ($1,$2,$3,$4,$5)",
+        [receipt.eventId, "charge.refunded", row.order_key, hash, result],
+      );
+      return result;
+    };
+    if (row.currency !== receipt.currency) {
+      await quarantine(
+        client,
+        row,
+        "Refund currency does not match the settled order.",
+      );
+      return recordEvent("reconciliation_required");
+    }
+    if (!isPostPaymentOrder(row)) {
+      await quarantine(
+        client,
+        row,
+        "Refund cannot be applied to an unpaid order.",
+      );
+      return recordEvent("reconciliation_required");
+    }
+    if (receipt.refundedMinor > row.total_minor) {
+      await quarantine(client, row, "Refund amount exceeds the order total.");
+      return recordEvent("reconciliation_required");
+    }
+    if (receipt.refundedMinor === 0 && row.refunded_minor === 0) {
+      return recordEvent("ignored");
+    }
+    if (receipt.refundedMinor <= row.refunded_minor) {
+      return recordEvent("already_processed");
+    }
+    // D25 invariant: refunds never mutate inventory_levels or inventory_movements.
+    const nextRefundedMinor = Math.max(
+      row.refunded_minor,
+      receipt.refundedMinor,
+    );
+    const fullRefund = nextRefundedMinor === row.total_minor;
+    const nextState: AdminOrderState =
+      row.state === "cancelled"
+        ? "cancelled"
+        : fullRefund
+          ? "refunded"
+          : "partially_refunded";
+    nextRevision(row.revision);
+    await client.query(
+      `UPDATE orders
+       SET refunded_minor=GREATEST(refunded_minor,$2),
+           state=$3,
+           revision=revision+1,
+           updated_at=CURRENT_TIMESTAMP
+       WHERE order_key=$1`,
+      [row.order_key, receipt.refundedMinor, nextState],
+    );
+    const result: OrderRefundSettlement = fullRefund
+      ? "refunded"
+      : "partially_refunded";
+    await recordEvent(result);
+    if (onOrderRefunded) {
+      await onOrderRefunded(
+        client,
+        row.order_key,
+        nextRefundedMinor,
+        fullRefund,
+      );
+    }
+    return result;
+  });
+}
+
+export async function applyOrderDispute(
+  pool: Pool,
+  input: OrderDisputeReceipt,
+): Promise<OrderDisputeSettlement> {
+  const receipt = validateDispute(input);
+  const hash = requestHash({ type: receipt.eventType, ...receipt });
+  return transaction(pool, async (client) => {
+    await lockIdentity(client, `event:${receipt.eventId}`);
+    const previous = (
+      await client.query<{
+        event_type: string;
+        order_key: string;
+        request_hash: string;
+        result: OrderDisputeSettlement;
+      }>(
+        "SELECT event_type,order_key,request_hash,result FROM payment_events WHERE event_key=$1",
+        [receipt.eventId],
+      )
+    ).rows[0];
+    if (previous) {
+      if (
+        previous.event_type !== receipt.eventType ||
+        previous.request_hash !== hash
+      )
+        throw new OrderConflictError(
+          "The event identity was already used for a different receipt.",
+        );
+      return previous.result === "reconciliation_required"
+        ? "reconciliation_required"
+        : "already_processed";
+    }
+    const row = await findOrderByPaymentIntent(client, receipt.paymentIntentId);
+    if (!row) return "ignored";
+    const recordEvent = async (result: OrderDisputeSettlement) => {
+      await client.query(
+        "INSERT INTO payment_events (event_key,event_type,order_key,request_hash,result) VALUES ($1,$2,$3,$4,$5)",
+        [receipt.eventId, receipt.eventType, row.order_key, hash, result],
+      );
+      return result;
+    };
+    if (!isPostPaymentOrder(row)) {
+      await quarantine(
+        client,
+        row,
+        "Dispute cannot be applied to an unpaid order.",
+      );
+      return recordEvent("reconciliation_required");
+    }
+    // Never regress a closed dispute if a delayed created event arrives out of order.
+    if (
+      (row.dispute_state === "won" || row.dispute_state === "lost") &&
+      receipt.eventType === "charge.dispute.created"
+    ) {
+      return recordEvent("already_processed");
+    }
+    if (row.dispute_state === receipt.disputeState) {
+      return recordEvent("already_processed");
+    }
+    nextRevision(row.revision);
+    await client.query(
+      `UPDATE orders
+       SET dispute_state=$2,
+           revision=revision+1,
+           updated_at=CURRENT_TIMESTAMP
+       WHERE order_key=$1`,
+      [row.order_key, receipt.disputeState],
+    );
+    return recordEvent("dispute_updated");
+  });
+}
+
+export async function releaseRefundedCommitment(
+  pool: Pool,
+  orderId: string,
+  input: unknown,
+  actorId: string,
+): Promise<OrderReleaseResult> {
+  const id = uuid(orderId);
+  const intent = validateOrderRelease(input, actorId);
+  const hash = requestHash({
+    action: "order_release",
+    orderId: id,
+    expectedRevision: intent.expectedRevision,
+    resolution: intent.resolution,
+    reason: intent.reason,
+    actorId: intent.actorId,
+  });
+  return transaction(pool, async (client) => {
+    await lockIdentity(client, intent.operationId);
+    const old = (
+      await client.query<{
+        action: string;
+        actor_key: string;
+        resource_key: string;
+        request_hash: string;
+        result: { order: AdminOrder; resolution: OrderReleaseResolution };
+      }>(
+        "SELECT action,actor_key,resource_key,request_hash,result FROM admin_operations WHERE operation_id=$1",
+        [intent.operationId],
+      )
+    ).rows[0];
+    if (old) {
+      if (
+        old.action !== "order_release" ||
+        old.actor_key !== intent.actorId ||
+        old.resource_key !== id ||
+        old.request_hash !== hash
+      )
+        throw new OrderConflictError(
+          "This operation ID was already used for a different admin operation.",
+        );
+      return {
+        order: old.result.order,
+        resolution: old.result.resolution,
+        replayed: true,
+      };
+    }
+    const row = await requireOrder(client, id);
+    if (row.state !== "refunded" && row.state !== "cancelled")
+      throw new OrderConflictError(
+        "Only a fully refunded or cancelled order can release committed stock.",
+      );
+    if (row.picked_up_at !== null)
+      throw new OrderConflictError(
+        "A physically picked-up order cannot release committed stock.",
+      );
+    const priorRelease = await client.query(
+      "SELECT 1 FROM admin_operations WHERE action='order_release' AND resource_key=$1 LIMIT 1",
+      [id],
+    );
+    if (priorRelease.rowCount)
+      throw new OrderConflictError(
+        "Committed stock for this order has already been released.",
+      );
+    if (row.revision !== intent.expectedRevision)
+      throw new OrderConflictError(
+        "The order revision changed. Review the current order before releasing stock.",
+      );
+    nextRevision(row.revision);
+    const before = await adminOrder(client, row);
+    if (!before.lines.length || before.lines.length > 20)
+      throw new OrderConflictError(
+        "The order merchandise needs reconciliation.",
+      );
+    const stocks = await lockStock(client, before.lines, row.location_key);
+    for (const line of before.lines) {
+      const stock = stocks.find(
+        (balance) => balance.variant_key === line.variantKey,
+      )!;
+      if (stock.committed < line.quantity)
+        throw new OrderConflictError(
+          "The committed inventory allocation needs reconciliation.",
+        );
+      if (intent.resolution === "write_off" && stock.on_hand < line.quantity)
+        throw new OrderConflictError(
+          "The physical on-hand inventory needs reconciliation.",
+        );
+    }
+    const afterStocks = [];
+    for (const line of before.lines) {
+      const stock = stocks.find(
+        (balance) => balance.variant_key === line.variantKey,
+      )!;
+      if (intent.resolution === "release_to_sellable") {
+        await client.query(
+          `UPDATE inventory_levels SET committed=committed-$3,revision=revision+1
+           WHERE variant_key=$1 AND location_key=$2`,
+          [line.variantKey, row.location_key, line.quantity],
+        );
+        afterStocks.push({
+          ...stock,
+          committed: stock.committed - line.quantity,
+          revision: stock.revision + 1,
+        });
+      } else {
+        await client.query(
+          `UPDATE inventory_levels SET committed=committed-$3,on_hand=on_hand-$3,revision=revision+1
+           WHERE variant_key=$1 AND location_key=$2`,
+          [line.variantKey, row.location_key, line.quantity],
+        );
+        await client.query(
+          `INSERT INTO inventory_movements (operation_id,variant_key,location_key,delta,actor_id,reason,
+           before_on_hand,after_on_hand,before_revision,after_revision)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          [
+            releaseMovementId(intent.operationId, line.variantKey),
+            line.variantKey,
+            row.location_key,
+            -line.quantity,
+            intent.actorId,
+            writeOffMovementReason(id, intent.reason, intent.operationId),
+            stock.on_hand,
+            stock.on_hand - line.quantity,
+            stock.revision,
+            stock.revision + 1,
+          ],
+        );
+        afterStocks.push({
+          ...stock,
+          committed: stock.committed - line.quantity,
+          on_hand: stock.on_hand - line.quantity,
+          revision: stock.revision + 1,
+        });
+      }
+    }
+    const updated = (
+      await client.query<OrderRow>(
+        `UPDATE orders SET state='cancelled',revision=revision+1,
+         updated_at=CURRENT_TIMESTAMP WHERE order_key=$1 RETURNING *`,
+        [id],
+      )
+    ).rows[0]!;
+    const order = await adminOrder(client, updated);
+    await client.query(
+      `INSERT INTO admin_operations (operation_id,actor_key,action,resource_key,request_hash,before_data,after_data,result)
+       VALUES ($1,$2,'order_release',$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)`,
+      [
+        intent.operationId,
+        intent.actorId,
+        id,
+        hash,
+        JSON.stringify({ order: before, levels: stocks }),
+        JSON.stringify({
+          order,
+          resolution: intent.resolution,
+          reason: intent.reason,
+          levels: afterStocks,
+        }),
+        JSON.stringify({ order, resolution: intent.resolution }),
+      ],
+    );
+    return { order, resolution: intent.resolution, replayed: false };
+  });
 }

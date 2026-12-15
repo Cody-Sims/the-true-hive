@@ -59,7 +59,7 @@ if (!order) Astro.response.status = unavailable ? 503 : 404;
         </div>
       )}
     {order ? (
-      <OrderView order={order} />
+      <OrderView order={order} csrfToken={Astro.locals.csrfToken} />
     ) : (
       <ReadState unavailable={unavailable} missing={!unavailable} />
     )}
