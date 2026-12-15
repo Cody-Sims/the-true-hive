@@ -6,11 +6,17 @@ import PickupLocation from "../../components/PickupLocation.astro";
 import { getAdminStoreSettings } from "../../server/admin/store.ts";
 import { getAdminPool } from "../../server/admin/pool.ts";
 import { getCheckoutPresentation } from "../../server/commerce/config.ts";
-import type { StoreSettings } from "../../domain/storefront.ts";
+import {
+  adminCheckoutCopy,
+  resolveCheckoutMode,
+  type StoreSettings,
+} from "../../domain/storefront.ts";
 import "../../styles/inventory-pages.css";
 
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
+const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
+const copy = adminCheckoutCopy(checkoutMode);
 let settings: StoreSettings | null = null;
 try {
   settings = await getAdminStoreSettings(getAdminPool());
@@ -23,7 +29,7 @@ try {
   <a href="/inventory/pickups" slot="page-actions">
     Appointment desk
   </a>
-  <div class="inventory-pages">
+  <div class="inventory-pages" data-checkout-mode={checkoutMode}>
     <p class="admin-page-intro">
       One deliberate switch for new checkouts. Existing orders and their stock
       commitments remain separate.
@@ -35,12 +41,13 @@ try {
             <p class="admin-eyebrow">Storefront controls</p>
             <h2>Checkout availability</h2>
           </div>
-          <span class="inventory-state">Test checkout only</span>
+          <span class="inventory-state">{copy.storeBadge}</span>
         </header>
         {settings ? (
           <StoreSettingsForm
             settings={settings}
-            paymentReady={getCheckoutPresentation().enabled}
+            paymentReady={checkoutMode !== "disabled"}
+            checkoutMode={checkoutMode}
           />
         ) : (
           <ReadState unavailable />

@@ -3,7 +3,11 @@ import SiteLayout from "../layouts/SiteLayout.astro";
 import PageIntro from "../components/PageIntro.astro";
 import ActionLink from "../components/ActionLink.astro";
 import { readConfig } from "../server/config.ts";
+import { getCheckoutPresentation } from "../server/commerce/config.ts";
+import { resolveCheckoutMode } from "../domain/storefront.ts";
 const { contact } = readConfig();
+const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
+const isLive = checkoutMode === "stripe-live";
 ---
 
 <SiteLayout
@@ -96,11 +100,23 @@ const { contact } = readConfig();
       storage can be unavailable or cleared by your browser.
     </p>
     <p>
-      A pending test checkout may keep a request identifier and its selected
-      variants and quantities in this tab's session storage so a retry can use
-      the same request. This is not a payment confirmation. Clearing a cart,
-      closing a tab or clearing browser storage does not cancel a server order
-      or release a stock hold.
+      {isLive ? (
+        <>
+          A pending checkout may keep a request identifier and its selected
+          variants and quantities in this tab's session storage so a retry can
+          use the same request. This is not a payment confirmation. Clearing a
+          cart, closing a tab or clearing browser storage does not cancel a
+          server order or release a stock hold.
+        </>
+      ) : (
+        <>
+          A pending test checkout may keep a request identifier and its selected
+          variants and quantities in this tab's session storage so a retry can
+          use the same request. This is not a payment confirmation. Clearing a
+          cart, closing a tab or clearing browser storage does not cancel a
+          server order or release a stock hold.
+        </>
+      )}
     </p>
     <p>
       Checkout establishes a necessary HttpOnly cookie for same-browser order
@@ -117,11 +133,81 @@ const { contact } = readConfig();
       Contact the operator if you need help accessing an existing order.
     </p>
     <p>
-      When test checkout is enabled, payment details are entered on Stripe's
-      hosted test page, not in a card form on this website. Use Stripe's test
-      details, not a real payment card. See
+      {isLive ? (
+        <>
+          Payment details are entered on Stripe's hosted checkout page, not in a
+          card form on this website. See{" "}
+        </>
+      ) : (
+        <>
+          When test checkout is enabled, payment details are entered on Stripe's
+          hosted test page, not in a card form on this website. Use Stripe's
+          test details, not a real payment card. See{" "}
+        </>
+      )}
       <a href="https://stripe.com/privacy">Stripe's privacy policy</a>
       for its practices.
     </p>
   </section>
+  <section
+    id="order-policies"
+    class="wrap prose-section order-policies"
+    aria-labelledby="order-policies-title"
+    tabindex="-1"
+  >
+    <h2 id="order-policies-title">
+      Refunds, Cancellations &amp; Local Pickup Policies
+    </h2>
+    <h3>Local pickup only</h3>
+    <p>
+      Online orders from The True Hive are fulfilled by local pickup only in the
+      Madisonville and Vonore, Tennessee area at our{" "}
+      <a href="/cart#pickup">confirmed US-411 meetup points</a>. Shipping and
+      delivery are not offered, and meetup points are not a walk-in storefront.
+      Please schedule a pickup time after your payment is confirmed and wait for
+      confirmation before traveling.
+    </p>
+    <h3>Cancellations before pickup</h3>
+    <p>
+      Clearing your cart, closing a browser tab or navigating away does not
+      cancel a paid order or release a server stock hold. If you need to cancel
+      a paid order before pickup, call us at{" "}
+      <a href={contact.phoneHref}>{contact.phone}</a> or reach out through{" "}
+      <a href="/contact">our contact page</a> as early as possible before your
+      scheduled meetup window so we can cancel the order and refund your
+      original payment method.
+    </p>
+    <h3>Refunds and order issues</h3>
+    <p>
+      Because small-batch soaps and personal-care items are handmade and cannot
+      be resold after handover, opened or used items are generally not eligible
+      for return. If an item is incorrect, missing or damaged at pickup, please
+      call <a href={contact.phoneHref}>{contact.phone}</a> or reach out via{" "}
+      <a href="/contact">our contact page</a> with your order details so we can
+      arrange a replacement or issue a refund. Approved refunds are processed
+      through Stripe to the original payment card; posting times depend on your
+      card issuer.
+    </p>
+    <h3>Missed appointments and unpicked orders</h3>
+    <p>
+      If you cannot make a confirmed pickup time, please reschedule from your
+      order status page or call <a href={contact.phoneHref}>{contact.phone}</a>{" "}
+      as soon as you can. Paid orders remain reserved while we coordinate a
+      meetup, and unpicked items are never marked collected until physical
+      handover occurs. If an order stays unpicked and we cannot confirm a new
+      pickup time after reasonable follow-up, The True Hive may cancel the
+      uncollected order and refund the payment to your original payment method,
+      or hold it by mutual agreement.
+    </p>
+  </section>
 </SiteLayout>
+
+<style is:global>
+  #order-policies.prose-section {
+    padding-top: 0;
+  }
+  #order-policies h3 {
+    margin-block: 1.75rem 0.65rem;
+    font-size: 1.25rem;
+  }
+</style>

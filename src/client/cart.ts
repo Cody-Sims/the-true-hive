@@ -1,4 +1,5 @@
 import type { Catalog } from "../domain/catalog.ts";
+import type { CheckoutMode } from "../domain/storefront.ts";
 import {
   CART_STORAGE_KEY,
   money,
@@ -37,11 +38,22 @@ const storageStatus = page?.querySelector<HTMLElement>("[data-cart-storage]");
 let recoveryNotice: HTMLElement | null = null;
 let showingPendingSelection = false;
 let latestCartUnavailable = false;
+const detectedCheckoutMode =
+  page?.dataset.checkoutMode ??
+  document.querySelector<HTMLElement>("[data-checkout-mode]")?.dataset
+    .checkoutMode;
+const checkoutMode: CheckoutMode =
+  detectedCheckoutMode === "stripe-live" ||
+  detectedCheckoutMode === "stripe-test"
+    ? detectedCheckoutMode
+    : "disabled";
+const isLiveMode = checkoutMode === "stripe-live";
 
 const checkout = createCartCheckout({
   pendingStorage: () => window.sessionStorage,
   operationId: () => crypto.randomUUID(),
   navigate: (url) => window.location.assign(url),
+  mode: checkoutMode,
   onState(phase, message) {
     if (checkout.hasPendingIntent) {
       showingPendingSelection = true;
@@ -105,7 +117,9 @@ function announce(message: string) {
 
 function showRecoveryNotice(
   message: string,
-  heading = "TEST checkout — outcome not confirmed",
+  heading = isLiveMode
+    ? "Checkout — outcome not confirmed"
+    : "TEST checkout — outcome not confirmed",
 ) {
   if (!recoveryNotice) {
     recoveryNotice = document.createElement("aside");
@@ -115,7 +129,9 @@ function showRecoveryNotice(
     const link = document.createElement("a");
     link.href = "/cart";
     link.className = "text-link";
-    link.textContent = "Review or retry the pending test checkout";
+    link.textContent = isLiveMode
+      ? "Review or retry the pending checkout"
+      : "Review or retry the pending test checkout";
     recoveryNotice.append(link);
     document.querySelector("#main")?.prepend(recoveryNotice);
   }
@@ -376,7 +392,9 @@ submit?.addEventListener("click", async () => {
   }
   if (before !== displaySignature()) {
     announce(
-      "Prices or availability changed. Review the refreshed cart before continuing to TEST checkout.",
+      isLiveMode
+        ? "Prices or availability changed. Review the refreshed cart before proceeding to checkout."
+        : "Prices or availability changed. Review the refreshed cart before continuing to TEST checkout.",
     );
     focusHeading();
     return;
@@ -397,8 +415,9 @@ for (const form of document.querySelectorAll<HTMLFormElement>(
     const feedback = form.querySelector<HTMLElement>("[data-add-status]");
     if (checkout.hasPendingIntent) {
       if (feedback)
-        feedback.textContent =
-          "TEST checkout recovery is required before changing this selection. Open your cart to recover the same intent; no item was added.";
+        feedback.textContent = isLiveMode
+          ? "Checkout recovery is required before changing this selection. Open your cart to recover the same intent; no item was added."
+          : "TEST checkout recovery is required before changing this selection. Open your cart to recover the same intent; no item was added.";
       return;
     }
     const button = form.querySelector<HTMLButtonElement>(

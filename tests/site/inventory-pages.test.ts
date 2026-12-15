@@ -65,6 +65,11 @@ interface Fixture {
   movements?: AdminMovement[];
   total?: number;
   tasks?: TeamTask[];
+  checkoutPresentation?: {
+    enabled: boolean;
+    mode?: "disabled" | "stripe-test" | "stripe-live";
+    locationKey?: string | null;
+  };
 }
 async function moduleUrl(
   file: URL,
@@ -84,7 +89,8 @@ async function moduleUrl(
       return inline("export const getAdminPool = () => ({});");
     if (file.pathname.endsWith("/server/commerce/orders.ts"))
       return inline(
-        `export async function listAdminOrders(){${result({ orders: fixture.orders ?? [order], total: fixture.total ?? fixture.orders?.length ?? 1 })}}`,
+        `export async function listAdminOrders(){${result({ orders: fixture.orders ?? [order], total: fixture.total ?? fixture.orders?.length ?? 1 })}}
+         export async function getAdminOrder(){${result(fixture.orders?.[0] ?? order)}}`,
       );
     if (file.pathname.endsWith("/server/admin/catalog.ts"))
       return inline(
@@ -96,7 +102,9 @@ async function moduleUrl(
       );
     if (file.pathname.endsWith("/server/commerce/config.ts"))
       return inline(
-        "export const getCheckoutPresentation = () => ({enabled:false});",
+        `export const getCheckoutPresentation = () => (${JSON.stringify(
+          fixture.checkoutPresentation ?? { enabled: false },
+        )});`,
       );
     if (file.pathname.endsWith("/server/admin/team-board.ts"))
       return inline(
@@ -139,6 +147,7 @@ async function render(
     ? `/${path.slice(6).replace(/\/index$/, "")}`
     : "/inventory/orders",
   authorized = true,
+  params: Record<string, string | undefined> = {},
 ) {
   const component = await import(
     await moduleUrl(new URL(`src/${path}.astro`, root), fixture)
@@ -146,6 +155,7 @@ async function render(
   const container = await AstroContainer.create();
   return container.renderToResponse(component.default, {
     props,
+    params,
     request: new Request(new URL(url, origin)),
     locals: authorized
       ? {
@@ -226,12 +236,130 @@ test("orders and history show page-bounded records, retain filters and distingui
   const empty = await (
     await render("pages/inventory/orders/index", {}, { orders: [], total: 0 })
   ).text();
-  assert.match(empty, /No test orders yet/);
+  assert.match(empty, /No orders yet/);
   assert.doesNotMatch(empty, /temporarily unavailable/);
   const emptyHistory = await (
     await render("pages/inventory/history/index", {}, { movements: [] })
   ).text();
   assert.match(emptyHistory, /No movements match this view/);
+});
+
+test("store and order admin pages reflect stripe-live, stripe-test, and disabled checkout modes", async () => {
+  const liveFixture: Fixture = {
+    checkoutPresentation: {
+      enabled: true,
+      mode: "stripe-live",
+      locationKey: "madisonville",
+    },
+  };
+  const testFixture: Fixture = {
+    checkoutPresentation: {
+      enabled: true,
+      mode: "stripe-test",
+      locationKey: "test-sandbox",
+    },
+  };
+  const disabledFixture: Fixture = {
+    checkoutPresentation: {
+      enabled: false,
+      mode: "disabled",
+      locationKey: null,
+    },
+  };
+
+  const liveStore = await (
+    await render("pages/inventory/store", {}, liveFixture, "/inventory/store")
+  ).text();
+  assert.match(liveStore, /Live checkout active/);
+  assert.match(liveStore, /Live Stripe checkout is configured/);
+  assert.doesNotMatch(liveStore, /Test checkout only|TEST MODE/);
+
+  const testStore = await (
+    await render("pages/inventory/store", {}, testFixture, "/inventory/store")
+  ).text();
+  assert.match(testStore, /Test checkout only/);
+  assert.match(testStore, /Stripe TEST MODE only/);
+
+  const disabledStore = await (
+    await render(
+      "pages/inventory/store",
+      {},
+      disabledFixture,
+      "/inventory/store",
+    )
+  ).text();
+  assert.match(disabledStore, /Checkout disabled/);
+  assert.match(disabledStore, /cannot enable payments by itself/);
+  assert.doesNotMatch(disabledStore, /Test checkout only|Live checkout active/);
+
+  const liveOrders = await (
+    await render(
+      "pages/inventory/orders/index",
+      {},
+      { ...liveFixture, orders: [], total: 0 },
+      "/inventory/orders",
+    )
+  ).text();
+  assert.match(
+    liveOrders,
+    /<title>Online orders \| True Hive inventory<\/title>/,
+  );
+  assert.match(liveOrders, /Order ledger/);
+  assert.match(liveOrders, /Live checkout active/);
+  assert.match(liveOrders, /No online orders yet\./);
+  assert.doesNotMatch(
+    liveOrders,
+    /Test orders|Test checkout ledger|No test orders yet/,
+  );
+
+  const testOrders = await (
+    await render(
+      "pages/inventory/orders/index",
+      {},
+      { ...testFixture, orders: [], total: 0 },
+      "/inventory/orders",
+    )
+  ).text();
+  assert.match(
+    testOrders,
+    /<title>Test orders \| True Hive inventory<\/title>/,
+  );
+  assert.match(testOrders, /Test checkout ledger/);
+  assert.match(testOrders, /Test checkout only/);
+  assert.match(testOrders, /No test orders yet\./);
+
+  const liveDetail = await (
+    await render(
+      "pages/inventory/orders/[id]",
+      {},
+      liveFixture,
+      `/inventory/orders/${order.id}`,
+      true,
+      { id: order.id },
+    )
+  ).text();
+  assert.match(
+    liveDetail,
+    /<title>Order detail \| True Hive inventory<\/title>/,
+  );
+  assert.match(liveDetail, /Live checkout active/);
+  assert.doesNotMatch(liveDetail, /Test order detail|Test checkout only/);
+
+  const testDetail = await (
+    await render(
+      "pages/inventory/orders/[id]",
+      {},
+      testFixture,
+      `/inventory/orders/${order.id}`,
+      true,
+      { id: order.id },
+    )
+  ).text();
+  assert.match(
+    testDetail,
+    /<title>Test order detail \| True Hive inventory<\/title>/,
+  );
+  assert.match(testDetail, /Test checkout only/);
 });
 
 test("store controls expose saved state separately and route hours setup to Locations", async () => {

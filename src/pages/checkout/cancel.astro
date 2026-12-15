@@ -2,22 +2,33 @@
 import SiteLayout from "../../layouts/SiteLayout.astro";
 import PageIntro from "../../components/PageIntro.astro";
 import ActionLink from "../../components/ActionLink.astro";
+import { getCheckoutPresentation } from "../../server/commerce/config.ts";
+import {
+  checkoutCancelCopy,
+  resolveCheckoutMode,
+} from "../../domain/storefront.ts";
+
+const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
+const copy = checkoutCancelCopy(checkoutMode);
+const isLive = checkoutMode === "stripe-live";
 ---
 
-<SiteLayout
-  title="Return to your cart"
-  description="Review your cart and Stripe test checkout status."
-  notFound
->
+<SiteLayout title={copy.title} description={copy.description} notFound>
   <PageIntro
     class="wrap page-intro"
-    eyebrow="Stripe test checkout — no real payment"
-    description="Review your selections and check the status of your test checkout before trying again."
+    eyebrow={copy.eyebrow}
+    description={copy.intro}
   >
     <Fragment slot="heading">Back to your cart.</Fragment>
     <ActionLink class="button button-primary" href="/cart">
       View your cart
     </ActionLink>
     <ActionLink href="/goods">Keep shopping</ActionLink>
+    {isLive && (
+      <ActionLink href="/privacy#order-policies">
+        Refunds &amp; pickup policy
+      </ActionLink>
+    )}
   </PageIntro>
+  {isLive && <div data-checkout-mode={checkoutMode} hidden />}
 </SiteLayout>

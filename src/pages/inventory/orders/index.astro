@@ -5,9 +5,16 @@ import Pagination from "../../../components/admin/Pagination.astro";
 import { pageQuery, money } from "../../../components/admin/presentation.ts";
 import { listAdminOrders } from "../../../server/commerce/orders.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
+import { getCheckoutPresentation } from "../../../server/commerce/config.ts";
+import {
+  adminCheckoutCopy,
+  resolveCheckoutMode,
+} from "../../../domain/storefront.ts";
 import "../../../styles/inventory-pages.css";
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
+const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
+const copy = adminCheckoutCopy(checkoutMode);
 const { limit, offset } = pageQuery(Astro.url);
 let result: Awaited<ReturnType<typeof listAdminOrders>> | null = null;
 try {
@@ -17,12 +24,12 @@ try {
 }
 ---
 
-<AdminLayout title="Test orders">
+<AdminLayout title={copy.ordersTitle}>
   <Fragment slot="page-actions">
     <a href="/inventory/sales">Record stand sale</a>
     <a href="/inventory/pickups">Appointment desk</a>
   </Fragment>
-  <div class="inventory-pages">
+  <div class="inventory-pages" data-checkout-mode={checkoutMode}>
     <nav class="inventory-stock-filters" aria-label="Sales channels">
       <a href="/inventory/orders" aria-current="page">
         Online orders
@@ -37,9 +44,10 @@ try {
     <section class="inventory-page-card" aria-labelledby="order-list-title">
       <header class="inventory-card-heading">
         <div>
-          <p class="admin-eyebrow">Test checkout ledger</p>
+          <p class="admin-eyebrow">{copy.ordersEyebrow}</p>
           <h2 id="order-list-title">Order records</h2>
         </div>
+        <span class="inventory-state">{copy.storeBadge}</span>
         {result && (
           <p class="inventory-result-count">
             {result.orders.length}{" "}
@@ -51,7 +59,7 @@ try {
         <ReadState unavailable />
       ) : result.orders.length ? (
         <table class="admin-table inventory-record-table" role="table">
-          <caption>Private test checkout orders</caption>
+          <caption>{copy.ordersCaption}</caption>
           <thead>
             <tr>
               <th scope="col">Order</th>
@@ -87,7 +95,7 @@ try {
           </tbody>
         </table>
       ) : (
-        <ReadState empty="No test orders yet." />
+        <ReadState empty={copy.ordersEmpty} />
       )}
       {result && (
         <Pagination

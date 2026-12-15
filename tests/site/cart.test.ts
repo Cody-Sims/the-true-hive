@@ -1,5 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
+import { transform } from "@astrojs/compiler-rs";
+import { parse } from "es-module-lexer";
+import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import {
   parseCart,
   serializeCart,
@@ -10,6 +15,128 @@ import {
   money,
 } from "../../src/domain/cart.ts";
 import type { Catalog, Product } from "../../src/domain/catalog.ts";
+import { createCartCheckout } from "../../src/client/cart-checkout.ts";
+
+const root = new URL("../../", import.meta.url);
+
+function scriptUrl(code: string): string {
+  return `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
+}
+
+interface PageFixture {
+  presentation?: {
+    enabled: boolean;
+    mode?: "disabled" | "stripe-test" | "stripe-live";
+    locationKey?: string | null;
+  };
+  purchasesEnabled?: boolean;
+}
+
+async function compileFixtureModule(
+  file: URL,
+  fixture: PageFixture,
+  cache = new Map<string, Promise<string>>(),
+): Promise<string> {
+  const cached = cache.get(file.href);
+  if (cached) return cached;
+  const pending = (async () => {
+    if (file.pathname.endsWith("/server/commerce/config.ts")) {
+      const presentation = fixture.presentation ?? {
+        enabled: false,
+        locationKey: null,
+      };
+      return scriptUrl(
+        `export const getCheckoutPresentation = () => (${JSON.stringify(presentation)});`,
+      );
+    }
+    if (
+      file.pathname.endsWith("/server/storefront.ts") &&
+      fixture.purchasesEnabled !== undefined
+    ) {
+      const presentation = fixture.presentation ?? {
+        enabled: false,
+        locationKey: null,
+      };
+      const mode =
+        presentation.mode ??
+        (presentation.enabled ? "stripe-test" : "disabled");
+      const purchasesEnabled = fixture.purchasesEnabled;
+      const checkoutEnabled = purchasesEnabled && mode !== "disabled";
+      const state = !purchasesEnabled
+        ? "closed"
+        : mode !== "disabled"
+          ? "open"
+          : "unconfigured";
+      return scriptUrl(
+        `export async function getStorefrontStatus() { return ${JSON.stringify({
+          purchasesEnabled,
+          checkoutEnabled,
+          checkoutMode: mode,
+          state,
+        })}; }`,
+      );
+    }
+    const source = await readFile(file, "utf8");
+    let code = file.pathname.endsWith(".astro")
+      ? transform(source, {
+          filename: file.pathname,
+          internalURL: "astro/compiler-runtime",
+          resolvePath: (specifier) => specifier,
+        }).code
+      : file.pathname.endsWith(".ts")
+        ? stripTypeScriptTypes(source, { mode: "transform" })
+        : source;
+    const [imports] = parse(code);
+    for (const item of [...imports].reverse()) {
+      if (!item.specifier) continue;
+      const resolved = item.specifier.endsWith(".css")
+        ? "data:text/javascript,export default {}"
+        : item.specifier.endsWith("?url") || item.specifier.endsWith(".webp")
+          ? scriptUrl(`export default ${JSON.stringify(item.specifier)}`)
+          : item.specifier.startsWith(".")
+            ? await compileFixtureModule(
+                new URL(item.specifier, file),
+                fixture,
+                cache,
+              )
+            : import.meta.resolve(item.specifier);
+      code = code.slice(0, item.start) + resolved + code.slice(item.end);
+    }
+    return scriptUrl(code);
+  })();
+  cache.set(file.href, pending);
+  return pending;
+}
+
+async function renderAstro(
+  relativePath: string,
+  options: {
+    props?: Record<string, unknown>;
+    fixture?: PageFixture;
+    url?: string;
+  } = {},
+) {
+  const component = await import(
+    await compileFixtureModule(
+      new URL(`src/${relativePath}`, root),
+      options.fixture ?? {},
+    )
+  );
+  const container = await AstroContainer.create();
+  return container.renderToResponse(component.default, {
+    props: options.props ?? {},
+    request: new Request(
+      new URL(options.url ?? "/cart", "https://thetruehive.com"),
+    ),
+    locals: { nonce: "cart-mode-test" },
+  });
+}
+
+function mainOf(html: string): string {
+  const match = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/);
+  assert(match?.[1], "expected a <main> landmark");
+  return match[1];
+}
 
 function product(): Product {
   return {
@@ -156,4 +283,405 @@ test("stock presentation discloses only valid low counts and blocks known unavai
   assert.equal(resolveCart(lines, catalog).canCheckout, false);
   projected.stock = { state: "unverified" };
   assert.equal(resolveCart(lines, catalog).canCheckout, false);
+});
+
+test("cart page renders mode-aware copy, attributes, and policy disclosure across disabled, stripe-test, and stripe-live", async () => {
+  const liveHtml = await (
+    await renderAstro("pages/cart.astro", {
+      fixture: {
+        presentation: {
+          enabled: true,
+          mode: "stripe-live",
+          locationKey: "madisonville",
+        },
+        purchasesEnabled: true,
+      },
+      url: "/cart",
+    })
+  ).text();
+  const liveMain = mainOf(liveHtml);
+  assert.match(liveMain, /data-checkout-mode="stripe-live"/);
+  assert.match(liveMain, /data-test-enabled="true"/);
+  assert.match(liveMain, /Secure checkout/);
+  assert.match(
+    liveMain,
+    /Card payment processed securely by Stripe\. Applicable tax and receipt details are confirmed during checkout\./,
+  );
+  assert.match(liveMain, /Proceed to checkout/);
+  assert.match(liveMain, /Retry checkout/);
+  assert.match(liveMain, /href="\/privacy#order-policies"/);
+  assert.doesNotMatch(
+    liveMain,
+    /Stripe test checkout|no real payment|TEST checkout/i,
+  );
+
+  const livePausedMain = mainOf(
+    await (
+      await renderAstro("pages/cart.astro", {
+        fixture: {
+          presentation: {
+            enabled: true,
+            mode: "stripe-live",
+            locationKey: "madisonville",
+          },
+          purchasesEnabled: false,
+        },
+        url: "/cart",
+      })
+    ).text(),
+  );
+  assert.match(livePausedMain, /data-checkout-mode="stripe-live"/);
+  assert.match(livePausedMain, /data-test-enabled="false"/);
+  assert.match(livePausedMain, /resume an existing checkout/i);
+  assert.doesNotMatch(livePausedMain, /test checkout|no real payment/i);
+
+  const testMain = mainOf(
+    await (
+      await renderAstro("pages/cart.astro", {
+        fixture: {
+          presentation: {
+            enabled: true,
+            mode: "stripe-test",
+            locationKey: "test-sandbox",
+          },
+          purchasesEnabled: true,
+        },
+        url: "/cart",
+      })
+    ).text(),
+  );
+  assert.match(testMain, /data-checkout-mode="stripe-test"/);
+  assert.match(testMain, /data-test-enabled="true"/);
+  assert.match(testMain, /Stripe test checkout/);
+  assert.match(testMain, /Test mode — no real payment/);
+  assert.match(testMain, /Continue to TEST checkout/);
+  assert.match(testMain, /Retry the same TEST checkout/);
+
+  const disabledMain = mainOf(
+    await (
+      await renderAstro("pages/cart.astro", {
+        fixture: {
+          presentation: { enabled: false, mode: "disabled", locationKey: null },
+          purchasesEnabled: false,
+        },
+        url: "/cart",
+      })
+    ).text(),
+  );
+  assert.match(disabledMain, /data-checkout-mode="disabled"/);
+  assert.match(disabledMain, /data-test-enabled="false"/);
+  assert.match(disabledMain, /Checkout unavailable/);
+  assert.doesNotMatch(disabledMain, /data-cart-checkout/);
+});
+
+test("checkout return and cancel pages switch cleanly between stripe-live and stripe-test copy", async () => {
+  const liveReturn = await (
+    await renderAstro("pages/checkout/return.astro", {
+      fixture: {
+        presentation: {
+          enabled: true,
+          mode: "stripe-live",
+          locationKey: "madisonville",
+        },
+      },
+      url: "/checkout/return",
+    })
+  ).text();
+  assert.match(
+    liveReturn,
+    /<title>Back from checkout \| The True Hive<\/title>/,
+  );
+  assert.match(
+    liveReturn,
+    /<meta name="description" content="Check your checkout status and arrange local pickup for a paid order\.">/,
+  );
+  const liveReturnMain = mainOf(liveReturn);
+  assert.match(liveReturnMain, /data-checkout-mode="stripe-live"/);
+  assert.match(liveReturnMain, /Secure checkout via Stripe/);
+  assert.match(liveReturnMain, /href="\/privacy#order-policies"/);
+  assert.doesNotMatch(
+    liveReturnMain,
+    /test checkout|no real payment|test order/i,
+  );
+
+  const testReturn = await (
+    await renderAstro("pages/checkout/return.astro", {
+      fixture: {
+        presentation: {
+          enabled: true,
+          mode: "stripe-test",
+          locationKey: "test-sandbox",
+        },
+      },
+      url: "/checkout/return",
+    })
+  ).text();
+  assert.match(
+    testReturn,
+    /<title>Back from test checkout \| The True Hive<\/title>/,
+  );
+  assert.match(mainOf(testReturn), /Stripe test checkout — no real payment/);
+
+  const liveCancel = await (
+    await renderAstro("pages/checkout/cancel.astro", {
+      fixture: {
+        presentation: {
+          enabled: true,
+          mode: "stripe-live",
+          locationKey: "madisonville",
+        },
+      },
+      url: "/checkout/cancel",
+    })
+  ).text();
+  assert.match(
+    liveCancel,
+    /<meta name="description" content="Review your cart and checkout status before trying again\.">/,
+  );
+  const liveCancelMain = mainOf(liveCancel);
+  assert.match(liveCancelMain, /Secure checkout via Stripe/);
+  assert.match(liveCancelMain, /href="\/privacy#order-policies"/);
+  assert.match(liveCancelMain, /data-checkout-mode="stripe-live"/);
+  assert.doesNotMatch(liveCancelMain, /test checkout|no real payment/i);
+
+  const testCancel = await (
+    await renderAstro("pages/checkout/cancel.astro", {
+      fixture: {
+        presentation: {
+          enabled: true,
+          mode: "stripe-test",
+          locationKey: "test-sandbox",
+        },
+      },
+      url: "/checkout/cancel",
+    })
+  ).text();
+  assert.match(
+    testCancel,
+    /<meta name="description" content="Review your cart and Stripe test checkout status\.">/,
+  );
+  assert.match(mainOf(testCancel), /Stripe test checkout — no real payment/);
+});
+
+test("legacy TestCheckout component renders only in stripe-test and never in stripe-live or disabled", async () => {
+  const soap = product();
+  const availability = { "soap-bar": "available" };
+  const liveByProp = await (
+    await renderAstro("components/TestCheckout.astro", {
+      props: {
+        product: soap,
+        enabled: true,
+        checkoutMode: "stripe-live",
+        availability,
+      },
+    })
+  ).text();
+  assert.doesNotMatch(liveByProp, /id="test-checkout"/);
+
+  const liveByRuntime = await (
+    await renderAstro("components/TestCheckout.astro", {
+      props: { product: soap, enabled: true, availability },
+      fixture: {
+        presentation: {
+          enabled: true,
+          mode: "stripe-live",
+          locationKey: "madisonville",
+        },
+      },
+    })
+  ).text();
+  assert.doesNotMatch(liveByRuntime, /id="test-checkout"/);
+
+  const disabledByProp = await (
+    await renderAstro("components/TestCheckout.astro", {
+      props: {
+        product: soap,
+        enabled: true,
+        checkoutMode: "disabled",
+        availability,
+      },
+    })
+  ).text();
+  assert.doesNotMatch(disabledByProp, /id="test-checkout"/);
+
+  const testByProp = await (
+    await renderAstro("components/TestCheckout.astro", {
+      props: {
+        product: soap,
+        enabled: true,
+        checkoutMode: "stripe-test",
+        availability,
+      },
+    })
+  ).text();
+  assert.match(testByProp, /id="test-checkout"/);
+  assert.match(testByProp, /Test checkout — no real purchase/);
+});
+
+test("privacy page publishes accessible Refunds, Cancellations & Local Pickup Policies and adapts Stripe copy in live mode", async () => {
+  const defaultMain = mainOf(
+    await (
+      await renderAstro("pages/privacy.astro", {
+        fixture: {
+          presentation: { enabled: false, mode: "disabled", locationKey: null },
+        },
+        url: "/privacy",
+      })
+    ).text(),
+  );
+  assert.match(
+    defaultMain,
+    /<section\b(?=[^>]*\bid="order-policies")(?=[^>]*\baria-labelledby="order-policies-title")[^>]*>/,
+  );
+  assert.match(defaultMain, /Refunds, Cancellations &amp; Local Pickup/);
+  assert.match(defaultMain, /Madisonville/);
+  assert.match(defaultMain, /local pickup only/i);
+  assert.match(defaultMain, /unpicked|no-show|missed appointment/i);
+  assert.match(defaultMain, /href="tel:\+14233682262"/);
+  assert.match(defaultMain, /href="\/contact"/);
+  assert.match(defaultMain, /Use Stripe's\s+test details/);
+
+  const liveMain = mainOf(
+    await (
+      await renderAstro("pages/privacy.astro", {
+        fixture: {
+          presentation: {
+            enabled: true,
+            mode: "stripe-live",
+            locationKey: "madisonville",
+          },
+        },
+        url: "/privacy",
+      })
+    ).text(),
+  );
+  assert.match(liveMain, /id="order-policies"/);
+  assert.match(liveMain, /Stripe's hosted checkout page/);
+  assert.doesNotMatch(
+    liveMain,
+    /Use Stripe's test details|pending test checkout/i,
+  );
+});
+
+test("cart checkout client adapts user-facing status messages for stripe-live without leaking TEST mode text", async () => {
+  const makeStorage = () => {
+    const values = new Map<string, string>();
+    return {
+      values,
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, value);
+      },
+      removeItem: (key: string) => {
+        values.delete(key);
+      },
+    };
+  };
+  const liveMessages: string[] = [];
+  const storage = makeStorage();
+  const operationId = "10000000-0000-4000-8000-000000000001";
+  const line = [{ variantKey: "soap-bar", quantity: 1 }];
+
+  // 1. Definitive rejection -> idle
+  const rejectClient = createCartCheckout({
+    pendingStorage: () => storage,
+    operationId: () => operationId,
+    navigate() {},
+    onState: (_phase, message) => liveMessages.push(message),
+    mode: "stripe-live",
+    async request() {
+      return new Response(JSON.stringify({ error: { message: "Invalid" } }), {
+        status: 400,
+      });
+    },
+  });
+  await rejectClient.start(line);
+
+  // 2. Network uncertainty -> reload recovery -> redirect -> terminal settled/released
+  let step = 0;
+  const flowClient = createCartCheckout({
+    pendingStorage: () => storage,
+    operationId: () => operationId,
+    navigate() {},
+    onState: (_phase, message) => liveMessages.push(message),
+    mode: "stripe-live",
+    async request() {
+      step++;
+      if (step === 1) throw new Error("timeout");
+      if (step === 2)
+        return new Response(
+          JSON.stringify({
+            checkoutUrl: "https://checkout.stripe.com/c/pay/cs_live_fixture",
+          }),
+        );
+      return new Response(
+        JSON.stringify({
+          terminal: { outcome: "settled", operationId, lines: line },
+        }),
+      );
+    },
+  });
+  await flowClient.start(line);
+  const reloaded = createCartCheckout({
+    pendingStorage: () => storage,
+    operationId: () => operationId,
+    navigate() {},
+    onState: (_phase, message) => liveMessages.push(message),
+    mode: "stripe-live",
+    async request() {
+      step++;
+      return new Response(
+        JSON.stringify({
+          checkoutUrl: "https://checkout.stripe.com/c/pay/cs_live_fixture",
+        }),
+      );
+    },
+  });
+  reloaded.announceRecovery();
+  await reloaded.retry();
+  const settling = createCartCheckout({
+    pendingStorage: () => storage,
+    operationId: () => operationId,
+    navigate() {},
+    onState: (_phase, message) => liveMessages.push(message),
+    mode: "stripe-live",
+    async request() {
+      return new Response(
+        JSON.stringify({
+          terminal: { outcome: "settled", operationId, lines: line },
+        }),
+      );
+    },
+  });
+  await settling.retry();
+
+  // 3. Blocked recovery (corrupt storage)
+  const corrupt = makeStorage();
+  corrupt.setItem("true-hive-checkout-pending", "{");
+  const blocked = createCartCheckout({
+    pendingStorage: () => corrupt,
+    operationId: () => operationId,
+    navigate() {},
+    onState: (_phase, message) => liveMessages.push(message),
+    mode: "stripe-live",
+    async request() {
+      return new Response("{}");
+    },
+  });
+  blocked.announceRecovery();
+
+  assert.ok(
+    liveMessages.some((m) => /Verifying checkout with the server/.test(m)),
+  );
+  assert.ok(liveMessages.some((m) => /Checkout was rejected/.test(m)));
+  assert.ok(liveMessages.some((m) => /Checkout outcome is unverified/.test(m)));
+  assert.ok(liveMessages.some((m) => /pending checkout was recovered/.test(m)));
+  assert.ok(liveMessages.some((m) => /Opening secure Stripe checkout/.test(m)));
+  assert.ok(
+    liveMessages.some((m) => /existing order is already settled/.test(m)),
+  );
+  assert.ok(liveMessages.some((m) => /Checkout recovery is blocked/.test(m)));
+  for (const message of liveMessages) {
+    assert.doesNotMatch(message, /TEST|no real charge/i);
+  }
 });

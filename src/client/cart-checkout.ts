@@ -1,4 +1,5 @@
 import { parseCart, type CartLine } from "../domain/cart.ts";
+import type { CheckoutMode } from "../domain/storefront.ts";
 import {
   clearPendingIntent,
   pendingBody,
@@ -16,6 +17,7 @@ export interface CheckoutClientOptions {
   operationId(): string;
   navigate(url: string): void;
   onState(phase: CheckoutPhase, message: string): void;
+  mode?: CheckoutMode;
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -59,6 +61,7 @@ function acknowledgedOutcome(
 }
 
 export function createCartCheckout(options: CheckoutClientOptions) {
+  const live = options.mode === "stripe-live";
   const recovered = readPendingIntent(options.pendingStorage);
   let intent: PendingIntent | null =
     recovered.kind === "pending" ? recovered.intent : null;
@@ -66,10 +69,12 @@ export function createCartCheckout(options: CheckoutClientOptions) {
   let phase: CheckoutPhase =
     recovered.kind === "blocked" ? "blocked" : intent ? "uncertain" : "idle";
   let uncertain = recovered.kind === "pending";
-  const recoveryMessage =
-    "A pending TEST checkout was recovered. Its frozen selection and operation ID will be reused. Current catalog prices are not confirmation of the existing reserved order total. Returning or cancelling cannot confirm payment or release stock. Retry the same intent to resume it or let the server confirm a settled/released outcome. If it remains unverified, contact the operator before another checkout.";
-  const blockedMessage =
-    "TEST checkout recovery is blocked. No replacement intent will be sent. Pending session storage is invalid, changed or unavailable. Do not clear browser storage or start another checkout; keep this page open and contact the operator to verify any existing order and stock hold. A new intent requires authoritative server recovery.";
+  const recoveryMessage = live
+    ? "A pending checkout was recovered. Its frozen selection and operation ID will be reused. Current catalog prices are not confirmation of the existing reserved order total. Returning or cancelling cannot confirm payment or release stock. Retry the same intent to resume it or let the server confirm a settled/released outcome. If it remains unverified, contact the shop before another checkout."
+    : "A pending TEST checkout was recovered. Its frozen selection and operation ID will be reused. Current catalog prices are not confirmation of the existing reserved order total. Returning or cancelling cannot confirm payment or release stock. Retry the same intent to resume it or let the server confirm a settled/released outcome. If it remains unverified, contact the operator before another checkout.";
+  const blockedMessage = live
+    ? "Checkout recovery is blocked. No replacement intent will be sent. Pending session storage is invalid, changed or unavailable. Do not clear browser storage or start another checkout; keep this page open and contact the shop to verify any existing order and stock hold. A new intent requires authoritative server recovery."
+    : "TEST checkout recovery is blocked. No replacement intent will be sent. Pending session storage is invalid, changed or unavailable. Do not clear browser storage or start another checkout; keep this page open and contact the operator to verify any existing order and stock hold. A new intent requires authoritative server recovery.";
   function state(next: CheckoutPhase, message: string) {
     phase = next;
     options.onState(next, message);
@@ -83,7 +88,9 @@ export function createCartCheckout(options: CheckoutClientOptions) {
     }
     state(
       "pending",
-      "Verifying TEST checkout with the server. No payment success is assumed.",
+      live
+        ? "Verifying checkout with the server. No payment success is assumed."
+        : "Verifying TEST checkout with the server. No payment success is assumed.",
     );
     try {
       const response = await options.request(body);
@@ -112,7 +119,9 @@ export function createCartCheckout(options: CheckoutClientOptions) {
           closed ? "closed" : "idle",
           closed
             ? "Checkout is unavailable. Your selections have been kept; you can continue editing your cart."
-            : "Test checkout was rejected. Refresh current prices and availability, then review your cart before trying again.",
+            : live
+              ? "Checkout was rejected. Refresh current prices and availability, then review your cart before trying again."
+              : "Test checkout was rejected. Refresh current prices and availability, then review your cart before trying again.",
         );
         return;
       }
@@ -132,8 +141,12 @@ export function createCartCheckout(options: CheckoutClientOptions) {
         state(
           "idle",
           outcome === "settled"
-            ? "The server confirms this existing TEST order is already settled (paid or picked up). This replay did not create an order or fresh payment. Your cart was not cleared or reduced; review it before explicitly starting another TEST checkout."
-            : "The server confirms this existing TEST order expired and its hold was released. This replay did not create an order or payment and does not imply payment success. Your cart was not cleared or reduced; review it before explicitly starting another TEST checkout.",
+            ? live
+              ? "The server confirms this existing order is already settled (paid or picked up). This replay did not create an order or fresh payment. Your cart was not cleared or reduced; review it before explicitly starting another checkout."
+              : "The server confirms this existing TEST order is already settled (paid or picked up). This replay did not create an order or fresh payment. Your cart was not cleared or reduced; review it before explicitly starting another TEST checkout."
+            : live
+              ? "The server confirms this existing order expired and its hold was released. This replay did not create an order or payment and does not imply payment success. Your cart was not cleared or reduced; review it before explicitly starting another checkout."
+              : "The server confirms this existing TEST order expired and its hold was released. This replay did not create an order or payment and does not imply payment success. Your cart was not cleared or reduced; review it before explicitly starting another TEST checkout.",
         );
         return;
       }
@@ -156,14 +169,18 @@ export function createCartCheckout(options: CheckoutClientOptions) {
       }
       state(
         "redirecting",
-        "Opening Stripe TEST MODE — no real charge. This does not confirm payment.",
+        live
+          ? "Opening secure Stripe checkout. This does not confirm payment."
+          : "Opening Stripe TEST MODE — no real charge. This does not confirm payment.",
       );
       options.navigate(url.href);
     } catch {
       uncertain = true;
       state(
         "uncertain",
-        "TEST checkout outcome is unverified. A stock hold may exist. This tab has saved the frozen intent for recovery. Retry this same unchanged intent, including after a rate limit; do not start another checkout or clear browser session storage. Leaving, cancelling or elapsed time does not release stock. Contact the operator if unresolved.",
+        live
+          ? "Checkout outcome is unverified. A stock hold may exist. This tab has saved the frozen intent for recovery. Retry this same unchanged intent, including after a rate limit; do not start another checkout or clear browser session storage. Leaving, cancelling or elapsed time does not release stock. Contact the shop if unresolved."
+          : "TEST checkout outcome is unverified. A stock hold may exist. This tab has saved the frozen intent for recovery. Retry this same unchanged intent, including after a rate limit; do not start another checkout or clear browser session storage. Leaving, cancelling or elapsed time does not release stock. Contact the operator if unresolved.",
       );
     }
   }
