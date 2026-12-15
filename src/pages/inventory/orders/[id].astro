@@ -4,9 +4,17 @@ import ReadState from "../../../components/admin/ReadState.astro";
 import OrderView from "../../../components/admin/OrderView.astro";
 import { getAdminOrder } from "../../../server/commerce/orders.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
+import { getCheckoutPresentation } from "../../../server/commerce/config.ts";
+import {
+  adminCheckoutCopy,
+  resolveCheckoutMode,
+} from "../../../domain/storefront.ts";
 import type { AdminOrder } from "../../../domain/admin.ts";
+import "../../../styles/inventory-pages.css";
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
+const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
+const copy = adminCheckoutCopy(checkoutMode);
 let order: AdminOrder | null = null;
 let unavailable = false;
 if (
@@ -23,13 +31,18 @@ if (
 if (!order) Astro.response.status = unavailable ? 503 : 404;
 ---
 
-<AdminLayout title="Test order detail">
+<AdminLayout title={copy.orderDetailTitle}>
   <a href="/inventory/orders" slot="page-actions">
     Back to orders
   </a>
-  {order ? (
-    <OrderView order={order} />
-  ) : (
-    <ReadState unavailable={unavailable} missing={!unavailable} />
-  )}
+  <div class="inventory-pages" data-checkout-mode={checkoutMode}>
+    <p class="admin-page-intro">
+      <span class="inventory-state">{copy.storeBadge}</span>
+    </p>
+    {order ? (
+      <OrderView order={order} />
+    ) : (
+      <ReadState unavailable={unavailable} missing={!unavailable} />
+    )}
+  </div>
 </AdminLayout>

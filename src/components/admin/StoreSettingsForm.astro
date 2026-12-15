@@ -1,13 +1,24 @@
 ---
 import FormFeedback from "./FormFeedback.astro";
-import type { StoreSettings } from "../../domain/storefront.ts";
+import {
+  adminCheckoutCopy,
+  resolveCheckoutMode,
+  type CheckoutMode,
+  type StoreSettings,
+} from "../../domain/storefront.ts";
 import "../../styles/inventory-pages.css";
 
 interface Props {
   settings: StoreSettings;
   paymentReady?: boolean;
+  checkoutMode?: CheckoutMode;
 }
-const { settings, paymentReady = false } = Astro.props;
+const { settings, paymentReady = false, checkoutMode } = Astro.props;
+const mode = resolveCheckoutMode({
+  enabled: paymentReady,
+  mode: checkoutMode,
+});
+const copy = adminCheckoutCopy(mode);
 ---
 
 <form
@@ -26,13 +37,7 @@ const { settings, paymentReady = false } = Astro.props;
     </strong>
     <p>Changes below take effect only after a verified save.</p>
   </section>
-  <p class="admin-notice">
-    {paymentReady
-      ? "The configured payment flow is Stripe TEST MODE only. No real charges are accepted."
-      : "Checkout is disabled by the runtime configuration. This switch cannot enable payments by itself."}
-    Sales tax is not calculated by the current test-only integration. Live sales
-    require separate payment and tax setup.
-  </p>
+  <p class="admin-notice">{copy.storeNotice}</p>
   <input name="expectedRevision" type="hidden" value={settings.revision} />
   <fieldset data-intent-fields>
     <legend>

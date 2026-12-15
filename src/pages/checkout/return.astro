@@ -1,17 +1,69 @@
 ---
 import SiteLayout from "../../layouts/SiteLayout.astro";
 import CustomerPickup from "../../components/pickup/CustomerPickup.astro";
+import "../../styles/pickup.css";
+import { getCheckoutPresentation } from "../../server/commerce/config.ts";
+import {
+  checkoutReturnCopy,
+  resolveCheckoutMode,
+} from "../../domain/storefront.ts";
+
 Astro.response.headers.set("Cache-Control", "no-store");
 Astro.response.headers.set("Referrer-Policy", "no-referrer");
+const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
+const copy = checkoutReturnCopy(checkoutMode);
+const isLive = checkoutMode === "stripe-live";
 ---
 
-<SiteLayout
-  title="Back from test checkout"
-  description="Check your test checkout status and arrange pickup for a paid test order. No real payment."
-  noIndex
->
-  <div class="wrap">
-    <CustomerPickup />
+<SiteLayout title={copy.title} description={copy.description} noIndex>
+  <div class="wrap" data-checkout-mode={checkoutMode}>
+    {isLive ? (
+      <section
+        class="pickup-app pickup-customer"
+        data-pickup-mode="customer"
+        data-checkout-mode={checkoutMode}
+        aria-labelledby="pickup-title"
+      >
+        <header class="pickup-intro">
+          <p class="pickup-eyebrow">{copy.eyebrow}</p>
+          <h1 id="pickup-title">A little closer to pickup.</h1>
+          <p>{copy.intro}</p>
+        </header>
+        <div class="pickup-notice">
+          <p>
+            Use the same browser as checkout. If your order is missing, expired
+            or no longer accessible, contact the shop directly. An order number
+            alone cannot restore access.
+          </p>
+          <p>
+            Your cart and checkout recovery stay unchanged.{" "}
+            <a href="/cart">View your cart</a> ·{" "}
+            <a href="/contact">Contact the shop</a> ·{" "}
+            <a href="/privacy#order-policies">Refunds &amp; pickup policy</a>
+          </p>
+        </div>
+        <div class="pickup-toolbar">
+          <button type="button" data-pickup-refresh>
+            Refresh status
+          </button>
+          <button type="button" data-pickup-retry hidden>
+            Retry exact request
+          </button>
+        </div>
+        <p
+          class="pickup-feedback"
+          data-pickup-status
+          role="status"
+          tabindex="-1"
+        >
+          {copy.loadingStatus}
+        </p>
+        <div data-pickup-content></div>
+        <noscript>{copy.noscript}</noscript>
+      </section>
+    ) : (
+      <CustomerPickup />
+    )}
   </div>
 </SiteLayout>
 <script>

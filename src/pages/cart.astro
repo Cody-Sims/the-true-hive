@@ -4,8 +4,14 @@ import PickupLocation from "../components/PickupLocation.astro";
 import { getCheckoutPresentation } from "../server/commerce/config.ts";
 import { readConfig } from "../server/config.ts";
 import { getStorefrontStatus } from "../server/storefront.ts";
-const paymentReady = getCheckoutPresentation().enabled;
-const storefront = await getStorefrontStatus(readConfig(), paymentReady);
+import { checkoutCartCopy } from "../domain/storefront.ts";
+const storefront = await getStorefrontStatus(
+  readConfig(),
+  getCheckoutPresentation(),
+);
+const checkoutMode = storefront.checkoutMode;
+const paymentReady = checkoutMode !== "disabled";
+const checkoutCopy = checkoutCartCopy(checkoutMode);
 ---
 
 <SiteLayout
@@ -16,6 +22,7 @@ const storefront = await getStorefrontStatus(readConfig(), paymentReady);
     class="wrap cart-page"
     data-cart-page
     data-test-enabled={String(storefront.checkoutEnabled)}
+    data-checkout-mode={checkoutMode}
   >
     <nav class="breadcrumbs" aria-label="Breadcrumb">
       <a href="/">Home</a>
@@ -69,28 +76,36 @@ const storefront = await getStorefrontStatus(readConfig(), paymentReady);
           Subtotal: <strong data-cart-subtotal>Not yet verified</strong>
         </p>
         {paymentReady ? (
-          <section class="cart-checkout" aria-labelledby="cart-checkout-title">
-            <h2 id="cart-checkout-title">Stripe test checkout</h2>
-            <p>
-              Test mode — no real payment. Tax is not calculated in this test.
-            </p>
-            {!storefront.checkoutEnabled && (
-              <p>
-                Checkout is unavailable. You can still resume an existing test
-                checkout.
-              </p>
-            )}
+          <section
+            class:list={[
+              "cart-checkout",
+              { "cart-checkout-test": checkoutMode === "stripe-test" },
+            ]}
+            aria-labelledby="cart-checkout-title"
+          >
+            <h2 id="cart-checkout-title">{checkoutCopy.heading}</h2>
+            <p>{checkoutCopy.summary}</p>
+            {!storefront.checkoutEnabled && <p>{checkoutCopy.pausedNotice}</p>}
             <button
               class="button button-primary"
               type="button"
               data-cart-checkout
               disabled
             >
-              Continue to TEST checkout
+              {checkoutCopy.submitLabel}
             </button>
             <button class="button" type="button" data-cart-retry hidden>
-              Retry the same TEST checkout
+              {checkoutCopy.retryLabel}
             </button>
+            {checkoutMode === "stripe-live" && (
+              <p class="cart-policy-note">
+                Review our{" "}
+                <a href="/privacy#order-policies">
+                  Refunds, Cancellations &amp; Local Pickup Policy
+                </a>{" "}
+                before checkout.
+              </p>
+            )}
             <p data-cart-checkout-status role="status" tabindex="-1"></p>
           </section>
         ) : (
@@ -228,5 +243,16 @@ const storefront = await getStorefrontStatus(readConfig(), paymentReady);
     padding: 0;
     margin-block: 1rem 0;
     border: 0;
+  }
+  .cart-page .cart-checkout-test {
+    padding: 1rem;
+    border: 2px solid var(--forest);
+    border-radius: 0.75rem;
+    background: var(--paper);
+  }
+  .cart-page .cart-policy-note {
+    margin-block: 0.75rem 0;
+    font-size: 0.85rem;
+    color: var(--muted);
   }
 </style>

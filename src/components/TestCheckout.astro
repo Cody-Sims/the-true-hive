@@ -1,14 +1,33 @@
 ---
 import type { Product, Availability } from "../domain/catalog.ts";
+import {
+  resolveCheckoutMode,
+  type CheckoutMode,
+} from "../domain/storefront.ts";
+import { getCheckoutPresentation } from "../server/commerce/config.ts";
 interface Props {
   product: Product;
   enabled?: boolean;
+  checkoutMode?: CheckoutMode;
   availability: Record<string, Availability["state"] | "unverified">;
 }
-const { product, enabled = false, availability } = Astro.props;
+const { product, enabled, checkoutMode, availability } = Astro.props;
+const runtimeMode = resolveCheckoutMode(getCheckoutPresentation());
+const effectiveMode: CheckoutMode =
+  checkoutMode ??
+  (runtimeMode === "stripe-live"
+    ? "stripe-live"
+    : enabled
+      ? "stripe-test"
+      : "disabled");
 const variants = product.variants.filter(
   (variant) => variant.currency === "USD" && (variant.priceMinor ?? 0) > 0,
 );
+const showTestCheckout =
+  effectiveMode === "stripe-test" &&
+  (enabled ?? true) &&
+  product.kind === "active" &&
+  variants.length > 0;
 const offered = variants.filter(
   (variant) =>
     availability[variant.key] === "available" ||
@@ -28,7 +47,7 @@ const money = (minor: number) =>
   );
 ---
 
-{enabled && product.kind === "active" && variants.length > 0 && (
+{showTestCheckout && (
   <section
     id="test-checkout"
     class="test-checkout"
