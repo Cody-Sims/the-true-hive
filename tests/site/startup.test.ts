@@ -23,7 +23,7 @@ test("deliberate showcase startup does not require a running database", async ()
 
 test("native startup rejects an unsupported checkout mode before serving", async () => {
   const previous = process.env["CHECKOUT_MODE"];
-  process.env["CHECKOUT_MODE"] = "stripe-live";
+  process.env["CHECKOUT_MODE"] = "stripe-unsupported";
   try {
     await assert.rejects(
       prepareStartup(readConfig({}), undefined, readAdminConfig({})),
@@ -33,6 +33,10 @@ test("native startup rejects an unsupported checkout mode before serving", async
     if (previous === undefined) delete process.env["CHECKOUT_MODE"];
     else process.env["CHECKOUT_MODE"] = previous;
   }
+});
+
+test("admin config rejects stripe-live checkout unless inventory and database catalog are enabled", () => {
+  assert.throws(() => readAdminConfig({ CHECKOUT_MODE: "stripe-live" }));
 });
 
 test("explicit disabled admin startup invokes neither database nor provider", async () => {

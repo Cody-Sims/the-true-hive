@@ -27,7 +27,8 @@ export function readAdminConfig(
   const flag = environment["INVENTORY_ENABLED"] ?? "false";
   if (!["true", "false"].includes(flag)) throw new AdminConfigurationError();
   if (
-    environment["CHECKOUT_MODE"] === "stripe-test" &&
+    (environment["CHECKOUT_MODE"] === "stripe-test" ||
+      environment["CHECKOUT_MODE"] === "stripe-live") &&
     (flag !== "true" || environment["CATALOG_SOURCE"] !== "database")
   )
     throw new AdminConfigurationError();
