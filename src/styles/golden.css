@@ -493,3 +493,280 @@
     min-height: 44px;
   }
 }
+
+/* Soap Lines strip (/goods), line detail hero (/goods/lines/[slug]), and Same-Line Scent Switcher (/goods/[slug]) */
+.soap-lines-strip {
+  padding-block: 0.75rem 1.75rem;
+}
+
+.soap-lines-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.soap-lines-header h2 {
+  margin: 0.35rem 0 0;
+  font-size: clamp(1.4rem, 2.6vw, 1.9rem);
+}
+
+.soap-lines-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+}
+
+.soap-line-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1.15rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--white);
+  box-shadow: var(--golden-shadow);
+}
+
+.soap-line-card.is-active {
+  border-color: var(--tomato);
+  box-shadow:
+    inset 0 0 0 1px var(--tomato),
+    var(--golden-shadow);
+}
+
+.soap-line-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.soap-line-card-top h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.soap-line-card-top h3 a {
+  text-decoration: none;
+}
+
+.soap-line-card-top h3 a:hover {
+  text-decoration: underline;
+}
+
+.soap-line-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--forest);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.soap-line-count.is-stocked {
+  background: var(--stock-badge-surface);
+  color: var(--stock-badge-ink);
+  border-color: var(--stock-badge-line);
+}
+
+.soap-line-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.soap-line-scents,
+.other-lines-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.soap-line-scent-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--forest);
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.soap-line-scent-pill:hover {
+  border-color: var(--tomato);
+  background: var(--surface);
+}
+
+.soap-line-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.85rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.soap-line-filter-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface);
+  color: var(--forest);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.soap-line-filter-link.is-active {
+  background: var(--tomato);
+  border-color: var(--tomato);
+  color: var(--paper);
+}
+
+.line-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.25rem 2rem;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--white);
+  box-shadow: var(--golden-shadow);
+}
+
+.line-hero-copy {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.line-hero-copy h1 {
+  margin: 0.5rem 0 0.75rem;
+  font-size: clamp(1.9rem, 4vw, 2.9rem);
+  line-height: 1.06;
+  overflow-wrap: anywhere;
+}
+
+.line-hero-summary {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--forest);
+}
+
+.line-hero-story p {
+  margin: 0.65rem 0 0;
+  color: var(--muted);
+  max-width: 48rem;
+  line-height: 1.7;
+}
+
+.line-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.other-lines-section {
+  margin-top: 1rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.other-lines-section .eyebrow {
+  margin: 0 0 0.75rem;
+}
+
+.scent-switcher {
+  margin-block: 1.15rem 1.25rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--white);
+}
+
+.scent-switcher-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.82rem;
+}
+
+.scent-switcher-label {
+  color: var(--muted);
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.scent-switcher-label a {
+  color: var(--forest);
+  font-weight: 700;
+}
+
+.scent-switcher-count {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.scent-switcher-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.scent-switcher-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: 0.4rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--forest);
+  font-size: 0.84rem;
+  font-weight: 650;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.scent-switcher-pill:hover {
+  border-color: var(--tomato);
+  background: var(--surface);
+}
+
+.scent-switcher-pill.is-current {
+  background: var(--forest);
+  border-color: var(--forest);
+  color: var(--paper);
+}

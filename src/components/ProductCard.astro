@@ -5,7 +5,7 @@ import ProductPrices from "./ProductPrices.astro";
 import StockNotice from "./StockNotice.astro";
 import ProductProfile from "./ProductProfile.astro";
 import AddToCart from "./AddToCart.astro";
-import { soapSensoryProfile } from "../content/soap-sensory.ts";
+import { resolveProductMerchandising } from "../content/soap-sensory.ts";
 import { getSoapReference } from "../content/soap-references.ts";
 import { money, pricedVariants, projectedStock } from "../domain/cart.ts";
 
@@ -40,10 +40,7 @@ const offered = variants.filter(
     ),
 );
 const selected = offered[0] ?? variants[0];
-const sensory =
-  !preview && product.kind === "active" && product.category === "soap"
-    ? soapSensoryProfile(product.key)
-    : null;
+const sensory = !preview ? resolveProductMerchandising(product) : null;
 const selectedStock = selected && projectedStock(selected);
 const cardStockLabel = ["available", "low_stock"].includes(
   selectedStock?.state ?? "",
@@ -87,7 +84,7 @@ const productHref = `/goods/${encodeURIComponent(product.slug)}${offered[0] ? `?
         {cardStockLabel}
       </span>
     )}
-    {sensory && <span class="card-recipe-badge">{sensory.badge}</span>}
+    {sensory?.badge && <span class="card-recipe-badge">{sensory.badge}</span>}
     {reference && <span class="reference-caption">AI styling reference</span>}
     {preview && (
       <span class="art-caption">
@@ -96,7 +93,11 @@ const productHref = `/goods/${encodeURIComponent(product.slug)}${offered[0] ? `?
     )}
   </ArtLink>
   <div class="shelf-copy">
-    <p class="eyebrow">{sensory?.category ?? categories[product.category]}</p>
+    <p class="eyebrow">
+      {(!preview && product.lineTitle) ||
+        sensory?.category ||
+        categories[product.category]}
+    </p>
     <div class="card-title-row">
       <h3>
         <TitleLink

@@ -1,4 +1,8 @@
-import type { ProductCategory, ProductPhoto } from "./catalog.ts";
+import type {
+  ProductCategory,
+  ProductMerchandising,
+  ProductPhoto,
+} from "./catalog.ts";
 
 export const TEST_INVENTORY_LOCATION_KEY = "stripe-sandbox-pickup";
 
@@ -12,6 +16,40 @@ export interface AdminDeletionReceipt {
   key: string;
   productKey: string;
   revision: number;
+}
+
+export interface AdminLineDeletionReceipt {
+  type: "line";
+  key: string;
+  revision: number;
+}
+
+export interface BaseRecipeTemplateIngredient {
+  supplyKey: string;
+  quantity: number;
+  unit: "oz" | "g";
+}
+
+export interface BaseRecipeTemplate {
+  yieldBarsPerLoaf?: number;
+  standardBarOz?: number;
+  notes?: string;
+  ingredients?: BaseRecipeTemplateIngredient[];
+}
+
+export interface AdminProductLine {
+  key: string;
+  slug: string;
+  title: string;
+  baseSummary: string;
+  baseDescription: string;
+  category: ProductCategory;
+  baseRecipeTemplate: BaseRecipeTemplate | null;
+  displayOrder: number;
+  active: boolean;
+  published: boolean;
+  revision: number;
+  productCount?: number;
 }
 
 export interface AdminLocation {
@@ -66,6 +104,9 @@ export interface AdminProduct {
   revision: number;
   stripeTaxCode?: string | null;
   taxBehavior?: StripeTaxBehavior | null;
+  lineKey?: string | null;
+  scentLabel?: string | null;
+  merchandising?: ProductMerchandising | null;
   variants: AdminVariant[];
 }
 
