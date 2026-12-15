@@ -1806,16 +1806,31 @@ export async function listAdminHistory(
       ? null
       : key(value["locationKey"], "locationKey");
   return safe(async () => {
-    const result = await pool.query<MovementRow>(
-      `
-      SELECT operation_id AS "operationId",variant_key AS "variantKey",location_key AS "locationKey",
-        delta,actor_id AS "actorId",reason,before_on_hand AS "beforeOnHand",after_on_hand AS "onHand",created_at AS "createdAt"
-      FROM inventory_movements
-      WHERE ($1::text IS NULL OR variant_key=$1) AND ($2::text IS NULL OR location_key=$2)
-      ORDER BY created_at DESC,operation_id DESC LIMIT $3 OFFSET $4
-    `,
-      [variantKey, locationKey, limit, offset],
-    );
+    let result;
+    try {
+      result = await pool.query<MovementRow>(
+        `
+        SELECT operation_id AS "operationId",variant_key AS "variantKey",location_key AS "locationKey",
+          delta,actor_id AS "actorId",reason,movement_type AS "movementType",before_on_hand AS "beforeOnHand",after_on_hand AS "onHand",created_at AS "createdAt"
+        FROM inventory_movements
+        WHERE ($1::text IS NULL OR variant_key=$1) AND ($2::text IS NULL OR location_key=$2)
+        ORDER BY created_at DESC,operation_id DESC LIMIT $3 OFFSET $4
+      `,
+        [variantKey, locationKey, limit, offset],
+      );
+    } catch (error) {
+      if ((error as { code?: string })?.code !== "42703") throw error;
+      result = await pool.query<MovementRow>(
+        `
+        SELECT operation_id AS "operationId",variant_key AS "variantKey",location_key AS "locationKey",
+          delta,actor_id AS "actorId",reason,before_on_hand AS "beforeOnHand",after_on_hand AS "onHand",created_at AS "createdAt"
+        FROM inventory_movements
+        WHERE ($1::text IS NULL OR variant_key=$1) AND ($2::text IS NULL OR location_key=$2)
+        ORDER BY created_at DESC,operation_id DESC LIMIT $3 OFFSET $4
+      `,
+        [variantKey, locationKey, limit, offset],
+      );
+    }
     return result.rows.map((row) => ({
       ...row,
       createdAt: new Date(row.createdAt).toISOString(),

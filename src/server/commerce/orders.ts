@@ -461,6 +461,14 @@ export async function reserveCheckout(
       (sum, line) => sum + line.quantity * line.priceMinor,
       0,
     );
+    if (
+      !Number.isSafeInteger(subtotal) ||
+      subtotal < MIN_TEST_TOTAL_MINOR ||
+      subtotal > MAX_TEST_TOTAL_MINOR
+    )
+      throw new OrderConflictError(
+        "The checkout total is outside the supported USD test-payment range.",
+      );
     const resolvedQuote = await evaluateCheckoutQuoteWithClient(client, {
       quoteLines,
       code: promoCode,

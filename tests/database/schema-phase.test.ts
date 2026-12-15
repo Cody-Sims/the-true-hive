@@ -561,10 +561,23 @@ test("012 backfills itemized order totals, enforces tax/refund/channel/product c
       [voucherOrderId, hash],
     );
 
+    // Valid tax-inclusive Stripe order succeeds (tax embedded inside subtotal/total).
+    await pool.query(
+      `INSERT INTO orders (
+         order_key,request_hash,location_key,state,payment_channel,
+         subtotal_minor,discount_minor,tax_minor,total_minor
+       ) VALUES ($1,$2,'test-location','paid','stripe',800,0,75,800)`,
+      [randomUUID(), hash],
+    );
+
     // Invalid totals, channel rules, refund bounds, hashes, receipt refs, and dispute states fail.
     for (const [sql, params] of [
       [
-        "INSERT INTO orders (order_key,request_hash,location_key,subtotal_minor,discount_minor,tax_minor,total_minor) VALUES ($1,$2,'test-location',800,0,75,800)",
+        "INSERT INTO orders (order_key,request_hash,location_key,subtotal_minor,discount_minor,tax_minor,total_minor) VALUES ($1,$2,'test-location',800,0,75,900)",
+        [randomUUID(), hash],
+      ],
+      [
+        "INSERT INTO orders (order_key,request_hash,location_key,subtotal_minor,discount_minor,tax_minor,total_minor) VALUES ($1,$2,'test-location',800,0,850,800)",
         [randomUUID(), hash],
       ],
       [

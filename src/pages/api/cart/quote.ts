@@ -17,6 +17,7 @@ import {
   readVerifiedReferralCookie,
   type CartQuoteRequest,
 } from "../../../server/commerce/promotions.ts";
+import { readVerifiedReferralCode } from "../../../server/growth/referrals.ts";
 import {
   OrderConflictError,
   OrderInputError,
@@ -152,9 +153,10 @@ export function createCartQuoteHandler(
       const body = validateQuoteBody(
         await dependencies.readJsonBody(request, CHECKOUT_JSON_LIMIT),
       );
-      const referralCode = (
-        dependencies.readReferralCode ?? readVerifiedReferralCookie
-      )(request);
+      const referralCode = dependencies.readReferralCode
+        ? dependencies.readReferralCode(request)
+        : (readVerifiedReferralCode(request, config.siteOrigin) ??
+          readVerifiedReferralCookie(request));
       let buyerHash: string | null = null;
       try {
         buyerHash = readBuyerAccess(request, config.siteOrigin)?.hash ?? null;

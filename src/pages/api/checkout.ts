@@ -17,6 +17,7 @@ import { requireBuyerMutation } from "../../server/pickup/access.ts";
 import { PickupError } from "../../server/pickup/rules.ts";
 import { pickupErrorResponse } from "../../server/pickup/http.ts";
 import { readVerifiedReferralCookie } from "../../server/commerce/promotions.ts";
+import { readVerifiedReferralCode } from "../../server/growth/referrals.ts";
 
 export interface CheckoutHttpDependencies {
   getConfig(): CheckoutConfig;
@@ -96,9 +97,10 @@ export function createCheckoutHandler(dependencies: CheckoutHttpDependencies) {
       const parsed = validateCheckoutIntent(
         await dependencies.readJsonBody(request, CHECKOUT_JSON_LIMIT),
       );
-      const verifiedReferral = (
-        dependencies.readReferralCode ?? readVerifiedReferralCookie
-      )(request);
+      const verifiedReferral = dependencies.readReferralCode
+        ? dependencies.readReferralCode(request)
+        : (readVerifiedReferralCode(request, config.siteOrigin) ??
+          readVerifiedReferralCookie(request));
       const input =
         verifiedReferral && !parsed.referralCode
           ? { ...parsed, referralCode: verifiedReferral }
