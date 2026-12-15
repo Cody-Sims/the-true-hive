@@ -57,6 +57,24 @@
   overflow-wrap: anywhere;
 }
 
+.inventory-pages .inventory-reconcile-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--inventory-page-line);
+  border-radius: 0.65rem;
+  background: #f7f8f2;
+}
+
+.inventory-pages .inventory-reconcile-status {
+  margin: 0;
+  color: var(--inventory-page-muted);
+  font-size: 0.85rem;
+}
+
 .inventory-pages :is(button, input:not([type="checkbox"]), select) {
   min-height: 2.75rem;
   border-radius: 0.55rem;
@@ -449,7 +467,8 @@
     display: flex;
   }
 
-  .inventory-pages .inventory-form-actions button {
+  .inventory-pages .inventory-form-actions button,
+  .inventory-pages .inventory-reconcile-bar button {
     width: 100%;
   }
 }

@@ -65,6 +65,7 @@ interface Fixture {
   movements?: AdminMovement[];
   total?: number;
   tasks?: TeamTask[];
+  orderAlertCount?: number;
   checkoutPresentation?: {
     enabled: boolean;
     mode?: "disabled" | "stripe-test" | "stripe-live";
@@ -105,6 +106,10 @@ async function moduleUrl(
         `export const getCheckoutPresentation = () => (${JSON.stringify(
           fixture.checkoutPresentation ?? { enabled: false },
         )});`,
+      );
+    if (file.pathname.endsWith("/server/commerce/reconcile-scheduler.ts"))
+      return inline(
+        `export async function countOrderAlerts(){${result(fixture.orderAlertCount ?? 0)}}`,
       );
     if (file.pathname.endsWith("/server/admin/team-board.ts"))
       return inline(
@@ -360,6 +365,84 @@ test("store and order admin pages reflect stripe-live, stripe-test, and disabled
     /<title>Test order detail \| True Hive inventory<\/title>/,
   );
   assert.match(testDetail, /Test checkout only/);
+});
+
+test("orders pages expose accessible reconcile controls and navbar alert badge without crashing when DB is unavailable", async () => {
+  const ordersHtml = await (
+    await render(
+      "pages/inventory/orders/index",
+      {},
+      { orderAlertCount: 2 },
+      "/inventory/orders",
+    )
+  ).text();
+  assert.match(
+    ordersHtml,
+    /<button[^>]*data-admin-reconcile[^>]*>[\s\S]*?Reconcile pending checkouts[\s\S]*?<\/button>/,
+  );
+  assert.match(
+    ordersHtml,
+    /data-admin-reconcile-status[^>]*role="status"|role="status"[^>]*data-admin-reconcile-status/,
+  );
+  assert.match(
+    ordersHtml,
+    /<span[^>]*class="inventory-nav-alert(?:\s+[^"]*)?"[^>]*aria-label="2 orders need attention"[^>]*>\s*2\s*<\/span>/,
+  );
+  const navMatch = ordersHtml.match(
+    /<nav[^>]*id="inventory-navigation"[^>]*>([\s\S]*?)<\/nav>/,
+  );
+  assert.ok(navMatch);
+  assert.equal((navMatch[1]!.match(/<a\b/g) ?? []).length, 8);
+
+  const unavailableOrders = await render(
+    "pages/inventory/orders/index",
+    {},
+    { unavailable: true },
+    "/inventory/orders",
+  );
+  assert.equal(unavailableOrders.status, 503);
+  assert.doesNotMatch(await unavailableOrders.text(), /inventory-nav-alert/);
+
+  for (const state of [
+    "creating",
+    "open",
+    "reconciliation_required",
+  ] as const) {
+    const html = await (
+      await render(
+        "pages/inventory/orders/[id]",
+        {},
+        { orders: [{ ...order, state }] },
+        `/inventory/orders/${order.id}`,
+        true,
+        { id: order.id },
+      )
+    ).text();
+    assert.match(
+      html,
+      new RegExp(
+        `<button[^>]*data-admin-reconcile-order="${order.id}"[^>]*>[\\s\\S]*?Refresh from Stripe[\\s\\S]*?<\\/button>`,
+      ),
+    );
+    assert.match(
+      html,
+      /data-admin-reconcile-status[^>]*role="status"|role="status"[^>]*data-admin-reconcile-status/,
+    );
+  }
+
+  for (const state of ["paid", "expired", "picked_up"] as const) {
+    const html = await (
+      await render(
+        "pages/inventory/orders/[id]",
+        {},
+        { orders: [{ ...order, state }] },
+        `/inventory/orders/${order.id}`,
+        true,
+        { id: order.id },
+      )
+    ).text();
+    assert.doesNotMatch(html, /data-admin-reconcile-order/);
+  }
 });
 
 test("store controls expose saved state separately and route hours setup to Locations", async () => {

@@ -39,6 +39,25 @@ if (!order) Astro.response.status = unavailable ? 503 : 404;
     <p class="admin-page-intro">
       <span class="inventory-state">{copy.storeBadge}</span>
     </p>
+    {order &&
+      ["creating", "open", "reconciliation_required"].includes(order.state) && (
+        <div class="inventory-reconcile-bar" data-admin-reconcile-panel>
+          <button
+            type="button"
+            data-admin-reconcile-order={order.id}
+            data-endpoint="/api/admin/orders/reconcile"
+          >
+            Refresh from Stripe
+          </button>
+          <p
+            class="inventory-reconcile-status"
+            data-admin-reconcile-status
+            role="status"
+            aria-live="polite"
+            tabindex="-1"
+          ></p>
+        </div>
+      )}
     {order ? (
       <OrderView order={order} />
     ) : (

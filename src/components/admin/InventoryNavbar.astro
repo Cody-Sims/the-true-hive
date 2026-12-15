@@ -4,8 +4,15 @@ interface Props {
   path: string;
   admin?: AdminActor | undefined;
   publicShell?: boolean;
+  orderAlertCount?: number | undefined;
 }
-const { path, admin, publicShell = false } = Astro.props;
+const { path, admin, publicShell = false, orderAlertCount = 0 } = Astro.props;
+const alertCount =
+  typeof orderAlertCount === "number" &&
+  Number.isInteger(orderAlertCount) &&
+  orderAlertCount > 0
+    ? orderAlertCount
+    : 0;
 const links = [
   ["/inventory/products", "Products"],
   ["/inventory/supplies", "Supplies"],
@@ -101,6 +108,14 @@ const active = (href: string) => {
           {links.map(([href, label]) => (
             <a href={href} aria-current={active(href) ? "page" : undefined}>
               {label}
+              {href === "/inventory/orders" && alertCount > 0 && (
+                <span
+                  class="inventory-nav-alert"
+                  aria-label={`${alertCount} ${alertCount === 1 ? "order needs" : "orders need"} attention`}
+                >
+                  {alertCount}
+                </span>
+              )}
             </a>
           ))}
         </nav>
@@ -206,6 +221,7 @@ const active = (href: string) => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 0.35rem;
     min-height: 2.75rem;
     padding: 0.6rem 0.8rem;
     border: 1px solid transparent;
@@ -214,6 +230,22 @@ const active = (href: string) => {
     font-size: 0.8rem;
     white-space: nowrap;
     color: #596a52;
+  }
+  .inventory-nav-alert {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding-inline: 0.35rem;
+    border-radius: 999px;
+    background: var(--tomato);
+    color: #fffdf7;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
   }
   .admin-navbar-links a:hover {
     background: #f1f4e9;

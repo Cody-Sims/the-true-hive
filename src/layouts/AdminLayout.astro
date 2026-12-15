@@ -2,15 +2,31 @@
 import "../styles/admin.css";
 import InventoryNavbar from "../components/admin/InventoryNavbar.astro";
 import AdminPageHeader from "../components/admin/AdminPageHeader.astro";
+import { getAdminPool } from "../server/admin/pool.ts";
+import { countOrderAlerts } from "../server/commerce/reconcile-scheduler.ts";
 interface Props {
   title: string;
   publicShell?: boolean;
   compact?: boolean;
+  orderAlertCount?: number;
 }
-const { title, publicShell = false, compact = false } = Astro.props;
+const {
+  title,
+  publicShell = false,
+  compact = false,
+  orderAlertCount: suppliedOrderAlertCount,
+} = Astro.props;
 const admin = Astro.locals.admin;
 if (!publicShell && (!admin || !Astro.locals.csrfToken)) {
   throw new Error("Verified inventory session required.");
+}
+let orderAlertCount = suppliedOrderAlertCount ?? 0;
+if (suppliedOrderAlertCount === undefined && !publicShell && admin) {
+  try {
+    orderAlertCount = await countOrderAlerts(getAdminPool());
+  } catch {
+    orderAlertCount = 0;
+  }
 }
 Astro.response.headers.set("Cache-Control", "no-store");
 Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
@@ -30,7 +46,12 @@ const path = Astro.url.pathname;
     <a class="admin-skip" href="#main">
       Skip to inventory
     </a>
-    <InventoryNavbar path={path} admin={admin} publicShell={publicShell} />
+    <InventoryNavbar
+      path={path}
+      admin={admin}
+      publicShell={publicShell}
+      orderAlertCount={orderAlertCount}
+    />
     <main id="main" class="admin-wrap" tabindex="-1">
       <AdminPageHeader title={title}>
         <slot name="page-actions" />

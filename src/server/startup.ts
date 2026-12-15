@@ -2,20 +2,39 @@ import { Pool } from "pg";
 import { readConfig, type SiteConfig } from "./config.ts";
 import { CatalogUnavailableError, checkDatabase } from "./catalog.ts";
 import { databaseOptions } from "./db/connection.mjs";
-import { prepareCheckoutStartup } from "./commerce/config.ts";
+import {
+  prepareCheckoutStartup,
+  readCheckoutConfig,
+} from "./commerce/config.ts";
+import {
+  createReconcileScheduler,
+  DEFAULT_RECONCILE_BATCH_LIMIT,
+  hasPendingCheckoutWork,
+  readReconcileIntervalSeconds,
+  type ReconcileScheduler,
+  type ReconcileSummary,
+} from "./commerce/reconcile-scheduler.ts";
+import {
+  createCheckoutServices,
+  createStripeProvider,
+} from "./commerce/stripe.ts";
+import * as orderPersistence from "./commerce/orders.ts";
 import {
   readAdminConfig,
   AdminConfigurationError,
   type AdminConfig,
   assertSameDatabaseTarget,
 } from "./admin/config.ts";
+import { getAdminPool } from "./admin/pool.ts";
 
 export async function prepareStartup(
   config: SiteConfig = readConfig(),
   suppliedPool?: Pool,
   adminConfig: AdminConfig = readAdminConfig(),
+  environment: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
-  prepareCheckoutStartup();
+  prepareCheckoutStartup(environment);
+  readReconcileIntervalSeconds(environment);
   if (adminConfig.enabled && config.catalogSource === "database")
     assertSameDatabaseTarget(
       config.databaseUrl ?? "",
@@ -36,6 +55,51 @@ export async function prepareStartup(
   } finally {
     if (!suppliedPool) await pool.end();
   }
+}
+
+export interface ReconcileSchedulerRuntimeDependencies {
+  pool?: Pool;
+  reconcile?: () => Promise<ReconcileSummary>;
+  hasPendingWork?: () => Promise<boolean>;
+  onError?: (error: unknown) => void;
+}
+
+export function startReconcileSchedulerIfConfigured(
+  environment: NodeJS.ProcessEnv = process.env,
+  dependencies?: ReconcileSchedulerRuntimeDependencies,
+): ReconcileScheduler | null {
+  const intervalSeconds = readReconcileIntervalSeconds(environment);
+  if (intervalSeconds === 0) return null;
+  const checkoutConfig = readCheckoutConfig(environment);
+  if (
+    checkoutConfig.mode !== "stripe-test" &&
+    checkoutConfig.mode !== "stripe-live"
+  ) {
+    return null;
+  }
+  const pool =
+    dependencies?.pool ??
+    getAdminPool({
+      databaseUrl: environment["ADMIN_DATABASE_URL"]?.trim() || null,
+    });
+  let reconcile = dependencies?.reconcile;
+  if (!reconcile) {
+    const services = createCheckoutServices({
+      config: checkoutConfig,
+      persistence: orderPersistence,
+      pool,
+      provider: createStripeProvider(checkoutConfig),
+    });
+    reconcile = () => services.reconcilePending(DEFAULT_RECONCILE_BATCH_LIMIT);
+  }
+  return createReconcileScheduler({
+    intervalSeconds,
+    pool,
+    reconcile,
+    hasPendingWork:
+      dependencies?.hasPendingWork ?? (() => hasPendingCheckoutWork(pool)),
+    onError: dependencies?.onError,
+  });
 }
 
 export interface AdminStartupDependencies {
