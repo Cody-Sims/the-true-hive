@@ -12,7 +12,10 @@ import {
   type CheckoutPersistence,
   type CheckoutProvider,
 } from "../../src/server/commerce/stripe.ts";
-import type { StripeTestConfig } from "../../src/server/commerce/config.ts";
+import type {
+  StripeCheckoutConfig,
+  StripeCheckoutMode,
+} from "../../src/server/commerce/config.ts";
 import { OrderConflictError } from "../../src/server/commerce/rules.ts";
 import {
   createCheckoutAttemptLimiter,
@@ -25,12 +28,20 @@ import { buyerHeaders } from "../fixtures/buyer.ts";
 const clock = 1_900_000_000_000;
 const orderId = "c995d058-17dc-46b6-9c63-0984c9dc3f17";
 const sessionId = "cs_test_offlineFixture";
-const config: StripeTestConfig = {
+const liveSessionId = "cs_live_offlineFixture";
+const config: StripeCheckoutConfig = {
   mode: "stripe-test",
   locationKey: "pickup-main",
   siteOrigin: "https://shop.example",
   secretKey: "sk_test_offlineFixture",
   webhookSecret: "whsec_offlineFixture",
+};
+const liveConfig: StripeCheckoutConfig = {
+  mode: "stripe-live",
+  locationKey: "madisonville-main",
+  siteOrigin: "https://shop.example",
+  secretKey: "rk_live_offlineFixture",
+  webhookSecret: "whsec_liveOfflineFixture",
 };
 const sdk = new Stripe(config.secretKey, {
   timeout: 5_000,
@@ -41,11 +52,13 @@ const intent = {
   lines: [{ variantKey: "soap-bar", quantity: 2 }],
 };
 
-function reservation(): CheckoutReservation {
+function reservation(
+  activeConfig: StripeCheckoutConfig = config,
+): CheckoutReservation {
   return {
     id: orderId,
     state: "creating",
-    locationKey: config.locationKey,
+    locationKey: activeConfig.locationKey,
     currency: "USD",
     totalMinor: 1500,
     lines: [
@@ -64,11 +77,15 @@ function reservation(): CheckoutReservation {
   };
 }
 
-function session(): Stripe.Checkout.Session {
+function session(
+  mode: StripeCheckoutMode = "stripe-test",
+): Stripe.Checkout.Session {
+  const livemode = mode === "stripe-live";
+  const id = livemode ? liveSessionId : sessionId;
   return {
-    id: sessionId,
+    id,
     object: "checkout.session",
-    livemode: false,
+    livemode,
     mode: "payment",
     status: "open",
     payment_status: "unpaid",
@@ -82,7 +99,7 @@ function session(): Stripe.Checkout.Session {
     metadata: { app: "the-true-hive", orderId },
     client_reference_id: orderId,
     expires_at: Math.floor((clock + 3_600_000) / 1000),
-    url: "https://checkout.stripe.com/c/pay/cs_test_offlineFixture",
+    url: `https://checkout.stripe.com/c/pay/${id}`,
     line_items: {
       object: "list",
       has_more: false,
@@ -100,7 +117,7 @@ function session(): Stripe.Checkout.Session {
           price: {
             id: "price_offline",
             object: "price",
-            livemode: false,
+            livemode,
             currency: "usd",
             unit_amount: 750,
             type: "one_time",
@@ -108,7 +125,7 @@ function session(): Stripe.Checkout.Session {
             product: {
               id: "prod_offline",
               object: "product",
-              livemode: false,
+              livemode,
               name: "Soap — Unscented",
               metadata: { app: "the-true-hive", variantKey: "soap-bar" },
             },
@@ -119,9 +136,11 @@ function session(): Stripe.Checkout.Session {
   } as unknown as Stripe.Checkout.Session;
 }
 
-function harness() {
-  const stored = reservation();
-  const current = session();
+function harness(activeConfig: StripeCheckoutConfig = config) {
+  const expectedLivemode = activeConfig.mode === "stripe-live";
+  const expectedSessionId = expectedLivemode ? liveSessionId : sessionId;
+  const stored = reservation(activeConfig);
+  const current = session(activeConfig.mode);
   const effects: string[] = [];
   const payments: CheckoutPayment[] = [];
   const expiries: CheckoutExpiry[] = [];
@@ -132,14 +151,14 @@ function harness() {
   const persistence: CheckoutPersistence = {
     async reserveCheckout(_pool, input, location) {
       assert.deepEqual(input, intent);
-      assert.equal(location, config.locationKey);
+      assert.equal(location, activeConfig.locationKey);
       effects.push("reserve");
       return structuredClone(stored);
     },
     async attachCheckoutSession(_pool, id, sid, expiry) {
       effects.push("attach");
       assert.equal(id, orderId);
-      assert.equal(sid, sessionId);
+      assert.equal(sid, expectedSessionId);
       assert.equal(expiry, stored.checkoutExpiresAt);
       stored.checkoutSessionId = sid;
       stored.state = "open";
@@ -186,19 +205,19 @@ function harness() {
         },
         async retrieve(id, input) {
           effects.push("retrieve");
-          assert.equal(id, sessionId);
+          assert.equal(id, expectedSessionId);
           assert.deepEqual(input.expand, ["line_items.data.price.product"]);
           return structuredClone(current);
         },
         async listLineItems(id, input) {
           effects.push("lines");
-          assert.equal(id, sessionId);
+          assert.equal(id, expectedSessionId);
           assert.equal(input.limit, 100);
-          return structuredClone(session().line_items!);
+          return structuredClone(session(activeConfig.mode).line_items!);
         },
         async expire(id) {
           effects.push("provider-expire");
-          assert.equal(id, sessionId);
+          assert.equal(id, expectedSessionId);
           current.status = "expired";
           return structuredClone(current);
         },
@@ -206,7 +225,7 @@ function harness() {
     },
   };
   const services = createCheckoutServices({
-    config,
+    config: activeConfig,
     pool: {} as Pool,
     provider,
     persistence,
@@ -215,7 +234,7 @@ function harness() {
   function webhook(
     type = "checkout.session.completed",
     changes: Record<string, unknown> = {},
-    secret = config.webhookSecret,
+    secret = activeConfig.webhookSecret,
     timestamp = clock / 1000,
   ) {
     const payload = JSON.stringify({
@@ -223,8 +242,8 @@ function harness() {
       object: "event",
       api_version: sdk.getApiField("version"),
       type,
-      livemode: false,
-      data: { object: session() },
+      livemode: expectedLivemode,
+      data: { object: session(activeConfig.mode) },
       ...changes,
     });
     const signature = sdk.webhooks.generateTestHeaderString({
@@ -864,7 +883,7 @@ test("terminal replay cannot bypass a canonical payload conflict from reservatio
   assert.deepEqual(await response.json(), {
     error: {
       code: "CHECKOUT_UNAVAILABLE",
-      message: "Test checkout cannot be completed.",
+      message: "Checkout cannot be completed.",
     },
   });
   assert.deepEqual(h.effects, ["reserve"]);
@@ -987,6 +1006,385 @@ test("CLI bounds private-environment batches and closes resources without IDs/ke
       environment: { ...environment, RECONCILE_CHECKOUT_LIMIT: "101" },
       openRuntime: async () => {
         assert.fail("invalid batch must not open dependencies");
+      },
+    }),
+  );
+});
+
+test("stripe-live creates, replays, and settles cs_live_ livemode sessions across checkout and webhooks", async () => {
+  const h = harness(liveConfig);
+  assert.deepEqual(await h.services.createCheckout(intent), {
+    checkoutUrl: `https://checkout.stripe.com/c/pay/${liveSessionId}`,
+  });
+  assert.equal(h.stored.checkoutSessionId, liveSessionId);
+  assert.deepEqual(await h.services.createCheckout(intent), {
+    checkoutUrl: `https://checkout.stripe.com/c/pay/${liveSessionId}`,
+  });
+  assert.equal(h.creations.length, 1);
+
+  h.current.url = `https://checkout.stripe.com/g/pay/${liveSessionId}#live-fragment`;
+  assert.deepEqual(await h.services.createCheckout(intent), {
+    checkoutUrl: h.current.url,
+  });
+
+  h.current.status = "complete";
+  h.current.payment_status = "paid";
+  h.current.payment_intent = {
+    id: "pi_liveFixture",
+    object: "payment_intent",
+    livemode: true,
+  } as unknown as Stripe.PaymentIntent;
+  assert.deepEqual(await h.webhook("checkout.session.completed"), {
+    result: "paid",
+  });
+  assert.deepEqual(h.payments, [
+    {
+      eventId: "evt_offlineFixture",
+      orderId,
+      sessionId: liveSessionId,
+      paymentIntentId: "pi_liveFixture",
+      totalMinor: 1500,
+      currency: "USD",
+    },
+  ]);
+
+  const recovering = harness(liveConfig);
+  recovering.current.status = "complete";
+  recovering.current.payment_status = "paid";
+  assert.deepEqual(await recovering.webhook("checkout.session.completed"), {
+    result: "paid",
+  });
+  assert.equal(recovering.stored.checkoutSessionId, liveSessionId);
+  assert.equal(recovering.payments.length, 1);
+
+  const expiring = harness(liveConfig);
+  expiring.stored.checkoutSessionId = liveSessionId;
+  expiring.current.status = "expired";
+  expiring.current.payment_status = "unpaid";
+  assert.deepEqual(await expiring.webhook("checkout.session.expired"), {
+    result: "expired",
+  });
+  assert.equal(expiring.expiries[0]!.sessionId, liveSessionId);
+
+  const ignored = harness(liveConfig);
+  assert.deepEqual(await ignored.webhook("charge.refunded"), {
+    result: "ignored",
+  });
+  assert.deepEqual(ignored.effects, []);
+});
+
+test("stripe-live strictly quarantines test sessions, cross-mode objects, and rejects test-mode webhooks", async () => {
+  for (const change of [
+    { id: sessionId, url: `https://checkout.stripe.com/c/pay/${sessionId}` },
+    { livemode: false },
+  ]) {
+    const h = harness(liveConfig);
+    Object.assign(h.current, change);
+    await assert.rejects(h.services.createCheckout(intent), (err: unknown) => {
+      assert(err instanceof Error);
+      assert.match(err.message, /unavailable/i);
+      assert.doesNotMatch(err.message, /test checkout/i);
+      return true;
+    });
+    assert(h.effects.includes("quarantine"));
+    assert.equal(h.payments.length, 0);
+  }
+
+  const storedTest = harness(liveConfig);
+  storedTest.stored.checkoutSessionId = sessionId;
+  storedTest.stored.state = "open";
+  await assert.rejects(storedTest.services.createCheckout(intent));
+  assert(storedTest.effects.includes("quarantine"));
+  assert.equal(storedTest.effects.includes("retrieve"), false);
+
+  const testUnsupported = harness(liveConfig);
+  await assert.rejects(
+    testUnsupported.webhook("charge.refunded", { livemode: false }),
+    (err: unknown) => {
+      assert(err instanceof Error);
+      assert.match(err.message, /live-mode/i);
+      assert.doesNotMatch(err.message, /test-mode/i);
+      return true;
+    },
+  );
+  assert.deepEqual(testUnsupported.effects, []);
+
+  for (const change of [
+    { livemode: false },
+    { data: { object: session("stripe-test") } },
+    {
+      data: {
+        object: { ...session("stripe-live"), id: sessionId },
+      },
+    },
+  ]) {
+    const h = harness(liveConfig);
+    h.stored.checkoutSessionId = liveSessionId;
+    h.current.status = "complete";
+    h.current.payment_status = "paid";
+    assert.deepEqual(await h.webhook("checkout.session.completed", change), {
+      result: "reconciliation_required",
+    });
+    assert(h.effects.includes("quarantine"));
+    assert.equal(h.payments.length, 0);
+  }
+
+  for (const mutate of [
+    (s: Stripe.Checkout.Session) => {
+      s.livemode = false;
+    },
+    (s: Stripe.Checkout.Session) => {
+      s.id = sessionId;
+    },
+    (s: Stripe.Checkout.Session) => {
+      (s.line_items!.data[0]!.price!.product as Stripe.Product).livemode =
+        false;
+    },
+    (s: Stripe.Checkout.Session) => {
+      s.line_items!.data[0]!.price!.livemode = false;
+    },
+    (s: Stripe.Checkout.Session) => {
+      s.payment_intent = {
+        id: "pi_crossMode",
+        object: "payment_intent",
+        livemode: false,
+      } as unknown as Stripe.PaymentIntent;
+    },
+  ]) {
+    const h = harness(liveConfig);
+    h.stored.checkoutSessionId = liveSessionId;
+    h.current.status = "complete";
+    h.current.payment_status = "paid";
+    mutate(h.current);
+    assert.deepEqual(await h.webhook("checkout.session.completed"), {
+      result: "reconciliation_required",
+    });
+    assert(h.effects.includes("quarantine"));
+    assert.equal(h.payments.length, 0);
+  }
+
+  const testModeLiveSessionId = harness(config);
+  testModeLiveSessionId.current.id = liveSessionId;
+  testModeLiveSessionId.current.url = `https://checkout.stripe.com/c/pay/${liveSessionId}`;
+  await assert.rejects(testModeLiveSessionId.services.createCheckout(intent));
+  assert(testModeLiveSessionId.effects.includes("quarantine"));
+
+  const testModeLiveIntent = harness(config);
+  testModeLiveIntent.stored.checkoutSessionId = sessionId;
+  testModeLiveIntent.current.status = "complete";
+  testModeLiveIntent.current.payment_status = "paid";
+  testModeLiveIntent.current.payment_intent = {
+    id: "pi_liveInTest",
+    object: "payment_intent",
+    livemode: true,
+  } as unknown as Stripe.PaymentIntent;
+  assert.deepEqual(
+    await testModeLiveIntent.webhook("checkout.session.completed"),
+    { result: "reconciliation_required" },
+  );
+  assert.equal(testModeLiveIntent.payments.length, 0);
+});
+
+test("HTTP checkout and webhook routes support stripe-live, fail closed when disabled, and omit test-checkout copy", async () => {
+  const h = harness(liveConfig);
+  const checkoutHandler = createCheckoutHandler({
+    getConfig: () => liveConfig,
+    allowAttempt: () => true,
+    readJsonBody: async (request) => request.json(),
+    getServices: async () => h.services,
+  });
+  const liveRequest = () =>
+    new Request("https://shop.example/api/checkout", {
+      method: "POST",
+      headers: {
+        Origin: liveConfig.siteOrigin,
+        "Content-Type": "application/json",
+        ...buyerHeaders(liveConfig.siteOrigin),
+      },
+      body: JSON.stringify(intent),
+    });
+  const created = await checkoutHandler(liveRequest());
+  assert.equal(created.status, 200);
+  assert.deepEqual(await created.json(), {
+    checkoutUrl: `https://checkout.stripe.com/c/pay/${liveSessionId}`,
+  });
+
+  h.persistence.reserveCheckout = async () => {
+    throw new OrderConflictError("conflict");
+  };
+  const conflict = await checkoutHandler(liveRequest());
+  assert.equal(conflict.status, 409);
+  const conflictBody = await conflict.json();
+  assert.equal(conflictBody.error.code, "CHECKOUT_UNAVAILABLE");
+  assert.doesNotMatch(conflictBody.error.message, /test checkout/i);
+
+  h.persistence.reserveCheckout = async () => {
+    throw new Error("unexpected");
+  };
+  const failed = await checkoutHandler(liveRequest());
+  assert.equal(failed.status, 503);
+  assert.doesNotMatch((await failed.json()).error.message, /test checkout/i);
+
+  const disabledCheckout = createCheckoutHandler({
+    getConfig: () => ({ mode: "disabled" }),
+    allowAttempt: () => true,
+    readJsonBody: async () => intent,
+    getServices: async () => h.services,
+  });
+  const disabledCheckoutResponse = await disabledCheckout(liveRequest());
+  assert.equal(disabledCheckoutResponse.status, 503);
+  const disabledCheckoutBody = await disabledCheckoutResponse.json();
+  assert.equal(disabledCheckoutBody.error.code, "CHECKOUT_DISABLED");
+  assert.doesNotMatch(disabledCheckoutBody.error.message, /test checkout/i);
+
+  const wh = harness(liveConfig);
+  wh.stored.checkoutSessionId = liveSessionId;
+  wh.current.status = "complete";
+  wh.current.payment_status = "paid";
+  const payload = JSON.stringify({
+    id: "evt_liveRouteFixture",
+    object: "event",
+    api_version: sdk.getApiField("version"),
+    type: "checkout.session.completed",
+    livemode: true,
+    data: { object: session("stripe-live") },
+  });
+  const signature = sdk.webhooks.generateTestHeaderString({
+    payload,
+    secret: liveConfig.webhookSecret,
+    timestamp: clock / 1000,
+  });
+  const webhookHandler = createStripeWebhookHandler({
+    getConfig: () => liveConfig,
+    readRawBody: async (request) => new Uint8Array(await request.arrayBuffer()),
+    getServices: async () => wh.services,
+  });
+  const webhookResponse = await webhookHandler(
+    new Request("https://shop.example/api/webhooks/stripe", {
+      method: "POST",
+      headers: {
+        "stripe-signature": signature,
+        "Content-Type": "application/json",
+      },
+      body: payload,
+    }),
+  );
+  assert.equal(webhookResponse.status, 200);
+  assert.deepEqual(await webhookResponse.json(), {
+    received: true,
+    result: "paid",
+  });
+
+  const wrongModePayload = JSON.stringify({
+    id: "evt_wrongModeRouteFixture",
+    object: "event",
+    api_version: sdk.getApiField("version"),
+    type: "charge.refunded",
+    livemode: false,
+    data: { object: {} },
+  });
+  const wrongModeSignature = sdk.webhooks.generateTestHeaderString({
+    payload: wrongModePayload,
+    secret: liveConfig.webhookSecret,
+    timestamp: clock / 1000,
+  });
+  const wrongModeResponse = await webhookHandler(
+    new Request("https://shop.example/api/webhooks/stripe", {
+      method: "POST",
+      headers: {
+        "stripe-signature": wrongModeSignature,
+        "Content-Type": "application/json",
+      },
+      body: wrongModePayload,
+    }),
+  );
+  assert.equal(wrongModeResponse.status, 400);
+  const wrongModeBody = await wrongModeResponse.json();
+  assert.equal(wrongModeBody.error.code, "INVALID_MODE");
+  assert.doesNotMatch(wrongModeBody.error.message, /test-mode/i);
+
+  const disabledWebhook = createStripeWebhookHandler({
+    getConfig: () => ({ mode: "disabled" }),
+    readRawBody: async (request) => new Uint8Array(await request.arrayBuffer()),
+    getServices: async () => wh.services,
+  });
+  const disabledWebhookResponse = await disabledWebhook(
+    new Request("https://shop.example/api/webhooks/stripe", {
+      method: "POST",
+      headers: { "stripe-signature": signature },
+      body: payload,
+    }),
+  );
+  assert.equal(disabledWebhookResponse.status, 503);
+  const disabledWebhookBody = await disabledWebhookResponse.json();
+  assert.equal(disabledWebhookBody.error.code, "CHECKOUT_DISABLED");
+  assert.doesNotMatch(disabledWebhookBody.error.message, /test checkout/i);
+});
+
+test("reconciliation supports stripe-live CLI runs and quarantines cross-mode sessions", async () => {
+  const crossMode = harness(liveConfig);
+  crossMode.stored.checkoutSessionId = sessionId;
+  const crossSummary = await crossMode.services.reconcilePending(10);
+  assert.equal(crossSummary.quarantined, 1);
+  assert.deepEqual(crossMode.effects, ["list", "quarantine"]);
+  assert.equal(crossMode.expiries.length, 0);
+
+  const liveReconcile = harness(liveConfig);
+  liveReconcile.stored.checkoutSessionId = liveSessionId;
+  liveReconcile.stored.checkoutExpiresAt = new Date(clock - 1000).toISOString();
+  liveReconcile.current.expires_at = Math.floor(
+    Date.parse(liveReconcile.stored.checkoutExpiresAt) / 1000,
+  );
+  const settledSummary = await liveReconcile.services.reconcilePending(10);
+  assert.equal(settledSummary.settled, 1);
+  assert.equal(liveReconcile.expiries[0]!.sessionId, liveSessionId);
+
+  const liveEnvironment = {
+    CHECKOUT_MODE: "stripe-live",
+    INVENTORY_ENABLED: "true",
+    CATALOG_SOURCE: "database",
+    DATABASE_URL: "postgresql://offline:offline@db.example/hive",
+    ADMIN_DATABASE_URL: "postgresql://offline_writer:offline@db.example/hive",
+    CHECKOUT_LOCATION_KEY: liveConfig.locationKey,
+    SITE_URL: liveConfig.siteOrigin,
+    STRIPE_SECRET_KEY: liveConfig.secretKey,
+    STRIPE_WEBHOOK_SECRET: liveConfig.webhookSecret,
+    RECONCILE_CHECKOUT_LIMIT: "15",
+  };
+  const effects: string[] = [];
+  const summary = await runCheckoutReconciliation({
+    environment: liveEnvironment,
+    openRuntime: async (resolved) => {
+      assert.equal(resolved.mode, "stripe-live");
+      assert.equal(resolved.locationKey, liveConfig.locationKey);
+      return {
+        services: {
+          async reconcilePending(limit) {
+            assert.equal(limit, 15);
+            effects.push("live-batch");
+            return {
+              checked: 2,
+              settled: 2,
+              pending: 0,
+              quarantined: 0,
+              failed: 0,
+            };
+          },
+        },
+        async close() {
+          effects.push("close");
+        },
+      };
+    },
+  });
+  assert.equal(summary.settled, 2);
+  assert.deepEqual(effects, ["live-batch", "close"]);
+
+  await assert.rejects(
+    runCheckoutReconciliation({
+      environment: { ...liveEnvironment, CHECKOUT_MODE: "disabled" },
+      openRuntime: async () => {
+        assert.fail("disabled mode must not open reconciliation runtime");
       },
     }),
   );

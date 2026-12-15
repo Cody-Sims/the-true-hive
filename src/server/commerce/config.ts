@@ -4,15 +4,22 @@ import { databaseOptions } from "../db/connection.mjs";
 import { isRecordKey } from "../inventory/rules.ts";
 import { assertSameDatabaseTarget } from "../admin/config.ts";
 
-export interface StripeTestConfig {
-  mode: "stripe-test";
+export type StripeCheckoutMode = "stripe-test" | "stripe-live";
+
+export interface StripeCheckoutConfig {
+  mode: StripeCheckoutMode;
   locationKey: string;
   siteOrigin: string;
   secretKey: string;
   webhookSecret: string;
 }
 
-export type CheckoutConfig = { mode: "disabled" } | StripeTestConfig;
+export type StripeTestConfig = StripeCheckoutConfig;
+
+export type CheckoutConfig = { mode: "disabled" } | StripeCheckoutConfig;
+
+const SYNTHETIC_LOCATION_PATTERN =
+  /(?:^|-)(?:test|sandbox|demo|staging|fake)(?:-|$)/i;
 
 export function readCheckoutConfig(
   environment: NodeJS.ProcessEnv = process.env,
@@ -20,7 +27,7 @@ export function readCheckoutConfig(
   const mode = environment["CHECKOUT_MODE"] ?? "disabled";
   if (mode === "disabled") return { mode };
   try {
-    if (mode !== "stripe-test") throw new Error();
+    if (mode !== "stripe-test" && mode !== "stripe-live") throw new Error();
     const site = readConfig(environment);
     const origin = new URL(environment["SITE_URL"] ?? "");
     const publicDatabase = databaseOptions(
@@ -43,6 +50,10 @@ export function readCheckoutConfig(
       (environment["STOREFRONT_LOCATION_KEY"]?.trim() || null);
     const secretKey = environment["STRIPE_SECRET_KEY"];
     const webhookSecret = environment["STRIPE_WEBHOOK_SECRET"];
+    const secretKeyPattern =
+      mode === "stripe-live"
+        ? /^(?:sk|rk)_live_[a-zA-Z0-9]{8,240}$/
+        : /^(?:sk|rk)_test_[a-zA-Z0-9]{8,240}$/;
     if (
       site.catalogSource !== "database" ||
       environment["INVENTORY_ENABLED"] !== "true" ||
@@ -52,8 +63,12 @@ export function readCheckoutConfig(
       (storefrontLocationKey !== null &&
         (!isRecordKey(storefrontLocationKey) ||
           storefrontLocationKey !== locationKey)) ||
+      (mode === "stripe-live" &&
+        (SYNTHETIC_LOCATION_PATTERN.test(locationKey) ||
+          (storefrontLocationKey !== null &&
+            SYNTHETIC_LOCATION_PATTERN.test(storefrontLocationKey)))) ||
       typeof secretKey !== "string" ||
-      !/^(?:sk|rk)_test_[a-zA-Z0-9]{8,240}$/.test(secretKey) ||
+      !secretKeyPattern.test(secretKey) ||
       typeof webhookSecret !== "string" ||
       !/^whsec_[a-zA-Z0-9]{8,240}$/.test(webhookSecret) ||
       origin.protocol !== "https:" ||
@@ -73,21 +88,29 @@ export function readCheckoutConfig(
     };
   } catch {
     throw new ConfigurationError(
-      "Checkout requires valid private database, public origin and Stripe test configuration.",
+      "Checkout requires valid private database, public origin and Stripe configuration.",
     );
   }
 }
 
 export function getCheckoutPresentation(
   environment: NodeJS.ProcessEnv = process.env,
-): { enabled: boolean; locationKey: string | null } {
+): {
+  enabled: boolean;
+  mode: "disabled" | StripeCheckoutMode;
+  locationKey: string | null;
+} {
   try {
     const config = readCheckoutConfig(environment);
-    return config.mode === "stripe-test"
-      ? { enabled: true, locationKey: config.locationKey }
-      : { enabled: false, locationKey: null };
+    return config.mode === "disabled"
+      ? { enabled: false, mode: "disabled", locationKey: null }
+      : {
+          enabled: true,
+          mode: config.mode,
+          locationKey: config.locationKey,
+        };
   } catch {
-    return { enabled: false, locationKey: null };
+    return { enabled: false, mode: "disabled", locationKey: null };
   }
 }
 
