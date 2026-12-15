@@ -445,31 +445,6 @@ const curing =
           </div>
         </aside>
       </div>
-      <details class="inventory-page-card maker-onboarding">
-        <summary>Initial Setup &amp; Restock Discipline</summary>
-        <ol>
-          <li>
-            Create a storage location in{" "}
-            <a href="/inventory/locations">Locations</a>.
-          </li>
-          <li>
-            Weigh every raw ingredient and record its actual opening balance.
-          </li>
-          <li>Map supplies to a private recipe in the product editor.</li>
-          <li>
-            Preview a small batch and review deductions before confirming.
-          </li>
-          <li>
-            Log new deliveries immediately. Recount instead of guessing when
-            balances differ.
-          </li>
-        </ol>
-        <p>
-          Current readiness: {state.supplies.filter((s) => !s.archived).length}{" "}
-          supplies · {state.recipes.length} recipes · {state.locations.length}{" "}
-          locations.
-        </p>
-      </details>
       <dialog
         class="maker-sheet"
         data-maker-sheet
@@ -870,8 +845,10 @@ const curing =
 
   {view === "recipe" && (
     <section
+      id="recipe"
       class="inventory-page-card maker-recipe"
       aria-labelledby="maker-recipe-title"
+      tabindex="-1"
     >
       <div class="card-heading">
         <div>

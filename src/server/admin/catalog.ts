@@ -1792,11 +1792,26 @@ export async function adjustAdminStock(
   });
 }
 
+const HISTORY_MOVEMENT_TYPES = new Set([
+  "adjustment",
+  "order_pickup",
+  "stand_sale",
+  "batch_output",
+  "curing_discard",
+  "gifted_sample",
+  "referral_redemption",
+  "loyalty_redemption",
+]);
+
 export async function listAdminHistory(
   pool: Pool,
   query?: unknown,
 ): Promise<AdminMovement[]> {
-  const { value, limit, offset } = page(query, ["variantKey", "locationKey"]);
+  const { value, limit, offset } = page(query, [
+    "variantKey",
+    "locationKey",
+    "movementType",
+  ]);
   const variantKey =
     value["variantKey"] === undefined
       ? null
@@ -1805,6 +1820,20 @@ export async function listAdminHistory(
     value["locationKey"] === undefined
       ? null
       : key(value["locationKey"], "locationKey");
+  let movementType: string | null = null;
+  if (value["movementType"] !== undefined) {
+    if (
+      typeof value["movementType"] !== "string" ||
+      !HISTORY_MOVEMENT_TYPES.has(value["movementType"])
+    ) {
+      throw new AdminError(
+        400,
+        "INVALID_HISTORY_FILTER",
+        "Choose a valid movement type filter.",
+      );
+    }
+    movementType = value["movementType"];
+  }
   return safe(async () => {
     let result;
     try {
@@ -1813,13 +1842,18 @@ export async function listAdminHistory(
         SELECT operation_id AS "operationId",variant_key AS "variantKey",location_key AS "locationKey",
           delta,actor_id AS "actorId",reason,movement_type AS "movementType",before_on_hand AS "beforeOnHand",after_on_hand AS "onHand",created_at AS "createdAt"
         FROM inventory_movements
-        WHERE ($1::text IS NULL OR variant_key=$1) AND ($2::text IS NULL OR location_key=$2)
-        ORDER BY created_at DESC,operation_id DESC LIMIT $3 OFFSET $4
+        WHERE ($1::text IS NULL OR variant_key=$1)
+          AND ($2::text IS NULL OR location_key=$2)
+          AND ($3::text IS NULL OR movement_type=$3)
+        ORDER BY created_at DESC,operation_id DESC LIMIT $4 OFFSET $5
       `,
-        [variantKey, locationKey, limit, offset],
+        [variantKey, locationKey, movementType, limit, offset],
       );
     } catch (error) {
       if ((error as { code?: string })?.code !== "42703") throw error;
+      if (movementType !== null && movementType !== "adjustment") {
+        return [];
+      }
       result = await pool.query<MovementRow>(
         `
         SELECT operation_id AS "operationId",variant_key AS "variantKey",location_key AS "locationKey",

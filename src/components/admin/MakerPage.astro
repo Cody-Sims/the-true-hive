@@ -2,6 +2,7 @@
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import ReadState from "./ReadState.astro";
 import MakerPanel from "./MakerPanel.astro";
+import SuppliesOnboardingChecklist from "./SuppliesOnboardingChecklist.astro";
 import {
   getMakerWorkspace,
   type MakerWorkspace,
@@ -56,11 +57,14 @@ const titles = {
     )}
   </Fragment>
   {state ? (
-    <MakerPanel
-      state={state}
-      view={view}
-      aiEnabled={process.env["AI_WORKFLOWS_ENABLED"] === "true"}
-    />
+    <>
+      {view === "supplies" && <SuppliesOnboardingChecklist state={state} />}
+      <MakerPanel
+        state={state}
+        view={view}
+        aiEnabled={process.env["AI_WORKFLOWS_ENABLED"] === "true"}
+      />
+    </>
   ) : (
     <ReadState unavailable />
   )}

@@ -43,6 +43,12 @@
   gap: 1.35rem;
 }
 
+.feedback-page [hidden],
+.feedback-card[hidden],
+.feedback-notice[hidden] {
+  display: none !important;
+}
+
 .feedback-bar-pill {
   display: flex;
   flex-wrap: wrap;

@@ -45,9 +45,24 @@ const config = readConfig();
 ---
 
 <AdminLayout title="Printable QR cards">
-  <p data-card-page-controls slot="page-actions">
-    <a href="/inventory/store">Back to store settings</a>
-  </p>
+  <Fragment slot="page-actions">
+    <a data-card-page-controls href="/inventory/store">
+      Store settings
+    </a>
+    <a data-card-page-controls href="/inventory/growth">
+      Growth &amp; loyalty
+    </a>
+  </Fragment>
+  <nav
+    class="inventory-stock-filters"
+    data-card-page-controls
+    aria-label="Store workspaces"
+  >
+    <a href="/inventory/store">Checkout &amp; promos</a>
+    <a href="/inventory/growth/cards" aria-current="page">
+      Printable QR cards
+    </a>
+  </nav>
   <BusinessCardSheets
     template={template}
     code={code}

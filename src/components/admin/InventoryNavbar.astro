@@ -38,7 +38,17 @@ const active = (href: string) => {
       path === "/inventory/orders" ||
       path.startsWith("/inventory/orders/") ||
       path === "/inventory/sales" ||
-      path.startsWith("/inventory/sales/")
+      path.startsWith("/inventory/sales/") ||
+      path === "/inventory/growth" ||
+      path === "/inventory/growth/"
+    );
+  }
+  if (href === "/inventory/store") {
+    return (
+      path === "/inventory/store" ||
+      path.startsWith("/inventory/store/") ||
+      path === "/inventory/growth/cards" ||
+      path.startsWith("/inventory/growth/cards/")
     );
   }
   return path === href || path.startsWith(`${href}/`);

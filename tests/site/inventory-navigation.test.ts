@@ -82,6 +82,25 @@ test("inventory navigation renders an accessible order alert pill inside Orders 
   assert.doesNotMatch(publicHtml, /inventory-nav-alert/);
 });
 
+test("inventory navigation highlights Orders for /inventory/growth and Store settings for /inventory/growth/cards", async () => {
+  const growthHtml = await navigation({ path: "/inventory/growth" });
+  assert.match(
+    growthHtml,
+    /href="\/inventory\/orders"[^>]*aria-current="page"/,
+  );
+  assert.doesNotMatch(
+    growthHtml,
+    /href="\/inventory\/store"[^>]*aria-current="page"/,
+  );
+
+  const cardsHtml = await navigation({ path: "/inventory/growth/cards" });
+  assert.match(cardsHtml, /href="\/inventory\/store"[^>]*aria-current="page"/);
+  assert.doesNotMatch(
+    cardsHtml,
+    /href="\/inventory\/orders"[^>]*aria-current="page"/,
+  );
+});
+
 let browser: Browser;
 const domTest =
   process.env["INVENTORY_UI_BROWSER_TESTS"] === "1" ? test : test.skip;

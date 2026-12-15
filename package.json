@@ -23,6 +23,8 @@
     "test:site": "node --test tests/site/*.test.ts",
     "test:db": "node --test --test-concurrency=1 tests/database/*.test.ts",
     "test:e2e": "playwright test",
+    "test:e2e:workflows": "playwright test --config playwright.workflows.config.ts",
+    "preview:local-stack": "NODE_ENV=test PORT=4321 SEED_DEMO=1 node tests/browser/fixtures/full-stack-harness.mjs --seed-demo",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.mjs",
     "admin:access": "node --env-file-if-exists=.env scripts/admin-access.mjs",
     "checkout:reconcile": "node --env-file-if-exists=.env scripts/reconcile-checkout.mjs",

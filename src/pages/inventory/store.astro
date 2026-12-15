@@ -39,10 +39,17 @@ if (settings) {
 ---
 
 <AdminLayout title="Store settings">
-  <a href="/inventory/pickups" slot="page-actions">
-    Appointment desk
-  </a>
+  <Fragment slot="page-actions">
+    <a href="/inventory/growth/cards">Printable QR cards</a>
+    <a href="/inventory/pickups">Appointment desk</a>
+  </Fragment>
   <div class="inventory-pages" data-checkout-mode={checkoutMode}>
+    <nav class="inventory-stock-filters" aria-label="Store workspaces">
+      <a href="/inventory/store" aria-current="page">
+        Checkout &amp; promos
+      </a>
+      <a href="/inventory/growth/cards">Printable QR cards</a>
+    </nav>
     <p class="admin-page-intro">
       One deliberate switch for new checkouts. Existing orders and their stock
       commitments remain separate.

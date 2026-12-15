@@ -17,6 +17,23 @@ const variantKey = isRecordKey(Astro.url.searchParams.get("variantKey"))
 const locationKey = isRecordKey(Astro.url.searchParams.get("locationKey"))
   ? Astro.url.searchParams.get("locationKey")!
   : undefined;
+const MOVEMENT_FILTER_OPTIONS = [
+  ["", "All types"],
+  ["order_pickup", "Order pickups"],
+  ["stand_sale", "Stand sales"],
+  ["batch_output", "Batch pours"],
+  ["curing_discard", "Curing discards"],
+  ["gifted_sample", "Gifted samples"],
+  ["loyalty_redemption", "Loyalty rewards"],
+  ["referral_redemption", "Referral rewards"],
+  ["adjustment", "Manual counts"],
+] as const;
+const rawMovementType = Astro.url.searchParams.get("movementType") ?? "";
+const movementType = MOVEMENT_FILTER_OPTIONS.some(
+  ([value]) => value && value === rawMovementType,
+)
+  ? rawMovementType
+  : undefined;
 let movements: AdminMovement[] | null = null;
 try {
   movements = await listAdminHistory(getAdminPool(), {
@@ -24,14 +41,19 @@ try {
     offset,
     variantKey,
     locationKey,
+    movementType,
   });
 } catch {
   Astro.response.status = 503;
 }
-function href(next: number) {
+function href(
+  next: number,
+  nextMovementType: string | undefined = movementType,
+) {
   const url = new URL(pageHref("/inventory/history", next), Astro.url);
   if (variantKey) url.searchParams.set("variantKey", variantKey);
   if (locationKey) url.searchParams.set("locationKey", locationKey);
+  if (nextMovementType) url.searchParams.set("movementType", nextMovementType);
   return `${url.pathname}${url.search}`;
 }
 ---
@@ -83,13 +105,32 @@ function href(next: number) {
             />
           </label>
         </div>
+        {movementType && (
+          <input type="hidden" name="movementType" value={movementType} />
+        )}
         <div class="inventory-page-actions">
           <button type="submit">Filter history</button>
-          {(variantKey || locationKey) && (
+          {(variantKey || locationKey || movementType) && (
             <a href="/inventory/history">Clear filters</a>
           )}
         </div>
       </form>
+      <nav
+        class="inventory-stock-filters"
+        aria-label="Filter by movement type"
+        data-history-type-filters
+      >
+        {MOVEMENT_FILTER_OPTIONS.map(([value, label]) => (
+          <a
+            href={href(0, value || undefined)}
+            aria-current={
+              (value || undefined) === movementType ? "page" : undefined
+            }
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
     </section>
     <section
       class="inventory-history-results"

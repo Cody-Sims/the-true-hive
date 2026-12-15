@@ -109,9 +109,9 @@ const formatBps = (bps: number) => {
             <dd class="growth-kpi-value" data-kpi-retention>
               {`${formatPercent(analytics.retention.retention30Rate)} / ${formatPercent(analytics.retention.retention60Rate)}`}
             </dd>
-            <p class="growth-kpi-meta">
+            <dd class="growth-kpi-meta">
               {`${analytics.retention.cohort30Retained}/${analytics.retention.cohort30Eligible} buyers (30d) · ${analytics.retention.cohort60Retained}/${analytics.retention.cohort60Eligible} buyers (60d)`}
-            </p>
+            </dd>
           </div>
 
           <div class="growth-kpi-card">
@@ -119,12 +119,12 @@ const formatBps = (bps: number) => {
             <dd class="growth-kpi-value" data-kpi-sample-rate>
               {formatPercent(analytics.sampling.sampleFeedbackConversionRate)}
             </dd>
-            <p class="growth-kpi-meta">
+            <dd class="growth-kpi-meta">
               {analytics.sampling.verifiedSampleFeedbackCount} verified of{" "}
               {analytics.sampling.sampleDistributionsCount} drops (
               {analytics.sampling.samplesDistributedBars} bars &middot;{" "}
               {money(analytics.sampling.totalEstimatedSampleCogsMinor)} COGS)
-            </p>
+            </dd>
           </div>
 
           <div class="growth-kpi-card">
@@ -132,12 +132,12 @@ const formatBps = (bps: number) => {
             <dd class="growth-kpi-value" data-kpi-referral-cac>
               {formatSignedCac(analytics.referrals.estimatedNetCogsCacMinor)}
             </dd>
-            <p class="growth-kpi-meta">
+            <dd class="growth-kpi-meta">
               {analytics.referrals.qualifiedReferralsCount} qualified &middot;{" "}
               {analytics.referrals.rewardsIssuedCount} issued &middot;{" "}
               {analytics.referrals.redeemedReferralBarsCount} redeemed &middot;{" "}
               {money(analytics.referrals.referredFirstOrderRevenueMinor)} rev
-            </p>
+            </dd>
           </div>
 
           <div class="growth-kpi-card">
@@ -145,12 +145,12 @@ const formatBps = (bps: number) => {
             <dd class="growth-kpi-value" data-kpi-points-liability>
               {formatPoints(analytics.loyalty.activePointsLiability)}
             </dd>
-            <p class="growth-kpi-meta">
+            <dd class="growth-kpi-meta">
               {analytics.loyalty.enrolledCustomersCount} enrolled &middot;{" "}
               {analytics.loyalty.activeFreeBarVouchersCount} active vouchers
               &middot; avg{" "}
               {formatPoints(analytics.loyalty.averagePointsBalance)}
-            </p>
+            </dd>
           </div>
         </dl>
 
