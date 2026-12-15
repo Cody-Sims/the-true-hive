@@ -385,12 +385,13 @@ export async function reserveCheckout(
       await client.query<
         LineRow & {
           product_key: string;
+          scent: string | null;
           active: boolean;
           currency: string;
           recipe_bar_equivalent: string | number | null;
         }
       >(
-        `SELECT variant_key,product_key,label,price_minor,active,currency,recipe_bar_equivalent FROM product_variants
+        `SELECT variant_key,product_key,label,to_jsonb(product_variants)->>'scent' AS scent,price_minor,active,currency,recipe_bar_equivalent FROM product_variants
        WHERE variant_key=ANY($1::text[]) ORDER BY variant_key COLLATE "C" FOR UPDATE`,
         [keys],
       )
@@ -412,9 +413,8 @@ export async function reserveCheckout(
         product_key: string;
         title: string;
         category: string;
-        line_key: string | null;
       }>(
-        "SELECT product_key,title,category,line_key FROM products WHERE product_key=ANY($1::text[]) AND published AND kind='active' AND NOT archived",
+        "SELECT product_key,title,category FROM products WHERE product_key=ANY($1::text[]) AND published AND kind='active' AND NOT archived",
         [products],
       )
     ).rows;
@@ -440,12 +440,14 @@ export async function reserveCheckout(
         variant.recipe_bar_equivalent === null
           ? null
           : Number(variant.recipe_bar_equivalent);
+      const displayLabel = variant.scent?.trim()
+        ? `${variant.scent.trim()} · ${variant.label}`
+        : variant.label;
       quoteLines.push({
         variantKey: line.variantKey,
         productKey: product.product_key,
         category: product.category,
-        lineKey: product.line_key,
-        label: variant.label,
+        label: displayLabel,
         quantity: line.quantity,
         priceMinor: variant.price_minor,
         barEquivalent: barEq !== null && Number.isFinite(barEq) ? barEq : null,
@@ -454,7 +456,7 @@ export async function reserveCheckout(
         ...line,
         priceMinor: variant.price_minor,
         title: product.title,
-        label: variant.label,
+        label: displayLabel,
       };
     });
     const subtotal = lines.reduce(

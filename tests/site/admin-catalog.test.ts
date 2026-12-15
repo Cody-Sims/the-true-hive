@@ -5,23 +5,17 @@ import {
   adjustAdminStock,
   createAdminLocation,
   createAdminProduct,
-  createAdminProductLine,
-  deleteAdminProductLine,
   getAdminProduct,
-  getAdminProductLine,
   listAdminHistory,
   listAdminProducts,
   updateAdminLocation,
   updateAdminProduct,
-  updateAdminProductLine,
 } from "../../src/server/admin/catalog.ts";
 import { AdminError } from "../../src/server/admin/errors.ts";
 import { adminRoute, readAdminQuery } from "../../src/server/admin/http.ts";
 import type { APIContext } from "astro";
 import * as products from "../../src/pages/api/admin/products/index.ts";
 import * as productRoute from "../../src/pages/api/admin/products/[key].ts";
-import * as linesRoute from "../../src/pages/api/admin/lines/index.ts";
-import * as lineRoute from "../../src/pages/api/admin/lines/[key].ts";
 import * as locations from "../../src/pages/api/admin/locations/index.ts";
 import * as locationRoute from "../../src/pages/api/admin/locations/[key].ts";
 import * as adjustments from "../../src/pages/api/admin/adjustments.ts";
@@ -244,11 +238,6 @@ test("private route adapters deny absent trusted admin before touching handlers 
     products.POST,
     productRoute.GET,
     productRoute.PUT,
-    linesRoute.GET,
-    linesRoute.POST,
-    lineRoute.GET,
-    lineRoute.PUT,
-    lineRoute.DELETE,
     locations.GET,
     locations.POST,
     locationRoute.PUT,
@@ -322,12 +311,8 @@ test("database outages never expose SQL, role or connection exceptions through p
   );
 });
 
-test("invalid product lineKey, scentLabel, and merchandising fail validation before any database work", async () => {
+test("invalid product merchandising fails validation before any database work", async () => {
   for (const overrides of [
-    { lineKey: "Bad/Line" },
-    { lineKey: 123 },
-    { scentLabel: "x".repeat(121) },
-    { scentLabel: "line\nbreak" },
     { merchandising: [] },
     { merchandising: { unknown: "nope" } },
     { merchandising: { badge: "" } },
@@ -349,83 +334,4 @@ test("invalid product lineKey, scentLabel, and merchandising fail validation bef
       invalid,
     );
   }
-});
-
-test("invalid product_lines mutations and lookups fail validation before any database work", async () => {
-  const validLine = {
-    key: "the-true-soap",
-    slug: "the-true-soap",
-    title: "The True Soap",
-    baseSummary: "Distilled water base",
-    baseDescription: "Beeswax base",
-    category: "soap",
-    displayOrder: 1,
-    active: true,
-    published: false,
-  };
-  for (const overrides of [
-    { key: "BadKey" },
-    { slug: "bad/slug" },
-    { title: "   " },
-    { category: "lotion" },
-    { displayOrder: -1 },
-    { active: "yes" },
-    { published: "no" },
-    { baseSummary: "x".repeat(501) },
-    { baseDescription: "x".repeat(4001) },
-    { baseRecipeTemplate: [] },
-    { baseRecipeTemplate: { unknownField: 1 } },
-    { baseRecipeTemplate: { yieldBarsPerLoaf: 0 } },
-    { baseRecipeTemplate: { standardBarOz: -1 } },
-    {
-      baseRecipeTemplate: {
-        ingredients: [{ supplyKey: "oil", quantity: 0, unit: "oz" }],
-      },
-    },
-    {
-      baseRecipeTemplate: {
-        ingredients: [{ supplyKey: "oil", quantity: 4, unit: "lb" }],
-      },
-    },
-    {
-      baseRecipeTemplate: {
-        ingredients: [
-          { supplyKey: "oil", quantity: 4, unit: "oz" },
-          { supplyKey: "oil", quantity: 2, unit: "oz" },
-        ],
-      },
-    },
-  ]) {
-    await assert.rejects(
-      createAdminProductLine(
-        pool,
-        { operationId, line: { ...validLine, ...overrides } },
-        actor,
-      ),
-      invalid,
-    );
-  }
-  await assert.rejects(
-    updateAdminProductLine(
-      pool,
-      "the-true-soap",
-      {
-        operationId,
-        expectedRevision: 1,
-        line: { ...validLine, key: "different-key" },
-      },
-      actor,
-    ),
-    invalid,
-  );
-  await assert.rejects(
-    deleteAdminProductLine(
-      pool,
-      "the-true-soap",
-      { operationId, expectedRevision: 0 },
-      actor,
-    ),
-    invalid,
-  );
-  await assert.rejects(getAdminProductLine(pool, "Bad/Key"), invalid);
 });

@@ -2,7 +2,7 @@
 
 Date: 2026-12-14  
 Baseline: `origin/main` (`81d83d3`, Astro 7 + Node 24 + Neon PostgreSQL on Render `0.5c-512mb`)  
-Status: **proposed architecture and design specification — awaiting owner ratification of open policy decisions before schema migration**
+Status: **implemented (Soap Lines `#86` retired per owner decision — soaps remain standard products & variants; `product_lines`, `line_key`, `scent_label`, and `eligible_line_key` were removed from migration `013` and runtime)**
 
 Related planning documents:
 - [Storefront, Studio & Physical Collateral UX Design](25-growth-storefront-and-studio-design.md)

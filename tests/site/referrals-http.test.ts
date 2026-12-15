@@ -94,17 +94,6 @@ async function compileAstroModule(
 
 const sampleCatalog: Catalog = {
   source: "database",
-  lines: [
-    {
-      key: "the-true-soap",
-      slug: "the-true-soap",
-      title: "The True Soap",
-      baseSummary: "Distilled water and local beeswax base.",
-      baseDescription: "Flagship small-batch soap line.",
-      category: "soap",
-      displayOrder: 0,
-    },
-  ],
   products: [
     {
       key: "the-true-soap",
@@ -115,10 +104,6 @@ const sampleCatalog: Catalog = {
       category: "soap",
       imageKey: "soap",
       kind: "active",
-      lineKey: "the-true-soap",
-      lineSlug: "the-true-soap",
-      lineTitle: "The True Soap",
-      scentLabel: "Vanilla & Tonka Bean",
       variants: [
         {
           key: "true-4oz-bar",

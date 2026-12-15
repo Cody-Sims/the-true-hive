@@ -172,9 +172,7 @@ test("quick formats update each real card independently and preserve PDP selecti
   await expect(
     first.getByRole("radio", { name: /Unavailable batch/ }),
   ).toBeDisabled();
-  await detail
-    .getByRole("button", { name: "View Single 1oz Wolf Mold", exact: true })
-    .click();
+  await detail.getByRole("radio", { name: /Single 1oz Wolf Mold/ }).check();
   await expect(
     detail.getByRole("radio", { name: /Single 1oz Wolf Mold/ }),
   ).toBeChecked();
@@ -274,12 +272,16 @@ test("quick formats update each real card independently and preserve PDP selecti
   }
 });
 
-test("Golden appearance icons follow Auto OS changes and explicit light/dark choices", async ({
+test("Golden appearance icons follow OS defaults and toggle between light and dark choices", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
-  const appearance = page.getByRole("button", { name: /^Appearance:/ });
+  const appearance = page.locator("[data-site-appearance]");
+  await expect(appearance).toHaveAttribute(
+    "aria-label",
+    "Switch to light mode",
+  );
   await expect(
     appearance.locator("[data-appearance-icon='moon']"),
   ).toBeVisible();
@@ -288,19 +290,20 @@ test("Golden appearance icons follow Auto OS changes and explicit light/dark cho
   await expect(
     appearance.locator("[data-appearance-icon='sun']"),
   ).toBeVisible();
+  await expect(appearance).toHaveAttribute("aria-label", "Switch to dark mode");
   await appearance.focus();
   await appearance.press("Enter");
   await expect(appearance).toBeFocused();
-  await expect(
-    appearance.locator("[data-appearance-icon='sun']"),
-  ).toBeVisible();
-  await appearance.press("Enter");
   await expect(
     appearance.locator("[data-appearance-icon='moon']"),
   ).toBeVisible();
   await page.emulateMedia({ colorScheme: "light" });
   await expect(
     appearance.locator("[data-appearance-icon='moon']"),
+  ).toBeVisible();
+  await appearance.press("Enter");
+  await expect(
+    appearance.locator("[data-appearance-icon='sun']"),
   ).toBeVisible();
 });
 
@@ -310,7 +313,7 @@ test("Golden public chrome matches the prototype navigation and footer groups", 
   await page.goto("/");
   await expect(
     page.getByRole("navigation", { name: "Main navigation" }).getByRole("link"),
-  ).toHaveText(["Home", "Shop Soaps", "Bee Services", "Our Story", "Contact"]);
+  ).toHaveText(["Shop", "Rewards", "Services", "Our Story", "Contact"]);
   await expect(page.locator(".market-mark")).toHaveText("TH");
   for (const heading of ["Shop", "Beekeeping", "US-411 Pickup Spots"]) {
     await expect(

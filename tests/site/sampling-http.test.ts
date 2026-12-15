@@ -905,7 +905,6 @@ test("/feedback renders ?s= prefilled sample pill, FTC unchecked quote consent, 
     sampleCode: "SMP-4K9R",
     productKey: "the-true-soap",
     productTitle: "The True Soap",
-    scentLabel: "Vanilla & Tonka Bean",
     variantKey: "the-true-soap-4oz-bar",
     variantLabel: "4 oz Bar",
     alreadySubmitted: false,
@@ -930,7 +929,6 @@ test("/feedback renders ?s= prefilled sample pill, FTC unchecked quote consent, 
   const prefilledHtml = await prefilledRes.text();
   assert.match(prefilledHtml, /SMP-4K9R/);
   assert.match(prefilledHtml, /The True Soap/);
-  assert.match(prefilledHtml, /Vanilla &amp; Tonka Bean/);
   assert.match(prefilledHtml, /4 oz Bar/);
   assert.match(
     prefilledHtml,
@@ -988,7 +986,6 @@ test("/inventory/sales/samples requires admin auth, renders log form, Print QR T
         variantKey: "true-bar",
         productKey: "the-true-soap",
         productTitle: "The True Soap",
-        scentLabel: "Vanilla & Tonka",
         variantLabel: "4 oz Bar",
         locationKey: "studio",
         locationName: "Madisonville Studio",
@@ -1011,7 +1008,6 @@ test("/inventory/sales/samples requires admin auth, renders log form, Print QR T
         sampleCode: "SMP-4K9R",
         productKey: "the-true-soap",
         productTitle: "The True Soap",
-        scentLabel: "Vanilla & Tonka",
         variantLabel: "4 oz Bar",
         washMethod: "direct_skin",
         storageMethod: "draining_dish",
@@ -1073,7 +1069,6 @@ test("/inventory/sales/samples requires admin auth, renders log form, Print QR T
         variantKey: "true-bar",
         productKey: "the-true-soap",
         productTitle: "The True Soap",
-        scentLabel: "Vanilla & Tonka",
         variantLabel: "4 oz Bar",
         sku: "TH-1",
         levels: [

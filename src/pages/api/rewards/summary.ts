@@ -6,13 +6,26 @@ import { PickupError } from "../../../server/pickup/rules.ts";
 import {
   LoyaltyBoundaryError,
   getBuyerRewardsSummary,
+  getCustomerRewardsSummaryById,
   type BuyerRewardsSummary,
 } from "../../../server/growth/loyalty.ts";
+import {
+  readMemberSession,
+  type MemberSession,
+} from "../../../server/auth/member.ts";
 import { createCheckoutAttemptLimiter } from "../checkout.ts";
 
 export interface RewardsSummaryDependencies {
   getOrigin(): string;
   allowAttempt(): boolean;
+  getMember?(
+    request: Request,
+    siteOrigin: string,
+  ): Promise<MemberSession | null>;
+  getSummaryByCustomerId?(
+    customerId: string,
+    siteOrigin: string,
+  ): Promise<BuyerRewardsSummary>;
   getSummary(
     buyerHash: string,
     siteOrigin: string,
@@ -55,14 +68,17 @@ export function createRewardsSummaryHandler(
       }
 
       const siteOrigin = dependencies.getOrigin();
-      const buyer = readBuyerAccess(request, siteOrigin);
-      if (!buyer) {
+      const member = dependencies.getMember
+        ? await dependencies.getMember(request, siteOrigin)
+        : null;
+      const buyer = member ? null : readBuyerAccess(request, siteOrigin);
+      if (!member && !buyer) {
         return rewardsJson(
           {
             error: {
               code: "BUYER_ACCESS_REQUIRED",
               message:
-                "Use the same browser that started checkout to view your Hive Rewards.",
+                "Sign in to your Hive Rewards account or use the same browser that started checkout.",
             },
           },
           401,
@@ -94,7 +110,13 @@ export function createRewardsSummaryHandler(
         );
       }
 
-      const summary = await dependencies.getSummary(buyer.hash, siteOrigin);
+      const summary =
+        member && dependencies.getSummaryByCustomerId
+          ? await dependencies.getSummaryByCustomerId(
+              member.customerId,
+              siteOrigin,
+            )
+          : await dependencies.getSummary(buyer!.hash, siteOrigin);
       return rewardsJson({
         enrolled: summary.enrolled,
         loyaltyEnabled: summary.loyaltyEnabled,
@@ -106,7 +128,8 @@ export function createRewardsSummaryHandler(
         referralUrl: summary.referralUrl,
         activeVouchers: summary.activeVouchers,
         recentLedger: summary.recentLedger,
-        csrfToken: buyer.csrfToken,
+        csrfToken: member ? member.csrfToken : buyer!.csrfToken,
+        authMode: member ? "member" : "buyer",
       });
     } catch (error) {
       if (
@@ -140,6 +163,10 @@ export function createRewardsSummaryHandler(
 const handler = createRewardsSummaryHandler({
   getOrigin: () => readConfig().siteOrigin,
   allowAttempt: createCheckoutAttemptLimiter(Date.now, 120),
+  getMember: (request, siteOrigin) =>
+    readMemberSession(getAdminPool(), request, siteOrigin),
+  getSummaryByCustomerId: (customerId, siteOrigin) =>
+    getCustomerRewardsSummaryById(getAdminPool(), customerId, { siteOrigin }),
   getSummary: (buyerHash, siteOrigin) =>
     getBuyerRewardsSummary(getAdminPool(), buyerHash, { siteOrigin }),
 });

@@ -16,6 +16,7 @@ export interface GrowthSettingsFormFields {
   loyaltyEnabled: boolean;
   pointsPerBar: string;
   pointsForFreeBar: string;
+  signupBonusPoints?: string;
   feedbackBonusPoints: string;
   referralsEnabled: boolean;
   referredDiscountBps: string;
@@ -121,6 +122,16 @@ export function buildGrowthSettingsPayload(
       100_000,
       "Points for free bar",
     ),
+    ...(fields.signupBonusPoints !== undefined
+      ? {
+          signupBonusPoints: parseBoundedInt(
+            fields.signupBonusPoints,
+            0,
+            10_000,
+            "Signup bonus points",
+          ),
+        }
+      : {}),
     feedbackBonusPoints: parseBoundedInt(
       fields.feedbackBonusPoints,
       0,
@@ -442,6 +453,9 @@ function initGrowthSettingsForm(host: HTMLElement): void {
   const pointsForFreeBar = form.querySelector<HTMLInputElement>(
     'input[name="pointsForFreeBar"]',
   );
+  const signupBonusPoints = form.querySelector<HTMLInputElement>(
+    'input[name="signupBonusPoints"]',
+  );
   const feedbackBonusPoints = form.querySelector<HTMLInputElement>(
     'input[name="feedbackBonusPoints"]',
   );
@@ -512,6 +526,9 @@ function initGrowthSettingsForm(host: HTMLElement): void {
           loyaltyEnabled: Boolean(loyaltyCheck?.checked),
           pointsPerBar: pointsPerBar?.value ?? "",
           pointsForFreeBar: pointsForFreeBar?.value ?? "",
+          ...(signupBonusPoints
+            ? { signupBonusPoints: signupBonusPoints.value }
+            : {}),
           feedbackBonusPoints: feedbackBonusPoints?.value ?? "",
           referralsEnabled: Boolean(referralsCheck?.checked),
           referredDiscountBps: referredDiscountBps?.value ?? "",

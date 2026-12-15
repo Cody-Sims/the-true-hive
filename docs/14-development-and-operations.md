@@ -900,15 +900,7 @@ Before deploying migrations `012_order_totals_tax_refunds.sql` and `013_soap_lin
 Run explicitly as the schema owner (`MIGRATION_DATABASE_URL`) — migrations never hardcode SQL role names:
 
 ```sql
--- Public read-only role (DATABASE_URL): optional Soap Line discovery only (never grant private recipe/growth/customer tables)
-GRANT SELECT (line_key, slug, title, base_summary, base_description, category, display_order, active, published, revision, created_at, updated_at)
-  ON public.product_lines TO <public_read_role>;
-
 -- Private runtime/admin role (ADMIN_DATABASE_URL), verified at startup by checkAdminDatabaseAccess:
-GRANT SELECT, INSERT, UPDATE, DELETE ON
-  public.product_lines
-  TO <admin_writer_role>;
-
 GRANT SELECT, UPDATE ON
   public.growth_settings
   TO <admin_writer_role>;
@@ -921,6 +913,7 @@ GRANT SELECT, INSERT ON
 
 GRANT SELECT, INSERT, UPDATE ON
   public.customer_accounts,
+  public.customer_sessions,
   public.promotions,
   public.reward_vouchers,
   public.referral_attributions

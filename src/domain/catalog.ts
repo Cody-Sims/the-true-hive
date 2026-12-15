@@ -1,16 +1,6 @@
 export type ProductCategory = "soap" | "honey" | "candles" | "gifts";
 export type ProductImage = "soap" | "honey" | "candle";
 
-export interface ProductLine {
-  key: string;
-  slug: string;
-  title: string;
-  baseSummary: string;
-  baseDescription: string;
-  category: ProductCategory;
-  displayOrder: number;
-}
-
 export interface ProductMerchandising {
   badge?: string;
   hook?: string;
@@ -30,6 +20,7 @@ export interface ProductPhoto {
 export interface ProductVariant {
   key: string;
   label: string;
+  scent?: string | null;
   priceMinor: number | null;
   currency: "USD";
   stock?: ProductStock;
@@ -53,10 +44,6 @@ export interface Product {
   imageKey: ProductImage;
   photo?: ProductPhoto | null;
   kind: "concept" | "active";
-  lineKey?: string | null;
-  lineSlug?: string | null;
-  lineTitle?: string | null;
-  scentLabel?: string | null;
   merchandising?: ProductMerchandising | null;
   variants: ProductVariant[];
 }
@@ -64,7 +51,6 @@ export interface Product {
 export interface Catalog {
   source: "showcase" | "database";
   products: Product[];
-  lines?: ProductLine[];
 }
 
 export type Availability = {

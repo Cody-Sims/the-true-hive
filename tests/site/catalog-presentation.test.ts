@@ -6,7 +6,7 @@ import type {
   Product,
   ProductVariant,
 } from "../../src/domain/catalog.ts";
-import type { AdminProduct, AdminProductLine } from "../../src/domain/admin.ts";
+import type { AdminProduct } from "../../src/domain/admin.ts";
 import {
   homeSelection,
   matchesCatalogSearch,
@@ -276,7 +276,7 @@ test("non-soap ingredient grids do not infer a soap recipe from a shared ingredi
   assert.doesNotMatch(html, /soap recipe/);
 });
 
-test("matchesCatalogSearch matches line title, scent label, ingredients, variant labels, and core fields", () => {
+test("matchesCatalogSearch matches title, ingredients, variant labels, and core fields", () => {
   const peppermint: Product = {
     ...product("the-true-peppermint-soap", [
       { ...variant("peppermint-bar", "available"), label: "4 oz Wolf Mold" },
@@ -285,15 +285,10 @@ test("matchesCatalogSearch matches line title, scent label, ingredients, variant
     summary: "Crisp morning pour.",
     details: ["Cured four weeks"],
     ingredients: ["Distilled Water", "Local Beeswax", "Peppermint Oil"],
-    lineKey: "the-true-soap",
-    lineSlug: "the-true-soap",
-    lineTitle: "The True Soap",
-    scentLabel: "Cool Peppermint",
   };
 
   for (const term of [
-    "the true soap",
-    "cool peppermint",
+    "peppermint",
     "beeswax",
     "wolf mold",
     "morning pour",
@@ -311,17 +306,13 @@ test("matchesCatalogSearch matches line title, scent label, ingredients, variant
   assert.equal(matchesCatalogSearch(peppermint, "goat milk"), false);
 });
 
-test("ProductCard and ProductProfile render DB-backed merchandising for any new scent and fall back to soap-sensory only when null", async () => {
+test("ProductCard and ProductProfile render DB-backed merchandising and fall back to soap-sensory when null", async () => {
   const customScent = {
     ...product("the-true-peppermint-soap", [
       variant("peppermint-bar", "available"),
     ]),
     title: "The True Peppermint Soap",
     summary: "Fallback summary",
-    lineKey: "the-true-soap",
-    lineSlug: "the-true-soap",
-    lineTitle: "The True Soap",
-    scentLabel: "Peppermint",
     merchandising: {
       badge: "Crisp Mint",
       hook: "Cooling peppermint poured in our distilled-water beeswax base.",
@@ -337,7 +328,6 @@ test("ProductCard and ProductProfile render DB-backed merchandising for any new 
   assert.match(cardHtml, /Crisp Mint/);
   assert.match(cardHtml, /Cooling peppermint poured/);
   assert.match(cardHtml, /Garden Peppermint/);
-  assert.match(cardHtml, /The True Soap/);
   assert.match(cardHtml, /84\/100/);
   assert.match(cardHtml, /88\/100/);
   assert.match(cardHtml, /91\/100/);
@@ -368,42 +358,17 @@ test("ProductCard and ProductProfile render DB-backed merchandising for any new 
   assert.match(legacyCard, /82\/100/);
 });
 
-test("/goods renders Explore by Soap Line strip, supports ?line=<slug> filter and 400 on invalid format, and uses expanded search", async () => {
-  const lines = [
-    {
-      key: "the-true-soap",
-      slug: "the-true-soap",
-      title: "The True Soap",
-      baseSummary: "Distilled water & local beeswax base",
-      baseDescription: "Our original beeswax bar base.",
-      category: "soap" as const,
-      displayOrder: 1,
-    },
-    {
-      key: "coconut-milk-soap",
-      slug: "coconut-milk-soap",
-      title: "Coconut Milk Soap",
-      baseSummary: "Creamy coconut milk, shea & mango butter",
-      baseDescription: "Rich creamy lather.",
-      category: "soap" as const,
-      displayOrder: 2,
-    },
-  ];
+test("/goods supports ingredient search without rendering any soap lines strip", async () => {
   const catalog: Catalog = {
     source: "database",
-    lines,
     products: [
       {
         ...product("the-true-soap", [
           { ...variant("true-4oz", "available"), label: "4 oz Bar" },
         ]),
-        title: "The True Soap — Vanilla & Tonka",
+        title: "The True Soap",
         summary: "Flagship bar",
         ingredients: ["Distilled Water", "Beeswax"],
-        lineKey: "the-true-soap",
-        lineSlug: "the-true-soap",
-        lineTitle: "The True Soap",
-        scentLabel: "Vanilla & Tonka",
       } as Product,
       {
         ...product("coconut-milk-delight", [
@@ -412,10 +377,6 @@ test("/goods renders Explore by Soap Line strip, supports ?line=<slug> filter an
         title: "Coconut Milk Delight",
         summary: "Creamy coconut bar",
         ingredients: ["Coconut Milk", "Mango Butter"],
-        lineKey: "coconut-milk-soap",
-        lineSlug: "coconut-milk-soap",
-        lineTitle: "Coconut Milk Soap",
-        scentLabel: "Warm Teawood",
       } as Product,
     ],
   } as Catalog;
@@ -426,21 +387,8 @@ test("/goods renders Explore by Soap Line strip, supports ?line=<slug> filter an
     catalog,
   );
   assert.equal(indexPage.status, 200);
-  assert.match(indexPage.html, /Explore by Soap Line/i);
-  assert.match(indexPage.html, /href="\/goods\/lines\/the-true-soap"/);
-  assert.match(indexPage.html, /Distilled water &amp; local beeswax base/);
-  assert.match(indexPage.html, /Vanilla &amp; Tonka/);
+  assert.doesNotMatch(indexPage.html, /Explore by Soap Line/i);
   assert.match(indexPage.html, /href="\/goods\/the-true-soap"/);
-
-  const filtered = await renderCatalogPage(
-    "src/pages/goods/index.astro",
-    "http://127.0.0.1/goods?line=coconut-milk-soap&view=in-stock",
-    catalog,
-  );
-  assert.equal(filtered.status, 200);
-  assert.match(filtered.html, /Coconut Milk Delight/);
-  assert.doesNotMatch(filtered.html, /The True Soap — Vanilla &amp; Tonka/);
-  assert.match(filtered.html, /line=coconut-milk-soap/);
 
   const ingredientSearch = await renderCatalogPage(
     "src/pages/goods/index.astro",
@@ -448,167 +396,13 @@ test("/goods renders Explore by Soap Line strip, supports ?line=<slug> filter an
     catalog,
   );
   assert.equal(ingredientSearch.status, 200);
-  assert.match(ingredientSearch.html, /Coconut Milk Delight/);
-  assert.doesNotMatch(
-    ingredientSearch.html,
-    /The True Soap — Vanilla &amp; Tonka/,
-  );
-
-  const badLine = await renderCatalogPage(
-    "src/pages/goods/index.astro",
-    "http://127.0.0.1/goods?line=BAD_LINE",
-    catalog,
-  );
-  assert.equal(badLine.status, 400);
+  const searchMain =
+    ingredientSearch.html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
+  assert.match(searchMain, /Coconut Milk Delight/);
+  assert.doesNotMatch(searchMain, /The True Soap/);
 });
 
-test("/goods/lines/[slug] renders dedicated soap line collection page and returns 404 for unknown slug", async () => {
-  const catalog = {
-    source: "database",
-    lines: [
-      {
-        key: "the-true-soap",
-        slug: "the-true-soap",
-        title: "The True Soap",
-        baseSummary: "Distilled water & local beeswax base",
-        baseDescription:
-          "Our original distilled-water formula poured with local beeswax.",
-        category: "soap",
-        displayOrder: 1,
-      },
-    ],
-    products: [
-      {
-        ...product("the-true-soap", [variant("true-4oz", "available")]),
-        title: "The True Soap",
-        lineKey: "the-true-soap",
-        lineSlug: "the-true-soap",
-        lineTitle: "The True Soap",
-        scentLabel: "Vanilla & Tonka",
-      },
-      {
-        ...product("coconut-milk-delight", [variant("coco-4oz", "available")]),
-        title: "Coconut Milk Delight",
-        lineKey: "coconut-milk-soap",
-        lineSlug: "coconut-milk-soap",
-        lineTitle: "Coconut Milk Soap",
-        scentLabel: "Warm Teawood",
-      },
-    ],
-  } as unknown as Catalog;
-
-  const found = await renderCatalogPage(
-    "src/pages/goods/lines/[slug].astro",
-    "http://127.0.0.1/goods/lines/the-true-soap",
-    catalog,
-  );
-  assert.equal(found.status, 200);
-  const main = found.html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
-  assert.match(main, /aria-label="Breadcrumb"/);
-  assert.match(main, /href="\/goods"/);
-  assert.match(main, /The True Soap/);
-  assert.match(main, /Our original distilled-water formula/);
-  assert.doesNotMatch(main, /Coconut Milk Delight/);
-
-  const missing = await renderCatalogPage(
-    "src/pages/goods/lines/[slug].astro",
-    "http://127.0.0.1/goods/lines/unpublished-line",
-    catalog,
-  );
-  assert.equal(missing.status, 404);
-});
-
-test("/goods/[slug] renders accessible Same-Line Scent Switcher when >= 2 published sibling scents exist and uses DB-backed story", async () => {
-  const catalog: Catalog = {
-    source: "database",
-    lines: [
-      {
-        key: "the-true-soap",
-        slug: "the-true-soap",
-        title: "The True Soap",
-        baseSummary: "Distilled water & local beeswax base",
-        baseDescription: "Flagship base.",
-        category: "soap",
-        displayOrder: 1,
-      },
-    ],
-    products: [
-      {
-        ...product("the-true-soap", [variant("true-bar", "available")]),
-        title: "The True Soap",
-        lineKey: "the-true-soap",
-        lineSlug: "the-true-soap",
-        lineTitle: "The True Soap",
-        scentLabel: "Vanilla & Tonka",
-        merchandising: {
-          story: "Custom DB story for our original beeswax bar.",
-        },
-      },
-      {
-        ...product("the-true-peppermint-soap", [
-          variant("peppermint-bar", "available"),
-        ]),
-        title: "The True Peppermint Soap",
-        lineKey: "the-true-soap",
-        lineSlug: "the-true-soap",
-        lineTitle: "The True Soap",
-        scentLabel: "Peppermint",
-      },
-    ],
-  };
-
-  const detail = await renderCatalogPage(
-    "src/pages/goods/[slug].astro",
-    "http://127.0.0.1/goods/the-true-soap",
-    catalog,
-  );
-  assert.equal(detail.status, 200);
-  assert.match(detail.html, /Custom DB story for our original beeswax bar\./);
-  assert.match(
-    detail.html,
-    /<nav[^>]*aria-label="Choose a scent in The True Soap"/,
-  );
-  assert.match(
-    detail.html,
-    /href="\/goods\/the-true-soap"[^>]*aria-current="page"[^>]*>[\s\S]*?Vanilla &amp; Tonka/,
-  );
-  assert.match(
-    detail.html,
-    /href="\/goods\/the-true-peppermint-soap"[^>]*>[\s\S]*?Peppermint/,
-  );
-  assert(
-    detail.html.indexOf("Choose a scent in The True Soap") <
-      detail.html.indexOf("data-add-to-cart"),
-    "scent switcher should appear right above format selection",
-  );
-
-  const soloDetail = await renderCatalogPage(
-    "src/pages/goods/[slug].astro",
-    "http://127.0.0.1/goods/the-true-soap",
-    { ...catalog, products: [catalog.products[0]!] },
-  );
-  assert.equal(soloDetail.status, 200);
-  assert.doesNotMatch(soloDetail.html, /data-scent-switcher/);
-});
-
-test("ProductForm exposes optional line, scent label, merchandising, and draft-only base formula prefill", async () => {
-  const lineWithTemplate: AdminProductLine = {
-    key: "the-true-soap",
-    slug: "the-true-soap",
-    title: "The True Soap",
-    baseSummary: "Distilled water & local beeswax base",
-    baseDescription: "Flagship base.",
-    category: "soap",
-    baseRecipeTemplate: {
-      yieldBarsPerLoaf: 10,
-      standardBarOz: 4,
-      ingredients: [{ supplyKey: "olive-oil", quantity: 16, unit: "oz" }],
-    },
-    displayOrder: 1,
-    active: true,
-    published: true,
-    revision: 1,
-  };
+test("ProductForm exposes optional merchandising fields without soap line inputs", async () => {
   const adminProduct: AdminProduct = {
     key: "the-true-peppermint-soap",
     slug: "the-true-peppermint-soap",
@@ -621,8 +415,6 @@ test("ProductForm exposes optional line, scent label, merchandising, and draft-o
     kind: "active",
     status: "draft",
     revision: 2,
-    lineKey: "the-true-soap",
-    scentLabel: "Peppermint",
     merchandising: {
       badge: "Crisp Mint",
       hook: "Cooling peppermint.",
@@ -633,27 +425,11 @@ test("ProductForm exposes optional line, scent label, merchandising, and draft-o
     variants: [],
   };
 
-  const withTemplate = await render("src/components/admin/ProductForm.astro", {
+  const formHtml = await render("src/components/admin/ProductForm.astro", {
     product: adminProduct,
-    lines: [lineWithTemplate],
   });
-  assert.match(withTemplate, /name="lineKey"/);
-  assert.match(withTemplate, /value="the-true-soap"[^>]*selected/);
-  assert.match(withTemplate, /name="scentLabel"[^>]*value="Peppermint"/);
-  assert.match(
-    withTemplate,
-    /name="merchandisingBadge"[^>]*value="Crisp Mint"/,
-  );
-  assert.match(withTemplate, /name="merchandisingNotes"/);
-  assert.match(withTemplate, /data-prefill-line-recipe/);
-  assert.match(withTemplate, /Prefill base formula from line \(draft only\)/);
-
-  const withoutTemplate = await render(
-    "src/components/admin/ProductForm.astro",
-    {
-      product: adminProduct,
-      lines: [{ ...lineWithTemplate, baseRecipeTemplate: null }],
-    },
-  );
-  assert.doesNotMatch(withoutTemplate, /data-prefill-line-recipe/);
+  assert.doesNotMatch(formHtml, /name="lineKey"/);
+  assert.doesNotMatch(formHtml, /name="scentLabel"/);
+  assert.match(formHtml, /name="merchandisingBadge"[^>]*value="Crisp Mint"/);
+  assert.match(formHtml, /name="merchandisingNotes"/);
 });

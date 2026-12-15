@@ -241,9 +241,7 @@ test("all Golden pages are compared with the rendered prototype on desktop and m
             );
           }
           if (width === 1440)
-            await expect(
-              page.getByRole("button", { name: /^Appearance:/ }),
-            ).toBeVisible();
+            await expect(page.locator("[data-site-appearance]")).toBeVisible();
           else
             await expect(
               page.getByRole("button", { name: "Menu", exact: true }),

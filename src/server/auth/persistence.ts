@@ -114,12 +114,12 @@ export async function checkAdminDatabaseAccess(pool: Pick<Pool, "query">) {
     production_batch_releases: ["SELECT", "INSERT"],
     stand_sales: ["SELECT", "INSERT"],
     stand_sale_lines: ["SELECT", "INSERT"],
-    product_lines: ["SELECT", "INSERT", "UPDATE", "DELETE"],
     growth_settings: ["SELECT", "UPDATE"],
     sample_distributions: ["SELECT", "INSERT"],
     sample_feedback: ["SELECT", "INSERT"],
     loyalty_ledger: ["SELECT", "INSERT"],
     customer_accounts: ["SELECT", "INSERT", "UPDATE"],
+    customer_sessions: ["SELECT", "INSERT", "UPDATE"],
     promotions: ["SELECT", "INSERT", "UPDATE"],
     reward_vouchers: ["SELECT", "INSERT", "UPDATE"],
     referral_attributions: ["SELECT", "INSERT", "UPDATE"],
@@ -167,12 +167,12 @@ export async function checkAdminDatabaseAccess(pool: Pick<Pool, "query">) {
     ],
     stand_sales: ["UPDATE", "DELETE", "TRUNCATE", ...noDelegation],
     stand_sale_lines: ["UPDATE", "DELETE", "TRUNCATE", ...noDelegation],
-    product_lines: ["TRUNCATE", ...noDelegation],
     growth_settings: ["INSERT", "DELETE", "TRUNCATE", ...noDelegation],
     sample_distributions: ["UPDATE", "DELETE", "TRUNCATE", ...noDelegation],
     sample_feedback: ["UPDATE", "DELETE", "TRUNCATE", ...noDelegation],
     loyalty_ledger: ["UPDATE", "DELETE", "TRUNCATE", ...noDelegation],
     customer_accounts: ["DELETE", "TRUNCATE", ...noDelegation],
+    customer_sessions: ["DELETE", "TRUNCATE", ...noDelegation],
     promotions: ["DELETE", "TRUNCATE", ...noDelegation],
     reward_vouchers: ["DELETE", "TRUNCATE", ...noDelegation],
     referral_attributions: ["DELETE", "TRUNCATE", ...noDelegation],
@@ -240,7 +240,16 @@ export async function checkAdminDatabaseAccess(pool: Pick<Pool, "query">) {
      FROM public.orders WHERE false`,
   );
   await pool.query(
-    "EXPLAIN SELECT line_key, scent_label, merchandising FROM public.products WHERE false",
+    "EXPLAIN SELECT merchandising FROM public.products WHERE false",
+  );
+  await pool.query(
+    "EXPLAIN SELECT scent FROM public.product_variants WHERE false",
+  );
+  await pool.query(
+    "EXPLAIN SELECT firebase_uid FROM public.customer_accounts WHERE false",
+  );
+  await pool.query(
+    "EXPLAIN SELECT signup_bonus_points FROM public.growth_settings WHERE false",
   );
   await pool.query(
     "EXPLAIN SELECT movement_type, sample_id, voucher_id FROM public.inventory_movements WHERE false",

@@ -66,11 +66,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (!response.headers.get("Vary")?.includes("Cookie"))
       response.headers.append("Vary", "Cookie");
   }
+  const firebaseLoginPage =
+    context.url.pathname === "/inventory/login" ||
+    context.url.pathname === "/rewards" ||
+    context.url.pathname === "/rewards/";
   if (import.meta.env.PROD) {
     const authDomain =
-      inventory &&
-      firebaseProject &&
-      context.url.pathname === "/inventory/login"
+      inventory && firebaseProject && firebaseLoginPage
         ? `https://${firebaseProject}.firebaseapp.com`
         : null;
     const authConnections = authDomain
@@ -89,11 +91,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       `default-src 'self'; script-src 'self' 'nonce-${nonce}'${authDomain ? " https://apis.google.com" : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data:${photoPreview ? " blob:" : ""}; connect-src 'self'${authConnections}; ${authDomain ? `frame-src ${authDomain}; ` : ""}object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
     );
   }
-  if (
-    inventory &&
-    firebaseProject &&
-    context.url.pathname === "/inventory/login"
-  )
+  if (inventory && firebaseProject && firebaseLoginPage)
     response.headers.set(
       "Cross-Origin-Opener-Policy",
       "same-origin-allow-popups",

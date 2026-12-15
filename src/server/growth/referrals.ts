@@ -45,6 +45,7 @@ const GROWTH_SETTINGS_ALLOWED_KEYS = [
   "loyaltyEnabled",
   "pointsPerBar",
   "pointsForFreeBar",
+  "signupBonusPoints",
   "feedbackBonusPoints",
   "referralsEnabled",
   "referredDiscountBps",
@@ -63,6 +64,7 @@ export interface GrowthSettings {
   loyaltyEnabled: boolean;
   pointsPerBar: number;
   pointsForFreeBar: number;
+  signupBonusPoints?: number;
   feedbackBonusPoints: number;
   referralsEnabled: boolean;
   referredDiscountBps: number;
@@ -167,6 +169,7 @@ interface GrowthSettingsRow extends QueryResultRow {
   loyalty_enabled: boolean;
   points_per_bar: number;
   points_for_free_bar: number;
+  signup_bonus_points?: number;
   feedback_bonus_points: number;
   referrals_enabled: boolean;
   referred_discount_bps: number;
@@ -269,6 +272,7 @@ function mapGrowthSettings(row: GrowthSettingsRow): GrowthSettings {
     loyaltyEnabled: Boolean(row.loyalty_enabled),
     pointsPerBar: Number(row.points_per_bar),
     pointsForFreeBar: Number(row.points_for_free_bar),
+    signupBonusPoints: Number(row.signup_bonus_points ?? 50),
     feedbackBonusPoints: Number(row.feedback_bonus_points),
     referralsEnabled: Boolean(row.referrals_enabled),
     referredDiscountBps: Number(row.referred_discount_bps),
@@ -937,7 +941,7 @@ export async function getGrowthSettings(
   try {
     const row = (
       await db.query<GrowthSettingsRow>(
-        `SELECT loyalty_enabled, points_per_bar, points_for_free_bar, feedback_bonus_points,
+        `SELECT loyalty_enabled, points_per_bar, points_for_free_bar, signup_bonus_points, feedback_bonus_points,
                 referrals_enabled, referred_discount_bps, min_qualifying_referral_minor,
                 max_referral_rewards_per_month, free_bar_max_value_minor, revision, updated_at
          FROM growth_settings
@@ -964,6 +968,7 @@ interface ValidatedGrowthSettingsUpdate {
     loyaltyEnabled?: boolean;
     pointsPerBar?: number;
     pointsForFreeBar?: number;
+    signupBonusPoints?: number;
     feedbackBonusPoints?: number;
     referralsEnabled?: boolean;
     referredDiscountBps?: number;
@@ -1090,6 +1095,16 @@ function validateGrowthSettingsInput(
   );
   if (pointsForFreeBar !== undefined)
     updates.pointsForFreeBar = pointsForFreeBar;
+
+  const signupBonusPoints = validateIntegerKnob(
+    raw,
+    "signupBonusPoints",
+    0,
+    10_000,
+    "Signup bonus points",
+  );
+  if (signupBonusPoints !== undefined)
+    updates.signupBonusPoints = signupBonusPoints;
 
   const feedbackBonusPoints = validateIntegerKnob(
     raw,
@@ -1224,7 +1239,7 @@ export async function updateGrowthSettings(
 
       const beforeRow = (
         await client.query<GrowthSettingsRow>(
-          `SELECT loyalty_enabled, points_per_bar, points_for_free_bar, feedback_bonus_points,
+          `SELECT loyalty_enabled, points_per_bar, points_for_free_bar, signup_bonus_points, feedback_bonus_points,
                   referrals_enabled, referred_discount_bps, min_qualifying_referral_minor,
                   max_referral_rewards_per_month, free_bar_max_value_minor, revision, updated_at
            FROM growth_settings
@@ -1258,6 +1273,8 @@ export async function updateGrowthSettings(
         pointsPerBar: validated.updates.pointsPerBar ?? before.pointsPerBar,
         pointsForFreeBar:
           validated.updates.pointsForFreeBar ?? before.pointsForFreeBar,
+        signupBonusPoints:
+          validated.updates.signupBonusPoints ?? before.signupBonusPoints ?? 50,
         feedbackBonusPoints:
           validated.updates.feedbackBonusPoints ?? before.feedbackBonusPoints,
         referralsEnabled:
@@ -1280,22 +1297,24 @@ export async function updateGrowthSettings(
            SET loyalty_enabled = $1,
                points_per_bar = $2,
                points_for_free_bar = $3,
-               feedback_bonus_points = $4,
-               referrals_enabled = $5,
-               referred_discount_bps = $6,
-               min_qualifying_referral_minor = $7,
-               max_referral_rewards_per_month = $8,
-               free_bar_max_value_minor = $9,
+               signup_bonus_points = $4,
+               feedback_bonus_points = $5,
+               referrals_enabled = $6,
+               referred_discount_bps = $7,
+               min_qualifying_referral_minor = $8,
+               max_referral_rewards_per_month = $9,
+               free_bar_max_value_minor = $10,
                revision = revision + 1,
                updated_at = CURRENT_TIMESTAMP
            WHERE id = 1
-           RETURNING loyalty_enabled, points_per_bar, points_for_free_bar, feedback_bonus_points,
+           RETURNING loyalty_enabled, points_per_bar, points_for_free_bar, signup_bonus_points, feedback_bonus_points,
                      referrals_enabled, referred_discount_bps, min_qualifying_referral_minor,
                      max_referral_rewards_per_month, free_bar_max_value_minor, revision, updated_at`,
           [
             next.loyaltyEnabled,
             next.pointsPerBar,
             next.pointsForFreeBar,
+            next.signupBonusPoints,
             next.feedbackBonusPoints,
             next.referralsEnabled,
             next.referredDiscountBps,

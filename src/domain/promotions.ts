@@ -27,7 +27,6 @@ export interface PromotionRule {
   bundleQty?: number | null | undefined;
   bundlePriceMinor?: number | null | undefined;
   eligibleCategory?: string | null | undefined;
-  eligibleLineKey?: string | null | undefined;
   minBarEquivalent?: number | null | undefined;
   minSubtotalMinor?: number | null | undefined;
   firstOrderOnly?: boolean | undefined;
@@ -47,7 +46,6 @@ export interface VoucherRule {
   maxValueMinor?: number | null | undefined;
   percentBps?: number | null | undefined;
   eligibleCategory?: string | null | undefined;
-  eligibleLineKey?: string | null | undefined;
   expiresAt?: string | Date | null | undefined;
 }
 
@@ -57,7 +55,6 @@ export interface ReferralDiscountRule {
   percentBps: number;
   maxDiscountMinor?: number | null | undefined;
   eligibleCategory?: string | null | undefined;
-  eligibleLineKey?: string | null | undefined;
   eligible?: boolean | undefined;
   firstOrderOnly?: boolean | undefined;
   singleBarOnly?: boolean | undefined;
@@ -67,7 +64,6 @@ export interface QuoteLineInput {
   variantKey: string;
   productKey: string;
   category: string;
-  lineKey: string | null;
   label: string;
   quantity: number;
   priceMinor: number;
@@ -178,12 +174,10 @@ function validateLine(line: QuoteLineInput): void {
 function selectEligibleLines(
   lines: readonly QuoteLineInput[],
   eligibleCategory: string | null | undefined,
-  eligibleLineKey: string | null | undefined,
   minBarEquivalent?: number | null,
 ): QuoteLineInput[] {
   return lines.filter((line) => {
     if (eligibleCategory && line.category !== eligibleCategory) return false;
-    if (eligibleLineKey && line.lineKey !== eligibleLineKey) return false;
     if (
       minBarEquivalent !== undefined &&
       minBarEquivalent !== null &&
@@ -426,7 +420,6 @@ export function quoteCart(input: CartQuoteInput): CartQuoteResult {
     const eligibleLines = selectEligibleLines(
       input.lines,
       rule.eligibleCategory,
-      rule.eligibleLineKey,
       rule.minBarEquivalent,
     );
 
@@ -487,7 +480,6 @@ export function quoteCart(input: CartQuoteInput): CartQuoteResult {
       const eligibleLines = selectEligibleLines(
         input.lines,
         referral.eligibleCategory,
-        referral.eligibleLineKey,
       );
       const baseMinor = referral.singleBarOnly
         ? (expandSortedUnitPricesDesc(eligibleLines)[0] ?? 0)
@@ -553,11 +545,7 @@ export function quoteCart(input: CartQuoteInput): CartQuoteResult {
           voucher.eligibleCategory === undefined
             ? "soap"
             : voucher.eligibleCategory;
-        const eligibleLines = selectEligibleLines(
-          input.lines,
-          category,
-          voucher.eligibleLineKey,
-        );
+        const eligibleLines = selectEligibleLines(input.lines, category);
         const topUnit = expandSortedUnitPricesDesc(eligibleLines)[0] ?? 0;
         const rawDiscount = Math.min(topUnit, maxVal);
         const { discountMinor, standaloneFreeBarEligible } =
@@ -587,7 +575,6 @@ export function quoteCart(input: CartQuoteInput): CartQuoteResult {
         const eligibleLines = selectEligibleLines(
           input.lines,
           voucher.eligibleCategory,
-          voucher.eligibleLineKey,
         );
         const eligibleSubtotal = eligibleLines.reduce(
           (sum, line) => sum + line.priceMinor * line.quantity,

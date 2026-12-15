@@ -49,12 +49,10 @@ async function seedCatalogAndStock() {
   const batchId = randomUUID();
   const otherBatchId = randomUUID();
   await pool.query(`
-    INSERT INTO product_lines (line_key, slug, title, base_summary, category, active, published)
-      VALUES ('the-true-soap', 'the-true-soap', 'The True Soap', 'Beeswax base', 'soap', true, true);
-    INSERT INTO products (product_key, slug, title, summary, category, image_key, kind, published, line_key, scent_label)
+    INSERT INTO products (product_key, slug, title, summary, category, image_key, kind, published)
       VALUES
-        ('the-true-soap', 'the-true-soap', 'The True Soap', 'Flagship bar', 'soap', 'soap', 'active', true, 'the-true-soap', 'Vanilla & Tonka Bean'),
-        ('coconut-milk-delight', 'coconut-milk-delight', 'Coconut Milk Delight', 'Creamy bar', 'soap', 'soap', 'active', true, NULL, 'Warm Teawood');
+        ('the-true-soap', 'the-true-soap', 'The True Soap', 'Flagship bar', 'soap', 'soap', 'active', true),
+        ('coconut-milk-delight', 'coconut-milk-delight', 'Coconut Milk Delight', 'Creamy bar', 'soap', 'soap', 'active', true);
     INSERT INTO product_variants (variant_key, product_key, sku, label, price_minor, active)
       VALUES
         ('true-4oz-bar', 'the-true-soap', 'TH-TRUE-4OZ', '4 oz Bar', 1200, true),
@@ -253,7 +251,6 @@ test("recordSampleDistribution deducts sellable stock atomically, enforces holds
     sampleCode: first.sample.sampleCode,
     productKey: "the-true-soap",
     productTitle: "The True Soap",
-    scentLabel: "Vanilla & Tonka Bean",
     variantKey: "true-4oz-bar",
     variantLabel: "4 oz Bar",
     alreadySubmitted: false,

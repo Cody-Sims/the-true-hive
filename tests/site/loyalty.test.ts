@@ -9,10 +9,11 @@ import {
   type LoyaltyPolicy,
 } from "../../src/domain/loyalty.ts";
 
-test("DEFAULT_LOYALTY_POLICY defines the research-backed 100/500/50 5-cell Hive Points policy", () => {
+test("DEFAULT_LOYALTY_POLICY defines the research-backed 100/500/50/50 5-cell Hive Points policy", () => {
   assert.deepEqual(DEFAULT_LOYALTY_POLICY, {
     pointsPerBar: 100,
     pointsForFreeBar: 500,
+    signupBonusPoints: 50,
     feedbackBonusPoints: 50,
     honeycombCells: 5,
   });

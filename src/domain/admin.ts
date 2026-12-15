@@ -18,40 +18,6 @@ export interface AdminDeletionReceipt {
   revision: number;
 }
 
-export interface AdminLineDeletionReceipt {
-  type: "line";
-  key: string;
-  revision: number;
-}
-
-export interface BaseRecipeTemplateIngredient {
-  supplyKey: string;
-  quantity: number;
-  unit: "oz" | "g";
-}
-
-export interface BaseRecipeTemplate {
-  yieldBarsPerLoaf?: number;
-  standardBarOz?: number;
-  notes?: string;
-  ingredients?: BaseRecipeTemplateIngredient[];
-}
-
-export interface AdminProductLine {
-  key: string;
-  slug: string;
-  title: string;
-  baseSummary: string;
-  baseDescription: string;
-  category: ProductCategory;
-  baseRecipeTemplate: BaseRecipeTemplate | null;
-  displayOrder: number;
-  active: boolean;
-  published: boolean;
-  revision: number;
-  productCount?: number;
-}
-
 export interface AdminLocation {
   key: string;
   name: string;
@@ -76,6 +42,7 @@ export interface AdminVariant {
   key: string;
   sku: string;
   label: string;
+  scent?: string | null;
   priceMinor: number | null;
   currency: "USD";
   active: boolean;
@@ -104,8 +71,6 @@ export interface AdminProduct {
   revision: number;
   stripeTaxCode?: string | null;
   taxBehavior?: StripeTaxBehavior | null;
-  lineKey?: string | null;
-  scentLabel?: string | null;
   merchandising?: ProductMerchandising | null;
   variants: AdminVariant[];
 }

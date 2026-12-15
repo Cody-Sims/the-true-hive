@@ -10,6 +10,7 @@ export const PENDING_PROMO_STORAGE_KEY = "true-hive:pending-promo-code";
 
 interface RewardsSummaryPayload extends BuyerRewardsSummary {
   csrfToken?: string;
+  authMode?: "member" | "buyer";
 }
 
 function escapeHtml(value: unknown): string {
@@ -228,6 +229,7 @@ function renderLedgerMarkup(
 
 function initRewardsRoot(root: HTMLElement) {
   let csrfToken: string | null = null;
+  let authMode: "member" | "buyer" = "buyer";
   let pendingOperationId: string | null = null;
   let referralUrl = root.dataset.rewardsReferralUrl || "";
   const idPrefix = root.dataset.rewardsSvgPrefix || "hive-hex";
@@ -279,6 +281,9 @@ function initRewardsRoot(root: HTMLElement) {
   const applySummary = (summary: RewardsSummaryPayload) => {
     if (typeof summary.csrfToken === "string" && summary.csrfToken) {
       csrfToken = summary.csrfToken;
+    }
+    if (summary.authMode === "member" || summary.authMode === "buyer") {
+      authMode = summary.authMode;
     }
     const meta = statusMeta(summary);
     if (balanceEl) {
@@ -376,6 +381,8 @@ function initRewardsRoot(root: HTMLElement) {
         claimBtn.disabled = false;
         return;
       }
+      const csrfHeader =
+        authMode === "member" ? "X-Member-CSRF" : "X-Pickup-CSRF";
       pendingOperationId = pendingOperationId ?? crypto.randomUUID();
       const response = await fetch("/api/rewards/claim", {
         method: "POST",
@@ -383,7 +390,7 @@ function initRewardsRoot(root: HTMLElement) {
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
-          "X-Pickup-CSRF": csrfToken,
+          [csrfHeader]: csrfToken,
         },
         body: JSON.stringify({ operationId: pendingOperationId }),
       });

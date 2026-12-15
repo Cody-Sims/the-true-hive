@@ -326,7 +326,7 @@ const hasReferences = selection.hero.some(
   .home-product-visual {
     position: relative;
     display: block;
-    min-height: 150px;
+    min-height: 175px;
     border: 1px solid var(--line);
     border-radius: 1rem;
     overflow: hidden;
@@ -335,7 +335,7 @@ const hasReferences = selection.hero.some(
   }
   .home-product-visual:first-child {
     grid-row: span 2;
-    min-height: 310px;
+    min-height: 364px;
   }
   .home-product-visual :global(.product-illustration) {
     position: absolute;
@@ -347,29 +347,31 @@ const hasReferences = selection.hero.some(
   }
   .home-product-caption {
     position: absolute;
-    inset: auto 0.6rem 0.6rem;
+    inset: auto 0.5rem 0.5rem;
     display: grid;
-    gap: 0.15rem;
-    padding: 0.5rem 0.65rem;
-    border-radius: 0.65rem;
+    gap: 0.1rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: 0.55rem;
     color: #fff;
-    background: rgb(17 18 16 / 86%);
-    font-size: 0.75rem;
-    line-height: 1.5;
+    background: rgb(17 18 16 / 78%);
+    backdrop-filter: blur(6px);
+    font-size: 0.72rem;
+    line-height: 1.3;
   }
   .home-product-caption strong {
     color: #ffd479;
-    font-size: 0.7rem;
+    font-size: 0.68rem;
   }
   .home-reference-note {
     position: absolute;
-    top: 0.6rem;
-    right: 0.6rem;
-    padding: 0.25rem 0.45rem;
+    top: 0.45rem;
+    right: 0.45rem;
+    padding: 0.18rem 0.4rem;
     border-radius: 0.3rem;
     color: #fff;
-    background: rgb(17 18 16 / 86%);
-    font-size: 0.65rem;
+    background: rgb(17 18 16 / 78%);
+    backdrop-filter: blur(4px);
+    font-size: 0.62rem;
   }
   .home-service-intro {
     display: grid;

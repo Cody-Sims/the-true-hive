@@ -143,10 +143,8 @@ const initialBatches = workspace
                   <select name="variantKey" required>
                     {workspace.variants.map((variant) => (
                       <option value={variant.variantKey}>
-                        {variant.productTitle}
-                        {variant.scentLabel
-                          ? ` — ${variant.scentLabel}`
-                          : ""} · {variant.variantLabel} ({variant.sku})
+                        {variant.productTitle} · {variant.variantLabel} (
+                        {variant.sku})
                       </option>
                     ))}
                   </select>
@@ -309,7 +307,6 @@ const initialBatches = workspace
                       </td>
                       <td>
                         <strong>{item.productTitle}</strong>
-                        {item.scentLabel ? ` — ${item.scentLabel}` : ""}
                         <div class="admin-muted">{item.variantLabel}</div>
                       </td>
                       <td>
@@ -566,7 +563,6 @@ const initialBatches = workspace
                       </td>
                       <td>
                         <strong>{entry.productTitle}</strong>
-                        {entry.scentLabel ? ` — ${entry.scentLabel}` : ""}
                         {entry.variantLabel && (
                           <div class="admin-muted">{entry.variantLabel}</div>
                         )}

@@ -32,49 +32,46 @@ async function assertCleanPage(page: Page, label: string) {
 
 test.describe
   .serial("Full End-to-End True Hive Production Workflows (Real PostgreSQL + Signed Stripe Webhooks)", () => {
-  test("1. Soap Line branding, scent switcher, and live catalog discovery on /goods", async ({
+  test("1. Live storefront catalog, icon-only OS-default theme toggle, and responsive product shelf on / and /goods", async ({
     page,
   }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
 
+    await page.goto("/", { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const themeBtn = page.locator("[data-site-appearance]");
+    await expect(themeBtn).toBeVisible();
+    await expect(themeBtn).toHaveText("");
+    await assertCleanPage(page, "/ homepage desktop");
+    await maybeCapture(page, "01-home-desktop");
+    await themeBtn.click();
+    await maybeCapture(page, "01b-home-dark-desktop");
+    await themeBtn.click();
+
     await page.goto("/goods", { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.locator("body")).toContainText("The True Soap");
-    await expect(page.locator("body")).toContainText("Coconut Milk Soap");
-    await expect(page.locator("body")).toContainText("Raging Alcoholic");
+    await expect(page.locator("body")).toContainText("Coconut Milk Delight");
+    await expect(page.locator("[data-soap-lines-strip]")).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText("Raging Alcoholic");
     await assertCleanPage(page, "/goods desktop");
-    await maybeCapture(page, "01-goods-desktop");
+    await maybeCapture(page, "02-goods-desktop");
 
-    // Navigate into a Soap Line page
-    await page.goto("/goods/lines/the-true-soap", {
-      waitUntil: "networkidle",
-    });
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(
-      "The True Soap",
-    );
-    await expect(page.locator("body")).toContainText("Peppermint");
-    await expect(page.locator("body")).toContainText("Cinnamon");
-    await assertCleanPage(page, "/goods/lines/the-true-soap desktop");
-    await maybeCapture(page, "02-line-detail-desktop");
-
-    // Open a scent and use the Same-Line Scent Switcher
+    // Open a product detail page: verify NO duplicate gallery format buttons, and native Scent × Format variant picker works!
     await page.goto("/goods/the-true-soap", { waitUntil: "networkidle" });
-    await expect(
-      page.locator(
-        'nav[aria-label*="scent" i] a[href="/goods/the-true-peppermint-soap"]',
-      ),
-    ).toBeVisible();
-    await maybeCapture(page, "03-product-scent-switcher-desktop");
-    await page
-      .locator(
-        'nav[aria-label*="scent" i] a[href="/goods/the-true-peppermint-soap"]',
-      )
-      .click();
-    await page.waitForLoadState("networkidle");
-    expect(new URL(page.url()).pathname).toBe(
-      "/goods/the-true-peppermint-soap",
+    await expect(page.locator("[data-variant-image]")).toHaveCount(0);
+    await expect(page.locator("[data-scent-picker]")).toBeVisible();
+    await expect(page.locator("[data-detail-format]")).toContainText(
+      "Vanilla & Tonka",
     );
+    await page.locator('[data-scent-choice="Peppermint"]').click();
+    await expect(page.locator("[data-detail-format]")).toContainText(
+      "Peppermint · Single 4 oz Bar",
+    );
+    await expect(page.locator("[data-add-to-cart]").first()).toBeVisible();
+    await assertCleanPage(page, "/goods/the-true-soap desktop");
+    await maybeCapture(page, "03-product-detail-desktop");
     expect(errors).toEqual([]);
   });
 
@@ -114,6 +111,55 @@ test.describe
     await expect(page.locator("body")).toContainText(/\/r\/HIVE-/);
   });
 
+  test("2b. Firebase Customer Account (Guest -> Member +50 Signup Bonus -> Shareable /r/HIVE- Link -> Strict Admin Isolation -> Sign Out)", async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+    });
+    const page = await ctx.newPage();
+
+    // Guest view of /rewards shows Sign In / Create Account (+50 pts) & How Referrals Work
+    await page.goto("/rewards", { waitUntil: "networkidle" });
+    await expect(page.locator("[data-member-auth]")).toBeVisible();
+    await expect(page.locator("[data-referral-explainer]")).toBeVisible();
+    await expect(page.locator("body")).toContainText("+50 pts");
+    await assertCleanPage(page, "/rewards guest desktop");
+    await maybeCapture(page, "08a-rewards-guest-desktop");
+
+    // Sign in as Member via REAL POST /api/auth/member/login -> earns one-time +50 signup bonus & personal /r/HIVE- link!
+    await page.locator("[data-local-preview-member-login]").click();
+    await page.waitForURL(/\/rewards/);
+    await expect(page.locator("[data-member-account-bar]")).toBeVisible();
+    await expect(page.locator("[data-member-account-bar]")).toContainText(
+      "Hive Member",
+    );
+    await expect(page.locator("[data-member-account-bar]")).toContainText(
+      "Casey",
+    );
+    await expect(page.locator("[data-rewards-balance]")).toContainText(
+      "50 / 500 Hive Points",
+    );
+    await expect(page.locator("code[data-rewards-referral-url]")).toContainText(
+      /\/r\/HIVE-/,
+    );
+    await assertCleanPage(page, "/rewards signed-in member desktop");
+    await maybeCapture(page, "08b-rewards-member-50pts-desktop");
+
+    // Verify strict Role Isolation: signed-in Customer Member CANNOT access Private Inventory Studio!
+    await page.goto("/inventory/products", { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      "Administrator sign in",
+    );
+
+    // Return to /rewards and Sign out cleanly
+    await page.goto("/rewards", { waitUntil: "networkidle" });
+    await page.locator("[data-member-logout]").click();
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("[data-member-auth]")).toBeVisible();
+    await ctx.close();
+  });
+
   test("3. Full Stripe 4242 Test-Card Payment, Signed Webhook Settlement, 3-for-$25 Bundle, Referral Reward, Honeycomb /rewards, $0 Free Bar Redemption, Pickup, and Refund Clawback", async ({
     browser,
   }) => {
@@ -130,20 +176,23 @@ test.describe
       /25% off/i,
     );
 
-    // B. Add 3 bars to cart -> verify server-authoritative 3-for-$25 bundle quote
-    for (const slug of [
-      "the-true-soap",
-      "the-true-peppermint-soap",
-      "the-true-cinnamon-soap",
-    ]) {
-      await page.goto(`/goods/${slug}`, { waitUntil: "networkidle" });
+    // B. Add 3 different scents of The True Soap to cart -> verify server-authoritative 3-for-$25 bundle quote
+    await page.goto("/goods/the-true-soap", { waitUntil: "networkidle" });
+    const scents = ["Vanilla & Tonka", "Peppermint", "Cinnamon"];
+    for (let i = 0; i < scents.length; i++) {
+      const scent = scents[i]!;
+      await page.locator(`[data-scent-choice="${scent}"]`).click();
       await page
         .locator("[data-add-to-cart] button[type='submit']")
         .first()
         .click();
-      await expect(page.locator("[data-add-status]").first()).toContainText(
-        /added/i,
+      await expect(page.locator("[data-cart-count]")).toContainText(
+        `(${i + 1})`,
         { timeout: 10000 },
+      );
+      await expect(page.locator("[data-add-to-cart]").first()).toHaveAttribute(
+        "aria-busy",
+        "false",
       );
     }
 
@@ -303,18 +352,7 @@ test.describe
     await assertCleanPage(page, "/inventory/products desktop");
     await maybeCapture(page, "09-admin-products-desktop");
 
-    // Check Soap Lines sub-tab
-    await page.goto("/inventory/products/lines", { waitUntil: "networkidle" });
-    await expect(page.locator("body")).toContainText("The True Soap");
-    await expect(
-      page.locator(
-        '#inventory-navigation a[href="/inventory/products"][aria-current="page"]',
-      ),
-    ).toHaveCount(1);
-    await assertCleanPage(page, "/inventory/products/lines desktop");
-    await maybeCapture(page, "10-admin-lines-desktop");
-
-    // Check Supplies & new Live Readiness Checklist
+    // Check Supplies & Live Operational Readiness Checklist
     await page.goto("/inventory/supplies", { waitUntil: "networkidle" });
     await expect(page.locator("[data-supplies-onboarding]")).toBeVisible();
     await assertCleanPage(page, "/inventory/supplies desktop");
@@ -349,6 +387,7 @@ test.describe
       page.locator('[data-history-type-filters] a[aria-current="page"]'),
     ).toContainText("Loyalty rewards");
     await expect(page.locator("body")).toContainText(/Loyalty reward/i);
+    await maybeCapture(page, "12b-admin-history-filtered");
     await assertCleanPage(page, "/inventory/history filtered desktop");
 
     // Trigger REAL signed charge.refunded webhook on the $25.00 order -> verify D25 + audited admin stock release!
@@ -389,6 +428,7 @@ test.describe
     await page.goto("/inventory/sales/samples", { waitUntil: "networkidle" });
     await expect(page.locator("body")).toContainText("SMP-DEMO");
     await assertCleanPage(page, "/inventory/sales/samples desktop");
+    await maybeCapture(page, "13b-admin-samples-desktop");
 
     await page.goto("/inventory/growth", { waitUntil: "networkidle" });
     await expect(

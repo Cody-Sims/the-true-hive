@@ -26,6 +26,15 @@ const unavailable = (variant: (typeof variants)[number]) =>
 const offered = variants.filter((variant) => !unavailable(variant));
 const selected =
   offered.find((variant) => variant.key === preferredVariantKey) ?? offered[0];
+const scents = [
+  ...new Set(
+    variants
+      .map((variant) => variant.scent?.trim() ?? "")
+      .filter((entry) => entry.length > 0),
+  ),
+];
+const hasScentPicker = scents.length >= 2;
+const initialScent = selected?.scent?.trim() || scents[0] || "";
 const soldOut = variants.every(
   (variant) => projectedStock(variant)?.state === "out_of_stock",
 );
@@ -50,45 +59,88 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
         data-quick-add={compact ? "" : undefined}
         hidden={compact}
       >
+        {hasScentPicker && (
+          <div
+            class="scent-options"
+            role="group"
+            aria-label={`Choose a scent for ${product.title}`}
+            data-scent-picker
+          >
+            <span class="scent-options-label">Scent</span>
+            <div class="scent-pills">
+              {scents.map((scent) => {
+                const scentHasStock = offered.some(
+                  (variant) => (variant.scent?.trim() ?? "") === scent,
+                );
+                return (
+                  <button
+                    type="button"
+                    class="scent-pill"
+                    data-scent-choice={scent}
+                    aria-pressed={scent === initialScent}
+                    disabled={!scentHasStock}
+                  >
+                    {scent}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <fieldset class="format-options">
           <legend>Format</legend>
-          {variants.map((variant) => (
-            <label class="format-option">
-              <input
-                type="radio"
-                name="variantKey"
-                value={variant.key}
-                data-variant-price={money(variant.priceMinor!)}
-                data-variant-label={variant.label}
-                data-variant-stock-state={
-                  projectedStock(variant)?.state ?? "unverified"
-                }
-                data-variant-href={
-                  unavailable(variant)
-                    ? undefined
-                    : `/goods/${encodeURIComponent(product.slug)}?variant=${encodeURIComponent(variant.key)}`
-                }
-                data-variant-stock-label={
-                  ["available", "low_stock"].includes(
-                    projectedStock(variant)?.state ?? "",
-                  )
-                    ? "In Stock / Local Pickup"
-                    : stockLabel(variant)
-                }
-                checked={variant.key === selected?.key}
-                disabled={unavailable(variant)}
-                required
-              />
-              <span>
-                {variant.label}
-                {projectedStock(variant) &&
-                  projectedStock(variant)?.state !== "available" && (
-                    <small>{stockLabel(variant)}</small>
-                  )}
-              </span>
-              <strong>{money(variant.priceMinor!)}</strong>
-            </label>
-          ))}
+          {variants.map((variant) => {
+            const variantScent = variant.scent?.trim() ?? "";
+            const displayLabel = variantScent
+              ? `${variantScent} · ${variant.label}`
+              : variant.label;
+            const hiddenByScent =
+              hasScentPicker && variantScent !== initialScent;
+            return (
+              <label
+                class="format-option"
+                data-option-scent={variantScent || undefined}
+                data-option-format={variant.label}
+                hidden={hiddenByScent}
+              >
+                <input
+                  type="radio"
+                  name="variantKey"
+                  value={variant.key}
+                  data-variant-price={money(variant.priceMinor!)}
+                  data-variant-label={displayLabel}
+                  data-variant-scent={variantScent || undefined}
+                  data-variant-format={variant.label}
+                  data-variant-stock-state={
+                    projectedStock(variant)?.state ?? "unverified"
+                  }
+                  data-variant-href={
+                    unavailable(variant)
+                      ? undefined
+                      : `/goods/${encodeURIComponent(product.slug)}?variant=${encodeURIComponent(variant.key)}`
+                  }
+                  data-variant-stock-label={
+                    ["available", "low_stock"].includes(
+                      projectedStock(variant)?.state ?? "",
+                    )
+                      ? "In Stock / Local Pickup"
+                      : stockLabel(variant)
+                  }
+                  checked={variant.key === selected?.key}
+                  disabled={unavailable(variant)}
+                  required
+                />
+                <span>
+                  {variant.label}
+                  {projectedStock(variant) &&
+                    projectedStock(variant)?.state !== "available" && (
+                      <small>{stockLabel(variant)}</small>
+                    )}
+                </span>
+                <strong>{money(variant.priceMinor!)}</strong>
+              </label>
+            );
+          })}
         </fieldset>
         {compact ? (
           <input type="hidden" name="quantity" value="1" />
@@ -193,6 +245,46 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
     margin: 0;
     padding: 0;
     border: 0;
+  }
+  .scent-options {
+    display: grid;
+    grid-column: 1 / -1;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+  .scent-options-label {
+    font-size: 0.8rem;
+  }
+  .scent-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .scent-pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding: 0.35rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--white);
+    color: var(--forest);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .scent-pill[aria-pressed="true"] {
+    border-color: var(--tomato);
+    background: var(--tomato);
+    color: var(--paper);
+  }
+  .scent-pill:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .format-options .format-option[hidden] {
+    display: none !important;
   }
   .format-options legend {
     margin-bottom: 0.6rem;

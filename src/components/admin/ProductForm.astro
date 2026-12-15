@@ -1,7 +1,5 @@
 ---
-import type { AdminProduct, AdminProductLine } from "../../domain/admin.ts";
-import { getAdminPool } from "../../server/admin/pool.ts";
-import { listAdminProductLines } from "../../server/admin/catalog.ts";
+import type { AdminProduct } from "../../domain/admin.ts";
 import VariantFields from "./VariantFields.astro";
 import FormFeedback from "./FormFeedback.astro";
 import FieldHelp from "./FieldHelp.astro";
@@ -12,22 +10,8 @@ import { createHash } from "node:crypto";
 interface Props {
   product?: AdminProduct;
   photosEnabled?: boolean;
-  lines?: AdminProductLine[];
 }
 const { product, photosEnabled = false } = Astro.props;
-let availableLines = Astro.props.lines;
-if (availableLines === undefined && Astro.locals.admin) {
-  try {
-    availableLines = await listAdminProductLines(getAdminPool());
-  } catch {
-    availableLines = [];
-  }
-}
-const lines = availableLines ?? [];
-const selectedLine = product?.lineKey
-  ? (lines.find((line) => line.key === product.lineKey) ?? null)
-  : null;
-const hasUnknownLineKey = Boolean(product?.lineKey && !selectedLine);
 const endpoint = product
   ? `/api/admin/products/${encodeURIComponent(product.key)}`
   : "/api/admin/products";
@@ -247,80 +231,6 @@ const storageKey =
           placeholder="e.g. A lavender-scented, 4 oz soap bar for everyday use."
         >{product?.summary ?? ""}</textarea>
       </div>
-      <div class="admin-grid">
-        <div class="admin-field">
-          <FieldHelp label="Soap line">
-            Optional base-formula line (such as The True Soap or Coconut Milk
-            Soap). Groups sibling scents on /goods and /goods/lines/[slug].{" "}
-            <a href="/inventory/products/lines">Manage soap lines</a>.
-          </FieldHelp>
-          <label>
-            <span>Soap line (optional)</span>
-            <AdminSelect name="lineKey" aria-label="Soap line">
-              <option value="" selected={!product?.lineKey}>
-                None (standalone product)
-              </option>
-              {hasUnknownLineKey && product?.lineKey && (
-                <option value={product.lineKey} selected>
-                  {product.lineKey}
-                </option>
-              )}
-              {lines.map((line) => (
-                <option
-                  value={line.key}
-                  selected={product?.lineKey === line.key}
-                >
-                  {line.title}
-                </option>
-              ))}
-            </AdminSelect>
-          </label>
-        </div>
-        <div class="admin-field">
-          <FieldHelp label="Scent label">
-            Short scent pill label shown inside the Same-Line Scent Switcher and
-            line shortcuts (e.g. Vanilla &amp; Tonka, Peppermint, Cinnamon). Up
-            to 120 characters.
-          </FieldHelp>
-          <label>
-            <span>Scent label (optional)</span>
-            <input
-              name="scentLabel"
-              maxlength="120"
-              value={product?.scentLabel ?? ""}
-              placeholder="e.g. Vanilla & Tonka Bean"
-            />
-          </label>
-        </div>
-      </div>
-      {product?.category === "soap" && selectedLine?.baseRecipeTemplate && (
-        <aside
-          class="admin-notice workbench-line-template"
-          aria-label="Soap line base formula template"
-          data-line-template={JSON.stringify(selectedLine.baseRecipeTemplate)}
-          data-line-template-title={selectedLine.title}
-        >
-          <h3>Base formula template · {selectedLine.title}</h3>
-          <p>
-            Populate the private recipe draft below with this line&apos;s base
-            oils and loaf yield. Nothing is saved until you review and submit
-            Save private recipe.
-          </p>
-          <button
-            type="button"
-            class="admin-secondary"
-            data-prefill-line-recipe
-          >
-            Prefill base formula from line (draft only)
-          </button>
-          <p
-            class="admin-muted"
-            data-prefill-line-status
-            role="status"
-            tabindex="-1"
-          ></p>
-        </aside>
-      )}
     </section>
     <section id="workbench-story" class="workbench-section" tabindex="-1">
       <p class="admin-eyebrow">02 / Photo &amp; details</p>
@@ -734,7 +644,3 @@ const storageKey =
   </footer>
   <FormFeedback />
 </form>
-
-<script>
-  import "../../client/lines-admin.ts";
-</script>

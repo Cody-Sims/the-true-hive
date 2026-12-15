@@ -1417,6 +1417,12 @@ test("/rewards sets no-store + noindex, renders non-PII fallback without cookie,
   const overrides: RenderOverrides = {
     modules: {
       "/server/admin/pool.ts": "export const getAdminPool = () => ({});",
+      "/server/auth/member.ts": `
+        export function getMemberFirebaseWebConfig() {
+          return { enabled: true, apiKey: "test-key", authDomain: "test.firebaseapp.com", projectId: "test-project" };
+        }
+        export async function readMemberSession() { return null; }
+      `,
       "/server/growth/loyalty.ts": `
         import { computeHoneycombProgress, DEFAULT_LOYALTY_POLICY } from ${JSON.stringify(new URL("src/domain/loyalty.ts", root).href)};
         export async function getBuyerRewardsSummary() {
@@ -1432,6 +1438,9 @@ test("/rewards sets no-store + noindex, renders non-PII fallback without cookie,
             activeVouchers: [],
             recentLedger: []
           };
+        }
+        export async function getCustomerRewardsSummaryById() {
+          return getBuyerRewardsSummary();
         }
       `,
     },

@@ -2,15 +2,11 @@ import { createHash } from "node:crypto";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import type {
   AdminInventoryLevel,
-  AdminLineDeletionReceipt,
   AdminLocation,
   AdminMovement,
   AdminProduct,
-  AdminProductLine,
   AdminVariant,
   AdminDeletionReceipt,
-  BaseRecipeTemplate,
-  BaseRecipeTemplateIngredient,
   StripeTaxBehavior,
 } from "../../domain/admin.ts";
 import type { ProductMerchandising } from "../../domain/catalog.ts";
@@ -27,17 +23,9 @@ type VariantFields = Omit<AdminVariant, "levels">;
 type ProductReceipt = Omit<AdminProduct, "variants"> & {
   variants: VariantFields[];
 };
-type LineFields = Omit<
-  AdminProductLine,
-  "revision" | "productCount" | "baseRecipeTemplate"
-> & {
-  baseRecipeTemplate?: BaseRecipeTemplate | null;
-};
-type LineReceipt = Omit<AdminProductLine, "productCount">;
 type LocationFields = Omit<AdminLocation, "revision">;
 type Database = Pool | PoolClient;
 type ProductRow = AdminProduct & QueryResultRow;
-type LineRow = AdminProductLine & QueryResultRow;
 type LocationRow = AdminLocation & QueryResultRow;
 type LevelRow = AdminInventoryLevel & QueryResultRow;
 type MovementRow = AdminMovement & QueryResultRow;
@@ -159,34 +147,6 @@ function optionalTaxBehavior(
   );
 }
 
-function optionalLineKey(value: unknown): string | null | undefined {
-  if (value === undefined) return undefined;
-  if (value === null) return null;
-  if (typeof value !== "string")
-    invalid("product.lineKey", "Choose a valid soap line key or leave blank.");
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  return key(trimmed, "product.lineKey");
-}
-
-function optionalScentLabel(value: unknown): string | null | undefined {
-  if (value === undefined) return undefined;
-  if (value === null) return null;
-  if (typeof value !== "string")
-    invalid(
-      "product.scentLabel",
-      "Enter a single-line scent label of at most 120 characters or leave blank.",
-    );
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  if ([...trimmed].length > 120 || /[\r\n\0\ud800-\udfff]/u.test(trimmed))
-    invalid(
-      "product.scentLabel",
-      "Scent label must be single-line plain text of at most 120 characters.",
-    );
-  return trimmed;
-}
-
 function optionalMerchandising(
   value: unknown,
 ): ProductMerchandising | null | undefined {
@@ -257,176 +217,6 @@ function optionalMerchandising(
   return Object.keys(merchandising).length > 0 ? merchandising : null;
 }
 
-function boundedText(
-  value: unknown,
-  field: string,
-  max: number,
-  defaultValue?: string,
-): string {
-  const actual =
-    value === undefined && defaultValue !== undefined ? defaultValue : value;
-  if (
-    typeof actual !== "string" ||
-    [...actual].length > max ||
-    actual.includes("\0") ||
-    /[\ud800-\udfff]/u.test(actual)
-  )
-    invalid(field, `Text of at most ${max} characters is required.`);
-  return actual;
-}
-
-function optionalBaseRecipeTemplate(
-  value: unknown,
-  creating: boolean,
-): BaseRecipeTemplate | null | undefined {
-  if (value === undefined) return creating ? null : undefined;
-  if (value === null) return null;
-  const raw = object(value, "line.baseRecipeTemplate");
-  only(
-    raw,
-    ["yieldBarsPerLoaf", "standardBarOz", "notes", "ingredients"],
-    "line.baseRecipeTemplate",
-  );
-  const template: BaseRecipeTemplate = {};
-  if (raw["yieldBarsPerLoaf"] !== undefined) {
-    template.yieldBarsPerLoaf = integer(
-      raw["yieldBarsPerLoaf"],
-      "line.baseRecipeTemplate.yieldBarsPerLoaf",
-      1,
-      1000,
-    );
-  }
-  if (raw["standardBarOz"] !== undefined) {
-    const oz = raw["standardBarOz"];
-    if (typeof oz !== "number" || !Number.isFinite(oz) || oz <= 0 || oz > 1000)
-      invalid(
-        "line.baseRecipeTemplate.standardBarOz",
-        "Standard bar weight must be a positive number up to 1000 oz.",
-      );
-    template.standardBarOz = oz;
-  }
-  if (raw["notes"] !== undefined) {
-    template.notes = boundedText(
-      raw["notes"],
-      "line.baseRecipeTemplate.notes",
-      1000,
-    );
-  }
-  if (raw["ingredients"] !== undefined) {
-    if (!Array.isArray(raw["ingredients"]) || raw["ingredients"].length > 40)
-      invalid(
-        "line.baseRecipeTemplate.ingredients",
-        "At most 40 base recipe template ingredients are allowed.",
-      );
-    const seen = new Set<string>();
-    const ingredients: BaseRecipeTemplateIngredient[] = [];
-    for (const item of raw["ingredients"]) {
-      const entry = object(item, "line.baseRecipeTemplate.ingredients");
-      only(
-        entry,
-        ["supplyKey", "quantity", "unit"],
-        "line.baseRecipeTemplate.ingredients",
-      );
-      const supplyKey = key(
-        entry["supplyKey"],
-        "line.baseRecipeTemplate.ingredients.supplyKey",
-      );
-      if (seen.has(supplyKey))
-        invalid(
-          "line.baseRecipeTemplate.ingredients",
-          "Base template supply keys must be unique.",
-        );
-      seen.add(supplyKey);
-      const quantity = entry["quantity"];
-      if (
-        typeof quantity !== "number" ||
-        !Number.isFinite(quantity) ||
-        quantity <= 0 ||
-        quantity > 1000000
-      )
-        invalid(
-          "line.baseRecipeTemplate.ingredients.quantity",
-          "Each template ingredient requires a positive quantity.",
-        );
-      const unit = choice(
-        entry["unit"],
-        ["oz", "g"],
-        "line.baseRecipeTemplate.ingredients.unit",
-      );
-      ingredients.push({ supplyKey, quantity, unit });
-    }
-    template.ingredients = ingredients;
-  }
-  if (Buffer.byteLength(JSON.stringify(template), "utf8") > 32768)
-    invalid(
-      "line.baseRecipeTemplate",
-      "Base recipe template exceeds the 32 KiB limit.",
-    );
-  return template;
-}
-
-function lineFields(input: unknown, creating = false): LineFields {
-  const value = object(input, "line");
-  only(
-    value,
-    [
-      "key",
-      "slug",
-      "title",
-      "baseSummary",
-      "baseDescription",
-      "category",
-      "baseRecipeTemplate",
-      "displayOrder",
-      "active",
-      "published",
-    ],
-    "line",
-  );
-  const baseRecipeTemplate = optionalBaseRecipeTemplate(
-    value["baseRecipeTemplate"],
-    creating,
-  );
-  return {
-    key: key(value["key"], "line.key"),
-    slug: key(value["slug"], "line.slug"),
-    title: text(value["title"], "line.title", 160).trim(),
-    baseSummary: boundedText(
-      value["baseSummary"],
-      "line.baseSummary",
-      500,
-      creating ? "" : undefined,
-    ),
-    baseDescription: boundedText(
-      value["baseDescription"],
-      "line.baseDescription",
-      4000,
-      creating ? "" : undefined,
-    ),
-    category: choice(
-      value["category"] === undefined && creating ? "soap" : value["category"],
-      ["soap", "honey", "candles", "gifts"],
-      "line.category",
-    ),
-    ...(baseRecipeTemplate === undefined ? {} : { baseRecipeTemplate }),
-    displayOrder: integer(
-      value["displayOrder"] === undefined && creating
-        ? 0
-        : value["displayOrder"],
-      "line.displayOrder",
-      0,
-    ),
-    active: bool(
-      value["active"] === undefined && creating ? true : value["active"],
-      "line.active",
-    ),
-    published: bool(
-      value["published"] === undefined && creating ? false : value["published"],
-      "line.published",
-    ),
-  };
-}
-
 function productFields(input: unknown, creating = false): ProductFields {
   const value = object(input, "product");
   only(
@@ -443,8 +233,6 @@ function productFields(input: unknown, creating = false): ProductFields {
       "kind",
       "stripeTaxCode",
       "taxBehavior",
-      "lineKey",
-      "scentLabel",
       "merchandising",
     ],
     "product",
@@ -476,8 +264,6 @@ function productFields(input: unknown, creating = false): ProductFields {
         });
   const stripeTaxCode = optionalTaxCode(value["stripeTaxCode"]);
   const taxBehavior = optionalTaxBehavior(value["taxBehavior"]);
-  const lineKey = optionalLineKey(value["lineKey"]);
-  const scentLabel = optionalScentLabel(value["scentLabel"]);
   const merchandising = optionalMerchandising(value["merchandising"]);
   return {
     key: key(value["key"], "product.key"),
@@ -490,8 +276,6 @@ function productFields(input: unknown, creating = false): ProductFields {
       : { ingredients: validatedIngredients }),
     ...(stripeTaxCode === undefined ? {} : { stripeTaxCode }),
     ...(taxBehavior === undefined ? {} : { taxBehavior }),
-    ...(lineKey === undefined ? {} : { lineKey }),
-    ...(scentLabel === undefined ? {} : { scentLabel }),
     ...(merchandising === undefined ? {} : { merchandising }),
     category: choice(
       value["category"],
@@ -511,6 +295,24 @@ function productFields(input: unknown, creating = false): ProductFields {
   };
 }
 
+function optionalVariantScent(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string")
+    invalid(
+      "variants.scent",
+      "Scent must be single-line plain text of at most 80 characters.",
+    );
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if ([...trimmed].length > 80 || /[\r\n\0\ud800-\udfff]/u.test(trimmed))
+    invalid(
+      "variants.scent",
+      "Scent must be single-line plain text of at most 80 characters.",
+    );
+  return trimmed;
+}
+
 function variantFields(input: unknown): VariantFields[] {
   if (!Array.isArray(input) || input.length > 50)
     invalid("variants", "A complete list of at most 50 variants is required.");
@@ -518,13 +320,15 @@ function variantFields(input: unknown): VariantFields[] {
     const value = object(entry, "variants");
     only(
       value,
-      ["key", "sku", "label", "priceMinor", "currency", "active"],
+      ["key", "sku", "label", "scent", "priceMinor", "currency", "active"],
       "variants",
     );
+    const scent = optionalVariantScent(value["scent"]);
     return {
       key: key(value["key"], "variants.key"),
       sku: text(value["sku"], "variants.sku", 128),
       label: text(value["label"], "variants.label", 160),
+      ...(scent === undefined ? {} : { scent }),
       priceMinor:
         value["priceMinor"] === null
           ? null
@@ -655,31 +459,16 @@ const locationQuery = `
     active, pickup_enabled AS "pickupEnabled", revision
   FROM inventory_locations ORDER BY location_key
 `;
-const lineQuery = `
-  SELECT l.line_key AS key, l.slug, l.title,
-    l.base_summary AS "baseSummary",
-    l.base_description AS "baseDescription",
-    l.category,
-    l.base_recipe_template AS "baseRecipeTemplate",
-    l.display_order AS "displayOrder",
-    l.active,
-    l.published,
-    l.revision,
-    (SELECT count(*)::int FROM products p WHERE p.line_key = l.line_key) AS "productCount"
-  FROM product_lines l
-`;
 const productQuery = `
   SELECT p.product_key AS key, p.slug, p.title, p.summary, p.details, p.ingredients,
     p.category, p.image_key AS "imageKey", p.kind, p.revision, p.photo,
     to_jsonb(p)->>'stripe_tax_code' AS "stripeTaxCode",
     to_jsonb(p)->>'tax_behavior' AS "taxBehavior",
-    to_jsonb(p)->>'line_key' AS "lineKey",
-    to_jsonb(p)->>'scent_label' AS "scentLabel",
     to_jsonb(p)->'merchandising' AS merchandising,
     CASE WHEN p.archived THEN 'archived' WHEN p.published THEN 'published' ELSE 'draft' END AS status,
     COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
-        'key', v.variant_key, 'sku', v.sku, 'label', v.label,
+        'key', v.variant_key, 'sku', v.sku, 'label', v.label, 'scent', to_jsonb(v)->>'scent',
         'priceMinor', v.price_minor, 'currency', v.currency, 'active', v.active,
         'levels', COALESCE((
           SELECT jsonb_agg(to_jsonb(level) ORDER BY level."locationKey")
@@ -690,28 +479,6 @@ const productQuery = `
     ), '[]'::jsonb) AS variants
   FROM products p
 `;
-
-async function readLine(
-  database: Database,
-  lineKey: string,
-): Promise<AdminProductLine | null> {
-  const result = await database.query<LineRow>(
-    `${lineQuery} WHERE l.line_key=$1`,
-    [lineKey],
-  );
-  const row = result.rows[0] ?? null;
-  return row
-    ? {
-        ...row,
-        baseRecipeTemplate: row.baseRecipeTemplate ?? null,
-      }
-    : null;
-}
-
-function lineReceipt(line: AdminProductLine): LineReceipt {
-  const { productCount: _count, ...rest } = line;
-  return rest;
-}
 
 async function readProduct(
   database: Database,
@@ -744,8 +511,6 @@ function projectPhoto(product: AdminProduct): AdminProduct {
     photo: stored,
     stripeTaxCode,
     taxBehavior,
-    lineKey,
-    scentLabel,
     merchandising,
     ...rest
   } = product;
@@ -754,34 +519,9 @@ function projectPhoto(product: AdminProduct): AdminProduct {
     ...rest,
     stripeTaxCode: stripeTaxCode ?? null,
     taxBehavior: taxBehavior ?? null,
-    lineKey: lineKey ?? null,
-    scentLabel: scentLabel ?? null,
     merchandising: merchandising ?? null,
     ...(photo ? { photo } : {}),
   };
-}
-
-export async function listAdminProductLines(
-  pool: Pool,
-): Promise<AdminProductLine[]> {
-  return safe(async () =>
-    (
-      await pool.query<LineRow>(
-        `${lineQuery} ORDER BY l.display_order, l.line_key`,
-      )
-    ).rows.map((row) => ({
-      ...row,
-      baseRecipeTemplate: row.baseRecipeTemplate ?? null,
-    })),
-  );
-}
-
-export async function getAdminProductLine(
-  pool: Pool,
-  lineKey: unknown,
-): Promise<AdminProductLine | null> {
-  const recordKey = key(lineKey, "key");
-  return safe(() => readLine(pool, recordKey));
 }
 
 export async function getAdminProduct(
@@ -901,10 +641,8 @@ interface OperationResult extends QueryResultRow {
   request_hash: string;
   result: {
     product?: ProductReceipt;
-    line?: LineReceipt;
     location?: AdminLocation;
     deleted?: AdminDeletionReceipt;
-    deletedLine?: AdminLineDeletionReceipt;
   };
 }
 
@@ -957,8 +695,8 @@ async function recordOperation(
   action: string,
   resourceKey: string,
   hash: string,
-  before: ProductReceipt | LineReceipt | AdminLocation | null,
-  after: ProductReceipt | LineReceipt | AdminLocation | null,
+  before: ProductReceipt | AdminLocation | null,
+  after: ProductReceipt | AdminLocation | null,
   result: OperationResult["result"],
 ) {
   // PostgreSQL measures the actual JSONB text budget; any failure rolls back the mutation.
@@ -1057,296 +795,70 @@ async function writeVariants(
           "STABLE_SKU_REQUIRED",
           "An existing variant's SKU cannot be replaced.",
         );
-      await client.query(
-        "UPDATE product_variants SET label=$2,price_minor=$3,currency=$4,active=$5,display_order=$6 WHERE variant_key=$1",
-        [
-          variant.key,
-          variant.label,
-          variant.priceMinor,
-          variant.currency,
-          variant.active,
-          index,
-        ],
-      );
+      if (variant.scent !== undefined) {
+        await client.query(
+          "UPDATE product_variants SET label=$2,scent=$3,price_minor=$4,currency=$5,active=$6,display_order=$7 WHERE variant_key=$1",
+          [
+            variant.key,
+            variant.label,
+            variant.scent,
+            variant.priceMinor,
+            variant.currency,
+            variant.active,
+            index,
+          ],
+        );
+      } else {
+        await client.query(
+          "UPDATE product_variants SET label=$2,price_minor=$3,currency=$4,active=$5,display_order=$6 WHERE variant_key=$1",
+          [
+            variant.key,
+            variant.label,
+            variant.priceMinor,
+            variant.currency,
+            variant.active,
+            index,
+          ],
+        );
+      }
     } else {
       await assertKeyNotDeleted(client, "variant", variant.key);
-      await client.query(
-        "INSERT INTO product_variants (variant_key,product_key,sku,label,price_minor,currency,active,display_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-        [
-          variant.key,
-          productKey,
-          variant.sku,
-          variant.label,
-          variant.priceMinor,
-          variant.currency,
-          variant.active,
-          index,
-        ],
-      );
+      if (variant.scent !== undefined) {
+        await client.query(
+          "INSERT INTO product_variants (variant_key,product_key,sku,label,scent,price_minor,currency,active,display_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+          [
+            variant.key,
+            productKey,
+            variant.sku,
+            variant.label,
+            variant.scent,
+            variant.priceMinor,
+            variant.currency,
+            variant.active,
+            index,
+          ],
+        );
+      } else {
+        await client.query(
+          "INSERT INTO product_variants (variant_key,product_key,sku,label,price_minor,currency,active,display_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+          [
+            variant.key,
+            productKey,
+            variant.sku,
+            variant.label,
+            variant.priceMinor,
+            variant.currency,
+            variant.active,
+            index,
+          ],
+        );
+      }
       await client.query(
         'INSERT INTO inventory_levels (variant_key,location_key) SELECT $1,location_key FROM inventory_locations ORDER BY location_key COLLATE "C"',
         [variant.key],
       );
     }
   }
-}
-
-async function assertLineExists(
-  client: PoolClient,
-  lineKey: string | null | undefined,
-) {
-  if (!lineKey) return;
-  const exists = (
-    await client.query<{ exists: boolean }>(
-      "SELECT EXISTS(SELECT 1 FROM product_lines WHERE line_key=$1) AS exists",
-      [lineKey],
-    )
-  ).rows[0]!.exists;
-  if (!exists) invalid("product.lineKey", "Choose an existing soap line.");
-}
-
-export async function createAdminProductLine(
-  pool: Pool,
-  input: unknown,
-  actorId: string,
-): Promise<{ line: AdminProductLine; replayed: boolean }> {
-  const value = object(input, "request");
-  only(value, ["operationId", "line", "actorId"], "request");
-  const identity = operation(value, actorId);
-  const line = lineFields(value["line"], true);
-  return transaction(pool, async (client) => {
-    const op = await beginOperation(client, identity, "line_create", line.key, {
-      line,
-    });
-    if (op.result?.line) {
-      const current = await readLine(client, line.key);
-      return {
-        line: {
-          ...op.result.line,
-          productCount: current?.productCount ?? 0,
-        },
-        replayed: true,
-      };
-    }
-    await client.query(
-      `INSERT INTO product_lines (
-         line_key, slug, title, base_summary, base_description,
-         category, base_recipe_template, display_order, active, published
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10)`,
-      [
-        line.key,
-        line.slug,
-        line.title,
-        line.baseSummary,
-        line.baseDescription,
-        line.category,
-        line.baseRecipeTemplate === null ||
-        line.baseRecipeTemplate === undefined
-          ? null
-          : JSON.stringify(line.baseRecipeTemplate),
-        line.displayOrder,
-        line.active,
-        line.published,
-      ],
-    );
-    const created = (await readLine(client, line.key))!;
-    const after = lineReceipt(created);
-    await recordOperation(
-      client,
-      identity,
-      "line_create",
-      line.key,
-      op.hash,
-      null,
-      after,
-      { line: after },
-    );
-    return { line: created, replayed: false };
-  });
-}
-
-export async function updateAdminProductLine(
-  pool: Pool,
-  lineKey: unknown,
-  input: unknown,
-  actorId: string,
-): Promise<{ line: AdminProductLine; replayed: boolean }> {
-  const resourceKey = key(lineKey, "key");
-  const value = object(input, "request");
-  only(
-    value,
-    ["operationId", "expectedRevision", "line", "actorId"],
-    "request",
-  );
-  const identity = operation(value, actorId);
-  const revision = integer(value["expectedRevision"], "expectedRevision");
-  const line = lineFields(value["line"], false);
-  if (line.key !== resourceKey)
-    invalid("line.key", "The soap line key cannot be replaced.");
-  return transaction(pool, async (client) => {
-    const op = await beginOperation(
-      client,
-      identity,
-      "line_update",
-      resourceKey,
-      { expectedRevision: revision, line },
-    );
-    if (op.result?.line) {
-      const current = await readLine(client, resourceKey);
-      return {
-        line: {
-          ...op.result.line,
-          productCount: current?.productCount ?? 0,
-        },
-        replayed: true,
-      };
-    }
-    const locked = (
-      await client.query<{ revision: number }>(
-        "SELECT revision FROM product_lines WHERE line_key=$1 FOR UPDATE",
-        [resourceKey],
-      )
-    ).rows[0];
-    if (!locked)
-      throw new AdminError(404, "NOT_FOUND", "The soap line does not exist.");
-    if (locked.revision !== revision || revision >= 2147483647)
-      throw new AdminError(
-        409,
-        "REVISION_CONFLICT",
-        "The soap line revision changed. Review the current record.",
-      );
-    const before = (await readLine(client, resourceKey))!;
-    await client.query(
-      `UPDATE product_lines
-       SET slug=$2, title=$3, base_summary=$4, base_description=$5, category=$6,
-           base_recipe_template=CASE WHEN $7::boolean THEN $8::jsonb ELSE base_recipe_template END,
-           display_order=$9, active=$10, published=$11,
-           revision=revision+1, updated_at=CURRENT_TIMESTAMP
-       WHERE line_key=$1`,
-      [
-        resourceKey,
-        line.slug,
-        line.title,
-        line.baseSummary,
-        line.baseDescription,
-        line.category,
-        line.baseRecipeTemplate !== undefined,
-        line.baseRecipeTemplate === null ||
-        line.baseRecipeTemplate === undefined
-          ? null
-          : JSON.stringify(line.baseRecipeTemplate),
-        line.displayOrder,
-        line.active,
-        line.published,
-      ],
-    );
-    const updated = (await readLine(client, resourceKey))!;
-    const after = lineReceipt(updated);
-    await recordOperation(
-      client,
-      identity,
-      "line_update",
-      resourceKey,
-      op.hash,
-      lineReceipt(before),
-      after,
-      { line: after },
-    );
-    return { line: updated, replayed: false };
-  });
-}
-
-export async function deleteAdminProductLine(
-  pool: Pool,
-  lineKey: unknown,
-  input: unknown,
-  actorId: string,
-): Promise<{ deleted: AdminLineDeletionReceipt; replayed: boolean }> {
-  const resourceKey = key(lineKey, "key");
-  const value = object(input, "request");
-  only(value, ["operationId", "expectedRevision", "actorId"], "request");
-  const identity = operation(value, actorId);
-  const revision = integer(value["expectedRevision"], "expectedRevision");
-  return transaction(pool, async (client) => {
-    const op = await beginOperation(
-      client,
-      identity,
-      "line_delete",
-      resourceKey,
-      { expectedRevision: revision },
-    );
-    if (op.result?.deletedLine)
-      return { deleted: op.result.deletedLine, replayed: true };
-    const locked = (
-      await client.query<{ revision: number }>(
-        "SELECT revision FROM product_lines WHERE line_key=$1 FOR UPDATE",
-        [resourceKey],
-      )
-    ).rows[0];
-    if (!locked)
-      throw new AdminError(404, "NOT_FOUND", "The soap line does not exist.");
-    if (locked.revision !== revision || revision >= 2147483647)
-      throw new AdminError(
-        409,
-        "REVISION_CONFLICT",
-        "The soap line revision changed. Review the current record.",
-      );
-    const before = (await readLine(client, resourceKey))!;
-    const refs = (
-      await client.query<{ products: number; promotions: number }>(
-        `SELECT
-           (SELECT count(*)::int FROM products WHERE line_key=$1) AS products,
-           (SELECT count(*)::int FROM promotions WHERE eligible_line_key=$1) AS promotions`,
-        [resourceKey],
-      )
-    ).rows[0]!;
-    if (refs.products > 0)
-      throw new AdminError(
-        409,
-        "DELETE_BLOCKED",
-        "Reassign or unlink products from this soap line before deleting it.",
-      );
-    if (refs.promotions > 0)
-      throw new AdminError(
-        409,
-        "DELETE_BLOCKED",
-        "Remove promotion references to this soap line before deleting it.",
-      );
-    try {
-      await client.query("DELETE FROM product_lines WHERE line_key=$1", [
-        resourceKey,
-      ]);
-    } catch (error) {
-      if (
-        error &&
-        typeof error === "object" &&
-        "code" in error &&
-        error.code === "23503"
-      )
-        throw new AdminError(
-          409,
-          "DELETE_BLOCKED",
-          "This soap line is still referenced and cannot be deleted.",
-        );
-      throw error;
-    }
-    const deleted: AdminLineDeletionReceipt = {
-      type: "line",
-      key: resourceKey,
-      revision: revision + 1,
-    };
-    await recordOperation(
-      client,
-      identity,
-      "line_delete",
-      resourceKey,
-      op.hash,
-      lineReceipt(before),
-      null,
-      { deletedLine: deleted },
-    );
-    return { deleted, replayed: false };
-  });
 }
 
 export async function createAdminProduct(
@@ -1373,7 +885,6 @@ export async function createAdminProduct(
         replayed: true,
       };
     await assertKeyNotDeleted(client, "product", product.key);
-    await assertLineExists(client, product.lineKey);
     const columns = [
       "product_key",
       "slug",
@@ -1419,10 +930,6 @@ export async function createAdminProduct(
       appendColumn("stripe_tax_code", product.stripeTaxCode ?? null);
       appendColumn("tax_behavior", product.taxBehavior ?? null);
     }
-    if (product.lineKey !== undefined)
-      appendColumn("line_key", product.lineKey);
-    if (product.scentLabel !== undefined)
-      appendColumn("scent_label", product.scentLabel);
     if (product.merchandising !== undefined)
       appendColumn(
         "merchandising",
@@ -1558,7 +1065,6 @@ export async function updateAdminProduct(
       action === "archive" || (action === "save" && locked.archived);
     if (product && variants) {
       if (published) publishable(product, variants);
-      await assertLineExists(client, product.lineKey);
       const sets = [
         "slug=$2",
         "title=$3",
@@ -1590,10 +1096,6 @@ export async function updateAdminProduct(
         appendSet("stripe_tax_code", product.stripeTaxCode, "::text");
       if (product.taxBehavior !== undefined)
         appendSet("tax_behavior", product.taxBehavior, "::text");
-      if (product.lineKey !== undefined)
-        appendSet("line_key", product.lineKey, "::text");
-      if (product.scentLabel !== undefined)
-        appendSet("scent_label", product.scentLabel, "::text");
       if (product.merchandising !== undefined)
         appendSet(
           "merchandising",

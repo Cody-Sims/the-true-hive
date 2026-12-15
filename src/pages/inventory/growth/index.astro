@@ -434,84 +434,14 @@ const formatBps = (bps: number) => {
           </article>
         </section>
 
-        <section
-          class="growth-split-grid"
-          aria-label="Soap bar longevity by soap line and product"
-        >
-          <article
-            class="inventory-page-card"
-            aria-labelledby="growth-longevity-line-heading"
-          >
-            <header class="inventory-card-heading">
-              <div>
-                <p class="admin-eyebrow">Base Formula Performance</p>
-                <h2 id="growth-longevity-line-heading">By Soap Line</h2>
-              </div>
-            </header>
-            <div
-              class="table-scroll"
-              tabindex="0"
-              role="region"
-              aria-label="Bar longevity by soap line"
-            >
-              <table class="growth-data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Soap line</th>
-                    <th scope="col" class="num">
-                      n
-                    </th>
-                    <th scope="col" class="num">
-                      Median d
-                    </th>
-                    <th scope="col" class="num">
-                      Mean d
-                    </th>
-                    <th scope="col" class="num">
-                      Median w
-                    </th>
-                    <th scope="col" class="num">
-                      Mean w
-                    </th>
-                    <th scope="col" class="num">
-                      Score
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {analytics.sampling.longevity.bySoapLine.length === 0 ? (
-                    <tr>
-                      <td colspan="7" class="growth-muted">
-                        No soap-line longevity feedback yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    analytics.sampling.longevity.bySoapLine.map((bucket) => (
-                      <tr>
-                        <td>{bucket.groupKey}</td>
-                        <td class="num">{bucket.count}</td>
-                        <td class="num">{bucket.medianDaysLasted}</td>
-                        <td class="num">{bucket.meanDaysLasted}</td>
-                        <td class="num">{bucket.medianWashesLasted}</td>
-                        <td class="num">{bucket.meanWashesLasted}</td>
-                        <td class="num">
-                          {formatScore(bucket.meanOverallScore)}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </article>
-
+        <section aria-label="Soap bar longevity by product">
           <article
             class="inventory-page-card"
             aria-labelledby="growth-longevity-product-heading"
           >
             <header class="inventory-card-heading">
               <div>
-                <p class="admin-eyebrow">Scent-Level Performance</p>
+                <p class="admin-eyebrow">Product Performance</p>
                 <h2 id="growth-longevity-product-heading">
                   By Product &amp; Scent
                 </h2>
@@ -797,6 +727,23 @@ const formatBps = (bps: number) => {
                     value={String(analytics.settings.pointsForFreeBar)}
                   />
                   <small>Default: 500 pts (5 honeycomb cells).</small>
+                </label>
+
+                <label class="growth-field">
+                  <span>Signup bonus points</span>
+                  <input
+                    type="number"
+                    inputmode="numeric"
+                    name="signupBonusPoints"
+                    min="0"
+                    max="10000"
+                    step="1"
+                    required
+                    value={String(analytics.settings.signupBonusPoints ?? 50)}
+                  />
+                  <small>
+                    One-time welcome bonus for creating a verified account.
+                  </small>
                 </label>
 
                 <label class="growth-field">

@@ -18,7 +18,6 @@ let pool: Pool;
 let schema: string;
 
 const growthTables = [
-  "product_lines",
   "customer_accounts",
   "sample_distributions",
   "sample_feedback",
@@ -83,12 +82,9 @@ async function baseFixture() {
   const customerTwoId = randomUUID();
 
   await pool.query(`
-    INSERT INTO product_lines(line_key,slug,title,base_summary,base_description,category,base_recipe_template,display_order,active,published)
-      VALUES ('the-true-soap','the-true-soap','The True Soap','Distilled water & beeswax base','Flagship line','soap','{"yieldBarsPerLoaf":10,"ingredients":[]}'::jsonb,1,true,true);
-    INSERT INTO products(product_key,slug,title,summary,category,image_key,kind,published,line_key,scent_label,merchandising)
+    INSERT INTO products(product_key,slug,title,summary,category,image_key,kind,published,merchandising)
       VALUES (
         'the-true-soap','the-true-soap','The True Soap','Flagship bar','soap','soap','active',true,
-        'the-true-soap','Vanilla & Tonka Bean',
         '{"badge":"The Original Bar","hook":"Warm vanilla and tonka bean with beeswax.","story":"Small-batch beeswax soap.","notes":["Warm Vanilla","Toasted Tonka Bean","Local Beeswax"],"scores":[82,94,92]}'::jsonb
       );
     INSERT INTO product_variants(variant_key,product_key,sku,label,price_minor)
@@ -294,15 +290,9 @@ test("013 installs the growth schema cleanly, preserves checksums and legacy mov
   }
 });
 
-test("product_lines, products merchandising, customer_accounts, growth_settings, and admin_operations enforce domain constraints", async () => {
+test("products merchandising, customer_accounts, growth_settings, and admin_operations enforce domain constraints", async () => {
   await migrateDatabase(pool);
   const { customerOneId } = await baseFixture();
-
-  // ON DELETE RESTRICT keeps referenced product_lines intact.
-  await assert.rejects(
-    pool.query("DELETE FROM product_lines WHERE line_key='the-true-soap'"),
-    { code: "23503" },
-  );
 
   // Partial merchandising without scores is valid.
   await pool.query(
@@ -310,17 +300,8 @@ test("product_lines, products merchandising, customer_accounts, growth_settings,
      WHERE product_key='the-true-soap'`,
   );
 
-  // Invalid product_lines & products columns.
+  // Invalid products merchandising columns.
   for (const sql of [
-    "INSERT INTO product_lines(line_key,slug,title) VALUES ('BadKey','bad-key','Bad')",
-    "INSERT INTO product_lines(line_key,slug,title) VALUES ('bad-slug','BadSlug','Bad')",
-    "INSERT INTO product_lines(line_key,slug,title) VALUES ('blank-title','blank-title','   ')",
-    "INSERT INTO product_lines(line_key,slug,title,category) VALUES ('bad-cat','bad-cat','Bad','lotion')",
-    "INSERT INTO product_lines(line_key,slug,title,display_order) VALUES ('neg-ord','neg-ord','Bad',-1)",
-    "INSERT INTO product_lines(line_key,slug,title,revision) VALUES ('zero-rev','zero-rev','Bad',0)",
-    "INSERT INTO product_lines(line_key,slug,title,base_recipe_template) VALUES ('bad-tpl','bad-tpl','Bad','[]'::jsonb)",
-    "UPDATE products SET scent_label='   ' WHERE product_key='the-true-soap'",
-    `UPDATE products SET scent_label='${"x".repeat(121)}' WHERE product_key='the-true-soap'`,
     "UPDATE products SET merchandising='[]'::jsonb WHERE product_key='the-true-soap'",
     "UPDATE products SET merchandising='{\"unknown\":1}'::jsonb WHERE product_key='the-true-soap'",
     "UPDATE products SET merchandising='{\"badge\":\"   \"}'::jsonb WHERE product_key='the-true-soap'",
@@ -414,9 +395,6 @@ test("product_lines, products merchandising, customer_accounts, growth_settings,
     "pickup",
     "order_release",
     "record_stand_sale",
-    "line_create",
-    "line_update",
-    "line_delete",
     "sample_distribute",
     "promotion_create",
     "promotion_update",
@@ -450,8 +428,8 @@ test("promotions, vouchers, referrals, samples, feedback, loyalty ledger, moveme
   await pool.query(`
     INSERT INTO promotions(promo_key,code,title,kind,percent_bps,eligible_category,first_order_only,max_redemptions)
       VALUES ('first-25','FIRST25','25% Off First Bar','percent_off',2500,'soap',true,100);
-    INSERT INTO promotions(promo_key,code,title,kind,amount_minor,eligible_line_key)
-      VALUES ('save-3','SAVE3','Save $3','fixed_off',300,'the-true-soap');
+    INSERT INTO promotions(promo_key,code,title,kind,amount_minor,eligible_category)
+      VALUES ('save-3','SAVE3','Save $3','fixed_off',300,'soap');
     INSERT INTO promotions(promo_key,code,title,kind,bundle_qty,bundle_price_minor,eligible_category)
       VALUES ('three-for-25',NULL,'3 Bars for $25','bundle_fixed_price',3,2500,'soap');
   `);
@@ -892,11 +870,11 @@ test("checkAdminDatabaseAccess enforces exact 013 least-privilege grants and rej
       ["SELECT", "admin_memberships,team_tasks"],
       [
         "SELECT,INSERT,UPDATE",
-        "admin_sessions,inventory_locations,orders,pickup_sites,pickup_bookings,pickup_help_requests,supply_items,production_batches,customer_accounts,promotions,reward_vouchers,referral_attributions",
+        "admin_sessions,inventory_locations,orders,pickup_sites,pickup_bookings,pickup_help_requests,supply_items,production_batches,customer_accounts,customer_sessions,promotions,reward_vouchers,referral_attributions",
       ],
       [
         "SELECT,INSERT,UPDATE,DELETE",
-        "products,product_variants,inventory_levels,product_recipes,recipe_ingredients,product_lines",
+        "products,product_variants,inventory_levels,product_recipes,recipe_ingredients",
       ],
       [
         "SELECT,INSERT",
@@ -916,7 +894,6 @@ test("checkAdminDatabaseAccess enforces exact 013 least-privilege grants and rej
 
     // Revoking any required privilege on any 013 table must fail closed.
     for (const [privilege, table] of [
-      ["DELETE", "product_lines"],
       ["UPDATE", "growth_settings"],
       ["INSERT", "sample_distributions"],
       ["INSERT", "sample_feedback"],
@@ -950,11 +927,6 @@ test("checkAdminDatabaseAccess enforces exact 013 least-privilege grants and rej
       ["DELETE", "promotions"],
       ["DELETE", "reward_vouchers"],
       ["DELETE", "referral_attributions"],
-      ["TRUNCATE", "product_lines"],
-      ["REFERENCES(line_key)", "product_lines"],
-      ["TRIGGER", "product_lines"],
-      ["SELECT WITH GRANT OPTION", "product_lines"],
-      ["UPDATE(title) WITH GRANT OPTION", "product_lines"],
       ["UPDATE(points_balance) WITH GRANT OPTION", "customer_accounts"],
     ] as const) {
       const [base] = privilege.split(" WITH GRANT OPTION");
@@ -985,7 +957,7 @@ test("checkAdminDatabaseAccess enforces exact 013 least-privilege grants and rej
         DROP TABLE IF EXISTS
           public.loyalty_ledger,public.referral_attributions,public.reward_vouchers,
           public.promotions,public.sample_feedback,public.sample_distributions,
-          public.customer_accounts,public.growth_settings,public.product_lines,
+          public.customer_sessions,public.customer_accounts,public.growth_settings,
           public.stand_sale_lines,public.stand_sales,public.production_batch_releases,
           public.production_batch_consumptions,public.production_batch_outputs,public.production_batches,
           public.recipe_ingredients,public.product_recipes,public.supply_movements,public.supply_items,

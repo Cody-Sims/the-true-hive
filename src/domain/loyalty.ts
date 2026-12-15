@@ -9,6 +9,7 @@ export class LoyaltyInputError extends Error {
 export interface LoyaltyPolicy {
   readonly pointsPerBar: number;
   readonly pointsForFreeBar: number;
+  readonly signupBonusPoints?: number;
   readonly feedbackBonusPoints: number;
   readonly honeycombCells: number;
 }
@@ -16,6 +17,7 @@ export interface LoyaltyPolicy {
 export const DEFAULT_LOYALTY_POLICY: LoyaltyPolicy = Object.freeze({
   pointsPerBar: 100,
   pointsForFreeBar: 500,
+  signupBonusPoints: 50,
   feedbackBonusPoints: 50,
   honeycombCells: 5,
 });

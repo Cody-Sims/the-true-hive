@@ -42,8 +42,6 @@ export function setupWorkbench(form: HTMLFormElement) {
   let baseline = workbenchFingerprint(form);
   form.dataset.workbenchBaseline = baseline;
   const EXTRA_BASELINE_NAMES = [
-    "lineKey",
-    "scentLabel",
     "stripeTaxCode",
     "taxBehavior",
     "merchandisingBadge",

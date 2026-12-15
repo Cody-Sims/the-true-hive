@@ -48,7 +48,6 @@ export interface AdminPromotion {
   bundleQty: number | null;
   bundlePriceMinor: number | null;
   eligibleCategory: "soap" | "honey" | "candles" | "gifts" | null;
-  eligibleLineKey: string | null;
   maxDiscountMinor: number | null;
   firstOrderOnly: boolean;
   maxRedemptions: number | null;
@@ -92,7 +91,6 @@ interface PromotionRow extends QueryResultRow {
   bundle_qty: number | null;
   bundle_price_minor: number | null;
   eligible_category: "soap" | "honey" | "candles" | "gifts" | null;
-  eligible_line_key: string | null;
   max_discount_minor: number | null;
   first_order_only: boolean;
   max_redemptions: number | null;
@@ -137,7 +135,6 @@ interface VariantQuoteRow extends QueryResultRow {
   variant_key: string;
   product_key: string;
   category: string;
-  line_key: string | null;
   label: string;
   price_minor: number;
   recipe_bar_equivalent: string | number | null;
@@ -246,7 +243,6 @@ function mapAdminPromotion(row: PromotionRow): AdminPromotion {
     bundleQty: row.bundle_qty,
     bundlePriceMinor: row.bundle_price_minor,
     eligibleCategory: row.eligible_category,
-    eligibleLineKey: row.eligible_line_key,
     maxDiscountMinor: row.max_discount_minor,
     firstOrderOnly: row.first_order_only,
     maxRedemptions: row.max_redemptions,
@@ -273,7 +269,6 @@ function mapPromotionRule(row: PromotionRow): PromotionRule {
     bundleQty: row.bundle_qty,
     bundlePriceMinor: row.bundle_price_minor,
     eligibleCategory: row.eligible_category,
-    eligibleLineKey: row.eligible_line_key,
     firstOrderOnly: row.first_order_only,
     maxRedemptions: row.max_redemptions,
     redemptionCount: row.redemption_count,
@@ -389,7 +384,7 @@ export async function evaluateCheckoutQuoteWithClient(
   const promotionRows = (
     await client.query<PromotionRow>(
       `SELECT promo_key, code, title, kind, percent_bps, amount_minor,
-              bundle_qty, bundle_price_minor, eligible_category, eligible_line_key,
+              bundle_qty, bundle_price_minor, eligible_category,
               max_discount_minor, first_order_only, max_redemptions, redemption_count,
               starts_at, ends_at, active, revision, created_at, updated_at
        FROM promotions
@@ -578,7 +573,7 @@ export async function quoteCartFromDatabase(
     const keys = normalizedLines.map((line) => line.variantKey);
     const rows = (
       await client.query<VariantQuoteRow>(
-        `SELECT v.variant_key, v.product_key, p.category, p.line_key,
+        `SELECT v.variant_key, v.product_key, p.category,
                 v.label, v.price_minor, v.recipe_bar_equivalent
          FROM product_variants v
          JOIN products p ON p.product_key = v.product_key
@@ -609,7 +604,6 @@ export async function quoteCartFromDatabase(
         variantKey: row.variant_key,
         productKey: row.product_key,
         category: row.category,
-        lineKey: row.line_key,
         label: row.label,
         quantity: line.quantity,
         priceMinor: row.price_minor,
@@ -650,7 +644,6 @@ interface NormalizedPromotionPayload {
   bundleQty: number | null;
   bundlePriceMinor: number | null;
   eligibleCategory: "soap" | "honey" | "candles" | "gifts" | null;
-  eligibleLineKey: string | null;
   maxDiscountMinor: number | null;
   firstOrderOnly: boolean;
   maxRedemptions: number | null;
@@ -670,7 +663,6 @@ const CREATE_PROMOTION_FIELDS = new Set([
   "bundleQty",
   "bundlePriceMinor",
   "eligibleCategory",
-  "eligibleLineKey",
   "maxDiscountMinor",
   "firstOrderOnly",
   "maxRedemptions",
@@ -690,7 +682,6 @@ const UPDATE_PROMOTION_FIELDS = new Set([
   "bundleQty",
   "bundlePriceMinor",
   "eligibleCategory",
-  "eligibleLineKey",
   "maxDiscountMinor",
   "firstOrderOnly",
   "maxRedemptions",
@@ -921,24 +912,6 @@ function validatePromotionFields(
     ] as AdminPromotion["eligibleCategory"];
   }
 
-  let eligibleLineKey: string | null = null;
-  if (
-    raw["eligibleLineKey"] !== undefined &&
-    raw["eligibleLineKey"] !== null &&
-    raw["eligibleLineKey"] !== ""
-  ) {
-    try {
-      eligibleLineKey = key(raw["eligibleLineKey"]);
-    } catch {
-      throw new AdminError(
-        400,
-        "INVALID_INPUT",
-        "Eligible line key must be a valid record key.",
-        { eligibleLineKey: "Use a valid line key." },
-      );
-    }
-  }
-
   const maxDiscountMinor = optionalBoundedInt(
     raw["maxDiscountMinor"],
     "maxDiscountMinor",
@@ -994,7 +967,6 @@ function validatePromotionFields(
     bundleQty,
     bundlePriceMinor,
     eligibleCategory,
-    eligibleLineKey,
     maxDiscountMinor,
     firstOrderOnly,
     maxRedemptions,
@@ -1014,7 +986,7 @@ export async function listAdminPromotions(
   try {
     const result = await pool.query<PromotionRow>(
       `SELECT promo_key, code, title, kind, percent_bps, amount_minor,
-              bundle_qty, bundle_price_minor, eligible_category, eligible_line_key,
+              bundle_qty, bundle_price_minor, eligible_category,
               max_discount_minor, first_order_only, max_redemptions, redemption_count,
               starts_at, ends_at, active, revision, created_at, updated_at
        FROM promotions
@@ -1044,7 +1016,7 @@ export async function getAdminPromotion(
   try {
     const result = await pool.query<PromotionRow>(
       `SELECT promo_key, code, title, kind, percent_bps, amount_minor,
-              bundle_qty, bundle_price_minor, eligible_category, eligible_line_key,
+              bundle_qty, bundle_price_minor, eligible_category,
               max_discount_minor, first_order_only, max_redemptions, redemption_count,
               starts_at, ends_at, active, revision, created_at, updated_at
        FROM promotions
@@ -1135,30 +1107,15 @@ export async function createAdminPromotion(
       return { promotion: recorded.result.promotion, replayed: true };
     }
 
-    if (normalized.eligibleLineKey) {
-      const line = await client.query(
-        "SELECT 1 FROM product_lines WHERE line_key = $1",
-        [normalized.eligibleLineKey],
-      );
-      if (!line.rowCount) {
-        throw new AdminError(
-          400,
-          "INVALID_INPUT",
-          "The selected eligible soap line does not exist.",
-          { eligibleLineKey: "Choose an existing soap line." },
-        );
-      }
-    }
-
     const inserted = (
       await client.query<PromotionRow>(
         `INSERT INTO promotions (
            promo_key, code, title, kind, percent_bps, amount_minor,
-           bundle_qty, bundle_price_minor, eligible_category, eligible_line_key,
+           bundle_qty, bundle_price_minor, eligible_category,
            max_discount_minor, first_order_only, max_redemptions,
            starts_at, ends_at, active
          )
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
          RETURNING *`,
         [
           normalized.promoKey,
@@ -1170,7 +1127,6 @@ export async function createAdminPromotion(
           normalized.bundleQty,
           normalized.bundlePriceMinor,
           normalized.eligibleCategory,
-          normalized.eligibleLineKey,
           normalized.maxDiscountMinor,
           normalized.firstOrderOnly,
           normalized.maxRedemptions,
@@ -1353,9 +1309,6 @@ export async function updateAdminPromotion(
       eligibleCategory: Object.hasOwn(patch, "eligibleCategory")
         ? patch["eligibleCategory"]
         : before.eligibleCategory,
-      eligibleLineKey: Object.hasOwn(patch, "eligibleLineKey")
-        ? patch["eligibleLineKey"]
-        : before.eligibleLineKey,
       maxDiscountMinor: Object.hasOwn(patch, "maxDiscountMinor")
         ? patch["maxDiscountMinor"]
         : before.maxDiscountMinor,
@@ -1383,20 +1336,6 @@ export async function updateAdminPromotion(
         "Max redemptions cannot be lower than existing redemptions.",
       );
     }
-    if (normalized.eligibleLineKey) {
-      const line = await client.query(
-        "SELECT 1 FROM product_lines WHERE line_key = $1",
-        [normalized.eligibleLineKey],
-      );
-      if (!line.rowCount) {
-        throw new AdminError(
-          400,
-          "INVALID_INPUT",
-          "The selected eligible soap line does not exist.",
-          { eligibleLineKey: "Choose an existing soap line." },
-        );
-      }
-    }
 
     const updated = (
       await client.query<PromotionRow>(
@@ -1409,13 +1348,12 @@ export async function updateAdminPromotion(
              bundle_qty = $7,
              bundle_price_minor = $8,
              eligible_category = $9,
-             eligible_line_key = $10,
-             max_discount_minor = $11,
-             first_order_only = $12,
-             max_redemptions = $13,
-             starts_at = $14,
-             ends_at = $15,
-             active = $16,
+             max_discount_minor = $10,
+             first_order_only = $11,
+             max_redemptions = $12,
+             starts_at = $13,
+             ends_at = $14,
+             active = $15,
              revision = revision + 1,
              updated_at = CURRENT_TIMESTAMP
          WHERE promo_key = $1
@@ -1430,7 +1368,6 @@ export async function updateAdminPromotion(
           normalized.bundleQty,
           normalized.bundlePriceMinor,
           normalized.eligibleCategory,
-          normalized.eligibleLineKey,
           normalized.maxDiscountMinor,
           normalized.firstOrderOnly,
           normalized.maxRedemptions,

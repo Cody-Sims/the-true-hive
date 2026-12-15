@@ -2,7 +2,7 @@
 
 Date: 2026-12-14  
 Baseline: Golden Apothecary (`src/styles/golden.css`, `origin/main` `81d83d3`) & 8-link Private Studio (`InventoryNavbar.astro`)  
-Status: **design specification — interactive Private Studio prototype (`prototypes/growth-engine/`) precedes production Astro wiring**
+Status: **implemented (Soap Lines `#86` retired per owner decision — existing Golden Apothecary storefront UI preserved with an icon-only OS-default theme toggle, responsive viewport-fitting product cards, full-bleed hero glow, and cart promotions/payments enabled)**
 
 Related planning documents:
 - [Growth Engine Architecture & Data Model](24-growth-loyalty-referrals-architecture.md)

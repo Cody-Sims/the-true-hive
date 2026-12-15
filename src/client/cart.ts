@@ -365,9 +365,12 @@ function render() {
       heading.append(link);
     } else heading.textContent = "Unavailable product";
     item.append(heading);
-    item.append(
-      text("p", line.variant?.label ?? `Saved variant: ${line.variantKey}`),
-    );
+    const variantDisplay = line.variant
+      ? line.variant.scent
+        ? `${line.variant.scent} · ${line.variant.label}`
+        : line.variant.label
+      : `Saved variant: ${line.variantKey}`;
+    item.append(text("p", variantDisplay));
     item.append(
       text(
         "p",
@@ -393,7 +396,7 @@ function render() {
     input.disabled = busy;
     input.setAttribute(
       "aria-label",
-      `Quantity for ${line.product?.title ?? line.variantKey} ${line.variant?.label ?? ""}`,
+      `Quantity for ${line.product?.title ?? line.variantKey} ${line.variant ? (line.variant.scent ? `${line.variant.scent} ${line.variant.label}` : line.variant.label) : ""}`,
     );
     label.append(input);
     const update = document.createElement("button");
@@ -427,7 +430,7 @@ function render() {
     remove.textContent = "Remove";
     remove.setAttribute(
       "aria-label",
-      `Remove ${line.product?.title ?? line.variantKey} ${line.variant?.label ?? ""}`,
+      `Remove ${line.product?.title ?? line.variantKey} ${line.variant ? (line.variant.scent ? `${line.variant.scent} ${line.variant.label}` : line.variant.label) : ""}`,
     );
     remove.disabled = busy;
     remove.addEventListener("click", () => {
@@ -708,6 +711,55 @@ retry?.addEventListener("click", () => {
 for (const form of document.querySelectorAll<HTMLFormElement>(
   "[data-add-to-cart]",
 )) {
+  const scentPicker = form.querySelector<HTMLElement>("[data-scent-picker]");
+  if (scentPicker) {
+    scentPicker.addEventListener("click", (event) => {
+      const button =
+        event.target instanceof Element
+          ? event.target.closest<HTMLButtonElement>("[data-scent-choice]")
+          : null;
+      if (
+        !button ||
+        button.disabled ||
+        form.getAttribute("aria-busy") === "true"
+      )
+        return;
+      const chosenScent = button.dataset["scentChoice"] ?? "";
+      const currentChecked = form.querySelector<HTMLInputElement>(
+        'input[type="radio"][name="variantKey"]:checked',
+      );
+      const preferredFormat = currentChecked?.dataset["variantFormat"] ?? "";
+      for (const pill of scentPicker.querySelectorAll<HTMLButtonElement>(
+        "[data-scent-choice]",
+      )) {
+        pill.setAttribute(
+          "aria-pressed",
+          String(pill.dataset["scentChoice"] === chosenScent),
+        );
+      }
+      const matchingRadios: HTMLInputElement[] = [];
+      for (const option of form.querySelectorAll<HTMLLabelElement>(
+        "label[data-option-scent]",
+      )) {
+        const matches = (option.dataset["optionScent"] ?? "") === chosenScent;
+        option.hidden = !matches;
+        if (matches) {
+          const input = option.querySelector<HTMLInputElement>(
+            'input[type="radio"][name="variantKey"]',
+          );
+          if (input && !input.disabled) matchingRadios.push(input);
+        }
+      }
+      const nextRadio =
+        matchingRadios.find(
+          (input) => input.dataset["variantFormat"] === preferredFormat,
+        ) ?? matchingRadios[0];
+      if (nextRadio) {
+        nextRadio.checked = true;
+        nextRadio.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+  }
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!form.reportValidity() || form.getAttribute("aria-busy") === "true")

@@ -72,15 +72,12 @@ beforeEach(async () => {
   await operator.query(
     `GRANT SELECT,INSERT ON supply_movements,production_batch_outputs,production_batch_consumptions,production_batch_releases,stand_sales,stand_sale_lines TO "${role}"`,
   );
-  await operator.query(
-    `GRANT SELECT,INSERT,UPDATE,DELETE ON product_lines TO "${role}"`,
-  );
   await operator.query(`GRANT SELECT,UPDATE ON growth_settings TO "${role}"`);
   await operator.query(
     `GRANT SELECT,INSERT ON sample_distributions,sample_feedback,loyalty_ledger TO "${role}"`,
   );
   await operator.query(
-    `GRANT SELECT,INSERT,UPDATE ON customer_accounts,promotions,reward_vouchers,referral_attributions TO "${role}"`,
+    `GRANT SELECT,INSERT,UPDATE ON customer_accounts,customer_sessions,promotions,reward_vouchers,referral_attributions TO "${role}"`,
   );
   runtime = new Pool({ ...options, max: 1 });
   await runtime.query(`SET ROLE "${role}"`);
@@ -94,7 +91,7 @@ afterEach(async () => {
     await operator.query(`
       DROP TABLE public.loyalty_ledger,public.referral_attributions,public.reward_vouchers,
         public.promotions,public.sample_feedback,public.sample_distributions,
-        public.customer_accounts,public.growth_settings,public.product_lines,
+        public.customer_sessions,public.customer_accounts,public.growth_settings,
         public.stand_sale_lines,public.stand_sales,public.production_batch_releases,
         public.production_batch_consumptions,public.production_batch_outputs,public.production_batches,
         public.recipe_ingredients,public.product_recipes,public.supply_movements,public.supply_items,

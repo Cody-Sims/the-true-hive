@@ -143,12 +143,6 @@ function serialize(form: HTMLFormElement, action: string): Payload {
         ...(data.has("taxBehavior")
           ? { taxBehavior: text(data, "taxBehavior") || null }
           : {}),
-        ...(data.has("lineKey")
-          ? { lineKey: text(data, "lineKey") || null }
-          : {}),
-        ...(data.has("scentLabel")
-          ? { scentLabel: text(data, "scentLabel") || null }
-          : {}),
         ...(data.has("merchandisingBadge") ||
         data.has("merchandisingHook") ||
         data.has("merchandisingStory") ||
@@ -167,10 +161,17 @@ function serialize(form: HTMLFormElement, action: string): Payload {
             row.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value ?? ""
           ).trim();
         const price = value("priceMinor");
+        const scentInput =
+          row.querySelector<HTMLInputElement>('[name="scent"]');
+        const scentValue = scentInput?.value.trim() ?? "";
+        const scentBaseline = scentInput?.defaultValue.trim() ?? "";
         return {
           key: value("variantKey"),
           sku: row.querySelector<HTMLInputElement>('[name="sku"]')?.value ?? "",
           label: value("label"),
+          ...(scentInput && (scentValue || scentBaseline)
+            ? { scent: scentValue || null }
+            : {}),
           priceMinor: price ? integer(price, "Variant price") : null,
           currency: "USD",
           active: row.querySelector<HTMLInputElement>('[name="variantActive"]')!

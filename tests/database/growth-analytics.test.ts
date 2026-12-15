@@ -161,7 +161,6 @@ test("empty database returns truthful null rates (never NaN or fake 0%) and seed
   assert.equal(analytics.sampling.averageSampleUnitCogsMinor, null);
   assert.deepEqual(analytics.sampling.longevity, {
     byWashMethod: [],
-    bySoapLine: [],
     byProduct: [],
     byCureAge: [],
   });
@@ -447,22 +446,17 @@ test("30-day & 60-day retention cohorts count BOTH repeat buyers AND qualified/r
   assert.equal(analytics.retention.retention60Rate, 0.75);
 });
 
-test("sampling analytics computes COGS, verified conversion rate, and median/mean longevity by wash method, soap line, product, and batch cure weeks", async () => {
+test("sampling analytics computes COGS, verified conversion rate, and median/mean longevity by wash method, product, and batch cure weeks", async () => {
   const batch2w = randomUUID();
   const batch5w = randomUUID();
   const batch9w = randomUUID();
 
   await pool.query(`
-    INSERT INTO product_lines (line_key, slug, title, base_summary, category, active, published)
+    INSERT INTO products (product_key, slug, title, summary, category, image_key, kind, published)
     VALUES
-      ('the-true-soap', 'the-true-soap', 'The True Soap', 'Beeswax base', 'soap', true, true),
-      ('coconut-milk', 'coconut-milk', 'Coconut Milk Soap', 'Coconut milk base', 'soap', true, true);
-
-    INSERT INTO products (product_key, slug, title, summary, category, image_key, kind, published, line_key, scent_label)
-    VALUES
-      ('true-vanilla', 'true-vanilla', 'The True Soap', 'Vanilla bar', 'soap', 'soap', 'active', true, 'the-true-soap', 'Vanilla & Tonka'),
-      ('true-mint', 'true-mint', 'The True Soap', 'Mint bar', 'soap', 'soap', 'active', true, 'the-true-soap', 'Peppermint'),
-      ('coco-teawood', 'coco-teawood', 'Coconut Milk Soap', 'Teawood bar', 'soap', 'soap', 'active', true, 'coconut-milk', 'Warm Teawood');
+      ('true-vanilla', 'true-vanilla', 'The True Soap — Vanilla & Tonka', 'Vanilla bar', 'soap', 'soap', 'active', true),
+      ('true-mint', 'true-mint', 'The True Soap — Peppermint', 'Mint bar', 'soap', 'soap', 'active', true),
+      ('coco-teawood', 'coco-teawood', 'Coconut Milk Delight', 'Teawood bar', 'soap', 'soap', 'active', true);
 
     INSERT INTO product_variants (variant_key, product_key, sku, label, price_minor, active)
     VALUES
@@ -583,28 +577,6 @@ test("sampling analytics computes COGS, verified conversion rate, and median/mea
       meanDaysLasted: 28,
       medianWashesLasted: 34,
       meanWashesLasted: 34,
-      meanOverallScore: 8.5,
-    },
-  ]);
-
-  // Soap line buckets
-  assert.deepEqual(analytics.sampling.longevity.bySoapLine, [
-    {
-      groupKey: "Coconut Milk Soap",
-      count: 2,
-      medianDaysLasted: 28,
-      meanDaysLasted: 28,
-      medianWashesLasted: 34,
-      meanWashesLasted: 34,
-      meanOverallScore: 8.5,
-    },
-    {
-      groupKey: "The True Soap",
-      count: 2,
-      medianDaysLasted: 25,
-      meanDaysLasted: 25,
-      medianWashesLasted: 30,
-      meanWashesLasted: 30,
       meanOverallScore: 8.5,
     },
   ]);

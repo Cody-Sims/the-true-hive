@@ -1,24 +1,3 @@
-CREATE TABLE product_lines (
-  line_key text PRIMARY KEY CHECK (line_key ~ '^[a-z0-9][a-z0-9-]{0,79}$'),
-  slug text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9][a-z0-9-]{0,79}$'),
-  title text NOT NULL CHECK (btrim(title) <> '' AND char_length(title) <= 160),
-  base_summary text NOT NULL DEFAULT '' CHECK (char_length(base_summary) <= 500),
-  base_description text NOT NULL DEFAULT '' CHECK (char_length(base_description) <= 4000),
-  category text NOT NULL DEFAULT 'soap' CHECK (category IN ('soap', 'honey', 'candles', 'gifts')),
-  base_recipe_template jsonb CHECK (
-    base_recipe_template IS NULL OR (
-      jsonb_typeof(base_recipe_template) = 'object'
-      AND octet_length(base_recipe_template::text) <= 32768
-    )
-  ),
-  display_order integer NOT NULL DEFAULT 0 CHECK (display_order >= 0),
-  active boolean NOT NULL DEFAULT true,
-  published boolean NOT NULL DEFAULT false,
-  revision integer NOT NULL DEFAULT 1 CHECK (revision >= 1),
-  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
 CREATE FUNCTION valid_product_merchandising(value jsonb) RETURNS boolean
 LANGUAGE sql IMMUTABLE STRICT AS $$
   SELECT CASE
@@ -66,12 +45,13 @@ LANGUAGE sql IMMUTABLE STRICT AS $$
 $$;
 
 ALTER TABLE products
-  ADD COLUMN line_key text REFERENCES product_lines(line_key) ON DELETE RESTRICT,
-  ADD COLUMN scent_label text CHECK (
-    scent_label IS NULL OR (btrim(scent_label) <> '' AND char_length(scent_label) <= 120)
-  ),
   ADD COLUMN merchandising jsonb CHECK (
     merchandising IS NULL OR valid_product_merchandising(merchandising)
+  );
+
+ALTER TABLE product_variants
+  ADD COLUMN scent text CHECK (
+    scent IS NULL OR (btrim(scent) <> '' AND char_length(scent) <= 80)
   );
 
 CREATE TABLE customer_accounts (
@@ -88,12 +68,28 @@ CREATE TABLE customer_accounts (
       btrim(display_first_name) <> '' AND char_length(display_first_name) <= 60
     )
   ),
+  firebase_uid text UNIQUE CHECK (
+    firebase_uid IS NULL OR (
+      btrim(firebase_uid) <> '' AND char_length(firebase_uid) <= 128
+    )
+  ),
   referral_code text NOT NULL UNIQUE CHECK (referral_code ~ '^[A-Z0-9][A-Z0-9-]{3,31}$'),
   is_ambassador boolean NOT NULL DEFAULT false,
   points_balance integer NOT NULL DEFAULT 0 CHECK (points_balance >= 0),
   revision integer NOT NULL DEFAULT 1 CHECK (revision >= 1),
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE customer_sessions (
+  session_hash char(64) PRIMARY KEY CHECK (session_hash ~ '^[0-9a-f]{64}$'),
+  customer_id uuid NOT NULL REFERENCES customer_accounts(customer_id) ON DELETE RESTRICT,
+  firebase_uid text NOT NULL CHECK (
+    btrim(firebase_uid) <> '' AND char_length(firebase_uid) <= 128
+  ),
+  expires_at timestamptz NOT NULL,
+  revoked_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE sample_distributions (
@@ -152,7 +148,6 @@ CREATE TABLE promotions (
   eligible_category text CHECK (
     eligible_category IS NULL OR eligible_category IN ('soap', 'honey', 'candles', 'gifts')
   ),
-  eligible_line_key text REFERENCES product_lines(line_key) ON DELETE RESTRICT,
   max_discount_minor integer CHECK (max_discount_minor IS NULL OR max_discount_minor >= 1),
   first_order_only boolean NOT NULL DEFAULT false,
   max_redemptions integer CHECK (max_redemptions IS NULL OR max_redemptions >= 1),
@@ -278,11 +273,16 @@ CREATE UNIQUE INDEX loyalty_ledger_stand_sale_earn_unique
   ON loyalty_ledger (stand_sale_id)
   WHERE stand_sale_id IS NOT NULL AND entry_type = 'stand_sale_earn';
 
+CREATE UNIQUE INDEX loyalty_ledger_welcome_bonus_unique
+  ON loyalty_ledger (customer_id)
+  WHERE entry_type = 'welcome_bonus';
+
 CREATE TABLE growth_settings (
   id smallint PRIMARY KEY CHECK (id = 1),
   loyalty_enabled boolean NOT NULL DEFAULT false,
   points_per_bar integer NOT NULL DEFAULT 100 CHECK (points_per_bar BETWEEN 1 AND 10000),
   points_for_free_bar integer NOT NULL DEFAULT 500 CHECK (points_for_free_bar BETWEEN 1 AND 100000),
+  signup_bonus_points integer NOT NULL DEFAULT 50 CHECK (signup_bonus_points BETWEEN 0 AND 10000),
   feedback_bonus_points integer NOT NULL DEFAULT 50 CHECK (feedback_bonus_points BETWEEN 0 AND 10000),
   referrals_enabled boolean NOT NULL DEFAULT false,
   referred_discount_bps integer NOT NULL DEFAULT 2500 CHECK (referred_discount_bps BETWEEN 100 AND 5000),
@@ -336,9 +336,9 @@ BEGIN
 END;
 $$;
 
-CREATE INDEX products_line_key_idx ON products(line_key) WHERE line_key IS NOT NULL;
 CREATE INDEX customer_accounts_alias_guard_idx ON customer_accounts(alias_guard_hash);
 CREATE INDEX customer_accounts_ambassadors_idx ON customer_accounts(created_at DESC) WHERE is_ambassador;
+CREATE INDEX customer_sessions_customer_idx ON customer_sessions(customer_id, expires_at DESC);
 CREATE INDEX sample_distributions_variant_created_idx ON sample_distributions(variant_key, created_at DESC);
 CREATE INDEX sample_distributions_batch_idx ON sample_distributions(batch_id) WHERE batch_id IS NOT NULL;
 CREATE INDEX sample_distributions_ambassador_idx ON sample_distributions(ambassador_customer_id, created_at DESC)
@@ -372,10 +372,9 @@ ALTER TABLE admin_operations ADD CONSTRAINT admin_operations_action_check CHECK 
   'book_pickup', 'request_pickup_help', 'revoke_pickup_access',
   'create_supply', 'update_supply', 'archive_supply', 'restore_supply', 'adjust_supply',
   'save_recipe', 'delete_recipe', 'record_batch', 'release_batch_curing', 'record_stand_sale',
-  'line_create', 'line_update', 'line_delete',
   'sample_distribute', 'promotion_create', 'promotion_update',
   'ambassador_create', 'ambassador_update', 'growth_settings_update', 'loyalty_adjust'
 ));
 
-REVOKE ALL ON product_lines, customer_accounts, sample_distributions, sample_feedback,
+REVOKE ALL ON customer_accounts, customer_sessions, sample_distributions, sample_feedback,
   promotions, reward_vouchers, referral_attributions, loyalty_ledger, growth_settings FROM PUBLIC;

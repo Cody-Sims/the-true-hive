@@ -241,35 +241,14 @@ test("concept availability is not a physical count and unknown products remain m
   );
 });
 
-test("public catalog maps published product_lines, scentLabel, and merchandising while never leaking base_recipe_template", async () => {
+test("public catalog maps merchandising safely while dropping unexpected fields", async () => {
   const config = readConfig({ CATALOG_SOURCE: "database" });
-  const sqlSeen: string[] = [];
   const pool = {
-    async query(sql: string) {
-      sqlSeen.push(sql);
-      if (sql.includes("FROM product_lines")) {
-        return {
-          rows: [
-            {
-              key: "the-true-soap",
-              slug: "the-true-soap",
-              title: "The True Soap",
-              baseSummary: "Distilled water & local beeswax base",
-              baseDescription: "Flagship base.",
-              category: "soap",
-              displayOrder: 1,
-              baseRecipeTemplate: { yieldBarsPerLoaf: 10, secret: "private" },
-              base_recipe_template: { yieldBarsPerLoaf: 10, secret: "private" },
-            },
-          ],
-        };
-      }
+    async query() {
       return {
         rows: [
           {
             ...databaseProduct,
-            lineKey: "the-true-soap",
-            scentLabel: "Vanilla & Tonka",
             merchandising: {
               badge: "The Original Bar",
               hook: "Warm vanilla and tonka bean.",
@@ -285,31 +264,9 @@ test("public catalog maps published product_lines, scentLabel, and merchandising
   } as unknown as Pool;
 
   const catalog = await getCatalog(config, pool);
-  assert.equal(
-    sqlSeen.some((sql) => sql.includes("base_recipe_template")),
-    false,
-    "public SQL must never query base_recipe_template",
-  );
   const serialized = JSON.stringify(catalog);
-  assert.equal(serialized.includes("base_recipe_template"), false);
-  assert.equal(serialized.includes("baseRecipeTemplate"), false);
   assert.equal(serialized.includes("unexpectedPrivate"), false);
-  assert.deepEqual((catalog as { lines?: unknown }).lines, [
-    {
-      key: "the-true-soap",
-      slug: "the-true-soap",
-      title: "The True Soap",
-      baseSummary: "Distilled water & local beeswax base",
-      baseDescription: "Flagship base.",
-      category: "soap",
-      displayOrder: 1,
-    },
-  ]);
   const entry = catalog.products[0] as unknown as Record<string, unknown>;
-  assert.equal(entry["lineKey"], "the-true-soap");
-  assert.equal(entry["lineSlug"], "the-true-soap");
-  assert.equal(entry["lineTitle"], "The True Soap");
-  assert.equal(entry["scentLabel"], "Vanilla & Tonka");
   assert.deepEqual(entry["merchandising"], {
     badge: "The Original Bar",
     hook: "Warm vanilla and tonka bean.",
@@ -317,42 +274,4 @@ test("public catalog maps published product_lines, scentLabel, and merchandising
     notes: ["Warm Vanilla", "Local Beeswax"],
     scores: [82, 94, 92],
   });
-});
-
-test("public catalog tolerates a read role lacking SELECT on product_lines (42501) without breaking product reads", async () => {
-  const config = readConfig({ CATALOG_SOURCE: "database" });
-  const pool = {
-    async query(sql: string) {
-      if (sql.includes("FROM product_lines")) {
-        throw Object.assign(
-          new Error("permission denied for table product_lines"),
-          {
-            code: "42501",
-          },
-        );
-      }
-      return {
-        rows: [
-          {
-            ...databaseProduct,
-            lineKey: "the-true-soap",
-            scentLabel: "Vanilla & Tonka",
-            merchandising: { badge: "The Original Bar" },
-          },
-        ],
-      };
-    },
-  } as unknown as Pool;
-
-  const catalog = await getCatalog(config, pool);
-  assert.equal(catalog.products.length, 1);
-  assert.equal("lines" in catalog, false);
-  assert.equal(
-    (catalog.products[0] as unknown as Record<string, unknown>)["scentLabel"],
-    "Vanilla & Tonka",
-  );
-  assert.equal(
-    "lineSlug" in (catalog.products[0] as unknown as Record<string, unknown>),
-    false,
-  );
 });

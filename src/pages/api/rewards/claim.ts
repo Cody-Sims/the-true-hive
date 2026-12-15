@@ -9,6 +9,11 @@ import {
   claimFreeBarVoucher,
   type ClaimFreeBarVoucherResult,
 } from "../../../server/growth/loyalty.ts";
+import {
+  MemberAuthError,
+  requireMemberMutation,
+  type MemberSession,
+} from "../../../server/auth/member.ts";
 import { createCheckoutAttemptLimiter } from "../checkout.ts";
 
 const CLAIM_JSON_LIMIT = 1024;
@@ -19,8 +24,10 @@ export interface RewardsClaimDependencies {
   getOrigin(): string;
   allowAttempt(): boolean;
   readJsonBody(request: Request, maxBytes: number): Promise<unknown>;
+  requireMember?(request: Request, siteOrigin: string): Promise<MemberSession>;
   claim(input: {
-    buyerHash: string;
+    buyerHash?: string | undefined;
+    customerId?: string | undefined;
     operationId: string;
     siteOrigin: string;
   }): Promise<ClaimFreeBarVoucherResult>;
@@ -78,7 +85,14 @@ export function createRewardsClaimHandler(
   return async (request: Request): Promise<Response> => {
     try {
       const siteOrigin = dependencies.getOrigin();
-      const buyer = requireBuyerMutation(request, siteOrigin);
+      let member: MemberSession | null = null;
+      let buyerHash: string | undefined;
+      if (dependencies.requireMember && request.headers.has("X-Member-CSRF")) {
+        member = await dependencies.requireMember(request, siteOrigin);
+      } else {
+        const buyer = requireBuyerMutation(request, siteOrigin);
+        buyerHash = buyer.hash;
+      }
 
       if (!dependencies.allowAttempt()) {
         return claimJson(
@@ -111,7 +125,7 @@ export function createRewardsClaimHandler(
       );
       const operationId = parseClaimOperationId(rawBody);
       const result = await dependencies.claim({
-        buyerHash: buyer.hash,
+        ...(member ? { customerId: member.customerId } : { buyerHash }),
         operationId,
         siteOrigin,
       });
@@ -134,7 +148,7 @@ export function createRewardsClaimHandler(
           error.status,
         );
       }
-      if (error instanceof PickupError) {
+      if (error instanceof PickupError || error instanceof MemberAuthError) {
         return claimJson(
           { error: { code: error.code, message: error.message } },
           error.status,
@@ -170,6 +184,8 @@ const handler = createRewardsClaimHandler({
   getOrigin: () => readConfig().siteOrigin,
   allowAttempt: createCheckoutAttemptLimiter(Date.now, 30),
   readJsonBody,
+  requireMember: (request, siteOrigin) =>
+    requireMemberMutation(getAdminPool(), request, siteOrigin),
   claim: (input) => claimFreeBarVoucher(getAdminPool(), input),
 });
 

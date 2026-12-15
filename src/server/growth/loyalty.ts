@@ -247,12 +247,13 @@ async function readLoyaltySettings(
       loyalty_enabled: boolean;
       points_per_bar: number;
       points_for_free_bar: number;
+      signup_bonus_points: number;
       feedback_bonus_points: number;
       free_bar_max_value_minor: number;
       referred_discount_bps: number;
     }>(
       `SELECT loyalty_enabled, points_per_bar, points_for_free_bar,
-              feedback_bonus_points, free_bar_max_value_minor, referred_discount_bps
+              signup_bonus_points, feedback_bonus_points, free_bar_max_value_minor, referred_discount_bps
        FROM growth_settings
        WHERE id = 1`,
     )
@@ -272,6 +273,7 @@ async function readLoyaltySettings(
     policy: {
       pointsPerBar: Number(row.points_per_bar),
       pointsForFreeBar: Number(row.points_for_free_bar),
+      signupBonusPoints: Number(row.signup_bonus_points ?? 50),
       feedbackBonusPoints: Number(row.feedback_bonus_points),
       honeycombCells: DEFAULT_LOYALTY_POLICY.honeycombCells,
     },
@@ -1067,6 +1069,140 @@ export async function clawbackOrderLoyaltyPoints(
   }
 }
 
+async function buildCustomerRewardsSummary(
+  client: PoolClient,
+  customer: CustomerRow | null,
+  settings: GrowthLoyaltySettings,
+  cleanOrigin: string,
+  now: number,
+): Promise<BuyerRewardsSummary> {
+  if (!customer) {
+    return {
+      enrolled: false,
+      loyaltyEnabled: settings.loyaltyEnabled,
+      pointsBalance: 0,
+      policy: settings.policy,
+      freeBarMaxValueMinor: settings.freeBarMaxValueMinor,
+      progress: computeHoneycombProgress(0, settings.policy),
+      referralCode: null,
+      referralUrl: null,
+      activeVouchers: [],
+      recentLedger: [],
+    };
+  }
+
+  const voucherRows = (
+    await client.query<{
+      voucherId: string;
+      code: string;
+      source: string;
+      kind: "free_bar" | "percent_off";
+      maxValueMinor: number | null;
+      percentBps: number | null;
+      state: string;
+      expiresAt: Date | string | null;
+      createdAt: Date | string;
+    }>(
+      `SELECT voucher_id AS "voucherId", code, source, kind,
+              max_value_minor AS "maxValueMinor", percent_bps AS "percentBps",
+              state, expires_at AS "expiresAt", created_at AS "createdAt"
+       FROM reward_vouchers
+       WHERE customer_id = $1
+         AND state = 'active'
+         AND (expires_at IS NULL OR expires_at > $2)
+       ORDER BY created_at DESC, voucher_id DESC
+       LIMIT 20`,
+      [customer.customer_id, new Date(now)],
+    )
+  ).rows;
+
+  const ledgerRows = (
+    await client.query<{
+      entryId: string;
+      pointsDelta: number;
+      balanceAfter: number;
+      entryType: string;
+      reason: string;
+      createdAt: Date | string;
+    }>(
+      `SELECT entry_id AS "entryId", points_delta AS "pointsDelta",
+              balance_after AS "balanceAfter", entry_type AS "entryType",
+              reason, created_at AS "createdAt"
+       FROM loyalty_ledger
+       WHERE customer_id = $1
+       ORDER BY created_at DESC, entry_id DESC
+       LIMIT 15`,
+      [customer.customer_id],
+    )
+  ).rows;
+
+  const balance = Number(customer.points_balance);
+  return {
+    enrolled: true,
+    loyaltyEnabled: settings.loyaltyEnabled,
+    pointsBalance: balance,
+    policy: settings.policy,
+    freeBarMaxValueMinor: settings.freeBarMaxValueMinor,
+    progress: computeHoneycombProgress(balance, settings.policy),
+    referralCode: customer.referral_code,
+    referralUrl: `${cleanOrigin}/r/${customer.referral_code}`,
+    activeVouchers: voucherRows.map((row) => ({
+      voucherId: row.voucherId,
+      code: row.code,
+      source: row.source,
+      kind: row.kind,
+      maxValueMinor: row.maxValueMinor,
+      percentBps: row.percentBps,
+      state: row.state,
+      expiresAt: row.expiresAt ? isoString(row.expiresAt) : null,
+      createdAt: isoString(row.createdAt),
+    })),
+    recentLedger: ledgerRows.map((row) => ({
+      entryId: row.entryId,
+      pointsDelta: Number(row.pointsDelta),
+      balanceAfter: Number(row.balanceAfter),
+      entryType: row.entryType,
+      reason: row.reason,
+      createdAt: isoString(row.createdAt),
+    })),
+  };
+}
+
+export async function getCustomerRewardsSummaryById(
+  pool: Pool,
+  customerId: string,
+  options?: { siteOrigin?: string | undefined; now?: number | undefined },
+): Promise<BuyerRewardsSummary> {
+  const id = requireUuid(customerId, "customerId");
+  const now = options?.now ?? Date.now();
+  const cleanOrigin = normalizeOrigin(options?.siteOrigin);
+
+  return runTransaction(
+    pool,
+    async (client) => {
+      const settings = await readLoyaltySettings(client);
+      const customer =
+        (
+          await client.query<CustomerRow>(
+            `SELECT customer_id, email_normalized, email_hash, alias_guard_hash,
+                    referral_code, points_balance, revision
+             FROM customer_accounts
+             WHERE customer_id = $1`,
+            [id],
+          )
+        ).rows[0] ?? null;
+      return buildCustomerRewardsSummary(
+        client,
+        customer,
+        settings,
+        cleanOrigin,
+        now,
+      );
+    },
+    true,
+  );
+}
+
 export async function getBuyerRewardsSummary(
   pool: Pool,
   buyerHash: string,
@@ -1081,97 +1217,13 @@ export async function getBuyerRewardsSummary(
     async (client) => {
       const settings = await readLoyaltySettings(client);
       const customer = await resolveBuyerCustomer(client, hash, now);
-
-      if (!customer) {
-        return {
-          enrolled: false,
-          loyaltyEnabled: settings.loyaltyEnabled,
-          pointsBalance: 0,
-          policy: settings.policy,
-          freeBarMaxValueMinor: settings.freeBarMaxValueMinor,
-          progress: computeHoneycombProgress(0, settings.policy),
-          referralCode: null,
-          referralUrl: null,
-          activeVouchers: [],
-          recentLedger: [],
-        };
-      }
-
-      const voucherRows = (
-        await client.query<{
-          voucherId: string;
-          code: string;
-          source: string;
-          kind: "free_bar" | "percent_off";
-          maxValueMinor: number | null;
-          percentBps: number | null;
-          state: string;
-          expiresAt: Date | string | null;
-          createdAt: Date | string;
-        }>(
-          `SELECT voucher_id AS "voucherId", code, source, kind,
-                  max_value_minor AS "maxValueMinor", percent_bps AS "percentBps",
-                  state, expires_at AS "expiresAt", created_at AS "createdAt"
-           FROM reward_vouchers
-           WHERE customer_id = $1
-             AND state = 'active'
-             AND (expires_at IS NULL OR expires_at > $2)
-           ORDER BY created_at DESC, voucher_id DESC
-           LIMIT 20`,
-          [customer.customer_id, new Date(now)],
-        )
-      ).rows;
-
-      const ledgerRows = (
-        await client.query<{
-          entryId: string;
-          pointsDelta: number;
-          balanceAfter: number;
-          entryType: string;
-          reason: string;
-          createdAt: Date | string;
-        }>(
-          `SELECT entry_id AS "entryId", points_delta AS "pointsDelta",
-                  balance_after AS "balanceAfter", entry_type AS "entryType",
-                  reason, created_at AS "createdAt"
-           FROM loyalty_ledger
-           WHERE customer_id = $1
-           ORDER BY created_at DESC, entry_id DESC
-           LIMIT 15`,
-          [customer.customer_id],
-        )
-      ).rows;
-
-      const balance = Number(customer.points_balance);
-      return {
-        enrolled: true,
-        loyaltyEnabled: settings.loyaltyEnabled,
-        pointsBalance: balance,
-        policy: settings.policy,
-        freeBarMaxValueMinor: settings.freeBarMaxValueMinor,
-        progress: computeHoneycombProgress(balance, settings.policy),
-        referralCode: customer.referral_code,
-        referralUrl: `${cleanOrigin}/r/${customer.referral_code}`,
-        activeVouchers: voucherRows.map((row) => ({
-          voucherId: row.voucherId,
-          code: row.code,
-          source: row.source,
-          kind: row.kind,
-          maxValueMinor: row.maxValueMinor,
-          percentBps: row.percentBps,
-          state: row.state,
-          expiresAt: row.expiresAt ? isoString(row.expiresAt) : null,
-          createdAt: isoString(row.createdAt),
-        })),
-        recentLedger: ledgerRows.map((row) => ({
-          entryId: row.entryId,
-          pointsDelta: Number(row.pointsDelta),
-          balanceAfter: Number(row.balanceAfter),
-          entryType: row.entryType,
-          reason: row.reason,
-          createdAt: isoString(row.createdAt),
-        })),
-      };
+      return buildCustomerRewardsSummary(
+        client,
+        customer,
+        settings,
+        cleanOrigin,
+        now,
+      );
     },
     true,
   );
@@ -1180,14 +1232,20 @@ export async function getBuyerRewardsSummary(
 export async function claimFreeBarVoucher(
   pool: Pool,
   input: {
-    buyerHash: string;
+    buyerHash?: string | undefined;
+    customerId?: string | undefined;
     operationId: string;
     siteOrigin?: string | undefined;
     now?: number | undefined;
     randomBytesFn?: (size: number) => Uint8Array;
   },
 ): Promise<ClaimFreeBarVoucherResult> {
-  const hash = requireBuyerHash(input.buyerHash);
+  const directCustomerId = input.customerId
+    ? requireUuid(input.customerId, "customerId")
+    : null;
+  const hash = directCustomerId
+    ? null
+    : requireBuyerHash(input.buyerHash ?? "");
   const operationId = requireUuid(input.operationId, "operationId");
   const now = input.now ?? Date.now();
   const rng = input.randomBytesFn ?? randomBytes;
@@ -1199,7 +1257,17 @@ export async function claimFreeBarVoucher(
     );
 
     const settings = await readLoyaltySettings(client);
-    const resolved = await resolveBuyerCustomer(client, hash, now);
+    const resolved = directCustomerId
+      ? ((
+          await client.query<CustomerRow>(
+            `SELECT customer_id, email_normalized, email_hash, alias_guard_hash,
+                    referral_code, points_balance, revision
+             FROM customer_accounts
+             WHERE customer_id = $1`,
+            [directCustomerId],
+          )
+        ).rows[0] ?? null)
+      : await resolveBuyerCustomer(client, hash!, now);
     if (!resolved) {
       throw new LoyaltyBoundaryError(
         404,

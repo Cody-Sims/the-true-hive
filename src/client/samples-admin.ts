@@ -259,11 +259,6 @@ function initSamplesAdmin(host: HTMLElement) {
         const strong = document.createElement("strong");
         strong.textContent = item.productTitle;
         tdProduct.appendChild(strong);
-        if (item.scentLabel) {
-          tdProduct.appendChild(
-            document.createTextNode(` — ${item.scentLabel}`),
-          );
-        }
         const varDiv = document.createElement("div");
         varDiv.className = "admin-muted";
         varDiv.textContent = item.variantLabel;

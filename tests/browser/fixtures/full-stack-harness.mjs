@@ -243,6 +243,27 @@ const TEST_AUTH_SYMBOL = Symbol.for("true-hive:loopback-admin-firebase");
 globalThis[TEST_STRIPE_SYMBOL] = createLoopbackStripeProvider();
 globalThis[TEST_AUTH_SYMBOL] = {
   async verifyIdToken(token) {
+    if (typeof token === "string" && token.startsWith("local-member-token:")) {
+      const parts = token.slice("local-member-token:".length).split("|");
+      const email = (parts[0] ?? "member.demo@example.com")
+        .trim()
+        .toLowerCase();
+      const name = (parts[1] ?? "Casey").trim() || "Casey";
+      const uidHash = createHash("sha256")
+        .update(email)
+        .digest("hex")
+        .slice(0, 16);
+      return {
+        uid: `local-member-${uidHash}`,
+        aud: "true-hive-inventory",
+        iss: "https://securetoken.google.com/true-hive-inventory",
+        email,
+        email_verified: true,
+        name,
+        auth_time: Math.floor(Date.now() / 1000),
+        firebase: { sign_in_provider: "google.com" },
+      };
+    }
     if (token !== "local-preview-id-token") throw new Error("Invalid token");
     return {
       uid: ADMIN_UID,
@@ -308,6 +329,12 @@ registerHooks({
         `\tasync function firebase() {\n\t\treturn globalThis[Symbol.for("true-hive:loopback-admin-firebase")];\n\t}`,
       );
       return { ...result, source: patched };
+    }
+    if (raw.includes("function getAdminFirebase(")) {
+      return {
+        ...result,
+        source: `export function getAdminFirebase() { return globalThis[Symbol.for("true-hive:loopback-admin-firebase")]; }\nexport { getAdminFirebase as t };\n`,
+      };
     }
     if (raw.includes("function assertSameDatabaseTarget(")) {
       const patched = raw
@@ -427,90 +454,13 @@ async function seedDemoData(pool) {
     );
   }
 
-  // 6 Flagship Soap Lines
-  const lines = [
-    [
-      "the-true-soap",
-      "the-true-soap",
-      "The True Soap",
-      "Distilled water, plant oils, and local Madisonville beeswax.",
-      "Our original signature distilled-water base formula crafted with avocado, palm, coconut, and castor oils plus raw local beeswax from our hives.",
-      1,
-      JSON.stringify({
-        yieldBarsPerLoaf: 10,
-        ingredients: [
-          { supplyKey: "avocado-oil", quantity: 12.6, unit: "oz" },
-          { supplyKey: "palm-oil", quantity: 6.72, unit: "oz" },
-          { supplyKey: "coconut-oil", quantity: 6.16, unit: "oz" },
-          { supplyKey: "castor-oil", quantity: 1.7, unit: "oz" },
-          { supplyKey: "local-beeswax", quantity: 0.84, unit: "oz" },
-        ],
-      }),
-    ],
-    [
-      "coconut-milk-soap",
-      "coconut-milk-soap",
-      "Coconut Milk Soap",
-      "Creamy coconut milk with shea & mango butters for dense lather.",
-      "Built around real coconut milk and rich botanical butters for our creamiest everyday shower and sink lather.",
-      2,
-      null,
-    ],
-    [
-      "goat-milk-soap",
-      "goat-milk-soap",
-      "Goat Milk Soap",
-      "Gentle, skin-cushioning goat milk bars.",
-      "Traditional cold-process goat milk base designed for sensitive everyday washing.",
-      3,
-      null,
-    ],
-    [
-      "tallow-soap",
-      "tallow-soap",
-      "Tallow Soap",
-      "Hard, long-lasting traditional tallow bars.",
-      "Dense, slow-wearing heritage tallow base engineered for maximum washes per bar.",
-      4,
-      null,
-    ],
-    [
-      "design-soaps",
-      "design-soaps",
-      "Design Soaps",
-      "Small-batch swirl and sculpted specialty pours.",
-      "Limited artisan pours featuring botanical clays, layered swirls, and specialty molds.",
-      5,
-      null,
-    ],
-    [
-      "raging-alcoholic",
-      "raging-alcoholic",
-      "Raging Alcoholic",
-      "Craft beer, wine & spirit infused soaps.",
-      "Our playful alcohol-infused craft soap line brewed down into rich, bubbly small-batch bars.",
-      6,
-      null,
-    ],
-  ];
-  for (const [key, slug, title, summary, desc, order, tpl] of lines) {
-    await pool.query(
-      `INSERT INTO product_lines (line_key, slug, title, base_summary, base_description, category, base_recipe_template, display_order, active, published)
-       VALUES ($1, $2, $3, $4, $5, 'soap', $6::jsonb, $7, true, true)
-       ON CONFLICT (line_key) DO NOTHING`,
-      [key, slug, title, summary, desc, tpl, order],
-    );
-  }
-
-  // Published Soap Scents & Formats
+  // Published Small-Batch Soaps & Scent/Format Variants
   const products = [
     [
       "the-true-soap",
       "the-true-soap",
       "The True Soap",
-      "Warm vanilla and tonka bean with local beeswax.",
-      "the-true-soap",
-      "Vanilla & Tonka Bean",
+      "Signature small-batch distilled-water beeswax soap available in multiple scents and molds.",
       JSON.stringify([
         "Avocado Oil",
         "Distilled Water",
@@ -519,101 +469,58 @@ async function seedDemoData(pool) {
         "Sodium Hydroxide",
         "Castor Oil",
         "Beeswax",
-        "Fragrance Oil",
+        "Fragrance or Essential Oil",
       ]),
       JSON.stringify({
         badge: "The Original Bar",
-        hook: "Warm vanilla & tonka bean with real local beeswax.",
+        hook: "Signature local beeswax bar in Vanilla & Tonka, Peppermint, or Cinnamon.",
         story:
-          "Our original signature distilled-water bar uniting beekeeping and small-batch soapmaking.",
-        notes: ["Warm Vanilla", "Toasted Tonka Bean", "Local Beeswax"],
+          "Our original signature distilled-water bar uniting beekeeping and small-batch soapmaking — choose your favorite scent and bar mold.",
+        notes: ["Local Beeswax", "Warm Vanilla", "Peppermint & Cinnamon"],
         scores: [82, 94, 92],
       }),
       [
         [
           "the-true-soap-4oz-bar",
-          "TH-TRUE-4OZ",
+          "TH-TRUE-VAN-4OZ",
           "Single 4 oz Bar",
+          "Vanilla & Tonka",
           1200,
           1,
           24,
         ],
         [
           "the-true-soap-4oz-wolf",
-          "TH-TRUE-WOLF",
+          "TH-TRUE-VAN-WOLF",
           "4 oz Wolf Mold",
+          "Vanilla & Tonka",
           1200,
           1,
           10,
         ],
-      ],
-    ],
-    [
-      "the-true-peppermint-soap",
-      "the-true-peppermint-soap",
-      "The True Peppermint Soap",
-      "Crisp cooling peppermint on our signature distilled-water beeswax base.",
-      "the-true-soap",
-      "Peppermint",
-      JSON.stringify([
-        "Avocado Oil",
-        "Distilled Water",
-        "Palm Oil",
-        "Coconut Oil",
-        "Sodium Hydroxide",
-        "Castor Oil",
-        "Beeswax",
-        "Peppermint Essential Oil",
-      ]),
-      JSON.stringify({
-        badge: "Crisp Wake-Up",
-        hook: "Cool garden peppermint on our original beeswax bar base.",
-        story:
-          "Same trusted True Soap distilled-water base, brightened with steam-distilled peppermint oil.",
-        notes: ["Crisp Peppermint", "Cool Menthol", "Local Beeswax"],
-        scores: [80, 92, 90],
-      }),
-      [
         [
           "the-true-peppermint-4oz",
-          "TH-TRUE-PEP4",
+          "TH-TRUE-PEP-4OZ",
           "Single 4 oz Bar",
+          "Peppermint",
           1200,
           1,
           18,
         ],
-      ],
-    ],
-    [
-      "the-true-cinnamon-soap",
-      "the-true-cinnamon-soap",
-      "The True Cinnamon Soap",
-      "Warm spiced cinnamon leaf on our signature distilled-water base.",
-      "the-true-soap",
-      "Cinnamon",
-      JSON.stringify([
-        "Avocado Oil",
-        "Distilled Water",
-        "Palm Oil",
-        "Coconut Oil",
-        "Sodium Hydroxide",
-        "Castor Oil",
-        "Beeswax",
-        "Cinnamon Leaf Oil",
-      ]),
-      JSON.stringify({
-        badge: "Spiced Favorite",
-        hook: "Warm hearth cinnamon on our original distilled-water bar.",
-        story:
-          "Rich spiced aroma built on the original True Soap base for autumn and winter washes.",
-        notes: ["Spiced Cinnamon", "Warm Clove", "Local Beeswax"],
-        scores: [81, 95, 91],
-      }),
-      [
+        [
+          "the-true-peppermint-wolf",
+          "TH-TRUE-PEP-WOLF",
+          "4 oz Wolf Mold",
+          "Peppermint",
+          1200,
+          1,
+          8,
+        ],
         [
           "the-true-cinnamon-4oz",
-          "TH-TRUE-CIN4",
+          "TH-TRUE-CIN-4OZ",
           "Single 4 oz Bar",
+          "Cinnamon",
           1200,
           1,
           15,
@@ -625,8 +532,6 @@ async function seedDemoData(pool) {
       "coconut-milk-delight",
       "Coconut Milk Delight",
       "Warm Teawood coconut milk bar with shea and mango butter.",
-      "coconut-milk-soap",
-      "Warm Teawood",
       JSON.stringify([
         "Coconut Milk",
         "Avocado Oil",
@@ -645,8 +550,24 @@ async function seedDemoData(pool) {
         scores: [95, 78, 84],
       }),
       [
-        ["coconut-milk-4oz-bar", "TH-COCO-4OZ", "Single 4 oz Bar", 1200, 1, 20],
-        ["coconut-milk-4oz-wolf", "TH-COCO-WOLF", "4 oz Wolf Mold", 1200, 1, 8],
+        [
+          "coconut-milk-4oz-bar",
+          "TH-COCO-4OZ",
+          "Single 4 oz Bar",
+          null,
+          1200,
+          1,
+          20,
+        ],
+        [
+          "coconut-milk-4oz-wolf",
+          "TH-COCO-WOLF",
+          "4 oz Wolf Mold",
+          null,
+          1200,
+          1,
+          8,
+        ],
       ],
     ],
     [
@@ -654,8 +575,6 @@ async function seedDemoData(pool) {
       "oat-honey-goat-milk",
       "Oat & Honey Goat Milk",
       "Gentle unscented goat milk and colloidal oat bar.",
-      "goat-milk-soap",
-      "Oat & Raw Honey",
       JSON.stringify([
         "Goat Milk",
         "Olive Oil",
@@ -673,32 +592,17 @@ async function seedDemoData(pool) {
         notes: ["Creamy Goat Milk", "Fine Oats", "Raw Honey"],
         scores: [96, 86, 82],
       }),
-      [["oat-honey-goat-4oz", "TH-GOAT-OAT4", "Single 4 oz Bar", 1200, 1, 14]],
-    ],
-    [
-      "stout-cedar-bar",
-      "stout-cedar-bar",
-      "Dark Stout & Cedar",
-      "Simmered craft stout infused bar with warm cedarwood.",
-      "raging-alcoholic",
-      "Dark Stout & Cedar",
-      JSON.stringify([
-        "Reduced Craft Stout",
-        "Olive Oil",
-        "Coconut Oil",
-        "Castor Oil",
-        "Sodium Hydroxide",
-        "Cedarwood Essential Oil",
-      ]),
-      JSON.stringify({
-        badge: "Craft Brewed",
-        hook: "Simmered dark stout creates fluffy malt lather with warm cedarwood.",
-        story:
-          "Part of our Raging Alcoholic line — real reduced craft beer brings natural sugars for abundant bubbles.",
-        notes: ["Dark Malt", "Warm Cedarwood", "Crisp Pine"],
-        scores: [88, 84, 89],
-      }),
-      [["stout-cedar-4oz", "TH-ALC-STO4", "Single 4 oz Bar", 1200, 1, 12]],
+      [
+        [
+          "oat-honey-goat-4oz",
+          "TH-GOAT-OAT4",
+          "Single 4 oz Bar",
+          null,
+          1200,
+          1,
+          14,
+        ],
+      ],
     ],
   ];
 
@@ -707,34 +611,31 @@ async function seedDemoData(pool) {
     slug,
     title,
     summary,
-    lineKey,
-    scentLabel,
     ingredients,
     merchandising,
     variants,
   ] of products) {
     await pool.query(
-      `INSERT INTO products (product_key, slug, title, summary, details, category, image_key, kind, published, line_key, scent_label, ingredients, merchandising)
-       VALUES ($1, $2, $3, $4, '["Small-batch cold-process soap poured in Madisonville, TN."]'::jsonb, 'soap', 'soap', 'active', true, $5, $6, $7::jsonb, $8::jsonb)
+      `INSERT INTO products (product_key, slug, title, summary, details, category, image_key, kind, published, ingredients, merchandising)
+       VALUES ($1, $2, $3, $4, '["Small-batch cold-process soap poured in Madisonville, TN."]'::jsonb, 'soap', 'soap', 'active', true, $5::jsonb, $6::jsonb)
        ON CONFLICT (product_key) DO NOTHING`,
-      [
-        key,
-        slug,
-        title,
-        summary,
-        lineKey,
-        scentLabel,
-        ingredients,
-        merchandising,
-      ],
+      [key, slug, title, summary, ingredients, merchandising],
     );
     let idx = 0;
-    for (const [vKey, sku, label, priceMinor, barEq, onHand] of variants) {
+    for (const [
+      vKey,
+      sku,
+      label,
+      scent,
+      priceMinor,
+      barEq,
+      onHand,
+    ] of variants) {
       await pool.query(
-        `INSERT INTO product_variants (variant_key, product_key, sku, label, price_minor, currency, active, display_order, recipe_bar_equivalent)
-         VALUES ($1, $2, $3, $4, $5, 'USD', true, $6, $7)
+        `INSERT INTO product_variants (variant_key, product_key, sku, label, scent, price_minor, currency, active, display_order, recipe_bar_equivalent)
+         VALUES ($1, $2, $3, $4, $5, $6, 'USD', true, $7, $8)
          ON CONFLICT (variant_key) DO NOTHING`,
-        [vKey, key, sku, label, priceMinor, idx++, barEq],
+        [vKey, key, sku, label, scent, priceMinor, idx++, barEq],
       );
       await pool.query(
         `INSERT INTO inventory_levels (variant_key, location_key, on_hand)
@@ -907,6 +808,42 @@ const server = http.createServer(async (req, res) => {
   try {
     const parsedUrl = new URL(req.url ?? "/", ORIGIN);
     const pathname = parsedUrl.pathname;
+
+    // 1a. Local test/preview customer member login (exercises REAL POST /api/auth/member/login!)
+    if (pathname === "/_local-preview/member-login" && req.method === "GET") {
+      const email = (
+        parsedUrl.searchParams.get("email") || "member.demo@example.com"
+      )
+        .trim()
+        .toLowerCase();
+      const name = (parsedUrl.searchParams.get("name") || "Casey").trim();
+      const loginRes = await fetch(`${ORIGIN}/api/auth/member/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: ORIGIN,
+          Host: new URL(ORIGIN).host,
+        },
+        body: JSON.stringify({
+          idToken: `local-member-token:${email}|${name}`,
+          displayName: name,
+        }),
+      });
+      const setCookie = loginRes.headers.get("set-cookie");
+      if (!loginRes.ok || !setCookie) {
+        const errText = await loginRes.text().catch(() => "");
+        res.writeHead(loginRes.status || 500, { "Content-Type": "text/plain" });
+        res.end(`Local member login failed: ${errText}`);
+        return;
+      }
+      res.writeHead(302, {
+        Location: "/rewards",
+        "Set-Cookie": setCookie,
+        "Cache-Control": "no-store",
+      });
+      res.end();
+      return;
+    }
 
     // 1. Local test/preview admin login (strictly NODE_ENV=test on 127.0.0.1)
     if (pathname === "/_local-preview/login" && req.method === "GET") {

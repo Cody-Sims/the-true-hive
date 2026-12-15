@@ -1477,9 +1477,7 @@ domTest(
       });
       const hero = page.locator("[data-gallery-art] img");
       assert.match((await hero.getAttribute("src"))!, /soap-delight-bar/);
-      await page
-        .getByRole("button", { name: "View Single 1oz Wolf Mold", exact: true })
-        .click();
+      await page.getByRole("radio", { name: /Single 1oz Wolf Mold/ }).check();
       assert.match((await hero.getAttribute("src"))!, /soap-delight-wolf/);
       assert.equal(
         await page
@@ -1491,12 +1489,8 @@ domTest(
       await bar.focus();
       await page.keyboard.press("Space");
       assert.match((await hero.getAttribute("src"))!, /soap-delight-bar/);
-      assert.equal(
-        await page
-          .getByRole("button", { name: "View Single 4oz bar", exact: true })
-          .getAttribute("aria-pressed"),
-        "true",
-      );
+      assert.equal(await bar.isChecked(), true);
+      assert.equal(await page.locator("[data-variant-image]").count(), 0);
       assert.equal(mutations, 0);
     } finally {
       await page.context().close();

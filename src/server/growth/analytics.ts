@@ -35,7 +35,6 @@ export interface SamplingAnalytics {
   averageSampleUnitCogsMinor: number | null;
   longevity: {
     byWashMethod: LongevityBucket[];
-    bySoapLine: LongevityBucket[];
     byProduct: LongevityBucket[];
     byCureAge: LongevityBucket[];
   };
@@ -284,19 +283,15 @@ function mapLongevityBucket(row: LongevitySqlRow): LongevityBucket {
 
 async function queryLongevityDimension(
   client: PoolClient,
-  dimension: "wash_method" | "soap_line" | "product" | "cure_age_weeks",
+  dimension: "wash_method" | "product" | "cure_age_weeks",
 ): Promise<LongevityBucket[]> {
   let groupExpr: string;
   switch (dimension) {
     case "wash_method":
       groupExpr = "sf.wash_method";
       break;
-    case "soap_line":
-      groupExpr = "COALESCE(pl.title, p.title)";
-      break;
     case "product":
-      groupExpr =
-        "CASE WHEN p.scent_label IS NOT NULL THEN p.title || ' — ' || p.scent_label ELSE p.title END";
+      groupExpr = "p.title";
       break;
     case "cure_age_weeks":
       groupExpr = `CASE
@@ -321,7 +316,6 @@ async function queryLongevityDimension(
          AVG(sf.overall_score)::double precision AS "meanOverallScore"
        FROM sample_feedback sf
        JOIN products p ON p.product_key = sf.product_key
-       LEFT JOIN product_lines pl ON pl.line_key = p.line_key
        LEFT JOIN sample_distributions sd ON sd.sample_id = sf.sample_id
        LEFT JOIN production_batches b ON b.batch_id = sd.batch_id
        GROUP BY 1`,
@@ -411,7 +405,6 @@ export async function getGrowthAnalytics(
         : null;
 
     const byWashMethod = await queryLongevityDimension(client, "wash_method");
-    const bySoapLine = await queryLongevityDimension(client, "soap_line");
     const byProduct = await queryLongevityDimension(client, "product");
     const byCureAge = await queryLongevityDimension(client, "cure_age_weeks");
 
@@ -430,7 +423,6 @@ export async function getGrowthAnalytics(
       averageSampleUnitCogsMinor,
       longevity: {
         byWashMethod,
-        bySoapLine,
         byProduct,
         byCureAge,
       },

@@ -85,7 +85,6 @@ const emptyAnalytics: GrowthAnalytics = {
     averageSampleUnitCogsMinor: null,
     longevity: {
       byWashMethod: [],
-      bySoapLine: [],
       byProduct: [],
       byCureAge: [],
     },
@@ -181,20 +180,9 @@ const populatedAnalytics: GrowthAnalytics = {
           meanOverallScore: 8.5,
         },
       ],
-      bySoapLine: [
-        {
-          groupKey: "The True Soap",
-          count: 5,
-          medianDaysLasted: 28,
-          meanDaysLasted: 26.8,
-          medianWashesLasted: 32,
-          meanWashesLasted: 32,
-          meanOverallScore: 9,
-        },
-      ],
       byProduct: [
         {
-          groupKey: "The True Soap — Vanilla & Tonka Bean",
+          groupKey: "The True Soap",
           count: 5,
           medianDaysLasted: 28,
           meanDaysLasted: 26.8,
@@ -623,7 +611,7 @@ test("/inventory/growth renders populated metrics, masked emails, print-card lin
   // Longevity dimensions rendered
   assert.match(html, /Direct on skin/);
   assert.match(html, /Washcloth \/ rag/);
-  assert.match(html, /The True Soap — Vanilla &amp; Tonka Bean/);
+  assert.match(html, /The True Soap/);
   assert.match(html, /6–7 weeks/);
 
   // Top Ambassador masked email + 1-click print card link; raw email absent

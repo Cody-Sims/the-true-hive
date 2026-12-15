@@ -44,6 +44,9 @@ export function isPublicPath(path: string) {
       "/api/checkout",
       "/api/checkout/access",
       "/api/feedback",
+      "/api/auth/member/login",
+      "/api/auth/member/logout",
+      "/api/auth/member/me",
       "/api/rewards/summary",
       "/api/rewards/claim",
       "/api/rewards/redeem",
@@ -55,7 +58,6 @@ export function isPublicPath(path: string) {
       "/api/health/live",
     ].includes(path.replace(/\/$/, "") || "/") ||
     /^\/goods(?:\/[a-z0-9][a-z0-9-]{0,79})?\/?$/.test(path) ||
-    /^\/goods\/lines\/[a-z0-9][a-z0-9-]{0,79}\/?$/.test(path) ||
     /^\/r\/[a-zA-Z0-9][a-zA-Z0-9-]{3,31}\/?$/.test(path) ||
     /^\/api\/products\/[a-z0-9][a-z0-9-]{0,79}\/?$/.test(path) ||
     /^\/media\/products\/[a-zA-Z0-9-]+\/?$/.test(path) ||

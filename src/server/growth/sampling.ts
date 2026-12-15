@@ -37,7 +37,6 @@ export interface SampleDistributionRecord {
   variantKey: string;
   productKey: string;
   productTitle: string;
-  scentLabel: string | null;
   variantLabel: string;
   locationKey: string;
   locationName?: string;
@@ -75,7 +74,6 @@ export interface PublicSampleMetadata {
   sampleCode: string;
   productKey: string;
   productTitle: string;
-  scentLabel: string | null;
   variantKey: string;
   variantLabel: string;
   alreadySubmitted: boolean;
@@ -94,7 +92,6 @@ export interface SamplesWorkspaceFeedbackRow {
   sampleCode: string | null;
   productKey: string;
   productTitle: string;
-  scentLabel: string | null;
   variantLabel: string | null;
   washMethod: string;
   storageMethod: string;
@@ -128,7 +125,6 @@ export interface SamplesWorkspace {
     variantKey: string;
     productKey: string;
     productTitle: string;
-    scentLabel: string | null;
     variantLabel: string;
     sku: string;
     levels: {
@@ -260,7 +256,6 @@ interface LockedLevelRow extends QueryResultRow {
   label: string;
   variant_active: boolean;
   product_title: string;
-  scent_label: string | null;
   product_archived: boolean;
 }
 
@@ -382,7 +377,7 @@ export async function recordSampleDistribution(
         await client.query<LockedLevelRow>(
           `SELECT l.variant_key, l.location_key, l.on_hand, l.held, l.committed, l.unavailable, l.revision,
                   v.product_key, v.sku, v.label, v.active AS variant_active,
-                  p.title AS product_title, p.scent_label, p.archived AS product_archived
+                  p.title AS product_title, p.archived AS product_archived
            FROM inventory_levels l
            JOIN product_variants v ON v.variant_key = l.variant_key
            JOIN products p ON p.product_key = v.product_key
@@ -611,7 +606,6 @@ export async function recordSampleDistribution(
         variantKey: validated.variantKey,
         productKey: levelRow.product_key,
         productTitle: levelRow.product_title,
-        scentLabel: levelRow.scent_label ?? null,
         variantLabel: levelRow.label,
         locationKey: validated.locationKey,
         locationName: location.name,
@@ -690,7 +684,6 @@ export async function lookupPublicSampleByCode(
     sampleCode: string;
     productKey: string;
     productTitle: string;
-    scentLabel: string | null;
     variantKey: string;
     variantLabel: string;
     alreadySubmitted: boolean;
@@ -699,7 +692,6 @@ export async function lookupPublicSampleByCode(
        sd.sample_code AS "sampleCode",
        p.product_key AS "productKey",
        p.title AS "productTitle",
-       p.scent_label AS "scentLabel",
        v.variant_key AS "variantKey",
        v.label AS "variantLabel",
        EXISTS (
@@ -717,7 +709,6 @@ export async function lookupPublicSampleByCode(
     sampleCode: row.sampleCode,
     productKey: row.productKey,
     productTitle: row.productTitle,
-    scentLabel: row.scentLabel ?? null,
     variantKey: row.variantKey,
     variantLabel: row.variantLabel,
     alreadySubmitted: Boolean(row.alreadySubmitted),
@@ -1082,7 +1073,6 @@ export async function getSamplesWorkspace(
           variantKey: string;
           productKey: string;
           productTitle: string;
-          scentLabel: string | null;
           variantLabel: string;
           sku: string;
           locationKey: string | null;
@@ -1095,7 +1085,6 @@ export async function getSamplesWorkspace(
              v.variant_key AS "variantKey",
              v.product_key AS "productKey",
              p.title AS "productTitle",
-             p.scent_label AS "scentLabel",
              v.label AS "variantLabel",
              v.sku,
              l.location_key AS "locationKey",
@@ -1124,7 +1113,6 @@ export async function getSamplesWorkspace(
             variantKey: row.variantKey,
             productKey: row.productKey,
             productTitle: row.productTitle,
-            scentLabel: row.scentLabel ?? null,
             variantLabel: row.variantLabel,
             sku: row.sku,
             levels: [],
@@ -1204,7 +1192,6 @@ export async function getSamplesWorkspace(
           variantKey: string;
           productKey: string;
           productTitle: string;
-          scentLabel: string | null;
           variantLabel: string;
           locationKey: string;
           locationName: string;
@@ -1225,7 +1212,6 @@ export async function getSamplesWorkspace(
              sd.variant_key AS "variantKey",
              p.product_key AS "productKey",
              p.title AS "productTitle",
-             p.scent_label AS "scentLabel",
              v.label AS "variantLabel",
              sd.location_key AS "locationKey",
              loc.name AS "locationName",
@@ -1254,7 +1240,6 @@ export async function getSamplesWorkspace(
       const distributions: SampleDistributionRecord[] = distributionRows.map(
         (row) => ({
           ...row,
-          scentLabel: row.scentLabel ?? null,
           createdAt: isoString(row.createdAt),
           feedbackSubmitted: Boolean(row.feedbackSubmitted),
           cardPrintUrl: buildCardPrintUrl(row.sampleCode),
@@ -1267,8 +1252,6 @@ export async function getSamplesWorkspace(
           sampleCode: string | null;
           productKey: string;
           productTitle: string;
-          scentLabel: string | null;
-          lineKey: string | null;
           variantLabel: string | null;
           washMethod: WashMethod;
           storageMethod: string;
@@ -1291,8 +1274,6 @@ export async function getSamplesWorkspace(
              sd.sample_code AS "sampleCode",
              sf.product_key AS "productKey",
              p.title AS "productTitle",
-             p.scent_label AS "scentLabel",
-             p.line_key AS "lineKey",
              v.label AS "variantLabel",
              sf.wash_method AS "washMethod",
              sf.storage_method AS "storageMethod",
@@ -1328,13 +1309,10 @@ export async function getSamplesWorkspace(
           row.batchCreatedAt,
           row.sampleCreatedAt,
         );
-        const productLabel = row.scentLabel
-          ? `${row.productTitle} — ${row.scentLabel}`
-          : row.productTitle;
         longevityRecords.push({
           washMethod: row.washMethod,
-          soapLine: row.lineKey ?? row.productKey,
-          scent: productLabel,
+          soapLine: row.productKey,
+          scent: row.productTitle,
           cureAgeWeeks,
           daysLasted: row.daysLasted,
           washesLasted: row.washesLasted,
@@ -1349,7 +1327,6 @@ export async function getSamplesWorkspace(
             sampleCode: row.sampleCode ?? null,
             productKey: row.productKey,
             productTitle: row.productTitle,
-            scentLabel: row.scentLabel ?? null,
             variantLabel: row.variantLabel ?? null,
             washMethod: row.washMethod,
             storageMethod: row.storageMethod,

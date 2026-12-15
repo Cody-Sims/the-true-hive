@@ -473,101 +473,6 @@
   }
 }
 
-/* Soap Lines Private Studio workspace (/inventory/products/lines) and ProductForm line controls */
-.inventory-pages .lines-admin-stack,
-.inventory-pages .lines-record-list,
-.inventory-pages .lines-template-rows {
-  display: grid;
-  gap: 1rem;
-  min-width: 0;
-}
-
-.inventory-pages .lines-summary-toggle {
-  cursor: pointer;
-  min-height: 2.75rem;
-  display: flex;
-  align-items: center;
-  font-weight: 700;
-}
-
-.inventory-pages .lines-editor-form {
-  max-width: none;
-  margin-block: 1rem 0;
-}
-
-.inventory-pages .lines-checkbox-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1.25rem;
-  padding-top: 0.35rem;
-}
-
-.inventory-pages .lines-template-fieldset {
-  margin-block: 1rem;
-  padding: 1rem;
-  border: 1px solid var(--inventory-page-line);
-  border-radius: 0.65rem;
-  background: #fafbf6;
-}
-
-.inventory-pages .lines-template-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.9fr) minmax(0, 0.7fr) auto;
-  gap: 0.65rem;
-  align-items: end;
-}
-
-.inventory-pages .lines-record-card {
-  min-width: 0;
-  padding: 1rem 1.15rem;
-  border: 1px solid var(--inventory-page-line);
-  border-radius: 0.75rem;
-  background: #fafbf6;
-}
-
-.inventory-pages .lines-record-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem 1.25rem;
-}
-
-.inventory-pages .lines-record-head > div {
-  min-width: 0;
-  flex: 1 1 16rem;
-}
-
-.inventory-pages .lines-record-head h3 {
-  margin: 0.25rem 0 0.35rem;
-}
-
-.inventory-pages .lines-record-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  align-items: center;
-}
-
-.inventory-pages .lines-edit-details {
-  margin-top: 0.85rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--inventory-page-line);
-}
-
-.inventory-pages .lines-edit-details > summary {
-  cursor: pointer;
-  min-height: 2.75rem;
-  display: inline-flex;
-  align-items: center;
-  font-weight: 700;
-}
-
-.inventory-pages .lines-edit-actions {
-  gap: 0.75rem;
-}
-
 .workbench-merchandising {
   margin-block: 1rem;
   padding: 0.85rem 1rem;
@@ -582,14 +487,4 @@
   display: flex;
   align-items: center;
   font-weight: 700;
-}
-
-.workbench-line-template h3 {
-  margin-top: 0;
-}
-
-@media (max-width: 700px) {
-  .inventory-pages .lines-template-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

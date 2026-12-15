@@ -29,14 +29,15 @@ export function matchesCatalogSearch(product: Product, query: string): boolean {
   const search = query.trim().toLowerCase();
   if (!search) return true;
   const searchable = [
-    product.lineTitle ?? "",
     product.title,
-    product.scentLabel ?? "",
     product.summary,
     product.category,
     ...product.details,
     ...(product.ingredients ?? []),
-    ...product.variants.map((variant) => variant.label),
+    ...product.variants.flatMap((variant) => [
+      variant.label,
+      variant.scent ?? "",
+    ]),
   ]
     .join(" ")
     .toLowerCase();

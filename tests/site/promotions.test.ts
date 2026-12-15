@@ -18,7 +18,6 @@ function soapLine(overrides: Partial<QuoteLineInput> = {}): QuoteLineInput {
     variantKey: "the-true-soap-4oz-bar",
     productKey: "the-true-soap",
     category: "soap",
-    lineKey: "the-true-soap",
     label: "4 oz Bar",
     quantity: 1,
     priceMinor: 1200,
@@ -36,7 +35,6 @@ const BUNDLE_3_FOR_25: PromotionRule = {
   bundleQty: 3,
   bundlePriceMinor: 2500,
   eligibleCategory: "soap",
-  eligibleLineKey: null,
   active: true,
 };
 
@@ -103,7 +101,6 @@ test("bundle_fixed_price computes exact integer-cent discounts, sorts mixed unit
       soapLine({
         variantKey: "coconut-bar",
         productKey: "coconut-milk-delight",
-        lineKey: "coconut-milk-soap",
         quantity: 2,
         priceMinor: 1000,
       }),
@@ -135,7 +132,6 @@ test("bundle_fixed_price computes exact integer-cent discounts, sorts mixed unit
         variantKey: "wildflower-honey-12oz",
         productKey: "wildflower-honey",
         category: "honey",
-        lineKey: null,
         label: "12 oz Jar",
         quantity: 1,
         priceMinor: 1500,
@@ -250,32 +246,35 @@ test("percent_off enforces exact rounding, maxDiscountMinor, firstOrderOnly, tim
   );
 });
 
-test("fixed_off applies bounded fixed cent reduction scoped by eligibleLineKey", () => {
-  const linePromo: PromotionRule = {
-    promoKey: "true-soap-5off",
-    code: "TRUE5",
-    label: "$5 Off The True Soap",
+test("fixed_off applies bounded fixed cent reduction scoped by eligibleCategory", () => {
+  const categoryPromo: PromotionRule = {
+    promoKey: "soap-5off",
+    code: "SOAP5",
+    label: "$5 Off Soap",
     kind: "fixed_off",
     amountMinor: 500,
-    eligibleLineKey: "the-true-soap",
+    eligibleCategory: "soap",
     active: true,
   };
 
   const result = quoteCart({
     lines: [
-      soapLine({
-        variantKey: "coconut-bar",
-        productKey: "coconut-milk-delight",
-        lineKey: "coconut-milk-soap",
+      {
+        variantKey: "wildflower-honey-12oz",
+        productKey: "wildflower-honey",
+        category: "honey",
+        label: "12 oz Jar",
+        quantity: 1,
         priceMinor: 1200,
-      }),
+        barEquivalent: null,
+      },
       soapLine({ priceMinor: 400 }),
     ],
-    promotions: [linePromo],
-    enteredCode: "TRUE5",
+    promotions: [categoryPromo],
+    enteredCode: "SOAP5",
     now: NOW,
   });
-  // Eligible subtotal is 400 (< 500), so clamped to 400
+  // Eligible soap subtotal is 400 (< 500), so clamped to 400
   assert.equal(result.subtotalMinor, 1600);
   assert.equal(result.discountMinor, 400);
   assert.equal(result.totalMinor, 1200);

@@ -89,12 +89,10 @@ beforeEach(async () => {
   await migrateDatabase(pool);
   await pool.query(`
     UPDATE storefront_settings SET purchases_enabled = true;
-    INSERT INTO product_lines (line_key, slug, title, category, active, published)
-      VALUES ('the-true-soap', 'the-true-soap', 'The True Soap', 'soap', true, true);
-    INSERT INTO products (product_key, slug, title, summary, category, image_key, kind, published, line_key)
+    INSERT INTO products (product_key, slug, title, summary, category, image_key, kind, published)
       VALUES
-        ('true-soap', 'true-soap', 'The True Soap', 'Distilled water beeswax bar', 'soap', 'soap', 'active', true, 'the-true-soap'),
-        ('honey-jar', 'honey-jar', 'Wildflower Honey', 'Raw local honey', 'honey', 'honey', 'active', true, NULL);
+        ('true-soap', 'true-soap', 'The True Soap', 'Distilled water beeswax bar', 'soap', 'soap', 'active', true),
+        ('honey-jar', 'honey-jar', 'Wildflower Honey', 'Raw local honey', 'honey', 'honey', 'active', true);
     INSERT INTO product_variants (variant_key, product_key, sku, label, price_minor, recipe_bar_equivalent)
       VALUES
         ('true-4oz', 'true-soap', 'TTS-4OZ', '4 oz Bar', 1200, 1),
