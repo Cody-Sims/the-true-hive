@@ -213,4 +213,12 @@ export async function checkAdminDatabaseAccess(pool: Pick<Pool, "query">) {
   );
   if (taskWrites.rows[0]?.safe !== true) throw new AdminConfigurationError();
   await pool.query("EXPLAIN SELECT photo FROM public.products WHERE false");
+  await pool.query(
+    "EXPLAIN SELECT stripe_tax_code, tax_behavior FROM public.products WHERE false",
+  );
+  await pool.query(
+    `EXPLAIN SELECT subtotal_minor, discount_minor, tax_minor, refunded_minor,
+                    payment_channel, customer_email_hash, receipt_reference, dispute_state
+     FROM public.orders WHERE false`,
+  );
 }

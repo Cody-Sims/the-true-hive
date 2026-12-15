@@ -402,6 +402,53 @@ const storageKey =
     <section id="workbench-record" class="workbench-section" tabindex="-1">
       <p class="admin-eyebrow">04 / A deliberate decision</p>
       <h2>Record &amp; publication</h2>
+      <div class="admin-grid">
+        <div class="admin-field">
+          <FieldHelp label="Stripe tax code">
+            Optional canonical Stripe Tax product code (such as{" "}
+            <code>txcd_35010000</code>) confirmed from Stripe&apos;s official
+            tax code list with your tax advisor. Leave blank if unverified —
+            never guess a tax code from a product name.
+          </FieldHelp>
+          <label>
+            <span>Stripe tax code (optional)</span>
+            <input
+              name="stripeTaxCode"
+              value={product?.stripeTaxCode ?? ""}
+              pattern="txcd_[0-9]{8}"
+              maxlength="13"
+              placeholder="e.g. txcd_35010000"
+            />
+          </label>
+        </div>
+        <div class="admin-field">
+          <FieldHelp label="Tax behavior">
+            Optional Stripe Tax behavior when automatic tax is enabled. Leave
+            blank to default to exclusive (tax added on top of the listed
+            price). Choose inclusive only when confirmed with your tax advisor.
+          </FieldHelp>
+          <label>
+            <span>Tax behavior (optional)</span>
+            <AdminSelect name="taxBehavior" aria-label="Tax behavior">
+              <option value="" selected={!product?.taxBehavior}>
+                Default (exclusive when tax enabled)
+              </option>
+              <option
+                value="exclusive"
+                selected={product?.taxBehavior === "exclusive"}
+              >
+                Exclusive (add tax at checkout)
+              </option>
+              <option
+                value="inclusive"
+                selected={product?.taxBehavior === "inclusive"}
+              >
+                Inclusive (tax included in price)
+              </option>
+            </AdminSelect>
+          </label>
+        </div>
+      </div>
       <p class="workbench-record-status">
         Server state:{" "}
         <strong data-workbench-record-status>

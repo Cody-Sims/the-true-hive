@@ -7,6 +7,7 @@ import type {
   AdminProduct,
   AdminVariant,
   AdminDeletionReceipt,
+  StripeTaxBehavior,
 } from "../../domain/admin.ts";
 import { adjustStock, type AdjustmentResult } from "../inventory/adjust.ts";
 import { isRecordKey, validateAdjustment } from "../inventory/rules.ts";
@@ -111,6 +112,40 @@ function operation(input: Record<string, unknown>, actorId: string) {
   return { operationId: id.toLowerCase(), actorId };
 }
 
+function optionalTaxCode(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string")
+    invalid(
+      "product.stripeTaxCode",
+      "Enter a canonical Stripe tax code like txcd_35010000 or leave blank.",
+    );
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!/^txcd_[0-9]{8}$/.test(trimmed))
+    invalid(
+      "product.stripeTaxCode",
+      "Enter a canonical Stripe tax code like txcd_35010000 or leave blank.",
+    );
+  return trimmed;
+}
+
+function optionalTaxBehavior(
+  value: unknown,
+): StripeTaxBehavior | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string")
+    invalid("product.taxBehavior", "Choose exclusive, inclusive, or blank.");
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return choice<StripeTaxBehavior>(
+    trimmed,
+    ["exclusive", "inclusive"],
+    "product.taxBehavior",
+  );
+}
+
 function productFields(input: unknown, creating = false): ProductFields {
   const value = object(input, "product");
   only(
@@ -125,6 +160,8 @@ function productFields(input: unknown, creating = false): ProductFields {
       "category",
       "imageKey",
       "kind",
+      "stripeTaxCode",
+      "taxBehavior",
     ],
     "product",
   );
@@ -153,6 +190,8 @@ function productFields(input: unknown, creating = false): ProductFields {
             );
           return entry;
         });
+  const stripeTaxCode = optionalTaxCode(value["stripeTaxCode"]);
+  const taxBehavior = optionalTaxBehavior(value["taxBehavior"]);
   return {
     key: key(value["key"], "product.key"),
     slug: key(value["slug"], "product.slug"),
@@ -162,6 +201,8 @@ function productFields(input: unknown, creating = false): ProductFields {
     ...(validatedIngredients === undefined
       ? {}
       : { ingredients: validatedIngredients }),
+    ...(stripeTaxCode === undefined ? {} : { stripeTaxCode }),
+    ...(taxBehavior === undefined ? {} : { taxBehavior }),
     category: choice(
       value["category"],
       ["soap", "honey", "candles", "gifts"],
@@ -327,6 +368,8 @@ const locationQuery = `
 const productQuery = `
   SELECT p.product_key AS key, p.slug, p.title, p.summary, p.details, p.ingredients,
     p.category, p.image_key AS "imageKey", p.kind, p.revision, p.photo,
+    to_jsonb(p)->>'stripe_tax_code' AS "stripeTaxCode",
+    to_jsonb(p)->>'tax_behavior' AS "taxBehavior",
     CASE WHEN p.archived THEN 'archived' WHEN p.published THEN 'published' ELSE 'draft' END AS status,
     COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
@@ -369,9 +412,14 @@ async function readProduct(
 }
 
 function projectPhoto(product: AdminProduct): AdminProduct {
-  const { photo: stored, ...rest } = product;
+  const { photo: stored, stripeTaxCode, taxBehavior, ...rest } = product;
   const photo = projectProductPhoto(stored);
-  return { ...rest, ...(photo ? { photo } : {}) };
+  return {
+    ...rest,
+    stripeTaxCode: stripeTaxCode ?? null,
+    taxBehavior: taxBehavior ?? null,
+    ...(photo ? { photo } : {}),
+  };
 }
 
 export async function getAdminProduct(
@@ -703,20 +751,42 @@ export async function createAdminProduct(
         replayed: true,
       };
     await assertKeyNotDeleted(client, "product", product.key);
-    await client.query(
-      "INSERT INTO products (product_key,slug,title,summary,details,category,image_key,kind,ingredients) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9::jsonb)",
-      [
-        product.key,
-        product.slug,
-        product.title,
-        product.summary,
-        JSON.stringify(product.details),
-        product.category,
-        product.imageKey,
-        product.kind,
-        JSON.stringify(product.ingredients ?? []),
-      ],
-    );
+    if (
+      product.stripeTaxCode !== undefined ||
+      product.taxBehavior !== undefined
+    ) {
+      await client.query(
+        "INSERT INTO products (product_key,slug,title,summary,details,category,image_key,kind,ingredients,stripe_tax_code,tax_behavior) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9::jsonb,$10,$11)",
+        [
+          product.key,
+          product.slug,
+          product.title,
+          product.summary,
+          JSON.stringify(product.details),
+          product.category,
+          product.imageKey,
+          product.kind,
+          JSON.stringify(product.ingredients ?? []),
+          product.stripeTaxCode ?? null,
+          product.taxBehavior ?? null,
+        ],
+      );
+    } else {
+      await client.query(
+        "INSERT INTO products (product_key,slug,title,summary,details,category,image_key,kind,ingredients) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9::jsonb)",
+        [
+          product.key,
+          product.slug,
+          product.title,
+          product.summary,
+          JSON.stringify(product.details),
+          product.category,
+          product.imageKey,
+          product.kind,
+          JSON.stringify(product.ingredients ?? []),
+        ],
+      );
+    }
     await writeVariants(client, product.key, variants);
     const created = (await readProduct(client, product.key))!;
     const after = receipt(created);
@@ -840,22 +910,53 @@ export async function updateAdminProduct(
       action === "archive" || (action === "save" && locked.archived);
     if (product && variants) {
       if (published) publishable(product, variants);
-      await client.query(
-        "UPDATE products SET slug=$2,title=$3,summary=$4,details=$5::jsonb,category=$6,image_key=$7,kind=$8,ingredients=COALESCE($9::jsonb,ingredients) WHERE product_key=$1",
-        [
-          resourceKey,
-          product.slug,
-          product.title,
-          product.summary,
-          JSON.stringify(product.details),
-          product.category,
-          product.imageKey,
-          product.kind,
-          product.ingredients === undefined
-            ? null
-            : JSON.stringify(product.ingredients),
-        ],
-      );
+      if (
+        product.stripeTaxCode !== undefined ||
+        product.taxBehavior !== undefined
+      ) {
+        await client.query(
+          `UPDATE products
+           SET slug=$2,title=$3,summary=$4,details=$5::jsonb,category=$6,image_key=$7,kind=$8,
+               ingredients=COALESCE($9::jsonb,ingredients),
+               stripe_tax_code=CASE WHEN $10::boolean THEN $11::text ELSE stripe_tax_code END,
+               tax_behavior=CASE WHEN $12::boolean THEN $13::text ELSE tax_behavior END
+           WHERE product_key=$1`,
+          [
+            resourceKey,
+            product.slug,
+            product.title,
+            product.summary,
+            JSON.stringify(product.details),
+            product.category,
+            product.imageKey,
+            product.kind,
+            product.ingredients === undefined
+              ? null
+              : JSON.stringify(product.ingredients),
+            product.stripeTaxCode !== undefined,
+            product.stripeTaxCode ?? null,
+            product.taxBehavior !== undefined,
+            product.taxBehavior ?? null,
+          ],
+        );
+      } else {
+        await client.query(
+          "UPDATE products SET slug=$2,title=$3,summary=$4,details=$5::jsonb,category=$6,image_key=$7,kind=$8,ingredients=COALESCE($9::jsonb,ingredients) WHERE product_key=$1",
+          [
+            resourceKey,
+            product.slug,
+            product.title,
+            product.summary,
+            JSON.stringify(product.details),
+            product.category,
+            product.imageKey,
+            product.kind,
+            product.ingredients === undefined
+              ? null
+              : JSON.stringify(product.ingredients),
+          ],
+        );
+      }
       await writeVariants(client, resourceKey, variants, before.variants);
     }
     await client.query(

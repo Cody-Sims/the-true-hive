@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { after, afterEach, beforeEach } from "node:test";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import Stripe from "stripe";
 import { databaseOptions } from "../../src/server/db/connection.mjs";
@@ -11,6 +11,12 @@ import {
   STRIPE_API_VERSION,
   type CheckoutProvider,
 } from "../../src/server/commerce/stripe.ts";
+import {
+  createAdminProduct,
+  getAdminProduct,
+  updateAdminProduct,
+} from "../../src/server/admin/catalog.ts";
+import { AdminError } from "../../src/server/admin/errors.ts";
 import { createCheckoutHandler } from "../../src/pages/api/checkout.ts";
 import { readJsonBody } from "../../src/server/http-input.ts";
 import { buyerHeaders } from "../fixtures/buyer.ts";
@@ -65,7 +71,10 @@ function intent() {
   };
 }
 
-function provider(dropFirstResponse = false) {
+function provider(
+  dropFirstResponse = false,
+  activeConfig: typeof config & { taxEnabled?: boolean } = config,
+) {
   const sessions = new Map<string, Stripe.Checkout.Session>();
   const attempts: string[] = [];
   let drop = dropFirstResponse;
@@ -94,10 +103,20 @@ function provider(dropFirstResponse = false) {
               allowed_payment_method_types: ["card"],
               payment_method_types: ["card"],
               currency: "usd",
-              amount_subtotal: order.totalMinor,
+              amount_subtotal: order.subtotalMinor,
               amount_total: order.totalMinor,
+              ...(activeConfig.taxEnabled
+                ? {
+                    automatic_tax: {
+                      enabled: true,
+                      liability: null,
+                      provider: null,
+                      status: "requires_location_inputs",
+                    },
+                  }
+                : {}),
               total_details: {
-                amount_discount: 0,
+                amount_discount: order.discountMinor,
                 amount_tax: 0,
                 amount_shipping: 0,
               },
@@ -177,7 +196,7 @@ function provider(dropFirstResponse = false) {
     sessions,
     attempts,
     services: createCheckoutServices({
-      config,
+      config: activeConfig,
       pool,
       provider: implementation,
       persistence: orders,
@@ -402,5 +421,253 @@ test("supported full-length merchandise labels do not create poisoned checkout h
   assert.deepEqual(
     (await pool.query("SELECT held,committed FROM inventory_levels")).rows,
     [{ held: 1, committed: 0 }],
+  );
+});
+
+test("admin product tax fields round-trip, forward to tax-enabled checkout, settle taxable orders, and quarantine incomplete tax", async () => {
+  const actor = "operator:tax-integration";
+  const baseProduct = {
+    key: "taxed-soap",
+    slug: "taxed-soap",
+    title: "Taxed Soap",
+    summary: "Tax integration fixture",
+    details: [],
+    category: "soap",
+    imageKey: "soap",
+    kind: "active",
+  };
+  const baseVariants = [
+    {
+      key: "taxed-bar",
+      sku: "TAXED-BAR",
+      label: "4 oz Bar",
+      priceMinor: 750,
+      currency: "USD",
+      active: true,
+    },
+  ];
+
+  // Invalid tax code and behavior fail before persistence.
+  for (const invalid of [
+    { stripeTaxCode: "soap" },
+    { stripeTaxCode: "txcd_1234567" },
+    { taxBehavior: "unspecified" },
+  ]) {
+    await assert.rejects(
+      createAdminProduct(
+        pool,
+        {
+          operationId: randomUUID(),
+          product: { ...baseProduct, ...invalid },
+          variants: baseVariants,
+        },
+        actor,
+      ),
+      (err: unknown) => err instanceof AdminError && err.status === 400,
+    );
+  }
+
+  // Create with valid tax classification and publish.
+  const created = await createAdminProduct(
+    pool,
+    {
+      operationId: randomUUID(),
+      product: {
+        ...baseProduct,
+        stripeTaxCode: "txcd_35010000",
+        taxBehavior: "exclusive",
+      },
+      variants: baseVariants,
+    },
+    actor,
+  );
+  assert.equal(created.product.stripeTaxCode, "txcd_35010000");
+  assert.equal(created.product.taxBehavior, "exclusive");
+
+  // Omitting tax fields on update preserves existing classification.
+  const published = await updateAdminProduct(
+    pool,
+    baseProduct.key,
+    {
+      operationId: randomUUID(),
+      expectedRevision: 1,
+      action: "publish",
+      product: baseProduct,
+      variants: baseVariants,
+    },
+    actor,
+  );
+  assert.equal(published.product.stripeTaxCode, "txcd_35010000");
+  assert.equal(published.product.taxBehavior, "exclusive");
+
+  await pool.query(
+    "UPDATE inventory_levels SET on_hand=10 WHERE variant_key='taxed-bar' AND location_key='test-pickup'",
+  );
+
+  // Tax-enabled checkout forwards product tax_code and tax_behavior and settles taxed webhook atomically.
+  const taxEnabledConfig = { ...config, taxEnabled: true };
+  const fixture = provider(false, taxEnabledConfig);
+  const input = {
+    operationId: randomUUID(),
+    lines: [{ variantKey: "taxed-bar", quantity: 1 }],
+  };
+  const started = await fixture.services.createCheckout(input);
+  assert("checkoutUrl" in started);
+  const createPayload = JSON.parse(fixture.attempts[0]!);
+  assert.deepEqual(createPayload.automatic_tax, { enabled: true });
+  assert.equal(createPayload.billing_address_collection, "auto");
+  assert.equal(
+    createPayload.line_items[0].price_data.tax_behavior,
+    "exclusive",
+  );
+  assert.equal(
+    createPayload.line_items[0].price_data.product_data.tax_code,
+    "txcd_35010000",
+  );
+
+  const session = fixture.sessions.get(input.operationId)!;
+  session.status = "complete";
+  session.payment_status = "paid";
+  session.payment_intent = "pi_taxFixture";
+  session.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: "complete",
+  };
+  session.amount_total = 823;
+  session.total_details = {
+    amount_discount: 0,
+    amount_shipping: 0,
+    amount_tax: 73,
+  };
+  session.line_items!.data[0]!.amount_tax = 73;
+  session.line_items!.data[0]!.amount_total = 823;
+  session.customer_details = {
+    email: "Buyer@Example.com",
+  } as Stripe.Checkout.Session.CustomerDetails;
+
+  const payload = JSON.stringify({
+    id: "evt_taxSettlement",
+    object: "event",
+    livemode: false,
+    api_version: STRIPE_API_VERSION,
+    type: "checkout.session.completed",
+    data: { object: session },
+  });
+  const signature = sdk.webhooks.generateTestHeaderString({
+    payload,
+    secret: config.webhookSecret,
+    timestamp: Math.floor(Date.now() / 1000),
+  });
+  assert.equal(
+    (await fixture.services.handleWebhook(Buffer.from(payload), signature))
+      .result,
+    "paid",
+  );
+  assert.deepEqual(
+    (
+      await pool.query(
+        `SELECT state,subtotal_minor,discount_minor,tax_minor,total_minor,
+                customer_email_hash,receipt_reference
+         FROM orders WHERE order_key=$1`,
+        [input.operationId],
+      )
+    ).rows,
+    [
+      {
+        state: "paid",
+        subtotal_minor: 750,
+        discount_minor: 0,
+        tax_minor: 73,
+        total_minor: 823,
+        customer_email_hash: createHash("sha256")
+          .update("buyer@example.com")
+          .digest("hex"),
+        receipt_reference: "pi_taxFixture",
+      },
+    ],
+  );
+  assert.deepEqual(await fixture.services.createCheckout(input), {
+    terminal: {
+      outcome: "settled",
+      operationId: input.operationId,
+      lines: input.lines,
+    },
+  });
+
+  // Incomplete automatic_tax.status quarantines durably without committing held stock.
+  const incompleteInput = {
+    operationId: randomUUID(),
+    lines: [{ variantKey: "taxed-bar", quantity: 1 }],
+  };
+  await fixture.services.createCheckout(incompleteInput);
+  const incompleteSession = fixture.sessions.get(incompleteInput.operationId)!;
+  incompleteSession.status = "complete";
+  incompleteSession.payment_status = "paid";
+  incompleteSession.payment_intent = "pi_incompleteTax";
+  incompleteSession.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: "requires_location_inputs",
+  };
+  const incompletePayload = JSON.stringify({
+    id: "evt_incompleteTax",
+    object: "event",
+    livemode: false,
+    api_version: STRIPE_API_VERSION,
+    type: "checkout.session.completed",
+    data: { object: incompleteSession },
+  });
+  const incompleteSig = sdk.webhooks.generateTestHeaderString({
+    payload: incompletePayload,
+    secret: config.webhookSecret,
+    timestamp: Math.floor(Date.now() / 1000),
+  });
+  assert.equal(
+    (
+      await fixture.services.handleWebhook(
+        Buffer.from(incompletePayload),
+        incompleteSig,
+      )
+    ).result,
+    "reconciliation_required",
+  );
+  assert.deepEqual(
+    (
+      await pool.query("SELECT state FROM orders WHERE order_key=$1", [
+        incompleteInput.operationId,
+      ])
+    ).rows,
+    [{ state: "reconciliation_required" }],
+  );
+  assert.deepEqual(
+    (
+      await pool.query(
+        "SELECT held,committed FROM inventory_levels WHERE variant_key='taxed-bar' AND location_key='test-pickup'",
+      )
+    ).rows,
+    [{ held: 1, committed: 1 }],
+  );
+
+  // Explicit blank clears product tax fields back to null.
+  const cleared = await updateAdminProduct(
+    pool,
+    baseProduct.key,
+    {
+      operationId: randomUUID(),
+      expectedRevision: 2,
+      action: "save",
+      product: { ...baseProduct, stripeTaxCode: "", taxBehavior: "" },
+      variants: baseVariants,
+    },
+    actor,
+  );
+  assert.equal(cleared.product.stripeTaxCode, null);
+  assert.equal(cleared.product.taxBehavior, null);
+  assert.equal(
+    (await getAdminProduct(pool, baseProduct.key))?.stripeTaxCode,
+    null,
   );
 });

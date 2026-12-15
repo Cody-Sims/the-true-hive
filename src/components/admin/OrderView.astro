@@ -7,6 +7,10 @@ interface Props {
   order: AdminOrder;
 }
 const { order } = Astro.props;
+const subtotalMinor = order.subtotalMinor ?? order.totalMinor;
+const discountMinor = order.discountMinor ?? 0;
+const taxMinor = order.taxMinor ?? 0;
+const refundedMinor = order.refundedMinor ?? 0;
 ---
 
 <div class="inventory-pages inventory-order-workspace">
@@ -33,8 +37,30 @@ const { order } = Astro.props;
         <dd>{order.locationKey}</dd>
       </div>
       <div>
-        <dt>Immutable total</dt>
-        <dd>{money(order.totalMinor)}</dd>
+        <dt>Subtotal</dt>
+        <dd data-order-subtotal>{money(subtotalMinor)}</dd>
+      </div>
+      {discountMinor > 0 && (
+        <div>
+          <dt>Discount</dt>
+          <dd data-order-discount>-{money(discountMinor)}</dd>
+        </div>
+      )}
+      <div>
+        <dt>Tax</dt>
+        <dd data-order-tax>{money(taxMinor)}</dd>
+      </div>
+      {refundedMinor > 0 && (
+        <div>
+          <dt>Refunded</dt>
+          <dd data-order-refunded>-{money(refundedMinor)}</dd>
+        </div>
+      )}
+      <div>
+        <dt>Total</dt>
+        <dd>
+          <strong data-order-total>{money(order.totalMinor)}</strong>
+        </dd>
       </div>
     </dl>
     <dl class="inventory-record-times">

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import Stripe from "stripe";
 import type { Pool } from "pg";
 import type {
@@ -35,6 +36,7 @@ const config: StripeCheckoutConfig = {
   siteOrigin: "https://shop.example",
   secretKey: "sk_test_offlineFixture",
   webhookSecret: "whsec_offlineFixture",
+  taxEnabled: false,
 };
 const liveConfig: StripeCheckoutConfig = {
   mode: "stripe-live",
@@ -42,6 +44,11 @@ const liveConfig: StripeCheckoutConfig = {
   siteOrigin: "https://shop.example",
   secretKey: "rk_live_offlineFixture",
   webhookSecret: "whsec_liveOfflineFixture",
+  taxEnabled: false,
+};
+const taxConfig: StripeCheckoutConfig = {
+  ...config,
+  taxEnabled: true,
 };
 const sdk = new Stripe(config.secretKey, {
   timeout: 5_000,
@@ -60,7 +67,13 @@ function reservation(
     state: "creating",
     locationKey: activeConfig.locationKey,
     currency: "USD",
+    subtotalMinor: 1500,
+    discountMinor: 0,
+    taxMinor: 0,
+    refundedMinor: 0,
     totalMinor: 1500,
+    paymentChannel: "stripe",
+    disputeState: null,
     lines: [
       {
         variantKey: "soap-bar",
@@ -421,6 +434,7 @@ test("mismatched persisted terminal identities or line payloads never acknowledg
     if (mismatch === "variant") h.stored.lines[0]!.variantKey = "other-variant";
     if (mismatch === "quantity") {
       h.stored.lines[0]!.quantity = 3;
+      h.stored.subtotalMinor = 2250;
       h.stored.totalMinor = 2250;
     }
     await assert.rejects(h.services.createCheckout(intent));
@@ -477,8 +491,13 @@ test("verified completed event freshly retrieves associated session before durab
       orderId,
       sessionId,
       paymentIntentId: "pi_offlineFixture",
+      subtotalMinor: 1500,
+      discountMinor: 0,
+      taxMinor: 0,
       totalMinor: 1500,
       currency: "USD",
+      customerEmailHash: null,
+      receiptReference: "pi_offlineFixture",
     },
   ]);
   await h.webhook(undefined, { id: "evt_distinctSuccess" });
@@ -1043,8 +1062,13 @@ test("stripe-live creates, replays, and settles cs_live_ livemode sessions acros
       orderId,
       sessionId: liveSessionId,
       paymentIntentId: "pi_liveFixture",
+      subtotalMinor: 1500,
+      discountMinor: 0,
+      taxMinor: 0,
       totalMinor: 1500,
       currency: "USD",
+      customerEmailHash: null,
+      receiptReference: "pi_liveFixture",
     },
   ]);
 
@@ -1388,4 +1412,276 @@ test("reconciliation supports stripe-live CLI runs and quarantines cross-mode se
       },
     }),
   );
+});
+
+test("tax-enabled checkout passes automatic_tax, billing_address_collection, explicit tax_behavior and optional tax_code without guessing", async () => {
+  const h = harness(taxConfig);
+  h.stored.lines[0]!.stripeTaxCode = "txcd_35010000";
+  h.stored.lines[0]!.taxBehavior = "inclusive";
+  h.current.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: "requires_location_inputs",
+  };
+  assert.deepEqual(await h.services.createCheckout(intent), {
+    checkoutUrl: h.current.url,
+  });
+  const params = h.creations[0]!.input;
+  assert.deepEqual(params.automatic_tax, { enabled: true });
+  assert.equal(params.billing_address_collection, "auto");
+  assert.equal(params.line_items![0]!.price_data!.tax_behavior, "inclusive");
+  assert.equal(
+    params.line_items![0]!.price_data!.product_data!.tax_code,
+    "txcd_35010000",
+  );
+
+  // Without product tax metadata: defaults tax_behavior to exclusive and omits tax_code (never guesses).
+  const uncoded = harness(taxConfig);
+  uncoded.current.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: null,
+  };
+  assert.deepEqual(await uncoded.services.createCheckout(intent), {
+    checkoutUrl: uncoded.current.url,
+  });
+  const uncodedParams = uncoded.creations[0]!.input;
+  assert.equal(
+    uncodedParams.line_items![0]!.price_data!.tax_behavior,
+    "exclusive",
+  );
+  assert.equal(
+    "tax_code" in uncodedParams.line_items![0]!.price_data!.product_data!,
+    false,
+  );
+});
+
+test("tax-enabled checkout settles taxable and zero-tax exempt payments with normalized email hash and receipt reference", async () => {
+  // Taxable order: subtotal 1500 + tax 146 = total 1646
+  const taxable = harness(taxConfig);
+  taxable.stored.checkoutSessionId = sessionId;
+  taxable.stored.state = "open";
+  taxable.current.status = "complete";
+  taxable.current.payment_status = "paid";
+  taxable.current.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: "complete",
+  };
+  taxable.current.amount_subtotal = 1500;
+  taxable.current.amount_total = 1646;
+  taxable.current.total_details = {
+    amount_discount: 0,
+    amount_shipping: 0,
+    amount_tax: 146,
+  };
+  taxable.current.line_items!.data[0]!.amount_subtotal = 1500;
+  taxable.current.line_items!.data[0]!.amount_tax = 146;
+  taxable.current.line_items!.data[0]!.amount_total = 1646;
+  taxable.current.customer_details = {
+    email: "  Buyer@Example.COM  ",
+  } as Stripe.Checkout.Session.CustomerDetails;
+
+  assert.deepEqual(
+    await taxable.webhook("checkout.session.completed", {
+      data: { object: taxable.current },
+    }),
+    { result: "paid" },
+  );
+  assert.deepEqual(taxable.payments, [
+    {
+      eventId: "evt_offlineFixture",
+      orderId,
+      sessionId,
+      paymentIntentId: "pi_offlineFixture",
+      subtotalMinor: 1500,
+      discountMinor: 0,
+      taxMinor: 146,
+      totalMinor: 1646,
+      currency: "USD",
+      customerEmailHash: createHash("sha256")
+        .update("buyer@example.com")
+        .digest("hex"),
+      receiptReference: "pi_offlineFixture",
+    },
+  ]);
+
+  // Valid zero-tax exempt settlement when automatic_tax.status === "complete"
+  const exempt = harness(taxConfig);
+  exempt.stored.checkoutSessionId = sessionId;
+  exempt.stored.state = "open";
+  exempt.current.status = "complete";
+  exempt.current.payment_status = "paid";
+  exempt.current.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: "complete",
+  };
+  assert.deepEqual(
+    await exempt.webhook("checkout.session.completed", {
+      data: { object: exempt.current },
+    }),
+    { result: "paid" },
+  );
+  assert.equal(exempt.payments.length, 1);
+  assert.equal(exempt.payments[0]!.taxMinor, 0);
+  assert.equal(exempt.payments[0]!.totalMinor, 1500);
+
+  // Abandoned open session with requires_location_inputs still expires cleanly
+  const abandoned = harness(taxConfig);
+  abandoned.stored.checkoutSessionId = sessionId;
+  abandoned.current.status = "expired";
+  abandoned.current.payment_status = "unpaid";
+  abandoned.current.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: "requires_location_inputs",
+  };
+  assert.deepEqual(
+    await abandoned.webhook("checkout.session.expired", {
+      data: { object: abandoned.current },
+    }),
+    { result: "expired" },
+  );
+  assert.equal(abandoned.expiries.length, 1);
+});
+
+test("tax-enabled checkout quarantines failed, incomplete, or missing automatic_tax status on settlement", async () => {
+  for (const automaticTax of [
+    undefined,
+    { enabled: false, liability: null, provider: null, status: "complete" },
+    { enabled: true, liability: null, provider: null, status: null },
+    {
+      enabled: true,
+      liability: null,
+      provider: null,
+      status: "requires_location_inputs",
+    },
+    { enabled: true, liability: null, provider: null, status: "failed" },
+  ]) {
+    const h = harness(taxConfig);
+    h.stored.checkoutSessionId = sessionId;
+    h.stored.state = "open";
+    h.current.status = "complete";
+    h.current.payment_status = "paid";
+    if (automaticTax === undefined) {
+      delete (h.current as Partial<Stripe.Checkout.Session>).automatic_tax;
+    } else {
+      h.current.automatic_tax =
+        automaticTax as Stripe.Checkout.Session.AutomaticTax;
+    }
+    assert.deepEqual(
+      await h.webhook("checkout.session.completed", {
+        data: { object: h.current },
+      }),
+      { result: "reconciliation_required" },
+    );
+    assert(h.effects.includes("quarantine"));
+    assert.equal(h.payments.length, 0);
+  }
+});
+
+test("strict component-wise verifier quarantines tampered tax, subtotal, discount, shipping, and line-sum mismatches", async () => {
+  // When tax is disabled, non-zero tax or automatic_tax.enabled must quarantine.
+  for (const mutate of [
+    (s: Stripe.Checkout.Session) => {
+      s.total_details!.amount_tax = 100;
+      s.amount_total = 1600;
+      s.line_items!.data[0]!.amount_tax = 100;
+      s.line_items!.data[0]!.amount_total = 1600;
+    },
+    (s: Stripe.Checkout.Session) => {
+      s.automatic_tax = {
+        enabled: true,
+        liability: null,
+        provider: null,
+        status: "complete",
+      };
+    },
+  ]) {
+    const h = harness(config);
+    h.stored.checkoutSessionId = sessionId;
+    h.current.status = "complete";
+    h.current.payment_status = "paid";
+    mutate(h.current);
+    assert.deepEqual(
+      await h.webhook("checkout.session.completed", {
+        data: { object: h.current },
+      }),
+      { result: "reconciliation_required" },
+    );
+    assert.equal(h.payments.length, 0);
+  }
+
+  // When tax is enabled, every component equation must hold strictly.
+  for (const mutate of [
+    (s: Stripe.Checkout.Session) => {
+      // Total disagrees with subtotal - discount + tax
+      s.total_details!.amount_tax = 146;
+      s.line_items!.data[0]!.amount_tax = 146;
+      s.line_items!.data[0]!.amount_total = 1646;
+      s.amount_total = 1645;
+    },
+    (s: Stripe.Checkout.Session) => {
+      // Sum of line tax disagrees with session total_details.amount_tax
+      s.total_details!.amount_tax = 146;
+      s.amount_total = 1646;
+      s.line_items!.data[0]!.amount_tax = 140;
+      s.line_items!.data[0]!.amount_total = 1640;
+    },
+    (s: Stripe.Checkout.Session) => {
+      // Subtotal tampered even though equation balances
+      s.amount_subtotal = 1400;
+      s.total_details!.amount_tax = 100;
+      s.amount_total = 1500;
+      s.line_items!.data[0]!.amount_subtotal = 1400;
+      s.line_items!.data[0]!.amount_tax = 100;
+      s.line_items!.data[0]!.amount_total = 1500;
+    },
+    (s: Stripe.Checkout.Session) => {
+      // Unexpected discount applied
+      s.total_details!.amount_discount = 100;
+      s.total_details!.amount_tax = 100;
+      s.amount_total = 1500;
+      s.line_items!.data[0]!.amount_discount = 100;
+      s.line_items!.data[0]!.amount_tax = 100;
+      s.line_items!.data[0]!.amount_total = 1500;
+    },
+    (s: Stripe.Checkout.Session) => {
+      // Unexpected shipping added
+      s.total_details!.amount_shipping = 500;
+      s.amount_total = 2000;
+    },
+    (s: Stripe.Checkout.Session) => {
+      // Negative tax
+      s.total_details!.amount_tax = -50;
+      s.amount_total = 1450;
+      s.line_items!.data[0]!.amount_tax = -50;
+      s.line_items!.data[0]!.amount_total = 1450;
+    },
+  ]) {
+    const h = harness(taxConfig);
+    h.stored.checkoutSessionId = sessionId;
+    h.current.status = "complete";
+    h.current.payment_status = "paid";
+    h.current.automatic_tax = {
+      enabled: true,
+      liability: null,
+      provider: null,
+      status: "complete",
+    };
+    mutate(h.current);
+    assert.deepEqual(
+      await h.webhook("checkout.session.completed", {
+        data: { object: h.current },
+      }),
+      { result: "reconciliation_required" },
+    );
+    assert.equal(h.payments.length, 0);
+  }
 });

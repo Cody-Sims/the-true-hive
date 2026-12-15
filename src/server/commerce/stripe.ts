@@ -282,13 +282,23 @@ function lineName(line: CheckoutReservation["lines"][number]) {
   return `${line.title} — ${line.label}`;
 }
 
+const STRIPE_TAX_CODE_PATTERN = /^txcd_[0-9]{8}$/;
+
+function hashCustomerEmail(email: unknown): string | null {
+  if (typeof email !== "string") return null;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized || normalized.length > 320) return null;
+  return createHash("sha256").update(normalized).digest("hex");
+}
+
 function validReservation(order: CheckoutReservation): boolean {
   const keys = new Set<string>();
-  let total = 0;
+  let subtotal = 0;
   if (
     !isUuid(order.id) ||
     order.currency !== "USD" ||
     !isRecordKey(order.locationKey) ||
+    order.paymentChannel !== "stripe" ||
     !Number.isFinite(Date.parse(order.checkoutExpiresAt)) ||
     !Array.isArray(order.lines) ||
     order.lines.length < 1 ||
@@ -309,17 +319,38 @@ function validReservation(order: CheckoutReservation): boolean {
       typeof line.label !== "string" ||
       !line.label.trim() ||
       [...line.title].length > 160 ||
-      [...line.label].length > 160
+      [...line.label].length > 160 ||
+      (line.stripeTaxCode !== undefined &&
+        line.stripeTaxCode !== null &&
+        (typeof line.stripeTaxCode !== "string" ||
+          !STRIPE_TAX_CODE_PATTERN.test(line.stripeTaxCode))) ||
+      (line.taxBehavior !== undefined &&
+        line.taxBehavior !== null &&
+        line.taxBehavior !== "exclusive" &&
+        line.taxBehavior !== "inclusive")
     )
       return false;
     keys.add(line.variantKey);
-    total += line.priceMinor * line.quantity;
+    subtotal += line.priceMinor * line.quantity;
   }
+  const netSubtotal = subtotal - order.discountMinor;
   return (
-    Number.isSafeInteger(total) &&
-    total >= MIN_TEST_TOTAL_MINOR &&
-    total <= MAX_TEST_TOTAL_MINOR &&
-    total === order.totalMinor
+    Number.isSafeInteger(subtotal) &&
+    subtotal > 0 &&
+    subtotal === order.subtotalMinor &&
+    Number.isSafeInteger(order.discountMinor) &&
+    order.discountMinor >= 0 &&
+    order.discountMinor <= order.subtotalMinor &&
+    Number.isSafeInteger(order.taxMinor) &&
+    order.taxMinor >= 0 &&
+    Number.isSafeInteger(order.refundedMinor) &&
+    order.refundedMinor >= 0 &&
+    order.refundedMinor <= order.totalMinor &&
+    Number.isSafeInteger(order.totalMinor) &&
+    netSubtotal >= MIN_TEST_TOTAL_MINOR &&
+    order.totalMinor === netSubtotal + order.taxMinor &&
+    order.totalMinor >= MIN_TEST_TOTAL_MINOR &&
+    order.totalMinor <= MAX_TEST_TOTAL_MINOR
   );
 }
 
@@ -328,36 +359,77 @@ function validSession(
   order: CheckoutReservation,
   expectedId: string,
   expectedLivemode: boolean,
+  taxEnabled: boolean,
+  requireCompleteTax = false,
 ): boolean {
-  return (
-    validReservation(order) &&
-    validSessionId(session.id, expectedLivemode) &&
-    session.id === expectedId &&
-    session.object === "checkout.session" &&
-    session.livemode === expectedLivemode &&
-    session.mode === "payment" &&
-    session.client_reference_id === order.id &&
-    session.metadata?.["app"] === "the-true-hive" &&
-    session.metadata?.["orderId"] === order.id &&
-    session.currency === "usd" &&
-    session.amount_total === order.totalMinor &&
-    session.amount_subtotal === order.totalMinor &&
-    session.expires_at ===
-      Math.floor(Date.parse(order.checkoutExpiresAt) / 1000) &&
-    session.allowed_payment_method_types?.length === 1 &&
-    session.allowed_payment_method_types[0] === "card" &&
-    session.payment_method_types?.length === 1 &&
-    session.payment_method_types[0] === "card" &&
-    session.total_details?.amount_discount === 0 &&
-    session.total_details.amount_shipping === 0 &&
-    session.total_details.amount_tax === 0
-  );
+  if (
+    !validReservation(order) ||
+    !validSessionId(session.id, expectedLivemode) ||
+    session.id !== expectedId ||
+    session.object !== "checkout.session" ||
+    session.livemode !== expectedLivemode ||
+    session.mode !== "payment" ||
+    session.client_reference_id !== order.id ||
+    session.metadata?.["app"] !== "the-true-hive" ||
+    session.metadata?.["orderId"] !== order.id ||
+    session.currency !== "usd" ||
+    session.expires_at !==
+      Math.floor(Date.parse(order.checkoutExpiresAt) / 1000) ||
+    session.allowed_payment_method_types?.length !== 1 ||
+    session.allowed_payment_method_types[0] !== "card" ||
+    session.payment_method_types?.length !== 1 ||
+    session.payment_method_types[0] !== "card" ||
+    !session.total_details
+  )
+    return false;
+  const amountSubtotal = session.amount_subtotal;
+  const amountTotal = session.amount_total;
+  const amountDiscount = session.total_details.amount_discount ?? 0;
+  const amountShipping = session.total_details.amount_shipping ?? 0;
+  const amountTax = session.total_details.amount_tax;
+  if (
+    amountSubtotal === null ||
+    !Number.isSafeInteger(amountSubtotal) ||
+    amountSubtotal !== order.subtotalMinor ||
+    !Number.isSafeInteger(amountDiscount) ||
+    amountDiscount !== order.discountMinor ||
+    !Number.isSafeInteger(amountShipping) ||
+    amountShipping !== 0 ||
+    !Number.isSafeInteger(amountTax) ||
+    amountTax < 0 ||
+    amountTotal === null ||
+    !Number.isSafeInteger(amountTotal) ||
+    amountTotal < MIN_TEST_TOTAL_MINOR ||
+    amountTotal > MAX_TEST_TOTAL_MINOR
+  )
+    return false;
+  if (!taxEnabled) {
+    return (
+      session.automatic_tax?.enabled !== true &&
+      amountTax === 0 &&
+      amountTotal === order.subtotalMinor - order.discountMinor
+    );
+  }
+  if (
+    session.automatic_tax?.enabled !== true ||
+    amountTotal !== amountSubtotal - amountDiscount + amountTax
+  )
+    return false;
+  const settled =
+    session.status === "complete" && session.payment_status === "paid";
+  if (
+    (requireCompleteTax || settled) &&
+    session.automatic_tax.status !== "complete"
+  )
+    return false;
+  return true;
 }
 
 function validLines(
   session: Stripe.Checkout.Session,
   order: CheckoutReservation,
   expectedLivemode: boolean,
+  taxEnabled: boolean,
 ): boolean {
   const items = session.line_items;
   if (
@@ -368,6 +440,8 @@ function validLines(
   )
     return false;
   const expected = new Map(order.lines.map((line) => [line.variantKey, line]));
+  let lineDiscountSum = 0;
+  let lineTaxSum = 0;
   for (const item of items.data) {
     const price = item.price;
     const product = price?.product;
@@ -377,6 +451,7 @@ function validLines(
     const variantKey = metadata?.["variantKey"];
     const line =
       typeof variantKey === "string" ? expected.get(variantKey) : undefined;
+    const expectedLineSubtotal = line ? line.priceMinor * line.quantity : -1;
     if (
       !line ||
       product.livemode !== expectedLivemode ||
@@ -389,15 +464,29 @@ function validLines(
       price.billing_scheme !== "per_unit" ||
       item.currency !== "usd" ||
       item.quantity !== line.quantity ||
-      item.amount_subtotal !== line.priceMinor * line.quantity ||
-      item.amount_total !== line.priceMinor * line.quantity ||
-      item.amount_discount !== 0 ||
-      item.amount_tax !== 0
+      item.amount_subtotal !== expectedLineSubtotal ||
+      !Number.isSafeInteger(item.amount_discount) ||
+      item.amount_discount < 0 ||
+      item.amount_discount > expectedLineSubtotal ||
+      !Number.isSafeInteger(item.amount_tax) ||
+      item.amount_tax < 0 ||
+      (!taxEnabled &&
+        (item.amount_tax !== 0 ||
+          item.amount_total !== item.amount_subtotal - item.amount_discount)) ||
+      (taxEnabled &&
+        item.amount_total !==
+          item.amount_subtotal - item.amount_discount + item.amount_tax)
     )
       return false;
+    lineDiscountSum += item.amount_discount;
+    lineTaxSum += item.amount_tax;
     expected.delete(line.variantKey);
   }
-  return expected.size === 0;
+  return (
+    expected.size === 0 &&
+    lineDiscountSum === (session.total_details?.amount_discount ?? 0) &&
+    lineTaxSum === (session.total_details?.amount_tax ?? 0)
+  );
 }
 
 function checkoutUrl(session: Stripe.Checkout.Session): string | null {
@@ -425,6 +514,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
     throw new ConfigurationError("Unsupported checkout mode.");
   }
   const expectedLivemode = config.mode === "stripe-live";
+  const taxEnabled = config.taxEnabled === true;
   const now = dependencies.now ?? Date.now;
 
   async function quarantine(order: CheckoutReservation, reason: string) {
@@ -457,18 +547,22 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
     session: Stripe.Checkout.Session,
     eventId: string,
   ) {
+    const isPaidCompletion =
+      session.status === "complete" && session.payment_status === "paid";
     if (
       !validSession(
         session,
         order,
         order.checkoutSessionId ?? "",
         expectedLivemode,
+        taxEnabled,
+        isPaidCompletion,
       ) ||
-      !validLines(session, order, expectedLivemode)
+      !validLines(session, order, expectedLivemode, taxEnabled)
     ) {
       return quarantine(order, "checkout_session_mismatch");
     }
-    if (session.status === "complete" && session.payment_status === "paid") {
+    if (isPaidCompletion) {
       const intent = session.payment_intent;
       const paymentIntentId = typeof intent === "string" ? intent : intent?.id;
       if (
@@ -479,13 +573,20 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
           intent.livemode !== expectedLivemode)
       )
         return quarantine(order, "checkout_payment_mismatch");
+      const taxMinor = session.total_details?.amount_tax ?? 0;
+      const totalMinor = session.amount_total!;
       const result = await persistence.applyCheckoutPayment(pool, {
         eventId,
         orderId: order.id,
         sessionId: session.id,
         paymentIntentId,
-        totalMinor: order.totalMinor,
+        subtotalMinor: order.subtotalMinor,
+        discountMinor: order.discountMinor,
+        taxMinor,
+        totalMinor,
         currency: "USD",
+        customerEmailHash: hashCustomerEmail(session.customer_details?.email),
+        receiptReference: paymentIntentId,
       });
       return { result };
     }
@@ -563,8 +664,9 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
               order,
               order.checkoutSessionId,
               expectedLivemode,
+              taxEnabled,
             ) ||
-            !validLines(existing, order, expectedLivemode) ||
+            !validLines(existing, order, expectedLivemode, taxEnabled) ||
             existing.status !== "open" ||
             existing.payment_status !== "unpaid" ||
             existing.expires_at <= now() / 1000 ||
@@ -599,7 +701,8 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
             success_url: `${config.siteOrigin}/checkout/return`,
             cancel_url: `${config.siteOrigin}/checkout/cancel`,
             allow_promotion_codes: false,
-            automatic_tax: { enabled: false },
+            automatic_tax: { enabled: taxEnabled },
+            ...(taxEnabled ? { billing_address_collection: "auto" } : {}),
             line_items: [...order.lines]
               .sort((a, b) => (a.variantKey < b.variantKey ? -1 : 1))
               .map((line) => ({
@@ -607,8 +710,14 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
                 price_data: {
                   currency: "usd",
                   unit_amount: line.priceMinor,
+                  ...(taxEnabled
+                    ? { tax_behavior: line.taxBehavior ?? "exclusive" }
+                    : {}),
                   product_data: {
                     name: lineName(line),
+                    ...(taxEnabled && line.stripeTaxCode
+                      ? { tax_code: line.stripeTaxCode }
+                      : {}),
                     metadata: {
                       app: "the-true-hive",
                       variantKey: line.variantKey,
@@ -621,7 +730,13 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
         );
         reason = "checkout_create_mismatch";
         if (
-          !validSession(session, order, session.id, expectedLivemode) ||
+          !validSession(
+            session,
+            order,
+            session.id,
+            expectedLivemode,
+            taxEnabled,
+          ) ||
           session.status !== "open" ||
           session.payment_status !== "unpaid" ||
           !checkoutUrl(session)
@@ -715,6 +830,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
             order,
             sessionId,
             expectedLivemode,
+            taxEnabled,
           )
         )
           return await quarantine(order, "checkout_event_association_mismatch");
@@ -726,8 +842,14 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
           return await quarantine(order, "checkout_session_unknown");
         if (!order.checkoutSessionId) {
           if (
-            !validSession(session, order, sessionId, expectedLivemode) ||
-            !validLines(session, order, expectedLivemode)
+            !validSession(
+              session,
+              order,
+              sessionId,
+              expectedLivemode,
+              taxEnabled,
+            ) ||
+            !validLines(session, order, expectedLivemode, taxEnabled)
           )
             return await quarantine(order, "checkout_session_mismatch");
           order = await persistence.recoverCheckoutSession(
@@ -777,8 +899,9 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
               order,
               order.checkoutSessionId ?? "",
               expectedLivemode,
+              taxEnabled,
             ) ||
-            !validLines(session, order, expectedLivemode)
+            !validLines(session, order, expectedLivemode, taxEnabled)
           ) {
             await quarantine(order, "checkout_session_mismatch");
             summary.quarantined++;

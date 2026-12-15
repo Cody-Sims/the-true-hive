@@ -12,6 +12,7 @@ export interface StripeCheckoutConfig {
   siteOrigin: string;
   secretKey: string;
   webhookSecret: string;
+  taxEnabled?: boolean;
 }
 
 export type StripeTestConfig = StripeCheckoutConfig;
@@ -50,6 +51,15 @@ export function readCheckoutConfig(
       (environment["STOREFRONT_LOCATION_KEY"]?.trim() || null);
     const secretKey = environment["STRIPE_SECRET_KEY"];
     const webhookSecret = environment["STRIPE_WEBHOOK_SECRET"];
+    const rawTaxEnabled = environment["STRIPE_TAX_ENABLED"];
+    if (
+      rawTaxEnabled !== undefined &&
+      rawTaxEnabled !== "true" &&
+      rawTaxEnabled !== "false"
+    ) {
+      throw new Error();
+    }
+    const taxEnabled = rawTaxEnabled === "true";
     const secretKeyPattern =
       mode === "stripe-live"
         ? /^(?:sk|rk)_live_[a-zA-Z0-9]{8,240}$/
@@ -85,6 +95,7 @@ export function readCheckoutConfig(
       siteOrigin: site.siteOrigin,
       secretKey,
       webhookSecret,
+      taxEnabled,
     };
   } catch {
     throw new ConfigurationError(
