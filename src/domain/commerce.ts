@@ -39,6 +39,7 @@ export interface CheckoutPayment {
   subtotalMinor?: number;
   discountMinor?: number;
   taxMinor?: number;
+  exclusiveTaxMinor?: number;
   totalMinor: number;
   currency: "USD";
   customerEmailHash?: string | null;
@@ -70,9 +71,13 @@ export type OrderRefundSettlement =
 
 export interface OrderDisputeReceipt {
   eventId: string;
-  eventType: "charge.dispute.created" | "charge.dispute.closed";
+  eventType:
+    | "charge.dispute.created"
+    | "charge.dispute.updated"
+    | "charge.dispute.closed";
   paymentIntentId: string;
   disputeState: OrderDisputeState;
+  disputeId?: string;
 }
 
 export type OrderDisputeSettlement =

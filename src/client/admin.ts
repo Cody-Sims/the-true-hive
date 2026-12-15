@@ -1071,7 +1071,14 @@ function setup(form: HTMLFormElement) {
   });
   review.addEventListener("click", () => {
     if (phase !== "conflict" || reviewedRevision === null) return;
-    if (form.dataset.adminForm === "pickup" && currentOrder?.state !== "paid") {
+    if (
+      form.dataset.adminForm === "pickup" &&
+      currentOrder?.state !== "paid" &&
+      !(
+        currentOrder?.state === "partially_refunded" &&
+        currentOrder.pickedUpAt === null
+      )
+    ) {
       state(
         "confirmed",
         "The current order is not paid and eligible for pickup. No new pickup action is permitted.",

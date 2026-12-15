@@ -242,6 +242,7 @@ export interface PaymentReceipt extends CheckoutExpiry {
   subtotalMinor?: number;
   discountMinor?: number;
   taxMinor?: number;
+  exclusiveTaxMinor?: number;
   totalMinor: number;
   currency: string;
   customerEmailHash?: string | null;
@@ -265,6 +266,18 @@ export function validatePayment(input: unknown): PaymentReceipt {
     value["taxMinor"] === undefined
       ? undefined
       : nonNegativeInteger(value["taxMinor"], MAX_TEST_TOTAL_MINOR);
+  const exclusiveTaxMinor =
+    value["exclusiveTaxMinor"] === undefined
+      ? undefined
+      : nonNegativeInteger(value["exclusiveTaxMinor"], MAX_TEST_TOTAL_MINOR);
+  if (
+    exclusiveTaxMinor !== undefined &&
+    taxMinor !== undefined &&
+    exclusiveTaxMinor > taxMinor
+  )
+    throw new OrderInputError(
+      "Exclusive tax cannot exceed the total payment tax.",
+    );
   const customerEmailHash =
     value["customerEmailHash"] === undefined
       ? undefined
@@ -286,6 +299,7 @@ export function validatePayment(input: unknown): PaymentReceipt {
     ...(subtotalMinor !== undefined ? { subtotalMinor } : {}),
     ...(discountMinor !== undefined ? { discountMinor } : {}),
     ...(taxMinor !== undefined ? { taxMinor } : {}),
+    ...(exclusiveTaxMinor !== undefined ? { exclusiveTaxMinor } : {}),
     totalMinor: positiveInteger(value["totalMinor"]),
     currency,
     ...(customerEmailHash !== undefined ? { customerEmailHash } : {}),
@@ -425,6 +439,7 @@ export function mapStripeDisputeStatus(
 
 const DISPUTE_EVENT_TYPES = [
   "charge.dispute.created",
+  "charge.dispute.updated",
   "charge.dispute.closed",
 ] as const;
 
@@ -449,11 +464,15 @@ export function validateDispute(input: unknown): OrderDisputeReceipt {
     !(DISPUTE_STATES as readonly string[]).includes(disputeState)
   )
     throw new OrderInputError("A valid dispute state is required.");
+  const rawDisputeId = value["disputeId"];
+  const disputeId =
+    rawDisputeId === undefined ? undefined : providerId(rawDisputeId);
   return {
     eventId: providerId(value["eventId"]),
     eventType: eventType as OrderDisputeReceipt["eventType"],
     paymentIntentId: providerId(value["paymentIntentId"]),
     disputeState: disputeState as OrderDisputeState,
+    ...(disputeId !== undefined ? { disputeId } : {}),
   };
 }
 

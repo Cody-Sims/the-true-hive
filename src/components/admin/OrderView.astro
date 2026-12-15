@@ -183,7 +183,8 @@ const fullRefund = refundedMinor >= order.totalMinor && refundedMinor > 0;
             <h2>Record the handover</h2>
           </div>
         </header>
-        {order.state === "paid" ? (
+        {order.state === "paid" ||
+        (order.state === "partially_refunded" && !order.pickedUpAt) ? (
           <form
             data-admin-form="pickup"
             data-endpoint={`/api/admin/orders/${order.id}/pickup`}

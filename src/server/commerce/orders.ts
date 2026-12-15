@@ -698,7 +698,9 @@ export async function applyCheckoutPayment(
     "checkout.session.completed",
     async (client, row) => {
       const taxMinor = receipt.taxMinor ?? 0;
-      const expectedTotal = row.subtotal_minor - row.discount_minor + taxMinor;
+      const exclusiveTaxMinor = receipt.exclusiveTaxMinor ?? taxMinor;
+      const expectedTotal =
+        row.subtotal_minor - row.discount_minor + exclusiveTaxMinor;
       if (
         row.checkout_session_id !== receipt.sessionId ||
         row.currency !== receipt.currency ||
@@ -708,6 +710,8 @@ export async function applyCheckoutPayment(
           receipt.subtotalMinor !== row.subtotal_minor) ||
         (receipt.discountMinor !== undefined &&
           receipt.discountMinor !== row.discount_minor) ||
+        exclusiveTaxMinor > taxMinor ||
+        taxMinor > expectedTotal ||
         expectedTotal < MIN_TEST_TOTAL_MINOR ||
         expectedTotal > MAX_TEST_TOTAL_MINOR ||
         receipt.totalMinor !== expectedTotal
@@ -1360,9 +1364,12 @@ export async function recordOrderPickup(
       return { order: old.result.order, replayed: true };
     }
     const row = await requireOrder(client, id);
-    if (row.state !== "paid")
+    if (
+      row.state !== "paid" &&
+      !(row.state === "partially_refunded" && row.picked_up_at === null)
+    )
       throw new OrderConflictError(
-        "Only a paid order can be recorded as picked up.",
+        "Only a paid or unpicked partially refunded order can be recorded as picked up.",
       );
     if (row.revision !== intent.expectedRevision)
       throw new OrderConflictError(
@@ -1695,10 +1702,26 @@ export async function applyOrderDispute(
       );
       return recordEvent("reconciliation_required");
     }
-    // Never regress a closed dispute if a delayed created event arrives out of order.
+    // Guard against stale out-of-order created/updated events after a closed dispute,
+    // while allowing a brand-new chargeback escalation (new disputeId + needs_response)
+    // after a prior closed inquiry (warning_closed -> won) to alert operators cleanly.
     if (
-      (row.dispute_state === "won" || row.dispute_state === "lost") &&
-      receipt.eventType === "charge.dispute.created"
+      row.dispute_state === "lost" &&
+      (receipt.eventType === "charge.dispute.created" ||
+        receipt.eventType === "charge.dispute.updated")
+    ) {
+      return recordEvent("already_processed");
+    }
+    if (
+      row.dispute_state === "won" &&
+      receipt.eventType === "charge.dispute.updated"
+    ) {
+      return recordEvent("already_processed");
+    }
+    if (
+      row.dispute_state === "won" &&
+      receipt.eventType === "charge.dispute.created" &&
+      (!receipt.disputeId || receipt.disputeState !== "needs_response")
     ) {
       return recordEvent("already_processed");
     }

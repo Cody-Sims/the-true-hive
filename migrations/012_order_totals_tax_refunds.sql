@@ -45,7 +45,9 @@ ALTER TABLE orders
   )),
   DROP CONSTRAINT orders_total_minor_check,
   ADD CONSTRAINT orders_total_minor_check CHECK (
-    total_minor::bigint = subtotal_minor::bigint - discount_minor::bigint + tax_minor::bigint
+    total_minor::bigint >= subtotal_minor::bigint - discount_minor::bigint
+    AND total_minor::bigint <= subtotal_minor::bigint - discount_minor::bigint + tax_minor::bigint
+    AND tax_minor <= total_minor
     AND total_minor <= 99999999
     AND (
       (payment_channel = 'stripe' AND total_minor >= 50)

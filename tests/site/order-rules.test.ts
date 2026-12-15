@@ -339,7 +339,7 @@ test("validateDispute and mapStripeDisputeStatus validate and map Stripe dispute
     null,
     {
       eventId: "evt_1",
-      eventType: "charge.dispute.updated",
+      eventType: "charge.dispute.funds_withdrawn",
       paymentIntentId: "pi_1",
       disputeState: "needs_response",
     },

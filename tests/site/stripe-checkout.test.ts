@@ -1917,6 +1917,7 @@ test("charge.dispute.created and charge.dispute.closed map all Stripe statuses a
         eventType: type,
         paymentIntentId: "pi_offlineFixture",
         disputeState: expectedState,
+        disputeId: `dp_${index}`,
       },
     ]);
     assert.deepEqual(

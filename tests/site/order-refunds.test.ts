@@ -1289,4 +1289,283 @@ test("OrderView renders prominent dispute banners, refund status, and audited re
     const html = await renderOrderView(variant);
     assert.doesNotMatch(html, /data-admin-form="order-release"/);
   }
+
+  // Review #3: unpicked partially_refunded orders STILL render the physical handover pickup form
+  const partialHtml = await renderOrderView({
+    order: {
+      ...baseOrder,
+      state: "partially_refunded" as const,
+      refundedMinor: 500,
+      pickedUpAt: null,
+    },
+  });
+  assert.match(partialHtml, /data-admin-form="pickup"/);
+});
+
+test("review regressions: inclusive tax settles accurately, terminal replays clear refunded/cancelled carts, charge.dispute.updated settles, and unsettled webhook races return 503", async () => {
+  const { createCheckoutServices, STRIPE_API_VERSION } =
+    await import("../../src/server/commerce/stripe.ts");
+  const { validateDispute, validatePayment } =
+    await import("../../src/server/commerce/rules.ts");
+
+  // Review #9: charge.dispute.updated accepted by validator
+  const updatedReceipt = validateDispute({
+    eventId: "evt_dispute_upd_1",
+    eventType: "charge.dispute.updated",
+    paymentIntentId: "pi_test_upd_1",
+    disputeState: "under_review",
+    disputeId: "dp_test_1",
+  });
+  assert.equal(updatedReceipt.eventType, "charge.dispute.updated");
+  assert.equal(updatedReceipt.disputeId, "dp_test_1");
+
+  // Review #1: validatePayment accepts exclusiveTaxMinor <= taxMinor and rejects exclusiveTaxMinor > taxMinor
+  const inclusiveReceipt = validatePayment({
+    eventId: "evt_inc_1",
+    orderId: "11111111-1111-4111-8111-111111111111",
+    sessionId: "cs_test_inc_1",
+    paymentIntentId: "pi_test_inc_1",
+    subtotalMinor: 1000,
+    discountMinor: 0,
+    taxMinor: 85,
+    exclusiveTaxMinor: 0,
+    totalMinor: 1000,
+    currency: "USD",
+  });
+  assert.equal(inclusiveReceipt.exclusiveTaxMinor, 0);
+  assert.throws(() =>
+    validatePayment({
+      eventId: "evt_inc_bad",
+      orderId: "11111111-1111-4111-8111-111111111111",
+      sessionId: "cs_test_inc_1",
+      paymentIntentId: "pi_test_inc_1",
+      taxMinor: 50,
+      exclusiveTaxMinor: 60,
+      totalMinor: 1050,
+      currency: "USD",
+    }),
+  );
+
+  const orderId = "22222222-2222-4222-8222-222222222222";
+  const expiresIso = "2026-12-16T00:00:00.000Z";
+  const expiresSec = Math.floor(Date.parse(expiresIso) / 1000);
+  const inclusiveOrder = {
+    id: orderId,
+    state: "open" as const,
+    locationKey: "madisonville",
+    subtotalMinor: 1000,
+    discountMinor: 0,
+    taxMinor: 0,
+    refundedMinor: 0,
+    totalMinor: 1000,
+    paymentChannel: "stripe" as const,
+    disputeState: null,
+    currency: "USD" as const,
+    lines: [
+      {
+        variantKey: "true-soap-4oz",
+        quantity: 1,
+        priceMinor: 1000,
+        title: "The True Soap",
+        label: "4 oz Bar",
+        taxBehavior: "inclusive" as const,
+      },
+    ],
+    checkoutSessionId: "cs_test_inclusive_1",
+    checkoutExpiresAt: expiresIso,
+    requestHash: "a".repeat(64),
+    createdAt: "2026-12-15T23:00:00.000Z",
+  };
+
+  let settledPayment: unknown = null;
+  let capturedDispute: unknown = null;
+  const inclusiveSession = {
+    id: "cs_test_inclusive_1",
+    object: "checkout.session",
+    livemode: false,
+    mode: "payment",
+    status: "complete",
+    payment_status: "paid",
+    payment_intent: "pi_test_inclusive_1",
+    client_reference_id: orderId,
+    metadata: { app: "the-true-hive", orderId },
+    currency: "usd",
+    amount_subtotal: 1000,
+    amount_total: 1000,
+    expires_at: expiresSec,
+    allowed_payment_method_types: ["card"],
+    payment_method_types: ["card"],
+    automatic_tax: { enabled: true, status: "complete" },
+    total_details: { amount_discount: 0, amount_shipping: 0, amount_tax: 85 },
+    line_items: {
+      has_more: false,
+      data: [
+        {
+          currency: "usd",
+          quantity: 1,
+          amount_subtotal: 1000,
+          amount_discount: 0,
+          amount_tax: 85,
+          amount_total: 1000,
+          price: {
+            livemode: false,
+            currency: "usd",
+            unit_amount: 1000,
+            type: "one_time",
+            billing_scheme: "per_unit",
+            tax_behavior: "inclusive",
+            product: {
+              deleted: false,
+              livemode: false,
+              name: "The True Soap — 4 oz Bar",
+              metadata: { app: "the-true-hive", variantKey: "true-soap-4oz" },
+            },
+          },
+        },
+      ],
+    },
+  };
+
+  let nextEvent: Record<string, unknown> = {
+    id: "evt_inc_paid_1",
+    type: "checkout.session.completed",
+    livemode: false,
+    api_version: STRIPE_API_VERSION,
+    data: { object: inclusiveSession },
+  };
+  let reservedState: "open" | "partially_refunded" | "refunded" | "cancelled" =
+    "open";
+
+  const services = createCheckoutServices({
+    config: {
+      mode: "stripe-test",
+      locationKey: "madisonville",
+      siteOrigin: "https://thetruehive.com",
+      secretKey: "rk_test_1234567890abcdef",
+      webhookSecret: "whsec_1234567890abcdef",
+      taxEnabled: true,
+    },
+    pool: {} as never,
+    provider: {
+      webhooks: {
+        constructEvent: () => nextEvent as never,
+      },
+      checkout: {
+        sessions: {
+          create: async () => inclusiveSession as never,
+          retrieve: async () => inclusiveSession as never,
+          listLineItems: async () => inclusiveSession.line_items as never,
+          expire: async () => inclusiveSession as never,
+        },
+      },
+      paymentIntents: {
+        retrieve: async () =>
+          ({
+            id: "pi_test_race_1",
+            metadata: { app: "the-true-hive", orderId },
+          }) as never,
+      },
+    },
+    persistence: {
+      reserveCheckout: async () => ({
+        ...inclusiveOrder,
+        state: reservedState,
+      }),
+      attachCheckoutSession: async () => inclusiveOrder,
+      recoverCheckoutSession: async () => inclusiveOrder,
+      getCheckoutReservation: async () => ({
+        ...inclusiveOrder,
+        state: reservedState,
+      }),
+      applyCheckoutPayment: async (_pool, receipt) => {
+        settledPayment = receipt;
+        return "paid";
+      },
+      releaseExpiredCheckout: async () => "expired",
+      markCheckoutReconciliation: async () => {},
+      listPendingCheckoutReservations: async () => [],
+      applyOrderRefund: async () => "ignored",
+      applyOrderDispute: async (_pool, receipt) => {
+        capturedDispute = receipt;
+        return "dispute_updated";
+      },
+    },
+  });
+
+  // Review #1: Inclusive tax paid webhook settles (not quarantined!) with exclusiveTaxMinor = 0
+  const incRes = await services.handleWebhook(new Uint8Array([1]), "sig");
+  assert.equal(incRes.result, "paid");
+  assert.equal(
+    (settledPayment as { exclusiveTaxMinor?: number; taxMinor?: number })
+      .taxMinor,
+    85,
+  );
+  assert.equal(
+    (settledPayment as { exclusiveTaxMinor?: number }).exclusiveTaxMinor,
+    0,
+  );
+
+  // Review #2: Early charge.refunded racing unsettled order throws 503 retryable error
+  nextEvent = {
+    id: "evt_race_ref_1",
+    type: "charge.refunded",
+    livemode: false,
+    api_version: STRIPE_API_VERSION,
+    data: {
+      object: {
+        object: "charge",
+        livemode: false,
+        payment_intent: "pi_test_race_1",
+        currency: "usd",
+        amount_refunded: 1000,
+        metadata: { app: "the-true-hive", orderId },
+      },
+    },
+  };
+  await assert.rejects(
+    services.handleWebhook(new Uint8Array([1]), "sig"),
+    (error: unknown) =>
+      typeof error === "object" &&
+      error !== null &&
+      "status" in error &&
+      (error as { status: number }).status === 503,
+  );
+
+  // Review #9: charge.dispute.updated settles cleanly instead of returning ignored
+  nextEvent = {
+    id: "evt_disp_upd_live_1",
+    type: "charge.dispute.updated",
+    livemode: false,
+    api_version: STRIPE_API_VERSION,
+    data: {
+      object: {
+        id: "dp_test_99",
+        object: "dispute",
+        livemode: false,
+        payment_intent: "pi_test_inclusive_1",
+        status: "under_review",
+      },
+    },
+  };
+  const dispRes = await services.handleWebhook(new Uint8Array([1]), "sig");
+  assert.equal(dispRes.result, "dispute_updated");
+  assert.equal(
+    (capturedDispute as { eventType: string }).eventType,
+    "charge.dispute.updated",
+  );
+
+  // Review #8: createCheckout terminal replay clears cart for partially_refunded, refunded, and cancelled
+  for (const terminalState of [
+    "partially_refunded",
+    "refunded",
+    "cancelled",
+  ] as const) {
+    reservedState = terminalState;
+    const replay = await services.createCheckout({
+      operationId: orderId,
+      lines: [{ variantKey: "true-soap-4oz", quantity: 1 }],
+    });
+    assert.ok("terminal" in replay);
+    assert.equal(replay.terminal.outcome, "settled");
+  }
 });

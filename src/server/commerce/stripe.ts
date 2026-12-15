@@ -230,6 +230,9 @@ export interface CheckoutProvider {
       expire(id: string): Promise<Stripe.Checkout.Session>;
     };
   };
+  paymentIntents?: {
+    retrieve(id: string): Promise<Stripe.PaymentIntent>;
+  };
 }
 
 export interface CheckoutDependencies {
@@ -459,10 +462,22 @@ function validReservation(order: CheckoutReservation): boolean {
     order.refundedMinor <= order.totalMinor &&
     Number.isSafeInteger(order.totalMinor) &&
     netSubtotal >= MIN_TEST_TOTAL_MINOR &&
-    order.totalMinor === netSubtotal + order.taxMinor &&
+    order.totalMinor >= netSubtotal &&
+    order.totalMinor <= netSubtotal + order.taxMinor &&
+    order.taxMinor <= order.totalMinor &&
     order.totalMinor >= MIN_TEST_TOTAL_MINOR &&
     order.totalMinor <= MAX_TEST_TOTAL_MINOR
   );
+}
+
+function orderTaxBehaviorFlags(order: CheckoutReservation) {
+  let hasInclusive = false;
+  let hasExclusive = false;
+  for (const line of order.lines) {
+    if ((line.taxBehavior ?? "exclusive") === "inclusive") hasInclusive = true;
+    else hasExclusive = true;
+  }
+  return { hasInclusive, hasExclusive };
 }
 
 function validSession(
@@ -521,11 +536,16 @@ function validSession(
       amountTotal === order.subtotalMinor - order.discountMinor
     );
   }
-  if (
-    session.automatic_tax?.enabled !== true ||
-    amountTotal !== amountSubtotal - amountDiscount + amountTax
-  )
-    return false;
+  const { hasInclusive, hasExclusive } = orderTaxBehaviorFlags(order);
+  const netSubtotal = amountSubtotal - amountDiscount;
+  const taxTotalMatches = !hasInclusive
+    ? amountTotal === netSubtotal + amountTax
+    : !hasExclusive
+      ? amountTotal === netSubtotal && amountTax <= amountTotal
+      : amountTotal >= netSubtotal &&
+        amountTotal <= netSubtotal + amountTax &&
+        amountTax <= amountTotal;
+  if (session.automatic_tax?.enabled !== true || !taxTotalMatches) return false;
   const settled =
     session.status === "complete" && session.payment_status === "paid";
   if (
@@ -541,7 +561,7 @@ function validLines(
   order: CheckoutReservation,
   expectedLivemode: boolean,
   taxEnabled: boolean,
-): boolean {
+): { ok: true; exclusiveTaxMinor: number } | { ok: false } {
   const items = session.line_items;
   if (
     !items ||
@@ -549,20 +569,28 @@ function validLines(
     !Array.isArray(items.data) ||
     items.data.length !== order.lines.length
   )
-    return false;
+    return { ok: false };
   const expected = new Map(order.lines.map((line) => [line.variantKey, line]));
   let lineDiscountSum = 0;
   let lineTaxSum = 0;
+  let exclusiveTaxSum = 0;
   for (const item of items.data) {
     const price = item.price;
     const product = price?.product;
     if (!price || !product || typeof product === "string" || product.deleted)
-      return false;
+      return { ok: false };
     const metadata = record(product.metadata);
     const variantKey = metadata?.["variantKey"];
     const line =
       typeof variantKey === "string" ? expected.get(variantKey) : undefined;
     const expectedLineSubtotal = line ? line.priceMinor * line.quantity : -1;
+    const isInclusive = (line?.taxBehavior ?? "exclusive") === "inclusive";
+    const lineNet = item.amount_subtotal - item.amount_discount;
+    const expectedLineTotal = !taxEnabled
+      ? lineNet
+      : isInclusive
+        ? lineNet
+        : lineNet + item.amount_tax;
     if (
       !line ||
       product.livemode !== expectedLivemode ||
@@ -573,6 +601,9 @@ function validLines(
       price.unit_amount !== line.priceMinor ||
       price.type !== "one_time" ||
       price.billing_scheme !== "per_unit" ||
+      (taxEnabled &&
+        price.tax_behavior !== undefined &&
+        price.tax_behavior !== (isInclusive ? "inclusive" : "exclusive")) ||
       item.currency !== "usd" ||
       item.quantity !== line.quantity ||
       item.amount_subtotal !== expectedLineSubtotal ||
@@ -583,24 +614,24 @@ function validLines(
           item.amount_discount > expectedLineSubtotal) ||
       !Number.isSafeInteger(item.amount_tax) ||
       item.amount_tax < 0 ||
-      (!taxEnabled &&
-        (item.amount_tax !== 0 ||
-          item.amount_total !== item.amount_subtotal - item.amount_discount)) ||
-      (taxEnabled &&
-        item.amount_total !==
-          item.amount_subtotal - item.amount_discount + item.amount_tax)
+      (!taxEnabled && item.amount_tax !== 0) ||
+      (taxEnabled && isInclusive && item.amount_tax > lineNet) ||
+      item.amount_total !== expectedLineTotal
     )
-      return false;
+      return { ok: false };
     lineDiscountSum += item.amount_discount;
     lineTaxSum += item.amount_tax;
+    if (taxEnabled && !isInclusive) exclusiveTaxSum += item.amount_tax;
     expected.delete(line.variantKey);
   }
-  return (
+  const ok =
     expected.size === 0 &&
     lineDiscountSum === order.discountMinor &&
     lineDiscountSum === (session.total_details?.amount_discount ?? 0) &&
-    lineTaxSum === (session.total_details?.amount_tax ?? 0)
-  );
+    lineTaxSum === (session.total_details?.amount_tax ?? 0) &&
+    session.amount_total ===
+      order.subtotalMinor - order.discountMinor + exclusiveTaxSum;
+  return ok ? { ok: true, exclusiveTaxMinor: exclusiveTaxSum } : { ok: false };
 }
 
 function checkoutUrl(session: Stripe.Checkout.Session): string | null {
@@ -670,6 +701,40 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
     return session;
   }
 
+  async function retryIfUnsettledOrder(
+    metadata: Record<string, unknown> | null,
+    paymentIntentId: string,
+  ): Promise<void> {
+    let candidateOrderId =
+      metadata?.["app"] === "the-true-hive" && isUuid(metadata["orderId"])
+        ? metadata["orderId"]
+        : null;
+    if (!candidateOrderId && provider.paymentIntents?.retrieve) {
+      try {
+        const intent = await provider.paymentIntents.retrieve(paymentIntentId);
+        const piMeta = record(intent?.metadata);
+        if (piMeta?.["app"] === "the-true-hive" && isUuid(piMeta["orderId"])) {
+          candidateOrderId = piMeta["orderId"];
+        }
+      } catch {
+        // Provider lookup failure for an unrecognized charge should trigger Stripe retry
+        // rather than permanently dropping a potentially legitimate refund/dispute.
+        throw unavailable();
+      }
+    }
+    if (!candidateOrderId) return;
+    const order = await persistence.getCheckoutReservation(
+      pool,
+      candidateOrderId,
+    );
+    if (
+      order &&
+      ["creating", "open", "reconciliation_required"].includes(order.state)
+    ) {
+      throw unavailable();
+    }
+  }
+
   async function settle(
     order: CheckoutReservation,
     session: Stripe.Checkout.Session,
@@ -677,6 +742,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
   ) {
     const isPaidCompletion =
       session.status === "complete" && session.payment_status === "paid";
+    const linesCheck = validLines(session, order, expectedLivemode, taxEnabled);
     if (
       !validSession(
         session,
@@ -686,7 +752,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
         taxEnabled,
         isPaidCompletion,
       ) ||
-      !validLines(session, order, expectedLivemode, taxEnabled)
+      !linesCheck.ok
     ) {
       return quarantine(order, "checkout_session_mismatch");
     }
@@ -711,6 +777,9 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
         subtotalMinor: order.subtotalMinor,
         discountMinor: order.discountMinor,
         taxMinor,
+        ...(linesCheck.exclusiveTaxMinor !== taxMinor
+          ? { exclusiveTaxMinor: linesCheck.exclusiveTaxMinor }
+          : {}),
         totalMinor,
         currency: "USD",
         customerEmailHash: hashCustomerEmail(
@@ -770,7 +839,16 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
       ) {
         throw unavailable();
       }
-      if (["paid", "picked_up", "expired"].includes(order.state)) {
+      if (
+        [
+          "paid",
+          "picked_up",
+          "partially_refunded",
+          "refunded",
+          "cancelled",
+          "expired",
+        ].includes(order.state)
+      ) {
         return {
           terminal: {
             outcome: order.state === "expired" ? "released" : "settled",
@@ -803,7 +881,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
               expectedLivemode,
               taxEnabled,
             ) ||
-            !validLines(existing, order, expectedLivemode, taxEnabled) ||
+            !validLines(existing, order, expectedLivemode, taxEnabled).ok ||
             existing.status !== "open" ||
             existing.payment_status !== "unpaid" ||
             existing.expires_at <= now() / 1000 ||
@@ -1020,6 +1098,9 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
                 hooks.onOrderRefunded,
               )
             : await persistence.applyOrderRefund(pool, receipt);
+          if (result === "ignored") {
+            await retryIfUnsettledOrder(record(charge["metadata"]), pi.id);
+          }
           return { result };
         } catch (error) {
           if (error instanceof CheckoutBoundaryError) throw error;
@@ -1028,6 +1109,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
       }
       if (
         event.type === "charge.dispute.created" ||
+        event.type === "charge.dispute.updated" ||
         event.type === "charge.dispute.closed"
       ) {
         if (event.livemode !== expectedLivemode) throw invalidModeError();
@@ -1058,13 +1140,22 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
         if (!disputeState) {
           throw invalidEventError("Unsupported Stripe dispute status.");
         }
+        const disputeId =
+          typeof dispute["id"] === "string" &&
+          /^[a-zA-Z0-9_-]{1,255}$/.test(dispute["id"])
+            ? dispute["id"]
+            : undefined;
         try {
           const result = await persistence.applyOrderDispute(pool, {
             eventId: event.id,
             eventType: event.type,
             paymentIntentId: pi.id,
             disputeState,
+            ...(disputeId !== undefined ? { disputeId } : {}),
           });
+          if (result === "ignored") {
+            await retryIfUnsettledOrder(record(dispute["metadata"]), pi.id);
+          }
           return { result };
         } catch (error) {
           if (error instanceof CheckoutBoundaryError) throw error;
@@ -1126,7 +1217,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
               expectedLivemode,
               taxEnabled,
             ) ||
-            !validLines(session, order, expectedLivemode, taxEnabled)
+            !validLines(session, order, expectedLivemode, taxEnabled).ok
           )
             return await quarantine(order, "checkout_session_mismatch");
           order = await persistence.recoverCheckoutSession(
@@ -1178,7 +1269,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
               expectedLivemode,
               taxEnabled,
             ) ||
-            !validLines(session, order, expectedLivemode, taxEnabled)
+            !validLines(session, order, expectedLivemode, taxEnabled).ok
           ) {
             await quarantine(order, "checkout_session_mismatch");
             summary.quarantined++;
