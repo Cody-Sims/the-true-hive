@@ -4,9 +4,13 @@ import type {
   AdminOrder,
   AdminOrderLine,
   AdminOrderState,
+  OrderDisputeState,
+  PaymentChannel,
+  StripeTaxBehavior,
 } from "../../domain/admin.ts";
 import type {
   CheckoutReservation,
+  CheckoutReservationLine,
   CheckoutPayment,
   CheckoutExpiry,
   CheckoutSettlement,
@@ -35,7 +39,15 @@ interface OrderRow extends QueryResultRow {
   order_key: string;
   state: AdminOrderState;
   location_key: string;
+  subtotal_minor: number;
+  discount_minor: number;
+  tax_minor: number;
+  refunded_minor: number;
   total_minor: number;
+  payment_channel: PaymentChannel;
+  customer_email_hash: string | null;
+  receipt_reference: string | null;
+  dispute_state: OrderDisputeState | null;
   currency: "USD";
   checkout_session_id: string | null;
   payment_intent_id: string | null;
@@ -140,6 +152,37 @@ async function orderLines(
   }));
 }
 
+async function reservationLines(
+  client: PoolClient,
+  id: string,
+): Promise<CheckoutReservationLine[]> {
+  const rows = (
+    await client.query<
+      LineRow & {
+        stripe_tax_code: string | null;
+        tax_behavior: StripeTaxBehavior | null;
+      }
+    >(
+      `SELECT ol.variant_key,ol.quantity,ol.price_minor,ol.title,ol.label,
+              p.stripe_tax_code,p.tax_behavior
+       FROM order_lines ol
+       JOIN product_variants v ON v.variant_key=ol.variant_key
+       JOIN products p ON p.product_key=v.product_key
+       WHERE ol.order_key=$1 ORDER BY ol.variant_key COLLATE "C"`,
+      [id],
+    )
+  ).rows;
+  return rows.map((row) => ({
+    variantKey: row.variant_key,
+    quantity: row.quantity,
+    priceMinor: row.price_minor,
+    title: row.title,
+    label: row.label,
+    ...(row.stripe_tax_code ? { stripeTaxCode: row.stripe_tax_code } : {}),
+    ...(row.tax_behavior ? { taxBehavior: row.tax_behavior } : {}),
+  }));
+}
+
 async function reservation(
   client: PoolClient,
   row: OrderRow,
@@ -150,9 +193,15 @@ async function reservation(
     id: row.order_key,
     state: row.state,
     locationKey: row.location_key,
+    subtotalMinor: row.subtotal_minor,
+    discountMinor: row.discount_minor,
+    taxMinor: row.tax_minor,
+    refundedMinor: row.refunded_minor,
     totalMinor: row.total_minor,
+    paymentChannel: row.payment_channel,
+    disputeState: row.dispute_state,
     currency: row.currency,
-    lines: await orderLines(client, row.order_key),
+    lines: await reservationLines(client, row.order_key),
     checkoutSessionId: row.checkout_session_id,
     checkoutExpiresAt: row.checkout_expires_at.toISOString(),
     requestHash: row.request_hash,
@@ -168,7 +217,13 @@ async function adminOrder(
     id: row.order_key,
     state: row.state,
     locationKey: row.location_key,
+    subtotalMinor: row.subtotal_minor,
+    discountMinor: row.discount_minor,
+    taxMinor: row.tax_minor,
+    refundedMinor: row.refunded_minor,
     totalMinor: row.total_minor,
+    paymentChannel: row.payment_channel,
+    disputeState: row.dispute_state,
     currency: row.currency,
     revision: row.revision,
     createdAt: row.created_at.toISOString(),
@@ -181,7 +236,10 @@ async function adminOrder(
 
 async function quarantine(client: PoolClient, row: OrderRow, reason: string) {
   const state =
-    row.state === "paid" || row.state === "picked_up"
+    row.state === "paid" ||
+    row.state === "picked_up" ||
+    row.state === "partially_refunded" ||
+    row.state === "refunded"
       ? row.state
       : "reconciliation_required";
   if (row.state === state && row.reconciliation_reason === reason) return;
@@ -326,10 +384,12 @@ export async function reserveCheckout(
         label: variant.label,
       };
     });
-    const total = lines.reduce(
+    const subtotal = lines.reduce(
       (sum, line) => sum + line.quantity * line.priceMinor,
       0,
     );
+    const discount = 0;
+    const total = subtotal - discount;
     if (total < MIN_TEST_TOTAL_MINOR || total > MAX_TEST_TOTAL_MINOR)
       throw new OrderConflictError(
         "The checkout total is outside the supported USD test-payment range.",
@@ -347,14 +407,20 @@ export async function reserveCheckout(
     }
     const row = (
       await client.query<OrderRow>(
-        `INSERT INTO orders (order_key,request_hash,location_key,total_minor,checkout_expires_at,buyer_hash,buyer_access_expires_at)
-       VALUES ($1,$2,$3,$4,clock_timestamp() + interval '1 hour',$5,
-         CASE WHEN $5::text IS NULL THEN NULL ELSE CURRENT_TIMESTAMP + interval '720 hours' END)
-       RETURNING *`,
+        `INSERT INTO orders (
+           order_key,request_hash,location_key,
+           subtotal_minor,discount_minor,tax_minor,total_minor,
+           checkout_expires_at,buyer_hash,buyer_access_expires_at
+         )
+         VALUES ($1,$2,$3,$4,$5,0,$6,clock_timestamp() + interval '1 hour',$7,
+           CASE WHEN $7::text IS NULL THEN NULL ELSE CURRENT_TIMESTAMP + interval '720 hours' END)
+         RETURNING *`,
         [
           intent.operationId,
           hash,
           intent.locationKey,
+          subtotal,
+          discount,
           total,
           buyerHash ?? null,
         ],
@@ -476,12 +542,20 @@ export async function applyCheckoutPayment(
     receipt,
     "checkout.session.completed",
     async (client, row) => {
+      const taxMinor = receipt.taxMinor ?? 0;
+      const expectedTotal = row.subtotal_minor - row.discount_minor + taxMinor;
       if (
         row.checkout_session_id !== receipt.sessionId ||
-        row.total_minor !== receipt.totalMinor ||
         row.currency !== receipt.currency ||
         (row.payment_intent_id !== null &&
-          row.payment_intent_id !== receipt.paymentIntentId)
+          row.payment_intent_id !== receipt.paymentIntentId) ||
+        (receipt.subtotalMinor !== undefined &&
+          receipt.subtotalMinor !== row.subtotal_minor) ||
+        (receipt.discountMinor !== undefined &&
+          receipt.discountMinor !== row.discount_minor) ||
+        expectedTotal < MIN_TEST_TOTAL_MINOR ||
+        expectedTotal > MAX_TEST_TOTAL_MINOR ||
+        receipt.totalMinor !== expectedTotal
       ) {
         await quarantine(
           client,
@@ -490,8 +564,25 @@ export async function applyCheckoutPayment(
         );
         return "reconciliation_required";
       }
-      if (row.state === "paid" || row.state === "picked_up")
+      if (
+        row.state === "paid" ||
+        row.state === "picked_up" ||
+        row.state === "partially_refunded" ||
+        row.state === "refunded"
+      ) {
+        if (
+          row.total_minor !== receipt.totalMinor ||
+          row.tax_minor !== taxMinor
+        ) {
+          await quarantine(
+            client,
+            row,
+            "Payment totals do not match the settled order.",
+          );
+          return "reconciliation_required";
+        }
         return "already_processed";
+      }
       if (await wasReleased(client, row)) {
         await quarantine(
           client,
@@ -540,9 +631,26 @@ export async function applyCheckoutPayment(
         );
       }
       await client.query(
-        `UPDATE orders SET state='paid',payment_intent_id=$2,paid_at=CURRENT_TIMESTAMP,
-       reconciliation_reason=NULL,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE order_key=$1`,
-        [row.order_key, receipt.paymentIntentId],
+        `UPDATE orders
+         SET state='paid',
+             payment_intent_id=$2,
+             tax_minor=$3,
+             total_minor=$4,
+             customer_email_hash=COALESCE($5,customer_email_hash),
+             receipt_reference=COALESCE($6,receipt_reference),
+             paid_at=CURRENT_TIMESTAMP,
+             reconciliation_reason=NULL,
+             revision=revision+1,
+             updated_at=CURRENT_TIMESTAMP
+         WHERE order_key=$1`,
+        [
+          row.order_key,
+          receipt.paymentIntentId,
+          taxMinor,
+          receipt.totalMinor,
+          receipt.customerEmailHash ?? null,
+          receipt.receiptReference ?? null,
+        ],
       );
       return "paid";
     },
@@ -569,6 +677,8 @@ export async function releaseExpiredCheckout(
       if (
         row.state === "paid" ||
         row.state === "picked_up" ||
+        row.state === "partially_refunded" ||
+        row.state === "refunded" ||
         (await wasReleased(client, row))
       )
         return "already_processed";

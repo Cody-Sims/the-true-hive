@@ -1,8 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
+import { transform } from "@astrojs/compiler-rs";
+import { parse } from "es-module-lexer";
+import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import type { AdminOrder, AdminProduct } from "../../src/domain/admin.ts";
 import {
   OrderInputError,
+  orderQuery,
   validateCheckout,
   validatePayment,
   validatePickup,
@@ -107,4 +114,217 @@ test("checkout rejects unsafe keys, quantities, identities and duplicate lines",
     () => validateCheckout(valid, "Invalid location"),
     OrderInputError,
   );
+});
+
+test("payment receipts validate optional itemized totals, email hash, and receipt reference", () => {
+  const base = {
+    eventId: "evt_tax_123",
+    orderId: randomUUID(),
+    sessionId: "cs_test_tax",
+    paymentIntentId: "pi_tax_123",
+    totalMinor: 1646,
+    currency: "USD",
+  };
+  const emailHash = "c".repeat(64);
+  assert.deepEqual(
+    validatePayment({
+      ...base,
+      subtotalMinor: 1500,
+      discountMinor: 0,
+      taxMinor: 146,
+      customerEmailHash: emailHash,
+      receiptReference: "pi_tax_123",
+    }),
+    {
+      ...base,
+      subtotalMinor: 1500,
+      discountMinor: 0,
+      taxMinor: 146,
+      customerEmailHash: emailHash,
+      receiptReference: "pi_tax_123",
+    },
+  );
+  assert.deepEqual(
+    validatePayment({
+      ...base,
+      taxMinor: 0,
+      customerEmailHash: null,
+      receiptReference: null,
+    }),
+    {
+      ...base,
+      taxMinor: 0,
+      customerEmailHash: null,
+      receiptReference: null,
+    },
+  );
+  for (const invalid of [
+    { subtotalMinor: 0 },
+    { subtotalMinor: -100 },
+    { discountMinor: -1 },
+    { taxMinor: -1 },
+    { taxMinor: 1.5 },
+    { customerEmailHash: "A".repeat(64) },
+    { customerEmailHash: "short" },
+    { customerEmailHash: 123 },
+    { receiptReference: "" },
+    { receiptReference: "   " },
+    { receiptReference: "r".repeat(256) },
+    { receiptReference: 42 },
+  ]) {
+    assert.throws(
+      () => validatePayment({ ...base, ...invalid }),
+      OrderInputError,
+    );
+  }
+});
+
+test("order query accepts post-012 refund and cancellation states and rejects unknown states", () => {
+  for (const state of [
+    "creating",
+    "open",
+    "paid",
+    "expired",
+    "picked_up",
+    "partially_refunded",
+    "refunded",
+    "cancelled",
+    "reconciliation_required",
+  ]) {
+    assert.equal(orderQuery({ state }).state, state);
+  }
+  assert.throws(() => orderQuery({ state: "unknown_state" }), OrderInputError);
+});
+
+const root = new URL("../../", import.meta.url);
+async function renderAdminComponent(
+  relativePath: string,
+  props: Record<string, unknown>,
+) {
+  const cache = new Map<string, Promise<string>>();
+  async function load(file: URL): Promise<string> {
+    let pending = cache.get(file.href);
+    if (!pending) {
+      pending = (async () => {
+        const source = await readFile(file, "utf8");
+        let code: string;
+        if (file.pathname.endsWith(".astro")) {
+          code = transform(source, {
+            filename: file.pathname,
+            internalURL: "astro/compiler-runtime",
+            resolvePath: (specifier) => specifier,
+          }).code;
+        } else {
+          code = stripTypeScriptTypes(source, { mode: "transform" });
+        }
+        const [imports] = parse(code);
+        for (const item of [...imports].reverse()) {
+          if (!item.specifier) continue;
+          const resolved = item.specifier.endsWith("?url")
+            ? `data:text/javascript,${encodeURIComponent(`export default ${JSON.stringify(new URL(item.specifier.slice(0, -4), file).pathname)};`)}`
+            : item.specifier.endsWith(".css")
+              ? "data:text/javascript,export default {}"
+              : item.specifier.startsWith(".")
+                ? await load(new URL(item.specifier, file))
+                : import.meta.resolve(item.specifier);
+          code = code.slice(0, item.start) + resolved + code.slice(item.end);
+        }
+        return `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
+      })();
+      cache.set(file.href, pending);
+    }
+    return pending;
+  }
+  const mod = await import(await load(new URL(relativePath, root)));
+  const container = await AstroContainer.create();
+  return container.renderToString(mod.default, { props });
+}
+
+test("OrderView displays Subtotal, conditional Discount and Refunded, Tax, and Total", async () => {
+  const baseOrder: AdminOrder = {
+    id: "33333333-3333-4333-8333-333333333333",
+    state: "paid",
+    locationKey: "pickup-main",
+    subtotalMinor: 1500,
+    discountMinor: 0,
+    taxMinor: 146,
+    refundedMinor: 0,
+    totalMinor: 1646,
+    paymentChannel: "stripe",
+    disputeState: null,
+    currency: "USD",
+    revision: 3,
+    createdAt: "2026-12-15T10:00:00Z",
+    paidAt: "2026-12-15T10:05:00Z",
+    pickedUpAt: null,
+    reconciliationReason: null,
+    lines: [
+      {
+        variantKey: "soap-bar",
+        title: "Soap",
+        label: "Unscented",
+        quantity: 2,
+        priceMinor: 750,
+      },
+    ],
+  };
+
+  const withoutExtras = await renderAdminComponent(
+    "src/components/admin/OrderView.astro",
+    { order: baseOrder },
+  );
+  assert.match(withoutExtras, /<dt>Subtotal<\/dt>[\s\S]*?\$15\.00/);
+  assert.match(withoutExtras, /<dt>Tax<\/dt>[\s\S]*?\$1\.46/);
+  assert.match(withoutExtras, /<dt>Total<\/dt>[\s\S]*?\$16\.46/);
+  assert.doesNotMatch(withoutExtras, /<dt>Discount<\/dt>/);
+  assert.doesNotMatch(withoutExtras, /<dt>Refunded<\/dt>/);
+
+  const withDiscountAndRefund = await renderAdminComponent(
+    "src/components/admin/OrderView.astro",
+    {
+      order: {
+        ...baseOrder,
+        state: "partially_refunded",
+        discountMinor: 300,
+        taxMinor: 117,
+        refundedMinor: 500,
+        totalMinor: 1317,
+      },
+    },
+  );
+  assert.match(withDiscountAndRefund, /<dt>Subtotal<\/dt>[\s\S]*?\$15\.00/);
+  assert.match(withDiscountAndRefund, /<dt>Discount<\/dt>[\s\S]*?-\$3\.00/);
+  assert.match(withDiscountAndRefund, /<dt>Tax<\/dt>[\s\S]*?\$1\.17/);
+  assert.match(withDiscountAndRefund, /<dt>Refunded<\/dt>[\s\S]*?-\$5\.00/);
+  assert.match(withDiscountAndRefund, /<dt>Total<\/dt>[\s\S]*?\$13\.17/);
+});
+
+test("ProductForm exposes optional Stripe tax code and tax behavior fields with explicit no-guessing guidance", async () => {
+  const product: AdminProduct = {
+    key: "soap",
+    slug: "soap",
+    title: "Soap",
+    summary: "Summary",
+    details: [],
+    ingredients: [],
+    category: "soap",
+    imageKey: "soap",
+    kind: "active",
+    status: "draft",
+    revision: 2,
+    stripeTaxCode: "txcd_35010000",
+    taxBehavior: "inclusive",
+    variants: [],
+  };
+  const html = await renderAdminComponent(
+    "src/components/admin/ProductForm.astro",
+    { product },
+  );
+  assert.match(html, /name="stripeTaxCode"/);
+  assert.match(html, /value="txcd_35010000"/);
+  assert.match(html, /pattern="txcd_\[0-9\]\{8\}"/);
+  assert.match(html, /never guess/i);
+  assert.match(html, /name="taxBehavior"/);
+  assert.match(html, /value="exclusive"/);
+  assert.match(html, /value="inclusive"[^>]*selected/);
 });

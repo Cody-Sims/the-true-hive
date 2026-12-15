@@ -111,6 +111,7 @@ test("stripe-live accepts valid live secret and restricted keys without leaking 
       siteOrigin: "https://shop.example",
       secretKey,
       webhookSecret: configuredLive["STRIPE_WEBHOOK_SECRET"],
+      taxEnabled: false,
     });
     const presentation = getCheckoutPresentation(environment);
     assert.deepEqual(presentation, {
@@ -413,6 +414,63 @@ test("disabled mode remains an incident switch even with old private configurati
     getCheckoutPresentation({ ...configuredLive, CHECKOUT_MODE: "disabled" }),
     { enabled: false, mode: "disabled", locationKey: null },
   );
+  assert.deepEqual(
+    readCheckoutConfig({
+      ...configured,
+      CHECKOUT_MODE: "disabled",
+      STRIPE_TAX_ENABLED: "invalid-ignored-when-disabled",
+    }),
+    { mode: "disabled" },
+  );
+});
+
+test("STRIPE_TAX_ENABLED defaults to false, enables only on exact true, and fails closed on invalid values", () => {
+  const defaultTest = readCheckoutConfig(configured);
+  assert.equal(defaultTest.mode, "stripe-test");
+  assert.equal(defaultTest.taxEnabled, false);
+
+  const explicitFalse = readCheckoutConfig({
+    ...configured,
+    STRIPE_TAX_ENABLED: "false",
+  });
+  assert.equal(explicitFalse.mode, "stripe-test");
+  assert.equal(explicitFalse.taxEnabled, false);
+
+  for (const base of [configured, configuredLive]) {
+    const enabled = readCheckoutConfig({
+      ...base,
+      STRIPE_TAX_ENABLED: "true",
+    });
+    assert.notEqual(enabled.mode, "disabled");
+    if (enabled.mode !== "disabled") {
+      assert.equal(enabled.mode, base["CHECKOUT_MODE"]);
+      assert.equal(enabled.taxEnabled, true);
+    }
+    assert.doesNotThrow(() =>
+      prepareCheckoutStartup({ ...base, STRIPE_TAX_ENABLED: "true" }),
+    );
+  }
+
+  for (const invalid of [
+    "",
+    "1",
+    "0",
+    "TRUE",
+    "FALSE",
+    "yes",
+    "no",
+    " true ",
+    "auto",
+  ]) {
+    const env = { ...configured, STRIPE_TAX_ENABLED: invalid };
+    assert.throws(() => readCheckoutConfig(env));
+    assert.throws(() => prepareCheckoutStartup(env));
+    assert.deepEqual(getCheckoutPresentation(env), {
+      enabled: false,
+      mode: "disabled",
+      locationKey: null,
+    });
+  }
 });
 
 test("showcase readiness remains database-free with checkout off, and liveness stays minimal", async () => {

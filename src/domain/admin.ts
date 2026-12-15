@@ -44,6 +44,13 @@ export interface AdminVariant {
   levels: AdminInventoryLevel[];
 }
 
+export type StripeTaxBehavior = "exclusive" | "inclusive";
+
+export type PaymentChannel = "stripe" | "reward_voucher";
+
+export type OrderDisputeState =
+  "needs_response" | "under_review" | "won" | "lost";
+
 export interface AdminProduct {
   key: string;
   slug: string;
@@ -57,6 +64,8 @@ export interface AdminProduct {
   kind: "draft" | "concept" | "active";
   status: "draft" | "published" | "archived";
   revision: number;
+  stripeTaxCode?: string | null;
+  taxBehavior?: StripeTaxBehavior | null;
   variants: AdminVariant[];
 }
 
@@ -74,13 +83,22 @@ export type AdminOrderState =
   | "paid"
   | "expired"
   | "picked_up"
+  | "partially_refunded"
+  | "refunded"
+  | "cancelled"
   | "reconciliation_required";
 
 export interface AdminOrder {
   id: string;
   state: AdminOrderState;
   locationKey: string;
+  subtotalMinor?: number;
+  discountMinor?: number;
+  taxMinor?: number;
+  refundedMinor?: number;
   totalMinor: number;
+  paymentChannel?: PaymentChannel;
+  disputeState?: OrderDisputeState | null;
   currency: "USD";
   revision: number;
   createdAt: string;

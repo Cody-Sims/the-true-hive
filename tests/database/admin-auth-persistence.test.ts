@@ -96,6 +96,7 @@ afterEach(async () => {
         public.prevent_pickup_buyer_rebinding(),
         public.prevent_two_tier_history_changes(),
         public.preserve_production_batch_provenance();
+      DROP FUNCTION IF EXISTS public.preserve_order_reserved_totals();
       DROP FUNCTION IF EXISTS public.pause_session_insert_fixture();
     `);
     migrated = false;

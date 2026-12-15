@@ -103,10 +103,40 @@ export function validateExpiry(input: unknown): CheckoutExpiry {
   };
 }
 
+export function nonNegativeInteger(value: unknown, max = MAX_INTEGER): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 0 ||
+    value > max
+  )
+    throw new OrderInputError(
+      "A bounded non-negative whole number is required.",
+    );
+  return value;
+}
+
+export function sha256Hex(value: unknown): string {
+  if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value))
+    throw new OrderInputError("A valid SHA-256 hex digest is required.");
+  return value;
+}
+
+export function receiptReference(value: unknown): string {
+  if (typeof value !== "string" || !value.trim() || value.trim().length > 255)
+    throw new OrderInputError("A bounded receipt reference is required.");
+  return value.trim();
+}
+
 export interface PaymentReceipt extends CheckoutExpiry {
   paymentIntentId: string | null;
+  subtotalMinor?: number;
+  discountMinor?: number;
+  taxMinor?: number;
   totalMinor: number;
   currency: string;
+  customerEmailHash?: string | null;
+  receiptReference?: string | null;
 }
 
 export function validatePayment(input: unknown): PaymentReceipt {
@@ -114,14 +144,43 @@ export function validatePayment(input: unknown): PaymentReceipt {
   const currency = value["currency"];
   if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency))
     throw new OrderInputError("A normalized payment currency is required.");
+  const subtotalMinor =
+    value["subtotalMinor"] === undefined
+      ? undefined
+      : positiveInteger(value["subtotalMinor"], MAX_TEST_TOTAL_MINOR);
+  const discountMinor =
+    value["discountMinor"] === undefined
+      ? undefined
+      : nonNegativeInteger(value["discountMinor"], MAX_TEST_TOTAL_MINOR);
+  const taxMinor =
+    value["taxMinor"] === undefined
+      ? undefined
+      : nonNegativeInteger(value["taxMinor"], MAX_TEST_TOTAL_MINOR);
+  const customerEmailHash =
+    value["customerEmailHash"] === undefined
+      ? undefined
+      : value["customerEmailHash"] === null
+        ? null
+        : sha256Hex(value["customerEmailHash"]);
+  const reference =
+    value["receiptReference"] === undefined
+      ? undefined
+      : value["receiptReference"] === null
+        ? null
+        : receiptReference(value["receiptReference"]);
   return {
     ...validateExpiry(value),
     paymentIntentId:
       value["paymentIntentId"] === null
         ? null
         : providerId(value["paymentIntentId"]),
+    ...(subtotalMinor !== undefined ? { subtotalMinor } : {}),
+    ...(discountMinor !== undefined ? { discountMinor } : {}),
+    ...(taxMinor !== undefined ? { taxMinor } : {}),
     totalMinor: positiveInteger(value["totalMinor"]),
     currency,
+    ...(customerEmailHash !== undefined ? { customerEmailHash } : {}),
+    ...(reference !== undefined ? { receiptReference: reference } : {}),
   };
 }
 
@@ -178,6 +237,9 @@ export function orderQuery(input?: unknown): {
     "paid",
     "expired",
     "picked_up",
+    "partially_refunded",
+    "refunded",
+    "cancelled",
     "reconciliation_required",
   ];
   const state = value["state"];
