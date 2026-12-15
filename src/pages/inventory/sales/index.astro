@@ -1,5 +1,56 @@
 ---
-import MakerPage from "../../../components/admin/MakerPage.astro";
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import ReadState from "../../../components/admin/ReadState.astro";
+import MakerPanel from "../../../components/admin/MakerPanel.astro";
+import {
+  getMakerWorkspace,
+  type MakerWorkspace,
+} from "../../../server/inventory/maker.ts";
+import { getAdminPool } from "../../../server/admin/pool.ts";
+import "../../../styles/inventory-pages.css";
+import "../../../styles/feedback.css";
+
+if (!Astro.locals.admin || !Astro.locals.csrfToken)
+  return new Response(null, { status: 403 });
+
+let state: MakerWorkspace | null = null;
+try {
+  state = await getMakerWorkspace(getAdminPool());
+} catch {
+  Astro.response.status = 503;
+}
 ---
 
-<MakerPage view="sales" />
+<AdminLayout title="Stand Sales" compact>
+  <Fragment slot="page-actions">
+    <a class="btn btn-secondary" href="/inventory/products">
+      Products
+    </a>
+    <a class="btn btn-soft" href="/inventory/sales/samples">
+      Samples &amp; testers
+    </a>
+    <a class="btn btn-soft" href="/inventory/history">
+      Stock history
+    </a>
+  </Fragment>
+  <div class="inventory-pages">
+    <nav class="inventory-stock-filters" aria-label="Sales channels">
+      <a href="/inventory/orders">Online orders</a>
+      <a href="/inventory/sales" aria-current="page">
+        Stand sales
+      </a>
+      <a href="/inventory/sales/samples">Samples &amp; testers</a>
+    </nav>
+    {state ? (
+      <div class="sales-maker-host">
+        <MakerPanel
+          state={state}
+          view="sales"
+          aiEnabled={process.env["AI_WORKFLOWS_ENABLED"] === "true"}
+        />
+      </div>
+    ) : (
+      <ReadState unavailable />
+    )}
+  </div>
+</AdminLayout>
