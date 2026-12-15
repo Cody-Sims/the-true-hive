@@ -1,5 +1,7 @@
 ---
-import type { AdminProduct } from "../../domain/admin.ts";
+import type { AdminProduct, AdminProductLine } from "../../domain/admin.ts";
+import { getAdminPool } from "../../server/admin/pool.ts";
+import { listAdminProductLines } from "../../server/admin/catalog.ts";
 import VariantFields from "./VariantFields.astro";
 import FormFeedback from "./FormFeedback.astro";
 import FieldHelp from "./FieldHelp.astro";
@@ -10,8 +12,22 @@ import { createHash } from "node:crypto";
 interface Props {
   product?: AdminProduct;
   photosEnabled?: boolean;
+  lines?: AdminProductLine[];
 }
 const { product, photosEnabled = false } = Astro.props;
+let availableLines = Astro.props.lines;
+if (availableLines === undefined && Astro.locals.admin) {
+  try {
+    availableLines = await listAdminProductLines(getAdminPool());
+  } catch {
+    availableLines = [];
+  }
+}
+const lines = availableLines ?? [];
+const selectedLine = product?.lineKey
+  ? (lines.find((line) => line.key === product.lineKey) ?? null)
+  : null;
+const hasUnknownLineKey = Boolean(product?.lineKey && !selectedLine);
 const endpoint = product
   ? `/api/admin/products/${encodeURIComponent(product.key)}`
   : "/api/admin/products";
@@ -231,6 +247,80 @@ const storageKey =
           placeholder="e.g. A lavender-scented, 4 oz soap bar for everyday use."
         >{product?.summary ?? ""}</textarea>
       </div>
+      <div class="admin-grid">
+        <div class="admin-field">
+          <FieldHelp label="Soap line">
+            Optional base-formula line (such as The True Soap or Coconut Milk
+            Soap). Groups sibling scents on /goods and /goods/lines/[slug].{" "}
+            <a href="/inventory/products/lines">Manage soap lines</a>.
+          </FieldHelp>
+          <label>
+            <span>Soap line (optional)</span>
+            <AdminSelect name="lineKey" aria-label="Soap line">
+              <option value="" selected={!product?.lineKey}>
+                None (standalone product)
+              </option>
+              {hasUnknownLineKey && product?.lineKey && (
+                <option value={product.lineKey} selected>
+                  {product.lineKey}
+                </option>
+              )}
+              {lines.map((line) => (
+                <option
+                  value={line.key}
+                  selected={product?.lineKey === line.key}
+                >
+                  {line.title}
+                </option>
+              ))}
+            </AdminSelect>
+          </label>
+        </div>
+        <div class="admin-field">
+          <FieldHelp label="Scent label">
+            Short scent pill label shown inside the Same-Line Scent Switcher and
+            line shortcuts (e.g. Vanilla &amp; Tonka, Peppermint, Cinnamon). Up
+            to 120 characters.
+          </FieldHelp>
+          <label>
+            <span>Scent label (optional)</span>
+            <input
+              name="scentLabel"
+              maxlength="120"
+              value={product?.scentLabel ?? ""}
+              placeholder="e.g. Vanilla & Tonka Bean"
+            />
+          </label>
+        </div>
+      </div>
+      {product?.category === "soap" && selectedLine?.baseRecipeTemplate && (
+        <aside
+          class="admin-notice workbench-line-template"
+          aria-label="Soap line base formula template"
+          data-line-template={JSON.stringify(selectedLine.baseRecipeTemplate)}
+          data-line-template-title={selectedLine.title}
+        >
+          <h3>Base formula template · {selectedLine.title}</h3>
+          <p>
+            Populate the private recipe draft below with this line&apos;s base
+            oils and loaf yield. Nothing is saved until you review and submit
+            Save private recipe.
+          </p>
+          <button
+            type="button"
+            class="admin-secondary"
+            data-prefill-line-recipe
+          >
+            Prefill base formula from line (draft only)
+          </button>
+          <p
+            class="admin-muted"
+            data-prefill-line-status
+            role="status"
+            tabindex="-1"
+          ></p>
+        </aside>
+      )}
     </section>
     <section id="workbench-story" class="workbench-section" tabindex="-1">
       <p class="admin-eyebrow">02 / Photo &amp; details</p>
@@ -300,6 +390,107 @@ const storageKey =
           fieldKey={product?.key ?? "new"}
         />
       </div>
+      <details
+        class="workbench-merchandising"
+        open={Boolean(product?.merchandising)}
+      >
+        <summary>
+          Storefront merchandising &amp; sensory profile (optional)
+        </summary>
+        <p class="admin-muted">
+          Overrides hardcoded sensory copy for this product on /goods and
+          /goods/[slug]. Leave all fields blank to fall back to default summary
+          rendering.
+        </p>
+        <div class="admin-grid">
+          <div class="admin-field">
+            <label>
+              <span>Card badge (max 80 chars)</span>
+              <input
+                name="merchandisingBadge"
+                maxlength="80"
+                value={product?.merchandising?.badge ?? ""}
+                placeholder="e.g. Creamiest Lather"
+              />
+            </label>
+          </div>
+          <div class="admin-field">
+            <label>
+              <span>Collection hook (max 300 chars)</span>
+              <input
+                name="merchandisingHook"
+                maxlength="300"
+                value={product?.merchandising?.hook ?? ""}
+                placeholder="Short sensory hook for collection cards"
+              />
+            </label>
+          </div>
+        </div>
+        <div class="admin-field">
+          <label for={`merch-story-${product?.key ?? "new"}`}>
+            <span>Sensory story (max 2000 chars)</span>
+          </label>
+          <textarea
+            id={`merch-story-${product?.key ?? "new"}`}
+            name="merchandisingStory"
+            maxlength="2000"
+            rows="3"
+            placeholder="Longer story for the product detail page."
+          >{product?.merchandising?.story ?? ""}</textarea>
+        </div>
+        <div class="admin-field">
+          <label for={`merch-notes-${product?.key ?? "new"}`}>
+            <span>Scent notes (one per line, up to 10)</span>
+          </label>
+          <textarea
+            id={`merch-notes-${product?.key ?? "new"}`}
+            name="merchandisingNotes"
+            rows="3"
+            placeholder={"Warm Vanilla\nToasted Tonka Bean\nLocal Beeswax"}
+          >{product?.merchandising?.notes?.join("\n") ?? ""}</textarea>
+        </div>
+        <div class="admin-grid">
+          <div class="admin-field">
+            <label>
+              <span>Creaminess score (0–100)</span>
+              <input
+                name="merchandisingScoreCreaminess"
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                value={product?.merchandising?.scores?.[0] ?? ""}
+              />
+            </label>
+          </div>
+          <div class="admin-field">
+            <label>
+              <span>Scent Warmth score (0–100)</span>
+              <input
+                name="merchandisingScoreWarmth"
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                value={product?.merchandising?.scores?.[1] ?? ""}
+              />
+            </label>
+          </div>
+          <div class="admin-field">
+            <label>
+              <span>Bar Firmness score (0–100)</span>
+              <input
+                name="merchandisingScoreFirmness"
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                value={product?.merchandising?.scores?.[2] ?? ""}
+              />
+            </label>
+          </div>
+        </div>
+      </details>
       <div class="admin-grid">
         <div class="admin-field">
           <FieldHelp label="Category">
@@ -543,3 +734,7 @@ const storageKey =
   </footer>
   <FormFeedback />
 </form>
+
+<script>
+  import "../../client/lines-admin.ts";
+</script>

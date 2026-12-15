@@ -13,9 +13,10 @@ import {
 import { money, pricedVariants, projectedStock } from "../../domain/cart.ts";
 import ProductCard from "../../components/ProductCard.astro";
 import { prioritizeProducts } from "../../domain/catalog-presentation.ts";
-import { soapSensoryProfile } from "../../content/soap-sensory.ts";
+import { resolveProductMerchandising } from "../../content/soap-sensory.ts";
 import { readConfig } from "../../server/config.ts";
 import { isRecordKey } from "../../server/inventory/rules.ts";
+import type { Product } from "../../domain/catalog.ts";
 
 const categories = {
   soap: "Soap",
@@ -24,7 +25,7 @@ const categories = {
   gifts: "Gifts",
 };
 const config = readConfig();
-let product = null;
+let product: Product | null = null;
 let unavailable = false;
 if (isRecordKey(Astro.params["slug"])) {
   try {
@@ -49,17 +50,28 @@ const offered = product
   : [];
 const selected =
   offered.find((variant) => variant.key === preferredVariantKey) ?? offered[0];
-const sensory =
-  product?.kind === "active" && product.category === "soap"
-    ? soapSensoryProfile(product.key)
-    : null;
-let related = null;
-if (product?.category === "soap") {
+const sensory = product ? resolveProductMerchandising(product) : null;
+let siblings: Product[] = [];
+let related: Product | null = null;
+if (product && (product.lineKey || product.category === "soap")) {
   try {
-    related =
-      prioritizeProducts((await getCatalog(config)).products).find(
-        (entry) => entry.category === "soap" && entry.key !== product.key,
-      ) ?? null;
+    const ordered = prioritizeProducts((await getCatalog(config)).products);
+    if (product.lineKey) {
+      siblings = ordered.filter((entry) => entry.lineKey === product.lineKey);
+    }
+    if (product.category === "soap") {
+      related =
+        ordered.find(
+          (entry) =>
+            entry.category === "soap" &&
+            entry.key !== product.key &&
+            (!product.lineKey || entry.lineKey !== product.lineKey),
+        ) ??
+        ordered.find(
+          (entry) => entry.category === "soap" && entry.key !== product.key,
+        ) ??
+        null;
+    }
   } catch (error) {
     if (!(error instanceof CatalogUnavailableError)) throw error;
   }
@@ -82,6 +94,14 @@ if (product?.category === "soap") {
       <a href="/">Home</a>
       <span aria-hidden="true">/</span>
       <a href="/goods">Store</a>
+      {product?.lineSlug && product.lineTitle && (
+        <>
+          <span aria-hidden="true">/</span>
+          <a href={`/goods/lines/${encodeURIComponent(product.lineSlug)}`}>
+            {product.lineTitle}
+          </a>
+        </>
+      )}
       {product && (
         <>
           <span aria-hidden="true">/</span>
@@ -97,12 +117,20 @@ if (product?.category === "soap") {
         />
         <section class="detail-copy" aria-labelledby="product-title">
           <div class="detail-overline">
-            <p class="eyebrow">The True Hive collection</p>
+            <p class="eyebrow">
+              {product.lineTitle ?? "The True Hive collection"}
+            </p>
             <a
               class="detail-category"
-              href={`/goods?category=${product.category}`}
+              href={
+                product.lineSlug
+                  ? `/goods/lines/${encodeURIComponent(product.lineSlug)}`
+                  : `/goods?category=${product.category}`
+              }
             >
-              Explore {categories[product.category].toLowerCase()}
+              {product.lineTitle
+                ? `Explore ${product.lineTitle}`
+                : `Explore ${categories[product.category].toLowerCase()}`}
               <span aria-hidden="true">&nearr;</span>
             </a>
           </div>
@@ -122,6 +150,47 @@ if (product?.category === "soap") {
           )}
           <p class="detail-summary">{sensory?.story ?? product.summary}</p>
           <ProductProfile product={product} />
+          {product.lineKey && siblings.length >= 2 && (
+            <nav
+              class="scent-switcher"
+              aria-label={`Choose a scent in ${product.lineTitle ?? product.lineKey}`}
+              data-scent-switcher
+            >
+              <div class="scent-switcher-header">
+                <span class="scent-switcher-label">
+                  Base line:{" "}
+                  {product.lineSlug ? (
+                    <a
+                      href={`/goods/lines/${encodeURIComponent(product.lineSlug)}`}
+                    >
+                      {product.lineTitle ?? product.lineKey}
+                    </a>
+                  ) : (
+                    <strong>{product.lineTitle ?? product.lineKey}</strong>
+                  )}
+                </span>
+                <span class="scent-switcher-count">
+                  {siblings.length} scents
+                </span>
+              </div>
+              <div class="scent-switcher-pills">
+                {siblings.map((sibling) => (
+                  <a
+                    href={`/goods/${encodeURIComponent(sibling.slug)}`}
+                    class:list={[
+                      "scent-switcher-pill",
+                      { "is-current": sibling.key === product.key },
+                    ]}
+                    aria-current={
+                      sibling.key === product.key ? "page" : undefined
+                    }
+                  >
+                    {sibling.scentLabel ?? sibling.title}
+                  </a>
+                ))}
+              </div>
+            </nav>
+          )}
           <AddToCart
             product={product}
             preferredVariantKey={preferredVariantKey}

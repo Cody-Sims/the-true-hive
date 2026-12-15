@@ -1,64 +1,65 @@
 ---
 import type { Product } from "../domain/catalog.ts";
-import { soapSensoryProfile } from "../content/soap-sensory.ts";
+import { resolveProductMerchandising } from "../content/soap-sensory.ts";
 interface Props {
   product: Product;
   showScentNotes?: boolean;
 }
 const { product, showScentNotes = false } = Astro.props;
-const profile =
-  product.kind === "active" && product.category === "soap"
-    ? soapSensoryProfile(product.key)
-    : null;
+const profile = resolveProductMerchandising(product);
+const notes = profile?.notes ?? [];
+const scores = profile?.scores?.length === 3 ? profile.scores : null;
 const labels = ["Creaminess", "Scent Warmth", "Bar Firmness"];
 ---
 
-{profile && (
+{(showScentNotes && notes.length > 0) || scores ? (
   <>
-    {showScentNotes && (
+    {showScentNotes && notes.length > 0 && (
       <div class="scent-chips" aria-label={`${product.title} scent notes`}>
-        {profile.notes.map((note) => (
+        {notes.map((note) => (
           <span>{note}</span>
         ))}
       </div>
     )}
-    <div
-      class="product-profile ga-sensory-profile"
-      role="group"
-      aria-label={`${product.title} sensory profile`}
-      data-product-profile
-    >
-      <p class="eyebrow">Scent &amp; lather profile</p>
-      <div class="profile-meters">
-        {labels.map((label, index) => (
-          <div class="profile-row">
-            <span>{label}</span>
-            <div
-              class="profile-track"
-              role="meter"
-              aria-label={label}
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow={profile.scores[index]}
-              aria-valuetext={`${profile.scores[index]} out of 100, illustrative sensory guide`}
-            >
+    {scores && (
+      <div
+        class="product-profile ga-sensory-profile"
+        role="group"
+        aria-label={`${product.title} sensory profile`}
+        data-product-profile
+      >
+        <p class="eyebrow">Scent &amp; lather profile</p>
+        <div class="profile-meters">
+          {labels.map((label, index) => (
+            <div class="profile-row">
+              <span>{label}</span>
               <div
-                class="profile-fill"
-                style={`width: ${profile.scores[index]}%`}
-              ></div>
+                class="profile-track"
+                role="meter"
+                aria-label={label}
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={scores[index]}
+                aria-valuetext={`${scores[index]} out of 100, illustrative sensory guide`}
+              >
+                <div
+                  class="profile-fill"
+                  style={`width: ${scores[index]}%`}
+                ></div>
+              </div>
+              <span class="profile-value" aria-hidden="true">
+                {scores[index]}/100
+              </span>
             </div>
-            <span class="profile-value" aria-hidden="true">
-              {profile.scores[index]}/100
-            </span>
-          </div>
-        ))}
+          ))}
+        </div>
+        <p class="profile-note">
+          Illustrative sensory guide, not lab-tested scores.
+        </p>
       </div>
-      <p class="profile-note">
-        Illustrative sensory guide, not lab-tested scores.
-      </p>
-    </div>
+    )}
   </>
-)}
+) : null}
 
 <style>
   .product-profile {
