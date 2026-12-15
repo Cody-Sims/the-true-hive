@@ -1,0 +1,161 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+import HoneycombRewardsCard from "../components/HoneycombRewardsCard.astro";
+import { readConfig } from "../server/config.ts";
+import { getAdminPool } from "../server/admin/pool.ts";
+import { readBuyerAccess } from "../server/pickup/access.ts";
+import {
+  getBuyerRewardsSummary,
+  type BuyerRewardsSummary,
+} from "../server/growth/loyalty.ts";
+import "../styles/rewards.css";
+
+Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+
+const config = readConfig();
+let hasBuyerCookie = false;
+let summary: BuyerRewardsSummary | null = null;
+let loadError = false;
+
+try {
+  const buyer = readBuyerAccess(Astro.request, config.siteOrigin);
+  if (buyer) {
+    hasBuyerCookie = true;
+    try {
+      summary = await getBuyerRewardsSummary(getAdminPool(), buyer.hash, {
+        siteOrigin: config.siteOrigin,
+      });
+    } catch {
+      loadError = true;
+      Astro.response.status = 503;
+    }
+  }
+} catch {
+  // Invalid or ambiguous buyer cookie fails closed to the non-PII guest view.
+  hasBuyerCookie = false;
+}
+---
+
+<SiteLayout
+  title="Hive Rewards"
+  description="Track your 5-cell Honeycomb Hive Points progress, claim Free 4 oz Bar vouchers, and share your referral link."
+  path="/rewards"
+  noIndex
+>
+  <section class="rewards-page" aria-labelledby="rewards-heading">
+    <div class="rewards-shell">
+      <header class="rewards-hero">
+        <p class="eyebrow">Small-Batch Loyalty · Madisonville &amp; Vonore</p>
+        <h1 id="rewards-heading">Hive Rewards</h1>
+        <p class="rewards-lead">
+          Earn <strong>100 Hive Points per 4 oz bar</strong> and fill all 5
+          honeycomb cells (<strong>500 pts</strong>) to claim a{" "}
+          <strong>Free 4 oz Bar</strong> for local pickup.
+        </p>
+      </header>
+
+      {loadError ? (
+        <div class="rewards-panel" role="status">
+          <h2>Hive Rewards temporarily unavailable</h2>
+          <p class="rewards-muted">
+            We could not load your Hive Points ledger right now. Your points and
+            vouchers remain safely stored — please refresh shortly.
+          </p>
+        </div>
+      ) : hasBuyerCookie && summary ? (
+        <>
+          <HoneycombRewardsCard
+            summary={summary}
+            mode="portal"
+            headingLevel="h2"
+            clientHydrate
+          />
+          {!summary.enrolled && (
+            <div class="rewards-panel">
+              <h2>Your Honeycomb card starts on your first settled order</h2>
+              <p class="rewards-muted">
+                This browser is connected for local pickup, and your Hive Points
+                will appear here automatically once a paid order settles or you
+                submit a verified sample card on{" "}
+                <a href="/feedback">/feedback</a> (+50 pts head start).
+              </p>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div class="rewards-panel">
+            <h2>How Hive Points Work</h2>
+            <ol class="rewards-steps">
+              <li class="rewards-step">
+                <span class="rewards-step-num" aria-hidden="true">
+                  1
+                </span>
+                <h3>100 pts per 4 oz bar</h3>
+                <p class="rewards-muted">
+                  Every paid full-size bar online or at the farm stand adds 100
+                  Hive Points (proportional for smaller formats like 1 oz
+                  Wolves).
+                </p>
+              </li>
+              <li class="rewards-step">
+                <span class="rewards-step-num" aria-hidden="true">
+                  2
+                </span>
+                <h3>+50 pts tester head start</h3>
+                <p class="rewards-muted">
+                  Scan a verified sample card on{" "}
+                  <a href="/feedback">60-Second Feedback</a> with your email to
+                  fill half of Cell 1 immediately — every honest 1–10 rating
+                  earns the same bonus.
+                </p>
+              </li>
+              <li class="rewards-step">
+                <span class="rewards-step-num" aria-hidden="true">
+                  3
+                </span>
+                <h3>500 pts = Free 4 oz Bar</h3>
+                <p class="rewards-muted">
+                  Fill all 5 honeycomb cells to mint a single-use{" "}
+                  <code>FREE-…</code> voucher for $0.00 local pickup. Friends
+                  get 25% off their first bar — and you earn a free bar when
+                  they order.
+                </p>
+              </li>
+            </ol>
+            <div class="rewards-actions">
+              <a class="rewards-btn rewards-btn-primary" href="/goods">
+                Shop small-batch soaps
+              </a>
+              <a class="rewards-btn rewards-btn-secondary" href="/feedback">
+                Submit 60-second feedback (+50 pts)
+              </a>
+            </div>
+          </div>
+
+          <section
+            class="rewards-panel rewards-magic-link"
+            aria-labelledby="rewards-access-heading"
+            data-rewards-magic-link-boundary
+          >
+            <h2 id="rewards-access-heading">Viewing Your Personal Card</h2>
+            <p class="rewards-muted">
+              No active checkout session was found in this browser. To view your
+              personal Honeycomb card, open <strong>/rewards</strong> in the
+              same browser you used for local pickup checkout.
+            </p>
+            <p class="rewards-muted">
+              <strong>Cross-device email sign-in (coming soon):</strong>{" "}
+              Passwordless magic-link access for viewing stand-sale or tester
+              balances from any device is planned for a future update. Until
+              then, your points stay securely tied to your email address in our
+              studio ledger.
+            </p>
+          </section>
+        </>
+      )}
+    </div>
+  </section>
+</SiteLayout>
