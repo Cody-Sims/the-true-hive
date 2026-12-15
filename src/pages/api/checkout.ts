@@ -12,6 +12,7 @@ import {
   type CheckoutServices,
 } from "../../server/commerce/stripe.ts";
 import { jsonResponse } from "../../server/http.ts";
+import { markCheckoutActivity } from "../../server/commerce/reconcile-scheduler.ts";
 import { requireBuyerMutation } from "../../server/pickup/access.ts";
 import { PickupError } from "../../server/pickup/rules.ts";
 import { pickupErrorResponse } from "../../server/pickup/http.ts";
@@ -94,6 +95,7 @@ export function createCheckoutHandler(dependencies: CheckoutHttpDependencies) {
         await dependencies.readJsonBody(request, CHECKOUT_JSON_LIMIT),
       );
       const services = await dependencies.getServices();
+      markCheckoutActivity();
       const result = await services.createCheckout(input, buyer.hash);
       if ("terminal" in result) {
         return jsonResponse({
