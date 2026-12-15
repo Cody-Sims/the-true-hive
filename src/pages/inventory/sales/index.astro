@@ -48,6 +48,38 @@ try {
           view="sales"
           aiEnabled={process.env["AI_WORKFLOWS_ENABLED"] === "true"}
         />
+        <section
+          class="inventory-page-card"
+          aria-labelledby="stand-sale-loyalty-heading"
+          data-stand-sale-loyalty-box
+        >
+          <div class="inventory-card-heading">
+            <div>
+              <p class="admin-eyebrow">Optional Hive Points earn</p>
+              <h2 id="stand-sale-loyalty-heading">Customer Loyalty Credit</h2>
+            </div>
+          </div>
+          <label
+            class="f"
+            for="stand-sale-customer-email"
+            data-stand-sale-customer-email-field
+          >
+            <span>Customer email (for Hive Points)</span>
+            <input
+              id="stand-sale-customer-email"
+              name="customerEmail"
+              type="email"
+              maxlength="320"
+              autocomplete="off"
+              placeholder="optional — neighbor@example.com"
+              data-stand-sale-customer-email
+            />
+          </label>
+          <p class="muted">
+            Leave blank for anonymous stand sales. When entered while Hive
+            Points is enabled, points are credited in the same transaction.
+          </p>
+        </section>
       </div>
     ) : (
       <ReadState unavailable />

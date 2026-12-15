@@ -9,6 +9,8 @@ import {
   validateBatchOutputs,
   type Recipe,
 } from "../../domain/recipes.ts";
+import { normalizeCustomerEmail } from "../../domain/referrals.ts";
+import { awardStandSaleLoyaltyPoints } from "../growth/loyalty.ts";
 
 type DB = Pool | PoolClient;
 type Value = Record<string, unknown>;
@@ -1259,7 +1261,7 @@ async function salePreview(db: PoolClient, input: Value, lock = false) {
   unique(requested.map((l) => l.variantKey));
   const rows = (
     await db.query(
-      `SELECT l.*,v.sku,v.label,p.title,v.active,p.archived FROM inventory_levels l JOIN product_variants v USING(variant_key) JOIN products p USING(product_key) WHERE l.location_key=$1 AND l.variant_key=ANY($2::text[]) ORDER BY l.variant_key COLLATE "C" ${lock ? "FOR UPDATE OF l" : ""}`,
+      `SELECT l.*,v.sku,v.label,v.recipe_bar_equivalent::float8 AS bar_equivalent,p.title,v.active,p.archived FROM inventory_levels l JOIN product_variants v USING(variant_key) JOIN products p USING(product_key) WHERE l.location_key=$1 AND l.variant_key=ANY($2::text[]) ORDER BY l.variant_key COLLATE "C" ${lock ? "FOR UPDATE OF l" : ""}`,
       [locationKey, requested.map((l) => l.variantKey)],
     )
   ).rows;
@@ -1278,6 +1280,7 @@ async function salePreview(db: PoolClient, input: Value, lock = false) {
       title: row.title as string,
       label: row.label as string,
       sku: row.sku as string,
+      barEquivalent: Number(row.bar_equivalent ?? 1),
       quantity: l.quantity,
       beforeOnHand: row.on_hand as number,
       afterOnHand: row.on_hand - l.quantity,
@@ -1315,6 +1318,7 @@ async function recordSale(
     "sourceType",
     "sourceTranscript",
     "notes",
+    "customerEmail",
     "lines",
   ]);
   const channel = choice(input.channel, [
@@ -1330,6 +1334,18 @@ async function recordSale(
       "ai_photo",
     ] as const),
     notes = text(input.notes ?? "", "Notes", 1000, true);
+  const rawCustomerEmail =
+    input.customerEmail === undefined || input.customerEmail === null
+      ? ""
+      : text(input.customerEmail, "Customer email", 320, true);
+  let normalizedCustomerEmail: string | null = null;
+  if (rawCustomerEmail) {
+    try {
+      normalizedCustomerEmail = normalizeCustomerEmail(rawCustomerEmail);
+    } catch {
+      invalid("Enter a valid customer email address for Hive Points.");
+    }
+  }
   const p = await salePreview(db, input, true);
   if (!p.canCommit)
     conflict(
@@ -1377,7 +1393,32 @@ async function recordSale(
       id,
     );
   }
-  return { sale: (await readSales(db, id))[0], levels: p.lines };
+  let loyaltySummary:
+    | { status: string; pointsAwarded: number; balanceAfter: number | null }
+    | undefined;
+  if (normalizedCustomerEmail) {
+    const earned = await awardStandSaleLoyaltyPoints(db, {
+      saleId: id,
+      buyerEmail: normalizedCustomerEmail,
+      lines: p.lines.map((l) => ({
+        variantKey: l.variantKey,
+        quantity: l.quantity,
+        barEquivalent: l.barEquivalent,
+        priceMinor: l.unitPriceMinor,
+      })),
+      operationId: movementId(operationId, "stand-sale-loyalty"),
+    });
+    loyaltySummary = {
+      status: earned.status,
+      pointsAwarded: earned.pointsAwarded,
+      balanceAfter: earned.balanceAfter,
+    };
+  }
+  return {
+    sale: (await readSales(db, id))[0],
+    levels: p.lines,
+    ...(loyaltySummary ? { loyalty: loyaltySummary } : {}),
+  };
 }
 
 export async function makerWrite(

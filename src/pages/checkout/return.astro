@@ -1,8 +1,18 @@
 ---
 import SiteLayout from "../../layouts/SiteLayout.astro";
 import CustomerPickup from "../../components/pickup/CustomerPickup.astro";
+import HoneycombRewardsCard from "../../components/HoneycombRewardsCard.astro";
 import "../../styles/pickup.css";
+import "../../styles/rewards.css";
+import { readConfig } from "../../server/config.ts";
+import { getAdminPool } from "../../server/admin/pool.ts";
 import { getCheckoutPresentation } from "../../server/commerce/config.ts";
+import { readBuyerAccess } from "../../server/pickup/access.ts";
+import { readBuyerOrders } from "../../server/pickup/buyer.ts";
+import {
+  getBuyerRewardsSummary,
+  type BuyerRewardsSummary,
+} from "../../server/growth/loyalty.ts";
 import {
   checkoutReturnCopy,
   resolveCheckoutMode,
@@ -13,6 +23,31 @@ Astro.response.headers.set("Referrer-Policy", "no-referrer");
 const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
 const copy = checkoutReturnCopy(checkoutMode);
 const isLive = checkoutMode === "stripe-live";
+
+let rewardsSummary: BuyerRewardsSummary | null = null;
+let showRewardsCard = false;
+
+try {
+  const { siteOrigin } = readConfig();
+  const buyer = readBuyerAccess(Astro.request, siteOrigin);
+  if (buyer) {
+    const pool = getAdminPool();
+    const [summary, orders] = await Promise.all([
+      getBuyerRewardsSummary(pool, buyer.hash, { siteOrigin }),
+      readBuyerOrders(pool, buyer.hash),
+    ]);
+    const hasPaidOrder = orders.some((order) =>
+      ["paid", "picked_up", "partially_refunded"].includes(order.state),
+    );
+    if (summary.enrolled || hasPaidOrder) {
+      rewardsSummary = summary;
+      showRewardsCard = true;
+    }
+  }
+} catch {
+  // Never block checkout pickup return if rewards lookup is unavailable.
+  showRewardsCard = false;
+}
 ---
 
 <SiteLayout title={copy.title} description={copy.description} noIndex>
@@ -63,6 +98,16 @@ const isLive = checkoutMode === "stripe-live";
       </section>
     ) : (
       <CustomerPickup />
+    )}
+    {showRewardsCard && rewardsSummary && (
+      <div class="checkout-rewards-section">
+        <HoneycombRewardsCard
+          summary={rewardsSummary}
+          mode="checkout-return"
+          headingLevel="h2"
+          clientHydrate
+        />
+      </div>
     )}
   </div>
 </SiteLayout>
