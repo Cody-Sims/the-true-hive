@@ -132,3 +132,15 @@ test("two-tier soap inventory prototypes publish only approved fictional workspa
   assert.throws(() => validateStudioApproval({ ...approval, twoTierInventory: undefined }), /two-tier/i);
   assert.throws(() => validateStudioApproval({ ...approval, twoTierInventory: { ...approval.twoTierInventory, scope: "live-supplies" } }), /two-tier/i);
 });
+
+test("growth engine prototypes publish only approved fictional studio files and planning docs", () => {
+  assert.deepEqual(
+    privateStudioFiles().filter((file) => file.startsWith("prototypes/growth-engine/")),
+    ["app.mjs", "index.html", "manifest.mjs", "model.mjs", "styles.css"].map((file) => `prototypes/growth-engine/${file}`),
+  );
+  assert.ok(privateStudioFiles().includes("docs/24-growth-loyalty-referrals-architecture.md"));
+  assert.ok(privateStudioFiles().includes("docs/25-growth-storefront-and-studio-design.md"));
+  assert.throws(() => validateStudioApproval({ ...approval, growthEngine: undefined }), /growth engine/i);
+  assert.throws(() => validateStudioApproval({ ...approval, growthEngine: { ...approval.growthEngine, public: false } }), /growth engine/i);
+  assert.throws(() => validateStudioApproval({ ...approval, growthEngine: { ...approval.growthEngine, scope: "live-loyalty" } }), /growth engine/i);
+});

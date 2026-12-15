@@ -97,5 +97,11 @@
     "scope": "fictional-two-tier-inventory-prototypes",
     "purpose": "Owner-requested interactive two-tier soap inventory prototypes integrated into the existing 8-link InventoryNavbar (Products, Supplies, Batches & Curing, Stand Sales & OCR, Product Recipe editor, AI Quick Entry, and Stock History) plus implementation plan. Memory-only fictional data; no real inventory, recipes, AI keys, or backend writes."
   },
+  "growthEngine": {
+    "public": true,
+    "approvedOn": "2026-12-15",
+    "scope": "fictional-growth-engine-prototypes",
+    "purpose": "Owner-requested interactive growth engine prototypes covering 6 Soap Lines -> Scents -> Formats, mobile 60-second QR Tester Feedback (+50 endowed progress points without review-gating), 5-cell Honeycomb Hive Points loyalty, server-style Cart Quote & bundles, Private Studio Growth & Longevity tab, and printable 10-up 3.5x2 QR business card sheets. Memory-only fictional data; zero remote assets, real customers, payments, or backend writes."
+  },
   "futureChanges": "Review every public commit. This approval does not authorize secrets, customer data, buyer identity, confidential terms or private financial information."
 }
