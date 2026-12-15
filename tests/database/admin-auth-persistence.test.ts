@@ -72,6 +72,16 @@ beforeEach(async () => {
   await operator.query(
     `GRANT SELECT,INSERT ON supply_movements,production_batch_outputs,production_batch_consumptions,production_batch_releases,stand_sales,stand_sale_lines TO "${role}"`,
   );
+  await operator.query(
+    `GRANT SELECT,INSERT,UPDATE,DELETE ON product_lines TO "${role}"`,
+  );
+  await operator.query(`GRANT SELECT,UPDATE ON growth_settings TO "${role}"`);
+  await operator.query(
+    `GRANT SELECT,INSERT ON sample_distributions,sample_feedback,loyalty_ledger TO "${role}"`,
+  );
+  await operator.query(
+    `GRANT SELECT,INSERT,UPDATE ON customer_accounts,promotions,reward_vouchers,referral_attributions TO "${role}"`,
+  );
   runtime = new Pool({ ...options, max: 1 });
   await runtime.query(`SET ROLE "${role}"`);
   await runtime.query("SET search_path=public");
@@ -82,7 +92,10 @@ afterEach(async () => {
   await runtime?.end();
   if (migrated) {
     await operator.query(`
-      DROP TABLE public.stand_sale_lines,public.stand_sales,public.production_batch_releases,
+      DROP TABLE public.loyalty_ledger,public.referral_attributions,public.reward_vouchers,
+        public.promotions,public.sample_feedback,public.sample_distributions,
+        public.customer_accounts,public.growth_settings,public.product_lines,
+        public.stand_sale_lines,public.stand_sales,public.production_batch_releases,
         public.production_batch_consumptions,public.production_batch_outputs,public.production_batches,
         public.recipe_ingredients,public.product_recipes,public.supply_movements,public.supply_items,
         public.pickup_help_requests,public.pickup_bookings,public.pickup_site_stock_locations,
@@ -93,9 +106,11 @@ afterEach(async () => {
       DROP FUNCTION public.prevent_inventory_history_changes(),
         public.prevent_admin_commerce_history_changes(),
         public.valid_product_ingredients(jsonb),
+        public.valid_product_merchandising(jsonb),
         public.prevent_pickup_buyer_rebinding(),
         public.prevent_two_tier_history_changes(),
-        public.preserve_production_batch_provenance();
+        public.preserve_production_batch_provenance(),
+        public.prevent_growth_history_changes();
       DROP FUNCTION IF EXISTS public.preserve_order_reserved_totals();
       DROP FUNCTION IF EXISTS public.pause_session_insert_fixture();
     `);

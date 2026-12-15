@@ -114,6 +114,15 @@ export async function checkAdminDatabaseAccess(pool: Pick<Pool, "query">) {
     production_batch_releases: ["SELECT", "INSERT"],
     stand_sales: ["SELECT", "INSERT"],
     stand_sale_lines: ["SELECT", "INSERT"],
+    product_lines: ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    growth_settings: ["SELECT", "UPDATE"],
+    sample_distributions: ["SELECT", "INSERT"],
+    sample_feedback: ["SELECT", "INSERT"],
+    loyalty_ledger: ["SELECT", "INSERT"],
+    customer_accounts: ["SELECT", "INSERT", "UPDATE"],
+    promotions: ["SELECT", "INSERT", "UPDATE"],
+    reward_vouchers: ["SELECT", "INSERT", "UPDATE"],
+    referral_attributions: ["SELECT", "INSERT", "UPDATE"],
   };
   const noDelegation = [
     "REFERENCES",
@@ -158,6 +167,15 @@ export async function checkAdminDatabaseAccess(pool: Pick<Pool, "query">) {
     ],
     stand_sales: ["UPDATE", "DELETE", "TRUNCATE", ...noDelegation],
     stand_sale_lines: ["UPDATE", "DELETE", "TRUNCATE", ...noDelegation],
+    product_lines: ["TRUNCATE", ...noDelegation],
+    growth_settings: ["INSERT", "DELETE", "TRUNCATE", ...noDelegation],
+    sample_distributions: ["UPDATE", "DELETE", "TRUNCATE", ...noDelegation],
+    sample_feedback: ["UPDATE", "DELETE", "TRUNCATE", ...noDelegation],
+    loyalty_ledger: ["UPDATE", "DELETE", "TRUNCATE", ...noDelegation],
+    customer_accounts: ["DELETE", "TRUNCATE", ...noDelegation],
+    promotions: ["DELETE", "TRUNCATE", ...noDelegation],
+    reward_vouchers: ["DELETE", "TRUNCATE", ...noDelegation],
+    referral_attributions: ["DELETE", "TRUNCATE", ...noDelegation],
     storefront_settings: [
       "INSERT",
       "DELETE",
@@ -219,6 +237,16 @@ export async function checkAdminDatabaseAccess(pool: Pick<Pool, "query">) {
   await pool.query(
     `EXPLAIN SELECT subtotal_minor, discount_minor, tax_minor, refunded_minor,
                     payment_channel, customer_email_hash, receipt_reference, dispute_state
+     FROM public.orders WHERE false`,
+  );
+  await pool.query(
+    "EXPLAIN SELECT line_key, scent_label, merchandising FROM public.products WHERE false",
+  );
+  await pool.query(
+    "EXPLAIN SELECT movement_type, sample_id, voucher_id FROM public.inventory_movements WHERE false",
+  );
+  await pool.query(
+    `EXPLAIN SELECT customer_id, applied_promotion_key, applied_voucher_id, applied_referral_code
      FROM public.orders WHERE false`,
   );
 }
