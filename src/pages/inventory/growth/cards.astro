@@ -1,0 +1,60 @@
+---
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import BusinessCardSheets, {
+  type CardSheetSide,
+  type CardTemplateId,
+} from "../../../components/admin/BusinessCardSheets.astro";
+import { readConfig } from "../../../server/config.ts";
+
+if (!Astro.locals.admin || !Astro.locals.csrfToken) {
+  return new Response(null, {
+    status: 403,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex, nofollow",
+    },
+  });
+}
+
+Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+
+const params = Astro.url.searchParams;
+
+const rawTemplate = params.get("template");
+const template: CardTemplateId =
+  rawTemplate === "tester" || rawTemplate === "ambassador"
+    ? rawTemplate
+    : "general";
+
+const rawSide = params.get("side");
+const side: CardSheetSide =
+  rawSide === "front" || rawSide === "both" ? rawSide : "back";
+
+const rawCount = params.get("count")?.trim() ?? "";
+const count = /^\d+$/.test(rawCount)
+  ? Math.max(1, Math.min(40, Number(rawCount)))
+  : 10;
+
+const rawCode = params.get("code")?.trim() ?? "";
+const codeValid = /^[A-Z0-9-]{3,32}$/i.test(rawCode);
+const code = codeValid ? rawCode.toUpperCase() : "";
+const codeInvalid = rawCode.length > 0 && !codeValid;
+
+const config = readConfig();
+---
+
+<AdminLayout title="Printable QR cards">
+  <p data-card-page-controls slot="page-actions">
+    <a href="/inventory/store">Back to store settings</a>
+  </p>
+  <BusinessCardSheets
+    template={template}
+    code={code}
+    codeInvalid={codeInvalid}
+    side={side}
+    count={count}
+    siteOrigin={config.siteOrigin}
+    contact={config.contact}
+  />
+</AdminLayout>
