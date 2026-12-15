@@ -34,7 +34,7 @@ const storePage =
   cartPage ||
   path.startsWith("/checkout/");
 const shoppingPage = path === "/" || storePage;
-const testCheckout = getCheckoutPresentation().enabled;
+const testCheckout = getCheckoutPresentation().mode === "stripe-test";
 const isErrorDocument = notFound || (Astro.response.status ?? 200) >= 400;
 const isSearchResults =
   (Astro.url.pathname === "/goods" || Astro.url.pathname === "/goods/") &&
