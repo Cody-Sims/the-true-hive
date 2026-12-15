@@ -61,6 +61,42 @@ function integer(value: string, label: string, min = 1) {
   return number;
 }
 
+function serializeMerchandising(data: FormData) {
+  const badge = text(data, "merchandisingBadge");
+  const hook = text(data, "merchandisingHook");
+  const story = text(data, "merchandisingStory");
+  const notes = text(data, "merchandisingNotes")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const rawScores = [
+    text(data, "merchandisingScoreCreaminess"),
+    text(data, "merchandisingScoreWarmth"),
+    text(data, "merchandisingScoreFirmness"),
+  ];
+  const anyScore = rawScores.some(Boolean);
+  let scores: [number, number, number] | undefined;
+  if (anyScore) {
+    if (rawScores.some((value) => !value))
+      throw new Error(
+        "Enter all three sensory scores (0–100) or leave all three blank.",
+      );
+    scores = rawScores.map((value) => {
+      const parsed = integer(value, "Sensory score", 0);
+      if (parsed > 100)
+        throw new Error("Sensory scores must be whole numbers from 0 to 100.");
+      return parsed;
+    }) as [number, number, number];
+  }
+  const result: Record<string, unknown> = {};
+  if (badge) result.badge = badge;
+  if (hook) result.hook = hook;
+  if (story) result.story = story;
+  if (notes.length) result.notes = notes;
+  if (scores) result.scores = scores;
+  return Object.keys(result).length ? result : null;
+}
+
 function serialize(form: HTMLFormElement, action: string): Payload {
   const data = new FormData(form);
   const editing = form.dataset.method === "PUT";
@@ -106,6 +142,21 @@ function serialize(form: HTMLFormElement, action: string): Payload {
           : {}),
         ...(data.has("taxBehavior")
           ? { taxBehavior: text(data, "taxBehavior") || null }
+          : {}),
+        ...(data.has("lineKey")
+          ? { lineKey: text(data, "lineKey") || null }
+          : {}),
+        ...(data.has("scentLabel")
+          ? { scentLabel: text(data, "scentLabel") || null }
+          : {}),
+        ...(data.has("merchandisingBadge") ||
+        data.has("merchandisingHook") ||
+        data.has("merchandisingStory") ||
+        data.has("merchandisingNotes") ||
+        data.has("merchandisingScoreCreaminess") ||
+        data.has("merchandisingScoreWarmth") ||
+        data.has("merchandisingScoreFirmness")
+          ? { merchandising: serializeMerchandising(data) }
           : {}),
       };
       const variants = [
