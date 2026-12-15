@@ -685,3 +685,91 @@ test("cart checkout client adapts user-facing status messages for stripe-live wi
     assert.doesNotMatch(message, /TEST|no real charge/i);
   }
 });
+
+test("cart page renders bundle nudge slot, collapsible promo/referral/free-bar code form, and discount/total summary", async () => {
+  const liveMain = mainOf(
+    await (
+      await renderAstro("pages/cart.astro", {
+        fixture: {
+          presentation: {
+            enabled: true,
+            mode: "stripe-live",
+            locationKey: "madisonville",
+          },
+          purchasesEnabled: true,
+        },
+        url: "/cart",
+      })
+    ).text(),
+  );
+  assert.match(liveMain, /data-cart-bundle-nudge/);
+  assert.match(liveMain, /<details[^>]*data-cart-promo/);
+  assert.match(liveMain, /Promo, referral, or free-bar code/);
+  assert.match(liveMain, /data-cart-promo-input/);
+  assert.match(liveMain, /data-cart-promo-apply/);
+  assert.match(liveMain, /data-cart-discount-row/);
+  assert.match(liveMain, /data-cart-discount/);
+  assert.match(liveMain, /data-cart-total-row/);
+  assert.match(liveMain, /data-cart-total/);
+  assert.match(liveMain, /data-default-label="Proceed to checkout"/);
+});
+
+test("cart checkout client freezes and forwards optional promo or voucher codes without altering plain checkouts", async () => {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+    removeItem: (key: string) => {
+      values.delete(key);
+    },
+  };
+  const bodies: string[] = [];
+  const operationId = "10000000-0000-4000-8000-000000000099";
+  const checkout = createCartCheckout({
+    pendingStorage: () => storage,
+    operationId: () => operationId,
+    navigate() {},
+    onState() {},
+    mode: "stripe-live",
+    async request(body) {
+      bodies.push(body);
+      if (bodies.length === 1) throw new Error("network timeout");
+      return new Response(
+        JSON.stringify({
+          checkoutUrl: "https://checkout.stripe.com/c/pay/cs_live_promo",
+        }),
+      );
+    },
+  });
+  await checkout.start([{ variantKey: "soap-bar", quantity: 1 }], {
+    promoCode: "FIRST25",
+  });
+  assert.equal(checkout.phase, "uncertain");
+  assert.deepEqual(JSON.parse(bodies[0]!), {
+    operationId,
+    lines: [{ variantKey: "soap-bar", quantity: 1 }],
+    promoCode: "FIRST25",
+  });
+
+  // Reloading recovery preserves the exact promoCode on retry.
+  const reloaded = createCartCheckout({
+    pendingStorage: () => storage,
+    operationId: () => operationId,
+    navigate() {},
+    onState() {},
+    mode: "stripe-live",
+    async request(body) {
+      bodies.push(body);
+      return new Response(
+        JSON.stringify({
+          checkoutUrl: "https://checkout.stripe.com/c/pay/cs_live_promo",
+        }),
+      );
+    },
+  });
+  await reloaded.retry();
+  assert.equal(reloaded.phase, "redirecting");
+  assert.equal(bodies[1], bodies[0]);
+});

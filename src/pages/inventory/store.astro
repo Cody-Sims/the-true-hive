@@ -1,11 +1,16 @@
 ---
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import StoreSettingsForm from "../../components/admin/StoreSettingsForm.astro";
+import PromotionsPanel from "../../components/admin/PromotionsPanel.astro";
 import ReadState from "../../components/admin/ReadState.astro";
 import PickupLocation from "../../components/PickupLocation.astro";
 import { getAdminStoreSettings } from "../../server/admin/store.ts";
 import { getAdminPool } from "../../server/admin/pool.ts";
 import { getCheckoutPresentation } from "../../server/commerce/config.ts";
+import {
+  listAdminPromotions,
+  type AdminPromotion,
+} from "../../server/commerce/promotions.ts";
 import {
   adminCheckoutCopy,
   resolveCheckoutMode,
@@ -18,10 +23,18 @@ if (!Astro.locals.admin || !Astro.locals.csrfToken)
 const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
 const copy = adminCheckoutCopy(checkoutMode);
 let settings: StoreSettings | null = null;
+let promotions: AdminPromotion[] | null = null;
 try {
   settings = await getAdminStoreSettings(getAdminPool());
 } catch {
   Astro.response.status = 503;
+}
+if (settings) {
+  try {
+    promotions = await listAdminPromotions(getAdminPool());
+  } catch {
+    promotions = null;
+  }
 }
 ---
 
@@ -83,5 +96,6 @@ try {
         </nav>
       </section>
     </div>
+    {settings && <PromotionsPanel promotions={promotions} />}
   </div>
 </AdminLayout>

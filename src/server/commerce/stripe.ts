@@ -134,6 +134,9 @@ export function checkoutErrorResponse(error: unknown): Response {
 export interface CheckoutIntent {
   operationId: string;
   lines: { variantKey: string; quantity: number }[];
+  promoCode?: string;
+  voucherCode?: string;
+  referralCode?: string;
 }
 
 export type CheckoutResult =
@@ -204,6 +207,12 @@ export interface CheckoutPersistence {
 
 export interface CheckoutProvider {
   webhooks: Pick<Stripe["webhooks"], "constructEvent">;
+  coupons?: {
+    create(
+      input: Stripe.CouponCreateParams,
+      options?: Stripe.RequestOptions,
+    ): Promise<Stripe.Coupon>;
+  };
   checkout: {
     sessions: {
       create(
@@ -247,13 +256,43 @@ function record(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
+const CHECKOUT_INTENT_KEYS = new Set([
+  "operationId",
+  "lines",
+  "promoCode",
+  "voucherCode",
+  "referralCode",
+]);
+const CHECKOUT_CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f\u2028\u2029]/;
+
+function parseOptionalIntentCode(
+  raw: unknown,
+  pattern: RegExp,
+  message: string,
+): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (
+    typeof raw !== "string" ||
+    !raw.isWellFormed() ||
+    CHECKOUT_CONTROL_CHAR_PATTERN.test(raw)
+  ) {
+    throw new CheckoutBoundaryError("INVALID_CHECKOUT", 400, message);
+  }
+  const normalized = raw.trim().toUpperCase();
+  if (!normalized) return undefined;
+  if (!pattern.test(normalized)) {
+    throw new CheckoutBoundaryError("INVALID_CHECKOUT", 400, message);
+  }
+  return normalized;
+}
+
 export function validateCheckoutIntent(input: unknown): CheckoutIntent {
   const value = record(input);
   const lines = value?.["lines"];
   const seen = new Set<string>();
   if (
     !value ||
-    Object.keys(value).some((key) => !["operationId", "lines"].includes(key)) ||
+    Object.keys(value).some((key) => !CHECKOUT_INTENT_KEYS.has(key)) ||
     !isUuid(value["operationId"]) ||
     !Array.isArray(lines) ||
     lines.length < 1 ||
@@ -283,12 +322,30 @@ export function validateCheckoutIntent(input: unknown): CheckoutIntent {
       "Provide a UUID intent and 1–20 distinct variants with whole quantities from 1–100.",
     );
   }
+  const promoCode = parseOptionalIntentCode(
+    value["promoCode"],
+    /^[A-Z0-9][A-Z0-9-]{2,31}$/,
+    "Promo code must be 3–32 uppercase letters, digits, or hyphens.",
+  );
+  const voucherCode = parseOptionalIntentCode(
+    value["voucherCode"],
+    /^[A-Z0-9][A-Z0-9-]{3,39}$/,
+    "Voucher code must be 4–40 uppercase letters, digits, or hyphens.",
+  );
+  const referralCode = parseOptionalIntentCode(
+    value["referralCode"],
+    /^[A-Z0-9][A-Z0-9-]{3,31}$/,
+    "Referral code must be 4–32 uppercase letters, digits, or hyphens.",
+  );
   return {
     operationId: value["operationId"].toLowerCase(),
     lines: lines.map((line: { variantKey: string; quantity: number }) => ({
       variantKey: line.variantKey,
       quantity: line.quantity,
     })),
+    ...(promoCode !== undefined ? { promoCode } : {}),
+    ...(voucherCode !== undefined ? { voucherCode } : {}),
+    ...(referralCode !== undefined ? { referralCode } : {}),
   };
 }
 
@@ -520,8 +577,10 @@ function validLines(
       item.quantity !== line.quantity ||
       item.amount_subtotal !== expectedLineSubtotal ||
       !Number.isSafeInteger(item.amount_discount) ||
-      item.amount_discount < 0 ||
-      item.amount_discount > expectedLineSubtotal ||
+      (order.discountMinor === 0
+        ? item.amount_discount !== 0
+        : item.amount_discount < 0 ||
+          item.amount_discount > expectedLineSubtotal) ||
       !Number.isSafeInteger(item.amount_tax) ||
       item.amount_tax < 0 ||
       (!taxEnabled &&
@@ -538,6 +597,7 @@ function validLines(
   }
   return (
     expected.size === 0 &&
+    lineDiscountSum === order.discountMinor &&
     lineDiscountSum === (session.total_details?.amount_discount ?? 0) &&
     lineTaxSum === (session.total_details?.amount_tax ?? 0)
   );
@@ -765,6 +825,49 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
       }
       let reason = "checkout_create_uncertain";
       try {
+        let discounts:
+          Stripe.Checkout.SessionCreateParams.Discount[] | undefined;
+        if (order.discountMinor > 0) {
+          if (!provider.coupons?.create) {
+            reason = "checkout_coupon_unavailable";
+            throw unavailable();
+          }
+          const rawLabel =
+            "discountLabel" in order && typeof order.discountLabel === "string"
+              ? order.discountLabel.trim()
+              : "";
+          const discountLabel = (rawLabel || "The True Hive Discount").slice(
+            0,
+            40,
+          );
+          reason = "checkout_coupon_create_uncertain";
+          const coupon = await provider.coupons.create(
+            {
+              amount_off: order.discountMinor,
+              currency: "usd",
+              duration: "once",
+              name: discountLabel,
+              metadata: { app: "the-true-hive", orderId: order.id },
+            },
+            { idempotencyKey: `${order.id}:coupon` },
+          );
+          reason = "checkout_coupon_mismatch";
+          if (
+            !coupon ||
+            typeof coupon.id !== "string" ||
+            !coupon.id.trim() ||
+            coupon.object !== "coupon" ||
+            coupon.livemode !== expectedLivemode ||
+            coupon.amount_off !== order.discountMinor ||
+            coupon.currency !== "usd" ||
+            coupon.duration !== "once" ||
+            coupon.valid === false
+          ) {
+            throw unavailable();
+          }
+          discounts = [{ coupon: coupon.id }];
+        }
+        reason = "checkout_create_uncertain";
         const session = await provider.checkout.sessions.create(
           {
             mode: "payment",
@@ -778,6 +881,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
             success_url: `${config.siteOrigin}/checkout/return`,
             cancel_url: `${config.siteOrigin}/checkout/cancel`,
             allow_promotion_codes: false,
+            ...(discounts ? { discounts } : {}),
             automatic_tax: { enabled: taxEnabled },
             ...(taxEnabled ? { billing_address_collection: "auto" } : {}),
             line_items: [...order.lines]
