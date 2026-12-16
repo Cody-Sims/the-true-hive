@@ -1,6 +1,7 @@
 ---
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
+import AdminSelect from "../../../components/admin/AdminSelect.astro";
 import { getAdminPool } from "../../../server/admin/pool.ts";
 import {
   getSamplesWorkspace,
@@ -140,35 +141,35 @@ const initialBatches = workspace
               <div class="samples-form-grid">
                 <label class="samples-form-field">
                   <span>Soap variant</span>
-                  <select name="variantKey" required>
+                  <AdminSelect name="variantKey" required>
                     {workspace.variants.map((variant) => (
                       <option value={variant.variantKey}>
                         {variant.productTitle} · {variant.variantLabel} (
                         {variant.sku})
                       </option>
                     ))}
-                  </select>
+                  </AdminSelect>
                 </label>
 
                 <label class="samples-form-field">
                   <span>Storage location</span>
-                  <select name="locationKey" required>
+                  <AdminSelect name="locationKey" required>
                     {workspace.locations.map((loc) => (
                       <option value={loc.key}>{loc.name}</option>
                     ))}
-                  </select>
+                  </AdminSelect>
                 </label>
 
                 <label class="samples-form-field">
                   <span>Production batch (optional)</span>
-                  <select name="batchId">
+                  <AdminSelect name="batchId">
                     <option value="">No linked batch</option>
                     {initialBatches.map((batch) => (
                       <option value={batch.id}>
                         {batch.code} ({batch.curingStatus})
                       </option>
                     ))}
-                  </select>
+                  </AdminSelect>
                   <small>Links cure age weeks to longevity analytics.</small>
                 </label>
 

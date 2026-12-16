@@ -1,5 +1,6 @@
 ---
 import BrandMark from "../BrandMark.astro";
+import AdminSelect from "./AdminSelect.astro";
 import type { SiteConfig } from "../../server/config.ts";
 import { QrInputError, renderQrSvg } from "../../server/qr.ts";
 import "../../styles/cards-print.css";
@@ -254,7 +255,7 @@ const printableSheets: PrintableSheet[] =
 
         <label class="cards-field">
           <span>Sheet side to print</span>
-          <select name="side">
+          <AdminSelect name="side">
             <option value="back" selected={side === "back"}>
               Back side (QR code &amp; offer copy)
             </option>
@@ -264,7 +265,7 @@ const printableSheets: PrintableSheet[] =
             <option value="both" selected={side === "both"}>
               Front &amp; back sheets (duplex, page-broken)
             </option>
-          </select>
+          </AdminSelect>
           <small>For duplex printing, flip on the long edge.</small>
         </label>
 

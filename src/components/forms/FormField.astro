@@ -1,0 +1,291 @@
+---
+import type { HTMLAttributes } from "astro/types";
+
+interface Props extends Omit<HTMLAttributes<"input">, "class"> {
+  label: string;
+  badge?: string | undefined;
+  help?: string | undefined;
+  helpId?: string | undefined;
+  errorId?: string | undefined;
+  errorKey?: string | undefined;
+  icon?: "user" | "mail" | "lock" | "search" | "tag" | "none" | undefined;
+  inputClass?: string | undefined;
+  wrapperClass?: string | undefined;
+  wrapperAttrs?: Record<string, string | boolean | undefined> | undefined;
+}
+
+const {
+  id,
+  label,
+  badge,
+  help,
+  helpId,
+  errorId,
+  errorKey,
+  icon = "none",
+  inputClass,
+  wrapperClass,
+  wrapperAttrs = {},
+  type = "text",
+  ...inputAttrs
+} = Astro.props;
+
+const hasIcon = icon !== "none";
+---
+
+<div class:list={["hive-field", wrapperClass]} {...wrapperAttrs}>
+  <div class="hive-field-head">
+    <label for={id} class="hive-field-label">
+      {label}
+    </label>
+    {badge && <span class="hive-field-badge">{badge}</span>}
+  </div>
+  <div class:list={["hive-input-wrap", { "hive-input-has-icon": hasIcon }]}>
+    {hasIcon && (
+      <span class="hive-input-icon" aria-hidden="true">
+        {icon === "user" && (
+          <svg
+            viewBox="0 0 20 20"
+            width="17"
+            height="17"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="10" cy="6.5" r="3.2" />
+            <path d="M3.8 16.5a6.2 6.2 0 0 1 12.4 0" />
+          </svg>
+        )}
+        {icon === "mail" && (
+          <svg
+            viewBox="0 0 20 20"
+            width="17"
+            height="17"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="2.5" y="4.5" width="15" height="11" rx="2" />
+            <path d="m3.5 5.5 6.5 5 6.5-5" />
+          </svg>
+        )}
+        {icon === "lock" && (
+          <svg
+            viewBox="0 0 20 20"
+            width="17"
+            height="17"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="4" y="9" width="12" height="8" rx="2" />
+            <path d="M7 9V6.5a3 3 0 0 1 6 0V9" />
+          </svg>
+        )}
+        {icon === "search" && (
+          <svg
+            viewBox="0 0 20 20"
+            width="17"
+            height="17"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="9" cy="9" r="5.5" />
+            <path d="m13.2 13.2 3.3 3.3" />
+          </svg>
+        )}
+        {icon === "tag" && (
+          <svg
+            viewBox="0 0 20 20"
+            width="17"
+            height="17"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M3 10.2V4.5A1.5 1.5 0 0 1 4.5 3h5.7l6.8 6.8a1.5 1.5 0 0 1 0 2.1l-5.1 5.1a1.5 1.5 0 0 1-2.1 0L3 10.2Z" />
+            <circle cx="7" cy="7" r="1" fill="currentColor" />
+          </svg>
+        )}
+      </span>
+    )}
+    <input
+      id={id}
+      type={type}
+      class:list={["hive-input", inputClass]}
+      {...inputAttrs}
+    />
+  </div>
+  {help && (
+    <p id={helpId} class="hive-field-help">
+      {help}
+    </p>
+  )}
+  {errorId && (
+    <p
+      id={errorId}
+      class="hive-field-error"
+      data-error={errorKey || undefined}
+    ></p>
+  )}
+</div>
+
+<style is:global>
+  :root {
+    --hive-input-border: #8a7968;
+    --hive-input-bg: var(--paper, #fffbf4);
+    --hive-input-hover: var(--tomato, #af5705);
+  }
+
+  :root[data-color-mode="dark"] {
+    --hive-input-border: #9b9281;
+    --hive-input-bg: var(--paper, #111210);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root[data-color-mode="system"] {
+      --hive-input-border: #9b9281;
+      --hive-input-bg: var(--paper, #111210);
+    }
+  }
+
+  .hive-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+    min-width: 0;
+  }
+
+  .hive-field[hidden] {
+    display: none !important;
+  }
+
+  .hive-field-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+  }
+
+  .hive-field-label {
+    display: block;
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--forest, #1f1711);
+  }
+
+  .hive-field-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.18rem 0.62rem;
+    border-radius: 999px;
+    background: var(--ochre, #fae3b2);
+    color: var(--forest, #1f1711);
+    font-size: 0.74rem;
+    font-weight: 750;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .hive-input-wrap {
+    position: relative;
+    min-width: 0;
+  }
+
+  .hive-input-icon {
+    position: absolute;
+    left: 0.88rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted, #5b4c3f);
+    pointer-events: none;
+  }
+
+  .hive-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 3rem;
+    padding: 0.65rem 0.92rem;
+    border-radius: 0.75rem;
+    border: 1.5px solid var(--hive-input-border);
+    background: var(--hive-input-bg);
+    color: var(--forest, #1f1711);
+    font: inherit;
+    font-size: 0.95rem;
+    line-height: 1.4;
+    transition: box-shadow 140ms ease;
+  }
+
+  .hive-input-has-icon .hive-input {
+    padding-left: 2.55rem;
+  }
+
+  .hive-input::placeholder {
+    color: var(--muted, #5b4c3f);
+    opacity: 0.78;
+  }
+
+  .hive-input:hover:not(:disabled) {
+    border-color: var(--hive-input-hover);
+  }
+
+  .hive-input:focus-visible {
+    outline: none;
+    border-color: var(--tomato, #af5705);
+    box-shadow: 0 0 0 3px
+      color-mix(in srgb, var(--tomato, #af5705) 24%, transparent);
+  }
+
+  .hive-input[aria-invalid="true"] {
+    border: 2px solid var(--form-error, #a63226);
+    transition: none;
+  }
+
+  .hive-input:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .hive-field-help {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: var(--muted, #5b4c3f);
+  }
+
+  .hive-field-error {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--form-error, #a63226);
+  }
+
+  .hive-field-error:empty {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hive-input {
+      transition: none;
+    }
+  }
+</style>

@@ -1,6 +1,8 @@
 ---
 import SiteLayout from "../layouts/SiteLayout.astro";
 import PickupLocation from "../components/PickupLocation.astro";
+import FormField from "../components/forms/FormField.astro";
+import FormSubmit from "../components/forms/FormSubmit.astro";
 import { getCheckoutPresentation } from "../server/commerce/config.ts";
 import { readConfig } from "../server/config.ts";
 import { getStorefrontStatus } from "../server/storefront.ts";
@@ -81,22 +83,22 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
         <details class="cart-promo" data-cart-promo>
           <summary>Promo, referral, or free-bar code</summary>
           <form class="cart-promo-form" data-cart-promo-form>
-            <label>
-              <span>Code</span>
-              <input
-                type="text"
-                name="code"
-                autocomplete="off"
-                spellcheck="false"
-                maxlength="40"
-                placeholder="e.g. FIRST25 or FREE-8N2P"
-                data-cart-promo-input
-              />
-            </label>
+            <FormField
+              id="cart-promo-code"
+              name="code"
+              type="text"
+              icon="tag"
+              label="Code"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="40"
+              placeholder="e.g. FIRST25 or FREE-8N2P"
+              data-cart-promo-input
+            />
             <div class="cart-promo-actions">
-              <button type="submit" class="button" data-cart-promo-apply>
+              <FormSubmit variant="secondary" data-cart-promo-apply>
                 Apply code
-              </button>
+              </FormSubmit>
               <button type="button" class="button" data-cart-promo-clear hidden>
                 Remove code
               </button>
@@ -272,7 +274,7 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
     white-space: normal;
     cursor: pointer;
   }
-  .cart-page button:not(.button-primary) {
+  .cart-page button:not(.button-primary):not(.hive-submit) {
     padding: 0.65rem 1rem;
     border: 1px solid var(--forest);
     border-radius: 0.15rem;

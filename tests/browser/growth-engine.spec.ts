@@ -74,19 +74,29 @@ test("unknown referral code /r/UNKNOWN-9999 fails closed cleanly to /goods with 
   await expect(page.locator("[data-referral-welcome]")).toHaveCount(0);
 });
 
-test("privacy page exposes customer order policies and /feedback exposes FTC gifted-sample consent unchecked by default", async ({
+test("privacy page exposes customer order policies and terms, and /feedback tucks zero review-gating into collapsed Terms & Conditions with unchecked FTC quote consent", async ({
   page,
 }) => {
   await page.goto("/privacy#order-policies", { waitUntil: "networkidle" });
   await expect(page.locator("#order-policies")).toBeVisible();
   await expect(page.locator("#order-policies")).toContainText(/pickup/i);
   await expect(page.locator("#order-policies")).toContainText(/refund/i);
+  await expect(page.locator("#terms")).toBeVisible();
+  await expect(page.locator("#terms")).toContainText(/zero review-gating/i);
 
   await page.goto("/feedback", { waitUntil: "networkidle" });
   const consent = page.locator('input[name="publicQuoteConsent"]');
   await expect(consent).toHaveCount(1);
   await expect(consent).not.toBeChecked();
-  await expect(page.locator("body")).toContainText(/honest/i);
+  const terms = page.locator("[data-feedback-terms]");
+  await expect(terms).toBeVisible();
+  await expect(terms).not.toHaveAttribute("open", "");
+  await expect(terms.locator(".feedback-terms-body")).toBeHidden();
+  await terms.locator("summary").click();
+  await expect(terms.locator(".feedback-terms-body")).toBeVisible();
+  await expect(terms.locator(".feedback-terms-body")).toContainText(
+    /zero review-gating/i,
+  );
 });
 
 test("/rewards portal is non-indexable, exposes 5-cell honeycomb guidance, and never leaks customer PII to guests", async ({

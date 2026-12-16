@@ -342,6 +342,9 @@ test("Contact matches the prototype's phone-left and draft-right layout without 
   await expect(
     phone.getByRole("link", { name: /Call.*368-2262/ }),
   ).toBeVisible();
+  expect(((await phone.textContent()) ?? "").match(/368-2262/g)?.length).toBe(
+    1,
+  );
   await expect(draft.locator("[data-inquiry-form]")).toBeVisible();
   const left = (await phone.boundingBox())!;
   const right = (await draft.boundingBox())!;

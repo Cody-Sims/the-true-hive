@@ -60,10 +60,163 @@ function initFeedbackForm(formEl: HTMLFormElement) {
   const updateCounter = () => {
     if (!notesInput || !notesCounter) return;
     const len = [...notesInput.value].length;
-    notesCounter.textContent = `${len} / 500 characters`;
+    notesCounter.textContent = `${len} / 500`;
   };
   notesInput?.addEventListener("input", updateCounter);
   updateCounter();
+
+  // Live completion progress bar (9 required answers)
+  const progressRoot = formEl.querySelector<HTMLElement>(
+    "[data-feedback-progress]",
+  );
+  const progressLabel = formEl.querySelector<HTMLElement>(
+    "[data-progress-label]",
+  );
+  const progressPill = formEl.querySelector<HTMLElement>(
+    "[data-progress-pill]",
+  );
+  const progressFill = formEl.querySelector<HTMLElement>(
+    "[data-progress-fill]",
+  );
+
+  const requiredRadioGroups = [
+    "washMethod",
+    "storageMethod",
+    "comfortScore",
+    "latherScore",
+    "scentScore",
+    "overallScore",
+    "wouldBuy",
+  ] as const;
+
+  const updateProgress = () => {
+    if (!progressRoot || !progressFill || !progressLabel || !progressPill) {
+      return;
+    }
+    let completed = 0;
+    const total = requiredRadioGroups.length + 2;
+    for (const group of requiredRadioGroups) {
+      if (formEl.querySelector(`input[name="${group}"]:checked`)) completed++;
+    }
+    const daysInput = formEl.querySelector<HTMLInputElement>(
+      'input[name="daysLasted"]',
+    );
+    const washesInput = formEl.querySelector<HTMLInputElement>(
+      'input[name="washesLasted"]',
+    );
+    if (daysInput?.value && daysInput.checkValidity()) completed++;
+    if (washesInput?.value && washesInput.checkValidity()) completed++;
+
+    const pct = Math.max(6, Math.round((completed / total) * 100));
+    progressFill.style.width = `${pct}%`;
+    const isComplete = completed >= total;
+    progressRoot.dataset.complete = String(isComplete);
+    progressLabel.textContent = isComplete
+      ? "All set — ready to submit!"
+      : `${completed} of ${total} quick answers`;
+    progressPill.textContent = isComplete
+      ? "Ready"
+      : `${Math.round((completed / total) * 100)}%`;
+  };
+
+  // Segmented 1–10 progressive fill + live score badge
+  const ratingGroups = formEl.querySelectorAll<HTMLElement>(
+    "[data-rating-group]",
+  );
+  const syncRatingGroup = (groupEl: HTMLElement) => {
+    const fieldName = groupEl.dataset.ratingGroup;
+    if (!fieldName) return;
+    const checked = groupEl.querySelector<HTMLInputElement>("input:checked");
+    const selected = checked ? Number.parseInt(checked.value, 10) : 0;
+    const badge = formEl.querySelector<HTMLElement>(
+      `[data-rating-badge="${fieldName}"]`,
+    );
+    if (badge) {
+      if (selected > 0) {
+        badge.textContent = `${selected} / 10`;
+        badge.dataset.active = "true";
+      } else {
+        badge.textContent = "— / 10";
+        delete badge.dataset.active;
+      }
+    }
+    for (const cell of groupEl.querySelectorAll<HTMLElement>(
+      "[data-rating-cell]",
+    )) {
+      const value = Number.parseInt(cell.dataset.ratingCell ?? "0", 10);
+      cell.dataset.inRange =
+        selected > 0 && value < selected ? "true" : "false";
+    }
+  };
+
+  for (const groupEl of ratingGroups) {
+    groupEl.addEventListener("change", () => {
+      syncRatingGroup(groupEl);
+      updateProgress();
+    });
+    syncRatingGroup(groupEl);
+  }
+
+  // Longevity steppers (− / +) and quick-pick presets
+  const syncPresetStates = (inputId: string) => {
+    const input = formEl.querySelector<HTMLInputElement>(`#${inputId}`);
+    if (!input) return;
+    for (const chip of formEl.querySelectorAll<HTMLButtonElement>(
+      `[data-preset-target="${inputId}"]`,
+    )) {
+      chip.setAttribute(
+        "aria-pressed",
+        String(input.value === chip.dataset.presetValue),
+      );
+    }
+  };
+
+  for (const stepBtn of formEl.querySelectorAll<HTMLButtonElement>(
+    "[data-step-target]",
+  )) {
+    stepBtn.addEventListener("click", () => {
+      const targetId = stepBtn.dataset.stepTarget;
+      const delta = Number.parseInt(stepBtn.dataset.stepDelta ?? "0", 10);
+      if (!targetId || !delta) return;
+      const input = formEl.querySelector<HTMLInputElement>(`#${targetId}`);
+      if (!input) return;
+      const min = Number.parseInt(input.min || "1", 10);
+      const max = Number.parseInt(input.max || "1000", 10);
+      const current = Number.parseInt(input.value, 10);
+      const base = Number.isFinite(current)
+        ? current
+        : Number.parseInt(input.placeholder || String(min), 10);
+      const next = Math.min(max, Math.max(min, base + delta));
+      input.value = String(next);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  for (const presetBtn of formEl.querySelectorAll<HTMLButtonElement>(
+    "[data-preset-target]",
+  )) {
+    presetBtn.addEventListener("click", () => {
+      const targetId = presetBtn.dataset.presetTarget;
+      const value = presetBtn.dataset.presetValue;
+      if (!targetId || !value) return;
+      const input = formEl.querySelector<HTMLInputElement>(`#${targetId}`);
+      if (!input) return;
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  for (const id of ["fb-days", "fb-washes"]) {
+    const input = formEl.querySelector<HTMLInputElement>(`#${id}`);
+    input?.addEventListener("input", () => {
+      syncPresetStates(id);
+      updateProgress();
+    });
+    syncPresetStates(id);
+  }
+
+  formEl.addEventListener("change", updateProgress);
+  updateProgress();
 
   if (productSelect && variantSelect && catalog.length > 0) {
     const syncVariants = () => {

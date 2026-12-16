@@ -3,6 +3,9 @@ import SiteLayout from "../../layouts/SiteLayout.astro";
 import ProductCard from "../../components/ProductCard.astro";
 import ProductPrices from "../../components/ProductPrices.astro";
 import NoticePanel from "../../components/NoticePanel.astro";
+import FormField from "../../components/forms/FormField.astro";
+import FormSelect from "../../components/forms/FormSelect.astro";
+import FormSubmit from "../../components/forms/FormSubmit.astro";
 import { getCatalog, CatalogUnavailableError } from "../../server/catalog.ts";
 import { readConfig } from "../../server/config.ts";
 import type { Catalog, ProductCategory } from "../../domain/catalog.ts";
@@ -222,43 +225,40 @@ const collectionHref = (nextView: string) => {
         {!viewInvalid && view !== "all" && (
           <input type="hidden" name="view" value={view} />
         )}
-        <div class="filter-field">
-          <label for="collection-category">Collection</label>
-          <select
-            id="collection-category"
-            name="category"
-            aria-invalid={categoryInvalid ? "true" : undefined}
-            aria-describedby={categoryInvalid ? "filter-error" : undefined}
-          >
-            {collections.map((collection) => (
-              <option
-                value={collection.value}
-                selected={category === collection.value}
-              >
-                {collection.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div class="filter-field search-field">
-          <label for="collection-query">Search</label>
-          <input
-            id="collection-query"
-            type="search"
-            aria-label="Search the collection"
-            name="q"
-            value={query}
-            maxlength="80"
-            placeholder="Search products"
-            aria-invalid={queryInvalid ? "true" : undefined}
-            aria-describedby={
-              queryInvalid ? "search-help filter-error" : "search-help"
-            }
-          />
-        </div>
-        <button class="button button-primary" type="submit">
-          Find goods <span aria-hidden="true">&rarr;</span>
-        </button>
+        <FormSelect
+          id="collection-category"
+          name="category"
+          label="Collection"
+          wrapperClass="filter-field"
+          aria-invalid={categoryInvalid ? "true" : undefined}
+          aria-describedby={categoryInvalid ? "filter-error" : undefined}
+        >
+          {collections.map((collection) => (
+            <option
+              value={collection.value}
+              selected={category === collection.value}
+            >
+              {collection.label}
+            </option>
+          ))}
+        </FormSelect>
+        <FormField
+          id="collection-query"
+          type="search"
+          icon="search"
+          label="Search"
+          aria-label="Search the collection"
+          name="q"
+          value={query}
+          maxlength="80"
+          placeholder="Search products"
+          wrapperClass="filter-field search-field"
+          aria-invalid={queryInvalid ? "true" : undefined}
+          aria-describedby={
+            queryInvalid ? "search-help filter-error" : "search-help"
+          }
+        />
+        <FormSubmit icon="arrow">Find goods</FormSubmit>
         <p id="search-help" class="fine-print filter-help">
           Up to 80 characters. Search product names, ingredients, formats, and
           descriptions.
@@ -540,39 +540,6 @@ const collectionHref = (nextView: string) => {
   }
   .filter-field {
     min-width: 0;
-  }
-  .filter-field label {
-    display: block;
-    margin-bottom: 0.5rem;
-    font-size: 0.8rem;
-    font-weight: 700;
-  }
-  .filter-field input,
-  .filter-field select {
-    width: 100%;
-    min-width: 0;
-    min-height: 3.1rem;
-    padding: 0.7rem 0.75rem;
-    border: 1px solid var(--forest);
-    border-radius: 0.15rem;
-    color: var(--forest);
-    background: var(--paper);
-    font: inherit;
-    font-size: 0.9rem;
-  }
-  .filter-field input::placeholder {
-    color: var(--muted);
-    opacity: 1;
-  }
-  .collection-filters button {
-    min-height: 3.1rem;
-    border-radius: 0.15rem;
-    font-family: inherit;
-    cursor: pointer;
-  }
-  .collection-filters :focus-visible {
-    outline: 3px solid var(--tomato);
-    outline-offset: 4px;
   }
   .filter-help {
     position: absolute;

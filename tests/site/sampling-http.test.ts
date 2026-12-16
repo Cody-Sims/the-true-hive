@@ -947,7 +947,12 @@ test("/feedback renders ?s= prefilled sample pill, FTC unchecked quote consent, 
     /<input[^>]*name="publicQuoteConsent"[^>]*checked/,
   );
   assert.match(prefilledHtml, /labeled as a gifted sample/i);
-  // Honest non-review-gated copy
+  // Honest non-review-gated copy tucked inside collapsed Terms & Conditions
+  assert.match(prefilledHtml, /<details[^>]*data-feedback-terms/);
+  assert.doesNotMatch(
+    prefilledHtml,
+    /<details[^>]*data-feedback-terms[^>]*open/,
+  );
   assert.match(prefilledHtml, /1\/10 or 10\/10|every honest rating/i);
   // Never leaks recipient alias or internal IDs
   assert.doesNotMatch(

@@ -1,5 +1,6 @@
 ---
 import ReadState from "./ReadState.astro";
+import AdminSelect from "./AdminSelect.astro";
 import type { AdminPromotion } from "../../server/commerce/promotions.ts";
 import "../../styles/inventory-pages.css";
 
@@ -182,13 +183,13 @@ function summarizePromotion(promo: AdminPromotion): string {
         </label>
         <label>
           <span>Discount kind</span>
-          <select name="kind" data-promo-kind-select>
+          <AdminSelect name="kind" data-promo-kind-select>
             <option value="percent_off">Percent off (percent_off)</option>
             <option value="bundle_fixed_price">
               Multi-item bundle (bundle_fixed_price)
             </option>
             <option value="fixed_off">Fixed cents off (fixed_off)</option>
-          </select>
+          </AdminSelect>
         </label>
         <label data-promo-kind-field="percent_off">
           <span>Percent (basis points, 2500 = 25%)</span>
@@ -236,13 +237,13 @@ function summarizePromotion(promo: AdminPromotion): string {
         </label>
         <label>
           <span>Eligible category</span>
-          <select name="eligibleCategory">
+          <AdminSelect name="eligibleCategory">
             <option value="soap">Soap</option>
             <option value="">All categories</option>
             <option value="honey">Honey</option>
             <option value="candles">Candles</option>
             <option value="gifts">Gifts</option>
-          </select>
+          </AdminSelect>
         </label>
         <label>
           <span>Max discount cap (cents, optional)</span>

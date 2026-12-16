@@ -1,5 +1,6 @@
 ---
 import type { Product } from "../domain/catalog.ts";
+import FormField from "./forms/FormField.astro";
 import {
   money,
   pricedVariants,
@@ -145,18 +146,17 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
         {compact ? (
           <input type="hidden" name="quantity" value="1" />
         ) : (
-          <label>
-            Quantity
-            <input
-              name="quantity"
-              type="number"
-              min="1"
-              max="100"
-              step="1"
-              value="1"
-              required
-            />
-          </label>
+          <FormField
+            id={`qty-${product.key}`}
+            name="quantity"
+            label="Quantity"
+            type="number"
+            min="1"
+            max="100"
+            step="1"
+            value="1"
+            required
+          />
         )}
         <button type="submit" class="button button-primary">
           {compact || showPrice ? (
@@ -226,16 +226,6 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
   .cart-controls label {
     display: grid;
     gap: 0.4rem;
-  }
-  .cart-controls input[type="number"] {
-    width: 100%;
-    min-width: 0;
-    min-height: 2.75rem;
-    padding: 0.5rem;
-    font: inherit;
-    color: var(--forest);
-    background: var(--paper);
-    border: 1px solid var(--forest);
   }
   .format-options {
     display: grid;

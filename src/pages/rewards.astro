@@ -1,6 +1,8 @@
 ---
 import SiteLayout from "../layouts/SiteLayout.astro";
 import HoneycombRewardsCard from "../components/HoneycombRewardsCard.astro";
+import FormField from "../components/forms/FormField.astro";
+import FormSubmit from "../components/forms/FormSubmit.astro";
 import { readConfig } from "../server/config.ts";
 import { getAdminPool } from "../server/admin/pool.ts";
 import { readBuyerAccess } from "../server/pickup/access.ts";
@@ -258,48 +260,47 @@ const showCard = Boolean((member || hasBuyerCookie) && summary);
                 </button>
               </div>
               <form class="rewards-auth-form" data-member-email-form>
-                <label class="rewards-auth-field" data-member-name-field>
-                  <span>First name (optional)</span>
-                  <input
-                    name="firstName"
-                    type="text"
-                    autocomplete="given-name"
-                    maxlength="60"
-                    placeholder="e.g. Jordan"
-                  />
-                </label>
-                <label class="rewards-auth-field">
-                  <span>Email address</span>
-                  <input
-                    name="email"
-                    type="email"
-                    autocomplete="email"
-                    required
-                    maxlength="320"
-                    placeholder="you@example.com"
-                  />
-                </label>
-                <label class="rewards-auth-field">
-                  <span>Password</span>
-                  <input
-                    name="password"
-                    type="password"
-                    autocomplete="current-password"
-                    required
-                    minlength="6"
-                    maxlength="128"
-                    placeholder="At least 6 characters"
-                  />
-                </label>
+                <FormField
+                  id="rewards-first-name"
+                  name="firstName"
+                  type="text"
+                  icon="user"
+                  label="First name (optional)"
+                  autocomplete="given-name"
+                  maxlength="60"
+                  placeholder="e.g. Jordan"
+                  wrapperAttrs={{ "data-member-name-field": "" }}
+                />
+                <FormField
+                  id="rewards-email"
+                  name="email"
+                  type="email"
+                  icon="mail"
+                  label="Email address"
+                  autocomplete="email"
+                  required
+                  maxlength="320"
+                  placeholder="you@example.com"
+                />
+                <FormField
+                  id="rewards-password"
+                  name="password"
+                  type="password"
+                  icon="lock"
+                  label="Password"
+                  autocomplete="current-password"
+                  required
+                  minlength="6"
+                  maxlength="128"
+                  placeholder="At least 6 characters"
+                />
                 <div class="rewards-actions">
-                  <button
-                    type="submit"
-                    class="rewards-btn rewards-btn-primary"
+                  <FormSubmit
                     data-member-email-submit
                     disabled={!firebaseWeb.enabled}
                   >
                     Create Free Account (+{signupPts} Hive Points)
-                  </button>
+                  </FormSubmit>
                   <button
                     type="button"
                     class="rewards-btn rewards-btn-secondary"
