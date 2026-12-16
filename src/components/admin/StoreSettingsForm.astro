@@ -30,21 +30,24 @@ const copy = adminCheckoutCopy(mode);
 >
   <section class="inventory-saved-setting" aria-label="Saved checkout setting">
     <p class="admin-eyebrow">Current saved setting</p>
-    <strong data-store-status>
-      {settings.purchasesEnabled
-        ? "New checkouts allowed"
-        : "New checkouts paused"}
-    </strong>
+    <div class="store-setting-status-row">
+      <span class="store-setting-dot" aria-hidden="true"></span>
+      <strong data-store-status>
+        {settings.purchasesEnabled
+          ? "New checkouts allowed"
+          : "New checkouts paused"}
+      </strong>
+    </div>
     <p>Changes below take effect only after a verified save.</p>
   </section>
-  <p class="admin-notice">{copy.storeNotice}</p>
+  <p class="admin-notice store-setting-notice">{copy.storeNotice}</p>
   <input name="expectedRevision" type="hidden" value={settings.revision} />
   <fieldset data-intent-fields>
     <legend>
       Purchase availability · revision{" "}
       <span data-store-revision>{settings.revision}</span>
     </legend>
-    <label class="admin-check">
+    <label class="admin-check store-setting-toggle">
       <input
         name="purchasesEnabled"
         type="checkbox"
@@ -52,7 +55,7 @@ const copy = adminCheckoutCopy(mode);
       />{" "}
       Allow new checkouts
     </label>
-    <p>
+    <p class="store-setting-policy">
       The catalog, prices and cart stay visible when purchases are paused.
       Existing orders, stock holds and payment processing are not canceled.
       Checkouts already admitted before closing may finish.
@@ -63,3 +66,28 @@ const copy = adminCheckoutCopy(mode);
   </div>
   <FormFeedback />
 </form>
+
+<style>
+  .store-setting-status-row {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+  .store-setting-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 999px;
+    background: var(--forest, #233b30);
+    flex-shrink: 0;
+  }
+  .store-setting-notice {
+    margin-block: 1rem 0;
+  }
+  .store-setting-toggle {
+    margin-bottom: 0;
+  }
+  .store-setting-policy {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--line, #d9dece);
+  }
+</style>

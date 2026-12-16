@@ -14,21 +14,100 @@ const isLive = checkoutMode === "stripe-live";
 ---
 
 <SiteLayout title={copy.title} description={copy.description} notFound>
-  <PageIntro
-    class="wrap page-intro"
-    eyebrow={copy.eyebrow}
-    description={copy.intro}
-  >
-    <Fragment slot="heading">Back to your cart.</Fragment>
-    <ActionLink class="button button-primary" href="/cart">
-      View your cart
-    </ActionLink>
-    <ActionLink href="/goods">Keep shopping</ActionLink>
-    {isLive && (
-      <ActionLink href="/privacy#order-policies">
-        Refunds &amp; pickup policy
+  <div class="checkout-cancel-page">
+    <PageIntro
+      class="wrap page-intro"
+      eyebrow={copy.eyebrow}
+      description={copy.intro}
+    >
+      <Fragment slot="heading">Back to your cart.</Fragment>
+      <ActionLink class="button button-primary" href="/cart">
+        View your cart
       </ActionLink>
-    )}
-  </PageIntro>
+      <ActionLink href="/goods">Keep shopping</ActionLink>
+      {isLive && (
+        <ActionLink href="/privacy#order-policies">
+          Refunds &amp; pickup policy
+        </ActionLink>
+      )}
+    </PageIntro>
+  </div>
   {isLive && <div data-checkout-mode={checkoutMode} hidden />}
 </SiteLayout>
+
+<style is:global>
+  .checkout-cancel-page {
+    position: relative;
+    isolation: isolate;
+    padding-block: clamp(2.5rem, 6vw, 4.5rem) clamp(3.5rem, 7vw, 5.5rem);
+    padding-inline: 1rem;
+  }
+
+  .checkout-cancel-page::before {
+    content: "";
+    position: absolute;
+    inset: 0 50% auto;
+    height: 22rem;
+    margin-inline: -50vw;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse 62% 90% at 50% 0%,
+      var(--golden-glow, #fae3b280),
+      transparent 76%
+    );
+  }
+
+  :root .checkout-cancel-page > .page-intro.wrap {
+    width: min(100%, 44rem);
+    max-width: 44rem;
+    margin-inline: auto;
+    padding: clamp(1.75rem, 4.5vw, 2.75rem);
+    border: 1px solid var(--line);
+    border-radius: 1.2rem;
+    background:
+      radial-gradient(
+        circle at 92% 10%,
+        var(--golden-glow, #fae3b280),
+        transparent 56%
+      ),
+      var(--white);
+    box-shadow: var(--golden-shadow, 0 14px 36px rgb(140 82 16 / 10%));
+  }
+
+  .checkout-cancel-page > .page-intro .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.78rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--tomato) 28%, var(--line));
+    background: color-mix(in srgb, var(--ochre) 38%, var(--white));
+    color: var(--eyebrow-ink, var(--tomato));
+    letter-spacing: 0.08em;
+  }
+
+  .checkout-cancel-page > .page-intro h1 {
+    margin-block: 1rem 0.9rem;
+    font-size: clamp(2rem, 4.6vw, 3.15rem);
+    line-height: 1.1;
+  }
+
+  .checkout-cancel-page > .page-intro > p:not(.eyebrow) {
+    max-width: 48ch;
+    margin-bottom: 1.65rem;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1.65;
+  }
+
+  .checkout-cancel-page > .page-intro > .button {
+    margin-right: 0.9rem;
+    margin-bottom: 0.5rem;
+    border-radius: 0.75rem;
+  }
+
+  .checkout-cancel-page > .page-intro > .text-link {
+    margin-right: 1rem;
+    margin-bottom: 0.5rem;
+  }
+</style>

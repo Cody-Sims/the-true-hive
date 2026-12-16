@@ -36,13 +36,32 @@ const { contact } = readConfig();
       <h2 id="services-options-title">Beekeeping services</h2>
       <ServiceCards detailed />
     </section>
-    <p>
-      Prefer email?{" "}
-      <a class="text-link" href="/contact#inquiry">
+    <div class="services-inquiry-strip">
+      <div class="services-inquiry-copy">
+        <p class="eyebrow">Prefer email?</p>
+        <p>
+          Prepare a draft in your own email app with your location and service
+          details, then review and send it there.
+        </p>
+      </div>
+      <a class="button services-inquiry-link" href="/contact#inquiry">
         Prepare a service inquiry
-      </a>{" "}
-      in your own email app. Review and send the draft there.
-    </p>
+        <svg
+          viewBox="0 0 20 20"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M4 10h12M11 5l5 5-5 5" />
+        </svg>
+      </a>
+    </div>
     <BeeHelper />
   </section>
   <FaqSection topic="services" />
@@ -50,7 +69,23 @@ const { contact } = readConfig();
 
 <style>
   .services-page {
+    position: relative;
+    isolation: isolate;
     padding-block: 2rem 3rem;
+  }
+  .services-page::before {
+    content: "";
+    position: absolute;
+    inset: 0 50% auto;
+    height: 24rem;
+    margin-inline: -50vw;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse 60% 88% at 50% 0%,
+      var(--golden-glow, #fae3b280),
+      transparent 76%
+    );
   }
   #services-options-title {
     position: absolute;
@@ -65,17 +100,68 @@ const { contact } = readConfig();
   .services-heading {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
-    gap: 1.5rem;
-    margin-bottom: 1.75rem;
+    gap: 1.25rem 2rem;
+    margin-bottom: 2.25rem;
   }
   .services-heading > div {
-    flex: 1 1 100%;
+    flex: 1 1 28rem;
+    max-width: 44rem;
+    min-width: 0;
+  }
+  .services-heading p:not(.eyebrow) {
+    color: var(--muted);
+    max-width: 38rem;
+  }
+  .services-heading .button {
+    flex: 0 0 auto;
   }
   h1 {
-    margin-block: 0.5rem 0.75rem;
+    margin-block: 0.5rem 0.85rem;
     font-size: clamp(2rem, 4vw, 3.2rem);
-    line-height: 1.6;
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+  .services-inquiry-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem 1.5rem;
+    margin-top: 1.5rem;
+    padding: 1.15rem 1.4rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background:
+      radial-gradient(
+        circle at 0% 50%,
+        var(--golden-glow, transparent),
+        transparent 55%
+      ),
+      var(--white);
+    box-shadow: var(--golden-shadow);
+  }
+  .services-inquiry-copy {
+    flex: 1 1 20rem;
+    min-width: 0;
+  }
+  .services-inquiry-copy p:not(.eyebrow) {
+    margin-top: 0.25rem;
+    color: var(--muted);
+    font-size: 0.92rem;
+    line-height: 1.55;
+  }
+  .services-inquiry-link {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0.7rem 1.15rem;
+    gap: 0.5rem;
+    border: 1.5px solid var(--service-border-strong);
+    background: var(--surface);
+    color: var(--forest);
+  }
+  .services-inquiry-link:hover {
+    border-color: var(--tomato);
   }
 </style>

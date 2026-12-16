@@ -204,7 +204,10 @@ const printableSheets: PrintableSheet[] =
               value="general"
               checked={template === "general"}
             />
-            <span>1. General / FIRST25</span>
+            <span class="cards-radio-copy">
+              <strong>1. General / FIRST25</strong>
+              <small>/goods &middot; 25% off first bar</small>
+            </span>
           </label>
           <label class="cards-radio-pill">
             <input
@@ -213,7 +216,10 @@ const printableSheets: PrintableSheet[] =
               value="tester"
               checked={template === "tester"}
             />
-            <span>2. Tester Feedback QR</span>
+            <span class="cards-radio-copy">
+              <strong>2. Tester Feedback QR</strong>
+              <small>/feedback &middot; +50 pts survey</small>
+            </span>
           </label>
           <label class="cards-radio-pill">
             <input
@@ -222,7 +228,10 @@ const printableSheets: PrintableSheet[] =
               value="ambassador"
               checked={template === "ambassador"}
             />
-            <span>3. Ambassador Referral QR</span>
+            <span class="cards-radio-copy">
+              <strong>3. Ambassador Referral QR</strong>
+              <small>/r/code &middot; Friend 25% off</small>
+            </span>
           </label>
         </div>
       </fieldset>

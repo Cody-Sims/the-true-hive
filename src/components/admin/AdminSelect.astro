@@ -20,7 +20,7 @@ const listbox = multiple || Number(size) > 1;
       <path
         d="m4 6 4 4 4-4"
         stroke="currentColor"
-        stroke-width="1.5"
+        stroke-width="1.75"
         stroke-linecap="round"
         stroke-linejoin="round"
       />
@@ -34,55 +34,82 @@ const listbox = multiple || Number(size) > 1;
     display: block;
     min-width: 0;
     width: 100%;
-    margin-top: 0.3rem;
+    margin-top: 0.35rem;
   }
   .admin-select select {
     display: block;
     appearance: none;
+    -webkit-appearance: none;
     width: 100%;
     min-height: 2.75rem;
     margin: 0 !important;
-    padding: 0.6rem 2.6rem 0.6rem 0.8rem;
-    border: 1px solid #b7c3a5;
-    border-radius: 0.4rem;
-    background: #fffdf7;
-    color: var(--forest);
+    padding: 0.65rem 2.6rem 0.65rem 0.85rem;
+    border: 1px solid var(--input-line, #b7c3a5);
+    border-radius: var(--radius-control, 0.65rem);
+    background: var(--surface, #fffdf7);
+    color: var(--forest, #233b30);
     cursor: pointer;
     line-height: 1.4;
     font-weight: 400;
+    box-shadow: inset 0 1px 2px rgb(35 59 48 / 4%);
+    transition:
+      border-color 140ms ease,
+      background-color 140ms ease,
+      box-shadow 140ms ease;
   }
   .admin-select svg {
     position: absolute;
-    right: 0.8rem;
+    right: 0.85rem;
     top: 50%;
     transform: translateY(-50%);
     pointer-events: none;
-    color: #596a52;
+    color: var(--muted, #596a52);
+    transition: color 140ms ease;
   }
   .admin-select select:hover:not(:disabled) {
-    border-color: #728563;
-    background: #fbfcf5;
+    border-color: var(--input-line-hover, #728563);
+    background: #fffefb;
+  }
+  .admin-select:has(select:hover:not(:disabled)) svg {
+    color: var(--forest, #233b30);
   }
   .admin-select select:focus-visible {
-    outline: 3px solid var(--tomato);
-    outline-offset: 3px;
-    border-color: var(--forest);
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    border-color: var(--forest, #233b30);
+    background: #fffefb;
+    box-shadow: var(
+      --focus-halo,
+      0 0 0 1px var(--forest, #233b30),
+      0 0 0 4px rgb(184 74 39 / 22%)
+    );
+  }
+  .admin-select:has(select:focus-visible) svg {
+    color: var(--forest, #233b30);
   }
   .admin-select select:disabled {
     background: #eeeede;
-    color: #68725f;
+    color: #55604e;
     border-color: #d3d9c6;
+    box-shadow: none;
     cursor: not-allowed;
   }
   .admin-select:has(select:disabled) svg {
     opacity: 0.55;
   }
   .admin-select select[aria-invalid="true"] {
-    border-color: var(--tomato);
+    border-color: var(--tomato, #a63226);
+    box-shadow: 0 0 0 1px rgb(166 50 38 / 24%);
+  }
+  .admin-select select[aria-invalid="true"]:focus-visible {
+    border-color: var(--tomato, #a63226);
+    box-shadow:
+      0 0 0 1px var(--tomato, #a63226),
+      0 0 0 4px rgb(166 50 38 / 20%);
   }
   .admin-select-listbox select {
     appearance: auto;
-    padding-right: 0.8rem;
+    padding-right: 0.85rem;
   }
   @media (max-width: 760px) {
     .admin-select select {
@@ -95,6 +122,12 @@ const listbox = multiple || Number(size) > 1;
     }
     .admin-select svg {
       display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .admin-select select,
+    .admin-select svg {
+      transition: none;
     }
   }
 </style>

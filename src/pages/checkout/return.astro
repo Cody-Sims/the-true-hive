@@ -51,7 +51,7 @@ try {
 ---
 
 <SiteLayout title={copy.title} description={copy.description} noIndex>
-  <div class="wrap" data-checkout-mode={checkoutMode}>
+  <div class="wrap checkout-return-page" data-checkout-mode={checkoutMode}>
     {isLive ? (
       <section
         class="pickup-app pickup-customer"
@@ -111,6 +111,140 @@ try {
     )}
   </div>
 </SiteLayout>
+
+<style is:global>
+  .checkout-return-page {
+    position: relative;
+    isolation: isolate;
+    padding-bottom: clamp(3rem, 6vw, 4.75rem);
+  }
+
+  .checkout-return-page::before {
+    content: "";
+    position: absolute;
+    inset: 0 50% auto;
+    height: 24rem;
+    margin-inline: -50vw;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse 62% 90% at 50% 0%,
+      var(--golden-glow, #fae3b280),
+      transparent 76%
+    );
+  }
+
+  .checkout-return-page .pickup-customer {
+    --pickup-ink: var(--forest);
+    --pickup-muted: var(--muted);
+    --pickup-line: var(--line);
+    --pickup-paper: var(--white);
+    max-width: 62rem;
+    margin-inline: auto;
+    padding-block: clamp(1.75rem, 4.5vw, 3rem) 1.5rem;
+  }
+
+  .checkout-return-page .pickup-intro {
+    margin-bottom: 1.35rem;
+  }
+
+  .checkout-return-page .pickup-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.78rem;
+    margin-bottom: 0.45rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--tomato) 28%, var(--line));
+    background: color-mix(in srgb, var(--ochre) 38%, var(--white));
+    color: var(--eyebrow-ink, var(--tomato));
+    letter-spacing: 0.08em;
+  }
+
+  .checkout-return-page .pickup-intro h1 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(2rem, 4.5vw, 3.1rem);
+    line-height: 1.1;
+    margin: 0.45rem 0 0.85rem;
+  }
+
+  .checkout-return-page .pickup-intro p:not(.pickup-eyebrow) {
+    color: var(--muted);
+  }
+
+  .checkout-return-page .pickup-notice {
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--surface);
+    color: var(--forest);
+  }
+
+  .checkout-return-page .pickup-card {
+    border: 1px solid var(--line);
+    border-radius: 1.1rem;
+    background: var(--white);
+    box-shadow: var(--golden-shadow, 0 14px 36px rgb(140 82 16 / 10%));
+  }
+
+  .checkout-return-page .pickup-feedback:not(:empty) {
+    border: 1px solid var(--line);
+    border-radius: 0.9rem;
+    background: var(--white);
+    color: var(--forest);
+  }
+
+  .checkout-return-page .pickup-feedback[data-tone="error"] {
+    border-color: var(--form-error, #a63226);
+    background: color-mix(
+      in srgb,
+      var(--form-error, #a63226) 10%,
+      var(--white)
+    );
+    color: var(--forest);
+  }
+
+  .checkout-return-page .pickup-receipt {
+    border-left: 4px solid var(--stock-badge-ink, #165e3d);
+    border-radius: 0.75rem;
+    background: var(--stock-badge-surface, #dbeddf);
+    color: var(--forest);
+  }
+
+  .checkout-return-page .pickup-badge {
+    border-color: var(--line);
+    background: var(--surface);
+    color: var(--forest);
+  }
+
+  .checkout-return-page .pickup-app button {
+    border: 1px solid var(--tomato);
+    border-radius: 0.75rem;
+    background: var(--tomato);
+    color: var(--paper);
+    font-weight: 700;
+  }
+
+  .checkout-return-page .pickup-app button.pickup-secondary {
+    border: 1.5px solid var(--hive-input-border, var(--line));
+    background: var(--white);
+    color: var(--forest);
+  }
+
+  .checkout-return-page .pickup-app :is(input, select, textarea) {
+    border: 1.5px solid var(--hive-input-border, var(--line));
+    border-radius: 0.75rem;
+    background: var(--paper);
+    color: var(--forest);
+  }
+
+  .checkout-return-page .checkout-rewards-section {
+    max-width: 62rem;
+    margin-inline: auto;
+    margin-top: 0.5rem;
+    padding-block: 1.75rem 0;
+    border-top: 1px solid var(--line);
+  }
+</style>
 <script>
   import "../../client/pickup.ts";
 </script>

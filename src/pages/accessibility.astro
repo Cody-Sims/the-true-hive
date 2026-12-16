@@ -10,75 +10,248 @@ const { contact } = readConfig();
   title="Accessibility"
   description="Keyboard navigation, text zoom, reduced motion and accessibility support for The True Hive."
 >
-  <PageIntro
-    eyebrow="Make yourself at home"
-    headingId="accessibility-title"
-    description="WCAG 2.2 AA is the target for this website. This guidance is not a certification or a promise of universal accessibility across every browser, device, and assistive technology."
-  >
-    <Fragment slot="heading">
-      Accessibility,
-      <br />
-      <em>at your pace.</em>
-    </Fragment>
-  </PageIntro>
-  <section class="wrap prose-section">
-    <h2>Getting around with a keyboard</h2>
-    <p>
-      Use Tab to move forward through links and controls, and Shift + Tab to
-      move back. The first link, “Skip to content,” takes you past the shared
-      navigation to the main content when activated with Enter.
-    </p>
-    <p>
-      Collection filters use native controls: choose a category with the arrow
-      keys, type in the search field, then activate the “Find goods” button with
-      Enter or Space. Links and buttons have visible focus styles to help you
-      keep your place.
-    </p>
-    <h2>Browse without JavaScript</h2>
-    <p>
-      The public collection, category filters, search, and page navigation work
-      without JavaScript. Choose a collection, optionally enter search terms,
-      and select “Find goods” to load the results. Use “Clear filters” when it
-      appears, or return to the collection to start again.
-    </p>
-    <ActionLink href="/goods" arrow>
-      Browse the collection
-    </ActionLink>
-    <h2>Text size and reduced motion</h2>
-    <p>
-      Use your browser's text-size or zoom controls to make the content more
-      comfortable to read. Pages are designed to reflow as the available width
-      changes rather than requiring a fixed screen size.
-    </p>
-    <p>
-      Your device's reduced-motion preference limits the site's optional
-      transitions. No animation is needed to read the collection or use its
-      navigation.
-    </p>
-    <h2>Read the words alongside the artwork</h2>
-    <p>
-      Product and service information is available as text alongside the
-      artwork. Photos include alternative descriptions, and decorative
-      illustrations are skipped by screen readers.
-    </p>
-    <h2>Our approach</h2>
-    <p>
-      We use automated checks and keyboard and layout reviews to help identify
-      issues. These checks do not cover every assistive technology or individual
-      need, so feedback is welcome.
-    </p>
-    <h2>If something gets in your way</h2>
-    <p>
-      Please call us if you have trouble using the website. Let us know which
-      page you were using and what you were trying to do. If you're comfortable
-      sharing it, your browser or assistive technology can help us understand
-      the issue.
-    </p>
-    <ActionLink href="/contact" arrow>
-      Contact channels
-    </ActionLink>
-    <ActionLink href={contact.phoneHref} arrow>
-      Call {contact.phone}
-    </ActionLink>
-  </section>
+  <div class="accessibility-page">
+    <PageIntro
+      eyebrow="Make yourself at home"
+      headingId="accessibility-title"
+      description="WCAG 2.2 AA is the target for this website. This guidance is not a certification or a promise of universal accessibility across every browser, device, and assistive technology."
+    >
+      <Fragment slot="heading">
+        Accessibility,
+        <br />
+        <em>at your pace.</em>
+      </Fragment>
+    </PageIntro>
+
+    <div class="wrap a11y-stack">
+      <section
+        class="a11y-card"
+        aria-label="Keyboard navigation and browsing without JavaScript"
+      >
+        <div class="a11y-card-kicker">
+          <p class="eyebrow">Keyboard &amp; No-JS</p>
+        </div>
+
+        <div class="a11y-topic">
+          <h2 class="a11y-topic-heading">Getting around with a keyboard</h2>
+          <div class="a11y-topic-body">
+            <p>
+              Use Tab to move forward through links and controls, and Shift +
+              Tab to move back. The first link, “Skip to content,” takes you
+              past the shared navigation to the main content when activated with
+              Enter.
+            </p>
+            <p>
+              Collection filters use native controls: choose a category with the
+              arrow keys, type in the search field, then activate the “Find
+              goods” button with Enter or Space. Links and buttons have visible
+              focus styles to help you keep your place.
+            </p>
+          </div>
+        </div>
+
+        <div class="a11y-topic">
+          <h2 class="a11y-topic-heading">Browse without JavaScript</h2>
+          <div class="a11y-topic-body">
+            <p>
+              The public collection, category filters, search, and page
+              navigation work without JavaScript. Choose a collection,
+              optionally enter search terms, and select “Find goods” to load the
+              results. Use “Clear filters” when it appears, or return to the
+              collection to start again.
+            </p>
+            <div class="a11y-actions">
+              <ActionLink href="/goods" arrow>
+                Browse the collection
+              </ActionLink>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section
+        class="a11y-card"
+        aria-label="Text zoom, reduced motion, and artwork descriptions"
+      >
+        <div class="a11y-card-kicker">
+          <p class="eyebrow">Text Zoom &amp; Artwork</p>
+        </div>
+
+        <div class="a11y-topic">
+          <h2 class="a11y-topic-heading">Text size and reduced motion</h2>
+          <div class="a11y-topic-body">
+            <p>
+              Use your browser's text-size or zoom controls to make the content
+              more comfortable to read. Pages are designed to reflow as the
+              available width changes rather than requiring a fixed screen size.
+            </p>
+            <p>
+              Your device's reduced-motion preference limits the site's optional
+              transitions. No animation is needed to read the collection or use
+              its navigation.
+            </p>
+          </div>
+        </div>
+
+        <div class="a11y-topic">
+          <h2 class="a11y-topic-heading">
+            Read the words alongside the artwork
+          </h2>
+          <div class="a11y-topic-body">
+            <p>
+              Product and service information is available as text alongside the
+              artwork. Photos include alternative descriptions, and decorative
+              illustrations are skipped by screen readers.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section
+        class="a11y-card"
+        aria-label="Our approach and accessibility support"
+      >
+        <div class="a11y-card-kicker">
+          <p class="eyebrow">Our Approach &amp; Support</p>
+        </div>
+
+        <div class="a11y-topic">
+          <h2 class="a11y-topic-heading">Our approach</h2>
+          <div class="a11y-topic-body">
+            <p>
+              We use automated checks and keyboard and layout reviews to help
+              identify issues. These checks do not cover every assistive
+              technology or individual need, so feedback is welcome.
+            </p>
+          </div>
+        </div>
+
+        <div class="a11y-topic">
+          <h2 class="a11y-topic-heading">If something gets in your way</h2>
+          <div class="a11y-topic-body">
+            <p>
+              Please call us if you have trouble using the website. Let us know
+              which page you were using and what you were trying to do. If
+              you're comfortable sharing it, your browser or assistive
+              technology can help us understand the issue.
+            </p>
+            <div class="a11y-actions">
+              <ActionLink href="/contact" arrow>
+                Contact channels
+              </ActionLink>
+              <ActionLink href={contact.phoneHref} arrow>
+                Call {contact.phone}
+              </ActionLink>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
 </SiteLayout>
+
+<style is:global>
+  .accessibility-page {
+    position: relative;
+    isolation: isolate;
+    padding-bottom: clamp(3.5rem, 7vw, 5.5rem);
+  }
+  .accessibility-page::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 24rem;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse 68% 92% at 68% 0%,
+      var(--golden-glow),
+      transparent 74%
+    );
+  }
+  .accessibility-page .page-intro {
+    padding-block: clamp(2.5rem, 5vw, 3.75rem) clamp(1.5rem, 3vw, 2.25rem);
+  }
+  .accessibility-page .page-intro > p:last-child {
+    max-width: 66ch;
+    color: var(--muted);
+  }
+  .accessibility-page .a11y-stack {
+    display: grid;
+    gap: clamp(1.35rem, 2.6vw, 1.85rem);
+  }
+  .accessibility-page .a11y-card {
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 1.15rem;
+    box-shadow: var(--golden-shadow);
+    padding: clamp(1.35rem, 3.5vw, 2.5rem);
+    min-width: 0;
+  }
+  .accessibility-page .a11y-card-kicker {
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .accessibility-page .a11y-topic {
+    display: grid;
+    grid-template-columns: minmax(14rem, 19rem) minmax(0, 1fr);
+    gap: 0.65rem clamp(1.5rem, 3.5vw, 2.75rem);
+    align-items: start;
+    padding-block: clamp(1.25rem, 2.6vw, 1.75rem);
+  }
+  .accessibility-page .a11y-topic + .a11y-topic {
+    border-top: 1px solid var(--line);
+  }
+  .accessibility-page .a11y-topic:last-child {
+    padding-bottom: 0;
+  }
+  .accessibility-page .a11y-topic-heading {
+    margin: 0;
+    font-size: clamp(1.2rem, 1.9vw, 1.45rem);
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  .accessibility-page .a11y-topic-body {
+    min-width: 0;
+  }
+  .accessibility-page .a11y-topic-body p {
+    max-width: 66ch;
+    line-height: 1.68;
+  }
+  .accessibility-page .a11y-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem 0.85rem;
+    align-items: center;
+    margin-top: 1.25rem;
+  }
+  .accessibility-page .text-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 2.75rem;
+    max-width: 100%;
+    padding: 0.45rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--paper);
+    color: var(--forest);
+    font-size: 0.86rem;
+    font-weight: 650;
+    text-decoration: none;
+    transition: none;
+  }
+  .accessibility-page .text-link:hover {
+    background: var(--surface);
+    border-color: var(--tomato);
+  }
+  .accessibility-page .text-link span {
+    color: var(--eyebrow-ink);
+  }
+  @media (max-width: 860px) {
+    .accessibility-page .a11y-topic {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.7rem;
+    }
+  }
+</style>

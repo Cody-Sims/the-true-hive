@@ -523,7 +523,7 @@ const formatBps = (bps: number) => {
               </span>
             </header>
 
-            <form class="growth-form" data-ambassador-form>
+            <form class="growth-form growth-form-surface" data-ambassador-form>
               <div class="growth-form-grid">
                 <label class="growth-field growth-field-wide">
                   <span>Email address</span>
@@ -698,144 +698,156 @@ const formatBps = (bps: number) => {
                 </label>
               </div>
 
-              <div class="growth-form-grid">
-                <label class="growth-field">
-                  <span>Points per paid bar</span>
-                  <input
-                    type="number"
-                    inputmode="numeric"
-                    name="pointsPerBar"
-                    min="1"
-                    max="10000"
-                    step="1"
-                    required
-                    value={String(analytics.settings.pointsPerBar)}
-                  />
-                  <small>Default: 100 pts per 4 oz bar.</small>
-                </label>
+              <fieldset class="growth-fieldset">
+                <legend>Hive Points earn &amp; bonuses</legend>
+                <div class="growth-form-grid">
+                  <label class="growth-field">
+                    <span>Points per paid bar</span>
+                    <input
+                      type="number"
+                      inputmode="numeric"
+                      name="pointsPerBar"
+                      min="1"
+                      max="10000"
+                      step="1"
+                      required
+                      value={String(analytics.settings.pointsPerBar)}
+                    />
+                    <small>Default: 100 pts per 4 oz bar.</small>
+                  </label>
 
-                <label class="growth-field">
-                  <span>Points for free bar</span>
-                  <input
-                    type="number"
-                    inputmode="numeric"
-                    name="pointsForFreeBar"
-                    min="1"
-                    max="100000"
-                    step="1"
-                    required
-                    value={String(analytics.settings.pointsForFreeBar)}
-                  />
-                  <small>Default: 500 pts (5 honeycomb cells).</small>
-                </label>
+                  <label class="growth-field">
+                    <span>Points for free bar</span>
+                    <input
+                      type="number"
+                      inputmode="numeric"
+                      name="pointsForFreeBar"
+                      min="1"
+                      max="100000"
+                      step="1"
+                      required
+                      value={String(analytics.settings.pointsForFreeBar)}
+                    />
+                    <small>Default: 500 pts (5 honeycomb cells).</small>
+                  </label>
 
-                <label class="growth-field">
-                  <span>Signup bonus points</span>
-                  <input
-                    type="number"
-                    inputmode="numeric"
-                    name="signupBonusPoints"
-                    min="0"
-                    max="10000"
-                    step="1"
-                    required
-                    value={String(analytics.settings.signupBonusPoints ?? 50)}
-                  />
-                  <small>
-                    One-time welcome bonus for creating a verified account.
-                  </small>
-                </label>
+                  <label class="growth-field">
+                    <span>Signup bonus points</span>
+                    <input
+                      type="number"
+                      inputmode="numeric"
+                      name="signupBonusPoints"
+                      min="0"
+                      max="10000"
+                      step="1"
+                      required
+                      value={String(analytics.settings.signupBonusPoints ?? 50)}
+                    />
+                    <small>
+                      One-time welcome bonus for creating a verified account.
+                    </small>
+                  </label>
 
-                <label class="growth-field">
-                  <span>Feedback bonus points</span>
-                  <input
-                    type="number"
-                    inputmode="numeric"
-                    name="feedbackBonusPoints"
-                    min="0"
-                    max="10000"
-                    step="1"
-                    required
-                    value={String(analytics.settings.feedbackBonusPoints)}
-                  />
-                  <small>Endowed progress for verified sample feedback.</small>
-                </label>
+                  <label class="growth-field">
+                    <span>Feedback bonus points</span>
+                    <input
+                      type="number"
+                      inputmode="numeric"
+                      name="feedbackBonusPoints"
+                      min="0"
+                      max="10000"
+                      step="1"
+                      required
+                      value={String(analytics.settings.feedbackBonusPoints)}
+                    />
+                    <small>
+                      Endowed progress for verified sample feedback.
+                    </small>
+                  </label>
+                </div>
+              </fieldset>
 
-                <label class="growth-field">
-                  <span>Referred friend discount (bps)</span>
-                  <input
-                    type="number"
-                    inputmode="numeric"
-                    name="referredDiscountBps"
-                    min="100"
-                    max="5000"
-                    step="50"
-                    required
-                    value={String(analytics.settings.referredDiscountBps)}
-                  />
-                  <small data-bps-hint>
-                    Currently{" "}
-                    {formatBps(analytics.settings.referredDiscountBps)} off
-                    referred first bar (100–5000 bps).
-                  </small>
-                </label>
+              <fieldset class="growth-fieldset">
+                <legend>Referral discount &amp; safeguards</legend>
+                <div class="growth-form-grid">
+                  <label class="growth-field">
+                    <span>Referred friend discount (bps)</span>
+                    <input
+                      type="number"
+                      inputmode="numeric"
+                      name="referredDiscountBps"
+                      min="100"
+                      max="5000"
+                      step="50"
+                      required
+                      value={String(analytics.settings.referredDiscountBps)}
+                    />
+                    <small data-bps-hint>
+                      Currently{" "}
+                      {formatBps(analytics.settings.referredDiscountBps)} off
+                      referred first bar (100–5000 bps).
+                    </small>
+                  </label>
 
-                <label class="growth-field">
-                  <span>Min qualifying spend (cents)</span>
-                  <input
-                    type="number"
-                    inputmode="numeric"
-                    name="minQualifyingReferralMinor"
-                    min="0"
-                    max="99999999"
-                    step="50"
-                    required
-                    value={String(
-                      analytics.settings.minQualifyingReferralMinor,
-                    )}
-                  />
-                  <small data-min-spend-hint>
-                    Currently{" "}
-                    {money(analytics.settings.minQualifyingReferralMinor)}{" "}
-                    minimum qualifying subtotal ($0.00 = any paid bar).
-                  </small>
-                </label>
+                  <label class="growth-field">
+                    <span>Min qualifying spend (cents)</span>
+                    <input
+                      type="number"
+                      inputmode="numeric"
+                      name="minQualifyingReferralMinor"
+                      min="0"
+                      max="99999999"
+                      step="50"
+                      required
+                      value={String(
+                        analytics.settings.minQualifyingReferralMinor,
+                      )}
+                    />
+                    <small data-min-spend-hint>
+                      Currently{" "}
+                      {money(analytics.settings.minQualifyingReferralMinor)}{" "}
+                      minimum qualifying subtotal ($0.00 = any paid bar).
+                    </small>
+                  </label>
 
-                <label class="growth-field">
-                  <span>Monthly referral cap / referrer</span>
-                  <input
-                    type="number"
-                    inputmode="numeric"
-                    name="maxReferralRewardsPerMonth"
-                    min="1"
-                    max="1000"
-                    step="1"
-                    required
-                    value={String(
-                      analytics.settings.maxReferralRewardsPerMonth,
-                    )}
-                  />
-                  <small>Anti-abuse cap per referrer per calendar month.</small>
-                </label>
+                  <label class="growth-field">
+                    <span>Monthly referral cap / referrer</span>
+                    <input
+                      type="number"
+                      inputmode="numeric"
+                      name="maxReferralRewardsPerMonth"
+                      min="1"
+                      max="1000"
+                      step="1"
+                      required
+                      value={String(
+                        analytics.settings.maxReferralRewardsPerMonth,
+                      )}
+                    />
+                    <small>
+                      Anti-abuse cap per referrer per calendar month.
+                    </small>
+                  </label>
 
-                <label class="growth-field growth-field-wide">
-                  <span>Free bar voucher max value (cents)</span>
-                  <input
-                    type="number"
-                    inputmode="numeric"
-                    name="freeBarMaxValueMinor"
-                    min="100"
-                    max="10000"
-                    step="50"
-                    required
-                    value={String(analytics.settings.freeBarMaxValueMinor)}
-                  />
-                  <small data-free-bar-hint>
-                    Currently {money(analytics.settings.freeBarMaxValueMinor)}{" "}
-                    max voucher value (100–10000 cents).
-                  </small>
-                </label>
-              </div>
+                  <label class="growth-field">
+                    <span>Free bar voucher max value (cents)</span>
+                    <input
+                      type="number"
+                      inputmode="numeric"
+                      name="freeBarMaxValueMinor"
+                      min="100"
+                      max="10000"
+                      step="50"
+                      required
+                      value={String(analytics.settings.freeBarMaxValueMinor)}
+                    />
+                    <small data-free-bar-hint>
+                      Currently {money(analytics.settings.freeBarMaxValueMinor)}{" "}
+                      max voucher value (100–10000 cents).
+                    </small>
+                  </label>
+                </div>
+              </fieldset>
 
               <div class="growth-form-actions">
                 <button type="submit" data-settings-submit>

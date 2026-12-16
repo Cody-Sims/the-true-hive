@@ -215,7 +215,23 @@ const collectionHref = (nextView: string) => {
       class="collection-search"
       open={category !== "all" || Boolean(search) || filtersInvalid}
     >
-      <summary>Search &amp; refine collection</summary>
+      <summary>
+        <span>Search &amp; refine collection</span>
+        <svg
+          class="collection-search-chevron"
+          viewBox="0 0 16 16"
+          width="15"
+          height="15"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m4.5 6 3.5 3.5L11.5 6" />
+        </svg>
+      </summary>
       <form
         class="collection-filters"
         action="/goods"
@@ -518,25 +534,48 @@ const collectionHref = (nextView: string) => {
     letter-spacing: -0.025em;
     line-height: 1.02;
   }
+  .collection-search {
+    margin-block: 0.5rem 1.25rem;
+  }
+  .collection-search summary {
+    list-style: none;
+    cursor: pointer;
+    min-height: 2.75rem;
+    padding: 0.45rem 0.95rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--white);
+    font-size: 0.84rem;
+    font-weight: 650;
+    color: var(--forest);
+  }
+  .collection-search summary::-webkit-details-marker {
+    display: none;
+  }
+  .collection-search summary:hover {
+    border-color: var(--tomato);
+  }
+  .collection-search[open] .collection-search-chevron {
+    transform: rotate(180deg);
+  }
+  .collection-search-chevron {
+    color: var(--muted);
+    transition: transform 150ms ease;
+  }
   .collection-filters {
     display: grid;
     grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.5fr) auto;
-    gap: 1rem 1.5rem;
+    gap: 1rem 1.25rem;
     align-items: end;
-    padding-block: 1rem;
-    border-block: 1px solid var(--line);
-  }
-  .collection-search {
-    margin-block: 0.5rem 1rem;
-  }
-  .collection-search summary {
-    cursor: pointer;
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    font-size: 0.8rem;
-    color: var(--muted);
-    text-decoration: underline;
+    margin-top: 0.85rem;
+    padding: 1.15rem 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--white);
+    box-shadow: var(--golden-shadow);
   }
   .filter-field {
     min-width: 0;

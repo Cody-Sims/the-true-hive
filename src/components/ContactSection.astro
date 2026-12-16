@@ -81,7 +81,26 @@ const { contact, headingLevel: Heading = "h2" } = Astro.props;
 
 <style>
   .home-connect {
+    position: relative;
+    isolation: isolate;
     padding-block: 2.5rem 4rem;
+  }
+  .home-connect::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 24rem;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse 60% 88% at 50% 0%,
+      var(--golden-glow, transparent),
+      transparent 76%
+    );
+  }
+  :global(:root[data-site-design="golden-apothecary"]) .home-connect::before {
+    inset: 0 50% auto;
+    margin-inline: -50vw;
   }
   .home-connect-panel {
     display: grid;
@@ -95,7 +114,8 @@ const { contact, headingLevel: Heading = "h2" } = Astro.props;
   .contact-heading {
     margin-block: 0.75rem 1rem;
     font-size: clamp(2rem, 4vw, 3rem);
-    line-height: 1.6;
+    line-height: 1.12;
+    text-wrap: balance;
   }
   .home-connect-copy > p:not(.eyebrow) {
     max-width: 28rem;
@@ -119,7 +139,7 @@ const { contact, headingLevel: Heading = "h2" } = Astro.props;
     box-shadow: var(--golden-shadow);
   }
   .home-connect-channels > .eyebrow {
-    font-size: 0.6rem;
+    font-size: 0.72rem;
     letter-spacing: 0.1em;
   }
   .contact-channels-title {
@@ -161,6 +181,7 @@ const { contact, headingLevel: Heading = "h2" } = Astro.props;
   .contact-safety {
     margin-top: 1.25rem;
     padding: 0.9rem 1rem;
+    border: 1px solid var(--line);
     border-left: 4px solid var(--service-alert);
     border-radius: 0.65rem;
     background: var(--white);

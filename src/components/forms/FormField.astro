@@ -193,6 +193,8 @@ const hasIcon = icon !== "none";
     align-items: center;
     padding: 0.18rem 0.62rem;
     border-radius: 999px;
+    border: 1px solid
+      color-mix(in srgb, var(--tomato, #af5705) 26%, var(--line, #d9d0c2));
     background: var(--ochre, #fae3b2);
     color: var(--forest, #1f1711);
     font-size: 0.74rem;
@@ -218,6 +220,14 @@ const hasIcon = icon !== "none";
     pointer-events: none;
   }
 
+  .hive-input-wrap:focus-within .hive-input-icon {
+    color: var(--tomato, #af5705);
+  }
+
+  .hive-input-wrap:has(.hive-input[aria-invalid="true"]) .hive-input-icon {
+    color: var(--form-error, #a63226);
+  }
+
   .hive-input {
     box-sizing: border-box;
     width: 100%;
@@ -231,6 +241,9 @@ const hasIcon = icon !== "none";
     font: inherit;
     font-size: 0.95rem;
     line-height: 1.4;
+    box-shadow:
+      inset 0 1px 2px rgb(31 23 17 / 4%),
+      0 0 0 0 transparent;
     transition: box-shadow 140ms ease;
   }
 
@@ -250,12 +263,22 @@ const hasIcon = icon !== "none";
   .hive-input:focus-visible {
     outline: none;
     border-color: var(--tomato, #af5705);
-    box-shadow: 0 0 0 3px
-      color-mix(in srgb, var(--tomato, #af5705) 24%, transparent);
+    box-shadow:
+      inset 0 1px 2px rgb(31 23 17 / 0%),
+      0 0 0 3.5px color-mix(in srgb, var(--tomato, #af5705) 26%, transparent);
   }
 
   .hive-input[aria-invalid="true"] {
     border: 2px solid var(--form-error, #a63226);
+    transition: none;
+  }
+
+  .hive-input[aria-invalid="true"]:focus-visible {
+    border-color: var(--form-error, #a63226);
+    box-shadow:
+      inset 0 1px 2px rgb(31 23 17 / 0%),
+      0 0 0 3.5px
+        color-mix(in srgb, var(--form-error, #a63226) 22%, transparent);
     transition: none;
   }
 

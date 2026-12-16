@@ -281,6 +281,9 @@ const initialBatches = workspace
 
             <div
               class="samples-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Recent sample distributions"
               data-distributions-table-wrap
               hidden={workspace.distributions.length === 0}
             >
@@ -356,7 +359,12 @@ const initialBatches = workspace
                 <h2 id="longevity-wash-heading">By Wash Method</h2>
               </div>
             </header>
-            <div class="samples-table-wrap">
+            <div
+              class="samples-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Soap longevity by wash method"
+            >
               <table class="samples-data-table">
                 <thead>
                   <tr>
@@ -410,7 +418,12 @@ const initialBatches = workspace
                 <h2 id="longevity-cure-heading">By Batch Cure Age (Weeks)</h2>
               </div>
             </header>
-            <div class="samples-table-wrap">
+            <div
+              class="samples-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Soap longevity by batch cure age"
+            >
               <table class="samples-data-table">
                 <thead>
                   <tr>
@@ -465,7 +478,12 @@ const initialBatches = workspace
               <h2 id="longevity-product-heading">By Soap Product</h2>
             </div>
           </header>
-          <div class="samples-table-wrap">
+          <div
+            class="samples-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Soap longevity by product"
+          >
             <table class="samples-data-table">
               <thead>
                 <tr>
@@ -529,7 +547,12 @@ const initialBatches = workspace
               <h2 id="recent-feedback-heading">Recent Tester Feedback</h2>
             </div>
           </header>
-          <div class="samples-table-wrap">
+          <div
+            class="samples-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Recent tester feedback"
+          >
             <table class="samples-data-table">
               <thead>
                 <tr>
@@ -613,3 +636,179 @@ const initialBatches = workspace
     import "../../../client/samples-admin.ts";
   </script>
 </AdminLayout>
+
+<style is:global>
+  .samples-workspace .inventory-page-card {
+    box-shadow:
+      0 1px 2px rgba(35, 59, 48, 0.05),
+      0 6px 18px rgba(35, 59, 48, 0.04);
+  }
+
+  .samples-workspace .samples-kpi-grid {
+    margin: 0;
+    padding: 0;
+  }
+
+  .samples-workspace .samples-kpi-card {
+    border-top: 3px solid #947323;
+    border-radius: 0.9rem;
+    padding: 1.05rem 1.2rem;
+    box-shadow:
+      0 1px 2px rgba(35, 59, 48, 0.05),
+      0 6px 18px rgba(35, 59, 48, 0.04);
+  }
+
+  .samples-workspace form[data-sample-form] {
+    max-width: none;
+    margin: 0;
+    padding: 1.1rem 1.15rem;
+    border: 1px solid #e1e6d8;
+    border-radius: 0.9rem;
+    background: #fafbf6;
+  }
+
+  .samples-workspace .samples-form-grid {
+    gap: 0.95rem 1.1rem;
+    align-items: start;
+  }
+
+  .samples-workspace form[data-sample-form] label.samples-form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.34rem;
+    margin-bottom: 0;
+    font-size: 0.84rem;
+    font-weight: 650;
+    color: var(--forest, #233b30);
+  }
+
+  .samples-workspace form[data-sample-form] label.samples-form-field input {
+    margin-top: 0;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid var(--input-line, #b7c3a5);
+    border-radius: var(--radius-control, 0.65rem);
+    background: var(--surface, #fffdf7);
+    box-shadow: inset 0 1px 2px rgb(35 59 48 / 4%);
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .samples-workspace
+    form[data-sample-form]
+    label.samples-form-field
+    input:hover:not(:disabled) {
+    border-color: var(--input-line-hover, #728563);
+    background: #fffefb;
+  }
+
+  .samples-workspace
+    form[data-sample-form]
+    label.samples-form-field
+    input:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    border-color: var(--forest, #233b30);
+    background: #fffefb;
+    box-shadow: var(
+      --focus-halo,
+      0 0 0 1px var(--forest, #233b30),
+      0 0 0 4px rgb(184 74 39 / 22%)
+    );
+  }
+
+  .samples-workspace
+    form[data-sample-form]
+    label.samples-form-field
+    > .admin-select {
+    margin-top: 0;
+  }
+
+  .samples-workspace .samples-form-field small {
+    font-size: 0.78rem;
+    line-height: 1.38;
+  }
+
+  .samples-workspace .samples-form-actions {
+    margin-top: 1.1rem;
+  }
+
+  .samples-workspace button[data-sample-submit] {
+    border-radius: 0.65rem;
+    padding: 0.6rem 1.25rem;
+    font-weight: 700;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease;
+  }
+
+  .samples-workspace .samples-status {
+    margin-top: 0.9rem;
+    padding: 0.8rem 1rem;
+    border-radius: 0.7rem;
+    border: 1px solid #b4d4bd;
+    border-left: 4px solid #1e6238;
+    background: #edf6ef;
+    color: #164428;
+  }
+
+  .samples-workspace .samples-status[data-state="error"] {
+    border-color: #e3b2aa;
+    border-left-color: var(--tomato, #a63226);
+    background: #fbeae7;
+    color: #7c2418;
+  }
+
+  .samples-workspace .samples-receipt {
+    border-left: 4px solid #1e6238;
+    border-radius: 0.8rem;
+  }
+
+  .samples-workspace .samples-table-wrap {
+    border: 1px solid var(--inventory-page-line, #d9dece);
+    border-radius: 0.75rem;
+    background: #fffefb;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .samples-workspace .samples-table-wrap:focus-visible {
+    outline: 3px solid var(--tomato, #a63226);
+    outline-offset: 2px;
+  }
+
+  .samples-workspace .samples-data-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .samples-workspace .samples-print-link {
+    min-height: 2.75rem;
+    padding: 0.4rem 0.82rem;
+    border-radius: 0.6rem;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease;
+  }
+
+  .samples-workspace .samples-print-link:hover {
+    border-color: var(--forest, #233b30);
+  }
+
+  @media (max-width: 600px) {
+    .samples-workspace form[data-sample-form] {
+      padding: 0.9rem;
+    }
+
+    .samples-workspace button[data-sample-submit] {
+      width: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .samples-workspace form[data-sample-form] label.samples-form-field input,
+    .samples-workspace button[data-sample-submit],
+    .samples-workspace .samples-print-link {
+      transition: none;
+    }
+  }
+</style>

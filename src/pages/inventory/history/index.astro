@@ -64,7 +64,10 @@ function href(
     <a href="/inventory/supplies/history">Supply history</a>
   </Fragment>
   <div class="inventory-pages">
-    <nav class="inventory-stock-filters" aria-label="Audit ledger type">
+    <nav
+      class="inventory-stock-filters history-ledger-tabs"
+      aria-label="Audit ledger type"
+    >
       <a href="/inventory/history" aria-current="page">
         Finished products
       </a>
@@ -75,15 +78,24 @@ function href(
       append-only history. Audit text is displayed as text, never rendered as
       HTML.
     </p>
-    <section class="inventory-page-card" aria-labelledby="history-filter-title">
+    <section
+      class="inventory-page-card history-filter-card"
+      aria-labelledby="history-filter-title"
+    >
       <header class="inventory-card-heading">
         <div>
           <p class="admin-eyebrow">Find an audited movement</p>
           <h2 id="history-filter-title">Trace a stock change</h2>
         </div>
+        {(variantKey || locationKey || movementType) && (
+          <p class="inventory-state">Filtered view</p>
+        )}
       </header>
-      <form method="get" class="admin-form inventory-history-filters">
-        <div class="inventory-filter-fields">
+      <form
+        method="get"
+        class="admin-form inventory-history-filters history-filter-toolbar"
+      >
+        <div class="inventory-filter-fields history-filter-inputs">
           <label>
             Variant key (optional){" "}
             <input
@@ -108,15 +120,17 @@ function href(
         {movementType && (
           <input type="hidden" name="movementType" value={movementType} />
         )}
-        <div class="inventory-page-actions">
+        <div class="inventory-page-actions history-filter-actions">
           <button type="submit">Filter history</button>
           {(variantKey || locationKey || movementType) && (
-            <a href="/inventory/history">Clear filters</a>
+            <a class="history-clear-link" href="/inventory/history">
+              Clear filters
+            </a>
           )}
         </div>
       </form>
       <nav
-        class="inventory-stock-filters"
+        class="inventory-stock-filters history-type-pills"
         aria-label="Filter by movement type"
         data-history-type-filters
       >
@@ -164,3 +178,210 @@ function href(
     </section>
   </div>
 </AdminLayout>
+
+<style>
+  .inventory-pages .history-ledger-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0 0 1rem;
+    padding: 0.3rem;
+    border: 1px solid #d2dac4;
+    border-radius: 0.7rem;
+    background: #eef2e6;
+  }
+
+  .inventory-pages .history-ledger-tabs > a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.9rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    color: #465842;
+    font-size: 0.82rem;
+    font-weight: 650;
+    text-decoration: none;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .inventory-pages .history-ledger-tabs > a:hover {
+    color: var(--forest, #233b30);
+    background: #e3e9d8;
+  }
+
+  .inventory-pages .history-ledger-tabs > a[aria-current="page"] {
+    background: var(--surface, #fffdf7);
+    border-color: #c8d2b8;
+    color: var(--forest, #233b30);
+    font-weight: 700;
+    box-shadow: 0 1px 2px rgb(35 59 48 / 0.06);
+  }
+
+  .inventory-pages .history-filter-card {
+    border-radius: var(--radius-card, 0.95rem);
+    border-color: var(--line, #d9dece);
+    box-shadow: var(--shadow-card, 0 8px 24px rgb(35 59 48 / 6%));
+  }
+
+  .inventory-pages .history-filter-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    align-items: end;
+    max-width: none;
+    margin: 1rem 0 0;
+  }
+
+  .inventory-pages .history-filter-inputs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .inventory-pages .history-filter-inputs label {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    min-width: 0;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--forest, #233b30);
+  }
+
+  .inventory-pages .history-filter-inputs input {
+    margin-top: 0.35rem;
+    min-height: 2.75rem;
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--radius-control, 0.65rem);
+    font-size: 0.88rem;
+    font-weight: 400;
+  }
+
+  .inventory-pages .history-filter-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+    margin: 0;
+  }
+
+  .inventory-pages .history-filter-actions button {
+    min-height: 2.75rem;
+    padding-inline: 1.15rem;
+    border-radius: var(--radius-control, 0.65rem);
+    font-size: 0.85rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .inventory-pages .history-clear-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0.45rem 0.9rem;
+    border: 1.5px solid #aebba2;
+    border-radius: var(--radius-control, 0.65rem);
+    background: var(--surface, #fffdf7);
+    color: var(--forest, #233b30);
+    font-size: 0.82rem;
+    font-weight: 650;
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease;
+  }
+
+  .inventory-pages .history-clear-link:hover {
+    background: #edf2e3;
+    border-color: var(--input-line-hover, #728563);
+  }
+
+  .inventory-pages .history-type-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 1rem 0 0;
+    padding-top: 0.95rem;
+    border-top: 1px solid #e4e9db;
+    border-bottom: 0;
+  }
+
+  .inventory-pages .history-type-pills > a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0.38rem 0.85rem;
+    border: 1px solid #cfd6c2;
+    border-radius: 999px;
+    background: var(--surface-soft, #f5f7ef);
+    color: var(--forest, #233b30);
+    font-size: 0.78rem;
+    font-weight: 650;
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease;
+  }
+
+  .inventory-pages .history-type-pills > a:hover {
+    background: #eaf0df;
+    border-color: #9cad87;
+  }
+
+  .inventory-pages .history-type-pills > a[aria-current="page"] {
+    background: var(--forest, #233b30);
+    border-color: var(--forest, #233b30);
+    color: var(--surface, #fffdf7);
+    font-weight: 700;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .inventory-pages .history-ledger-tabs > a,
+    .inventory-pages .history-clear-link,
+    .inventory-pages .history-type-pills > a {
+      transition: none;
+    }
+  }
+
+  @media (max-width: 820px) {
+    .inventory-pages .history-filter-toolbar {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .inventory-pages .history-filter-actions button,
+    .inventory-pages .history-clear-link {
+      flex: 1 1 8.5rem;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .inventory-pages .history-ledger-tabs {
+      display: flex;
+      width: 100%;
+    }
+
+    .inventory-pages .history-ledger-tabs > a {
+      flex: 1 1 0;
+    }
+
+    .inventory-pages .history-filter-inputs {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .inventory-pages .history-filter-inputs input {
+      font-size: 1rem;
+    }
+  }
+</style>

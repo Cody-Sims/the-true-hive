@@ -52,82 +52,87 @@ const photoSource = (product: AdminProduct) =>
   data-inventory-workspace
   aria-label="Product stock workspace"
 >
-  <div class="inventory-page-actions">
-    <p>
-      Stock at <strong>{location?.name ?? "no configured location"}</strong>.
-      Available excludes held, committed and unavailable units.
-    </p>
+  <div class="iw-toolbar">
+    <div class="inventory-page-actions iw-context-row">
+      <p>
+        Stock at <strong>{location?.name ?? "no configured location"}</strong>.
+        Available excludes held, committed and unavailable units.
+      </p>
+    </div>
+    <form
+      method="get"
+      action="/inventory/products"
+      role="search"
+      class="inventory-filter-form"
+      data-stock-filters
+    >
+      <label class="inventory-search">
+        Search products or SKU
+        <input
+          type="search"
+          name="search"
+          value={query.search}
+          maxlength="160"
+          placeholder="Product name or stock code"
+        />
+      </label>
+      <label>
+        Category
+        <AdminSelect name="category" aria-label="Category">
+          <option value="all">All categories</option>
+          {inventoryCategories.map(([key, name]) => (
+            <option value={key} selected={query.category === key}>
+              {name}
+            </option>
+          ))}
+        </AdminSelect>
+      </label>
+      <label>
+        Inventory location
+        <AdminSelect
+          name="locationKey"
+          aria-label="Inventory location"
+          disabled={!locations.length}
+        >
+          {!locations.length && <option value="">No locations</option>}
+          {locations.map((entry) => (
+            <option value={entry.key} selected={entry.key === locationKey}>
+              {entry.name}
+              {entry.active ? "" : " (inactive)"}
+            </option>
+          ))}
+        </AdminSelect>
+      </label>
+      <input type="hidden" name="stock" value={query.stock} />
+      <button type="submit">Apply filters</button>
+    </form>
+    <nav
+      class="inventory-stock-filters iw-stock-pills"
+      aria-label="Stock filters"
+    >
+      {stockFilters.map(([key, name]) => (
+        <a
+          href={inventoryHref(query, { stock: key, offset: 0 })}
+          aria-current={query.stock === key ? "page" : undefined}
+        >
+          {name}
+        </a>
+      ))}
+      {filtered && (
+        <a
+          class="inventory-clear"
+          href={inventoryHref(query, {
+            search: "",
+            category: "all",
+            stock: "all",
+            offset: 0,
+          })}
+        >
+          Clear filters
+        </a>
+      )}
+    </nav>
   </div>
-  <form
-    method="get"
-    action="/inventory/products"
-    role="search"
-    class="inventory-filter-form"
-    data-stock-filters
-  >
-    <label class="inventory-search">
-      Search products or SKU
-      <input
-        type="search"
-        name="search"
-        value={query.search}
-        maxlength="160"
-        placeholder="Product name or stock code"
-      />
-    </label>
-    <label>
-      Category
-      <AdminSelect name="category" aria-label="Category">
-        <option value="all">All categories</option>
-        {inventoryCategories.map(([key, name]) => (
-          <option value={key} selected={query.category === key}>
-            {name}
-          </option>
-        ))}
-      </AdminSelect>
-    </label>
-    <label>
-      Inventory location
-      <AdminSelect
-        name="locationKey"
-        aria-label="Inventory location"
-        disabled={!locations.length}
-      >
-        {!locations.length && <option value="">No locations</option>}
-        {locations.map((entry) => (
-          <option value={entry.key} selected={entry.key === locationKey}>
-            {entry.name}
-            {entry.active ? "" : " (inactive)"}
-          </option>
-        ))}
-      </AdminSelect>
-    </label>
-    <input type="hidden" name="stock" value={query.stock} />
-    <button type="submit">Apply filters</button>
-  </form>
-  <nav class="inventory-stock-filters" aria-label="Stock filters">
-    {stockFilters.map(([key, name]) => (
-      <a
-        href={inventoryHref(query, { stock: key, offset: 0 })}
-        aria-current={query.stock === key ? "page" : undefined}
-      >
-        {name}
-      </a>
-    ))}
-    {filtered && (
-      <a
-        class="inventory-clear"
-        href={inventoryHref(query, {
-          search: "",
-          category: "all",
-          stock: "all",
-          offset: 0,
-        })}
-      >
-        Clear filters
-      </a>
-    )}
-  </nav>
   <p
     data-stock-workspace-status
     role="status"
@@ -165,7 +170,25 @@ const photoSource = (product: AdminProduct) =>
         return (
           <details class="inventory-shelf" open aria-label={`${name} shelf`}>
             <summary>
-              <span>{name}</span>
+              <span class="iw-shelf-title">
+                <svg
+                  class="iw-shelf-chevron"
+                  viewBox="0 0 16 16"
+                  width="15"
+                  height="15"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="m4 6 4 4 4-4"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span>{name}</span>
+              </span>
               <small>
                 {group.length} {group.length === 1 ? "variant" : "variants"} on
                 this page
@@ -430,3 +453,335 @@ const photoSource = (product: AdminProduct) =>
     aria-labelledby="stock-panel-title"
   ></dialog>
 </section>
+
+<style>
+  .iw-toolbar {
+    padding: 1rem 1.15rem;
+    margin-bottom: 1.15rem;
+    border: 1px solid var(--line, #d9dece);
+    border-radius: var(--radius-card, 0.95rem);
+    background: var(--surface, #fffdf7);
+    box-shadow: var(--shadow-card, 0 8px 24px rgb(35 59 48 / 6%));
+  }
+
+  .iw-context-row {
+    margin-bottom: 0.85rem;
+    padding-bottom: 0.7rem;
+    border-bottom: 1px solid #e6ebdc;
+  }
+
+  .iw-context-row p {
+    font-size: 0.82rem;
+  }
+
+  .inventory-workspace .inventory-filter-form {
+    display: grid;
+    grid-template-columns:
+      minmax(12rem, 1.35fr) minmax(8.5rem, 0.75fr) minmax(10rem, 0.85fr)
+      auto;
+    gap: 0.75rem;
+    align-items: end;
+  }
+
+  .inventory-workspace .inventory-filter-form label {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    min-width: 0;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--forest, #233b30);
+  }
+
+  .inventory-workspace .inventory-filter-form input {
+    margin-top: 0.35rem;
+    min-height: 2.75rem;
+    padding: 0.6rem 0.8rem;
+    border: 1px solid var(--input-line, #b7c3a5);
+    border-radius: var(--radius-control, 0.65rem);
+    background: var(--surface, #fffdf7);
+    font-size: 0.88rem;
+  }
+
+  .inventory-workspace .inventory-filter-form :global(.admin-select select) {
+    border-radius: var(--radius-control, 0.65rem);
+    font-size: 0.88rem;
+  }
+
+  .inventory-workspace .inventory-filter-form button {
+    min-height: 2.75rem;
+    padding-inline: 1.15rem;
+    border-radius: var(--radius-control, 0.65rem);
+    font-size: 0.85rem;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: var(--shadow-btn, 0 2px 6px rgb(35 59 48 / 14%));
+  }
+
+  .inventory-workspace .iw-stock-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0.9rem 0 0;
+    padding-top: 0.85rem;
+    border-top: 1px solid #e6ebdc;
+    border-bottom: 0;
+  }
+
+  .inventory-workspace .iw-stock-pills > a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0.38rem 0.85rem;
+    border: 1px solid #cfd6c2;
+    border-radius: 999px;
+    background: #f7f8f2;
+    color: var(--forest, #233b30);
+    font-size: 0.78rem;
+    font-weight: 650;
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .inventory-workspace .iw-stock-pills > a:hover {
+    background: #eaf0df;
+    border-color: #9cad87;
+  }
+
+  .inventory-workspace .iw-stock-pills > a[aria-current="page"] {
+    background: var(--forest, #233b30);
+    border-color: var(--forest, #233b30);
+    color: var(--surface, #fffdf7);
+    font-weight: 700;
+  }
+
+  .inventory-workspace .iw-stock-pills > a.inventory-clear {
+    margin-left: auto;
+    border-color: transparent;
+    background: transparent;
+    color: #465842;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .inventory-workspace .iw-stock-pills > a.inventory-clear:hover {
+    background: #eff3e6;
+    color: var(--forest, #233b30);
+  }
+
+  .inventory-workspace .inventory-workspace-status,
+  .inventory-workspace .inventory-snapshot-note {
+    border-radius: 0.6rem;
+  }
+
+  .inventory-workspace .inventory-shelf {
+    border: 1px solid #d2dac4;
+    border-radius: 0.85rem;
+    background: var(--surface, #fffdf7);
+    box-shadow: 0 1px 2px rgb(35 59 48 / 0.04);
+    margin-bottom: 1rem;
+  }
+
+  .inventory-workspace .inventory-shelf > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.8rem 1.05rem;
+    background: #f1f4e8;
+    list-style: none;
+  }
+
+  .inventory-workspace .inventory-shelf > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .iw-shelf-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .iw-shelf-chevron {
+    color: var(--muted, #596a52);
+    transition: transform 140ms ease;
+    transform: rotate(-90deg);
+    flex-shrink: 0;
+  }
+
+  .inventory-workspace .inventory-shelf[open] > summary .iw-shelf-chevron {
+    transform: rotate(0deg);
+  }
+
+  .inventory-workspace .inventory-shelf > summary small {
+    margin-left: 0;
+    padding: 0.16rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid #d3dcc5;
+    background: var(--surface, #fffdf7);
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #465842;
+  }
+
+  @media (min-width: 1151px) {
+    .inventory-workspace .inventory-stock-table th {
+      padding: 0.55rem 0.75rem;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      background: #f7f9f0;
+    }
+
+    .inventory-workspace .inventory-stock-table td {
+      padding: 0.55rem 0.75rem;
+    }
+  }
+
+  .inventory-workspace .inventory-stock-badge {
+    padding: 0.2rem 0.58rem;
+    border-radius: 999px;
+    border: 1px solid #bcd4c0;
+    background: #e5f1e7;
+    color: #1f4f2f;
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+
+  .inventory-workspace .inventory-stock-badge[data-stock-state="out"] {
+    border-color: #e4bbb4;
+    background: #fbeae7;
+    color: #8c241b;
+  }
+
+  .inventory-workspace .inventory-stock-badge[data-stock-state="untracked"] {
+    border-color: #dfd2ae;
+    background: #f6f0de;
+    color: #574b2b;
+  }
+
+  .inventory-workspace .inventory-empty {
+    border-radius: 0.85rem;
+    border-color: #d2dac4;
+    background: var(--surface, #fffdf7);
+  }
+
+  .inventory-workspace .inventory-inspector {
+    padding: 1.15rem;
+    border: 1px solid #cad3bc;
+    border-radius: var(--radius-card, 0.95rem);
+    background: var(--surface, #fffdf7);
+    box-shadow: var(--shadow-card, 0 8px 24px rgb(35 59 48 / 6%));
+  }
+
+  .inventory-workspace .inventory-inspector-heading {
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid #e6ebdc;
+    font-size: 0.66rem;
+    font-weight: 750;
+    letter-spacing: 0.1em;
+  }
+
+  .inventory-workspace .inventory-inspector-art {
+    margin: 0.85rem 0 1rem;
+    border: 1px solid #e2e7d7;
+    border-radius: 0.7rem;
+    background: linear-gradient(180deg, #f6f7ee 0%, #eff1e2 100%);
+  }
+
+  .inventory-workspace .inventory-inspector :global(.admin-form fieldset) {
+    padding: 0.9rem;
+    border: 1px solid var(--line, #d9dece);
+    border-radius: 0.75rem;
+    background: var(--surface-tint, #fcfdf8);
+    margin-bottom: 0.85rem;
+  }
+
+  .inventory-workspace .inventory-inspector :global(.admin-form legend) {
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 0 0 0.55rem;
+  }
+
+  .inventory-workspace .inventory-inspector-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.25rem), 1fr));
+    gap: 0.45rem;
+    margin: 1rem 0 0.85rem;
+  }
+
+  .inventory-workspace .inventory-inspector-links a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid #ced6c1;
+    border-radius: var(--radius-control, 0.65rem);
+    background: var(--surface-soft, #f5f7ef);
+    font-size: 0.76rem;
+    font-weight: 650;
+    text-decoration: none;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease;
+  }
+
+  .inventory-workspace .inventory-inspector-links a:hover {
+    background: #e9efe0;
+    border-color: #9cad87;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .inventory-workspace .iw-stock-pills > a,
+    .iw-shelf-chevron,
+    .inventory-workspace .inventory-inspector-links a {
+      transition: none;
+    }
+  }
+
+  @media (max-width: 960px) {
+    .inventory-workspace .inventory-filter-form {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .inventory-workspace .inventory-filter-form .inventory-search,
+    .inventory-workspace .inventory-filter-form button {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .iw-toolbar {
+      padding: 0.85rem 0.9rem;
+    }
+
+    .inventory-workspace .inventory-filter-form input,
+    .inventory-workspace .inventory-filter-form :global(.admin-select select) {
+      font-size: 1rem;
+    }
+
+    .inventory-workspace .iw-stock-pills > a.inventory-clear {
+      margin-left: 0;
+    }
+
+    .inventory-workspace .inventory-inspector :global(.admin-form fieldset) {
+      padding: 0.75rem;
+    }
+  }
+
+  @media (max-width: 460px) {
+    .inventory-workspace .inventory-filter-form {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

@@ -165,7 +165,8 @@ const { contact } = readConfig();
   h3 {
     margin: 0;
     font-size: 1.65rem;
-    line-height: 1.6;
+    line-height: 1.22;
+    text-wrap: balance;
   }
   .service-path-card > p {
     margin: 0;
@@ -221,13 +222,16 @@ const { contact } = readConfig();
   }
   .service-path-safety {
     margin-top: 1.25rem;
-    padding: 0.85rem 1rem;
+    padding: 0.85rem 1.05rem;
+    border: 1px solid var(--line);
     border-left: 4px solid var(--service-alert);
     background: var(--white);
     border-radius: 0.65rem;
     font-size: 0.86rem;
   }
   .service-path-details {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--line);
     font-size: 0.85rem;
   }
   .service-path-details ul {

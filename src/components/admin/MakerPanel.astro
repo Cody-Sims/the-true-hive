@@ -1,6 +1,7 @@
 ---
 import type { MakerWorkspace } from "../../server/inventory/maker.ts";
 import { formatDualMass } from "../../domain/mass.ts";
+import AdminSelect from "./AdminSelect.astro";
 import "../../styles/maker.css";
 interface Props {
   state: MakerWorkspace;
@@ -99,14 +100,14 @@ const curing =
             </label>
             <label class="f">
               <span>Category</span>
-              <select name="category">
+              <AdminSelect name="category">
                 <option value="oil">Oils &amp; Butters</option>
                 <option value="wax">Waxes</option>
                 <option value="additive">Additives &amp; Fragrances</option>
                 <option value="lye">Lye</option>
                 <option value="liquid">Liquids</option>
                 <option value="other">Other</option>
-              </select>
+              </AdminSelect>
             </label>
           </div>
           <div class="form-3">
@@ -134,10 +135,10 @@ const curing =
             </label>
             <label class="f">
               <span>Entry unit</span>
-              <select name="unit">
+              <AdminSelect name="unit">
                 <option>oz</option>
                 <option>g</option>
-              </select>
+              </AdminSelect>
             </label>
           </div>
           <label class="f">
@@ -149,19 +150,26 @@ const curing =
               value="Initial scale weigh-in"
             />
           </label>
-          <button class="btn" type="submit">
-            Save supply &amp; opening stock
-          </button>
+          <div class="maker-form-actions">
+            <button class="btn" type="submit">
+              Save supply &amp; opening stock
+            </button>
+          </div>
         </form>
       </details>
       <form class="maker-supply-search" role="search" data-maker-filters>
         <label class="f">
           <span>Search supplies</span>
-          <input type="search" name="search" maxlength="160" />
+          <input
+            type="search"
+            name="search"
+            maxlength="160"
+            placeholder="Filter by supply name or key"
+          />
         </label>
         <label class="f">
           <span>Category</span>
-          <select name="category">
+          <AdminSelect name="category">
             <option value="all">All categories</option>
             <option value="oil">Oils</option>
             <option value="wax">Waxes</option>
@@ -169,16 +177,16 @@ const curing =
             <option value="lye">Lye</option>
             <option value="liquid">Liquids</option>
             <option value="other">Other</option>
-          </select>
+          </AdminSelect>
         </label>
         <label class="f">
           <span>Status</span>
-          <select name="status">
+          <AdminSelect name="status">
             <option value="all">All supplies</option>
             <option value="low">Low stock</option>
             <option value="out">Out of stock</option>
             <option value="archived">Archived</option>
-          </select>
+          </AdminSelect>
         </label>
       </form>
       <div class="inventory-grid">
@@ -343,21 +351,21 @@ const curing =
               <div class="form-2 keep-pair">
                 <label class="f">
                   <span>Action</span>
-                  <select name="action">
+                  <AdminSelect name="action">
                     <option value="restock">Restock (+)</option>
                     <option value="correction-add">Recount (+)</option>
                     <option value="correction-sub">Recount (−)</option>
                     <option value="waste">Waste (−)</option>
-                  </select>
+                  </AdminSelect>
                 </label>
                 <label class="f">
                   <span>Unit</span>
-                  <select name="unit">
+                  <AdminSelect name="unit">
                     <option>oz</option>
                     <option>g</option>
                     <option>lb</option>
                     <option>kg</option>
-                  </select>
+                  </AdminSelect>
                 </label>
               </div>
               <div class="form-2 keep-pair">
@@ -499,19 +507,19 @@ const curing =
           <div class="form-2">
             <label class="f">
               <span>Soap product</span>
-              <select name="productKey" required>
+              <AdminSelect name="productKey" required>
                 {state.products.map((p) => (
                   <option value={p.key}>{p.title}</option>
                 ))}
-              </select>
+              </AdminSelect>
             </label>
             <label class="f">
               <span>Storage location</span>
-              <select name="locationKey" required>
+              <AdminSelect name="locationKey" required>
                 {state.locations.map((l) => (
                   <option value={l.key}>{l.name}</option>
                 ))}
-              </select>
+              </AdminSelect>
             </label>
           </div>
           <div class="form-2 keep-pair">
@@ -533,7 +541,7 @@ const curing =
             </label>
           </div>
           <div class="form-2" data-batch-outputs></div>
-          <div class="form-2">
+          <div class="form-2 maker-align-end">
             <label class="check-box">
               <input type="checkbox" name="curing" />
               <span>Hold in curing until ready to sell</span>
@@ -716,20 +724,20 @@ const curing =
           <div class="form-3">
             <label class="f">
               <span>Location</span>
-              <select name="locationKey" required>
+              <AdminSelect name="locationKey" required>
                 {state.locations.map((l) => (
                   <option value={l.key}>{l.name}</option>
                 ))}
-              </select>
+              </AdminSelect>
             </label>
             <label class="f">
               <span>Channel</span>
-              <select name="channel">
+              <AdminSelect name="channel">
                 <option value="farm_stand">Farm Stand</option>
                 <option value="farmers_market">Farmers Market</option>
                 <option value="in_person">In-Person</option>
                 <option value="other">Other</option>
-              </select>
+              </AdminSelect>
             </label>
             <label class="f">
               <span>Sale date</span>
@@ -743,7 +751,12 @@ const curing =
           </div>
           <label class="f">
             <span>Find a product or SKU</span>
-            <input type="search" data-sale-search maxlength="160" />
+            <input
+              type="search"
+              data-sale-search
+              maxlength="160"
+              placeholder="Search by soap title, scent, or SKU"
+            />
           </label>
           <div class="item-card-list">
             {state.variants.map((v) => (
@@ -921,7 +934,7 @@ const curing =
                         </label>
                         <label class="f">
                           <span>{s.name} unit</span>
-                          <select name="unit">
+                          <AdminSelect name="unit">
                             <option
                               value="oz"
                               selected={ingredient?.enteredUnit !== "g"}
@@ -934,7 +947,7 @@ const curing =
                             >
                               g
                             </option>
-                          </select>
+                          </AdminSelect>
                         </label>
                       </div>
                       <p class="muted" data-recipe-breakdown></p>
@@ -1012,10 +1025,10 @@ const curing =
         <form data-maker-form="assistant">
           <label class="f">
             <span>Draft type</span>
-            <select name="kind">
+            <AdminSelect name="kind">
               <option value="batch">Production batch</option>
               <option value="product">New soap recipe</option>
-            </select>
+            </AdminSelect>
           </label>
           <label class="f">
             <span>What did you pour or create?</span>

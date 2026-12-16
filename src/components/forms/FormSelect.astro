@@ -84,6 +84,9 @@ const {
     font-weight: 600;
     line-height: 1.4;
     cursor: pointer;
+    box-shadow:
+      inset 0 1px 2px rgb(31 23 17 / 4%),
+      0 0 0 0 transparent;
     transition: box-shadow 140ms ease;
   }
 
@@ -94,12 +97,22 @@ const {
   .hive-select:focus-visible {
     outline: none;
     border-color: var(--tomato, #af5705);
-    box-shadow: 0 0 0 3px
-      color-mix(in srgb, var(--tomato, #af5705) 24%, transparent);
+    box-shadow:
+      inset 0 1px 2px rgb(31 23 17 / 0%),
+      0 0 0 3.5px color-mix(in srgb, var(--tomato, #af5705) 26%, transparent);
   }
 
   .hive-select[aria-invalid="true"] {
     border: 2px solid var(--form-error, #a63226);
+    transition: none;
+  }
+
+  .hive-select[aria-invalid="true"]:focus-visible {
+    border-color: var(--form-error, #a63226);
+    box-shadow:
+      inset 0 1px 2px rgb(31 23 17 / 0%),
+      0 0 0 3.5px
+        color-mix(in srgb, var(--form-error, #a63226) 22%, transparent);
     transition: none;
   }
 
@@ -115,6 +128,21 @@ const {
     transform: translateY(-50%);
     color: var(--muted, #5b4c3f);
     pointer-events: none;
+  }
+
+  .hive-select-wrap:focus-within .hive-select-chevron,
+  .hive-select-wrap:hover .hive-select-chevron {
+    color: var(--tomato, #af5705);
+  }
+
+  .hive-select-wrap:has(.hive-select[aria-invalid="true"])
+    .hive-select-chevron {
+    color: var(--form-error, #a63226);
+  }
+
+  .hive-select-wrap:has(.hive-select:disabled) .hive-select-chevron {
+    opacity: 0.55;
+    color: var(--muted, #5b4c3f);
   }
 
   @media (forced-colors: active) {

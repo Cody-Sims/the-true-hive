@@ -6,8 +6,7 @@ import ServiceCards from "../components/ServiceCards.astro";
 import ProductArt from "../components/ProductArt.astro";
 import FaqSection from "../components/FaqSection.astro";
 import PickupSteps from "../components/PickupSteps.astro";
-import { Image } from "astro:assets";
-import hivePhoto from "../assets/honeybees-on-comb.webp";
+import hivePhoto from "../assets/honeybees-on-comb.webp?url";
 import { getCatalog, CatalogUnavailableError } from "../server/catalog.ts";
 import { readConfig } from "../server/config.ts";
 import { homeSelection } from "../domain/catalog-presentation.ts";
@@ -210,12 +209,13 @@ const hasReferences = selection.hero.some(
     <div class="wrap">
       <div class="home-service-intro">
         <figure class="home-apiary-photo">
-          <Image
+          <img
             src={hivePhoto}
             alt="Honeybees tending golden honeycomb."
-            widths={[480, 800, 1200]}
-            sizes="(max-width: 60rem) 90vw, 35vw"
+            width="1600"
+            height="2133"
             loading="lazy"
+            decoding="async"
           />
           <figcaption>Our beekeeping work &middot; East Tennessee</figcaption>
         </figure>
@@ -381,10 +381,11 @@ const hasReferences = selection.hero.some(
     margin-bottom: 2rem;
   }
   .home-service-intro img {
+    display: block;
     width: 100%;
-    aspect-ratio: 16 / 9;
+    height: auto;
+    aspect-ratio: 16 / 10;
     object-fit: cover;
-    border-radius: 1rem;
   }
   .home-service-intro .home-section-heading {
     margin: 0;
@@ -392,9 +393,14 @@ const hasReferences = selection.hero.some(
   }
   .home-apiary-photo {
     margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 1.1rem;
+    background: var(--white);
+    box-shadow: var(--golden-shadow);
   }
   .home-apiary-photo figcaption {
-    margin-top: 0.5rem;
+    padding: 0.7rem 1rem;
     font-size: 0.78rem;
     color: var(--muted);
   }

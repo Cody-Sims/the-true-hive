@@ -311,9 +311,14 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
     display: block;
     margin-top: 0.2rem;
   }
-  .cart-controls button {
+  .cart-controls button,
+  .cart-controls .detail-cart-link {
     align-self: end;
+    min-height: 3rem;
     cursor: pointer;
+    white-space: nowrap;
+  }
+  .cart-controls button {
     white-space: normal;
   }
   .cart-controls [data-add-status] {

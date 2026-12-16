@@ -98,6 +98,10 @@ const {
       box-shadow 140ms ease;
   }
 
+  .hive-submit svg {
+    flex-shrink: 0;
+  }
+
   .hive-submit-full {
     width: 100%;
     min-height: 3.35rem;
@@ -107,21 +111,32 @@ const {
     border: 1px solid var(--tomato, #af5705);
     background: var(--tomato, #af5705);
     color: var(--paper, #fffbf4);
-    box-shadow: 0 8px 20px
-      color-mix(in srgb, var(--tomato, #af5705) 26%, transparent);
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--paper, #fffbf4) 22%, transparent),
+      0 8px 20px color-mix(in srgb, var(--tomato, #af5705) 26%, transparent);
   }
 
   .hive-submit-primary:hover:not(:disabled) {
     transform: translateY(-1px);
-    box-shadow: 0 12px 26px
-      color-mix(in srgb, var(--tomato, #af5705) 32%, transparent);
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--paper, #fffbf4) 28%, transparent),
+      0 12px 26px color-mix(in srgb, var(--tomato, #af5705) 34%, transparent);
     filter: brightness(1.03);
+  }
+
+  .hive-submit-primary:active:not(:disabled) {
+    transform: translateY(0.5px) scale(0.985);
+    box-shadow:
+      inset 0 1px 2px rgb(31 23 17 / 18%),
+      0 3px 10px color-mix(in srgb, var(--tomato, #af5705) 24%, transparent);
+    filter: brightness(0.97);
   }
 
   .hive-submit-secondary {
     border: 1.5px solid var(--hive-input-border, #8a7968);
     background: var(--white, #ffffff);
     color: var(--forest, #1f1711);
+    box-shadow: 0 1px 2px rgb(31 23 17 / 5%);
   }
 
   .hive-submit-secondary:hover:not(:disabled) {
@@ -131,6 +146,13 @@ const {
       var(--ochre, #fae3b2) 30%,
       var(--white, #ffffff)
     );
+    box-shadow: 0 4px 12px
+      color-mix(in srgb, var(--tomato, #af5705) 14%, transparent);
+  }
+
+  .hive-submit-secondary:active:not(:disabled) {
+    transform: translateY(0.5px) scale(0.985);
+    box-shadow: none;
   }
 
   .hive-submit:focus-visible {
@@ -149,7 +171,9 @@ const {
       transition: none;
     }
 
-    .hive-submit-primary:hover:not(:disabled) {
+    .hive-submit-primary:hover:not(:disabled),
+    .hive-submit-primary:active:not(:disabled),
+    .hive-submit-secondary:active:not(:disabled) {
       transform: none;
     }
   }
