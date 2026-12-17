@@ -6,6 +6,11 @@ import shareImage from "../assets/social-card.png?url";
 import { readConfig } from "../server/config.ts";
 import { getCheckoutPresentation } from "../server/commerce/config.ts";
 import { pickupLocations } from "../content/pickup.ts";
+import {
+  renderSiteThemeCss,
+  resolveSiteThemeId,
+  type SiteThemeId,
+} from "../domain/themes.ts";
 
 interface Props {
   title: string;
@@ -13,6 +18,7 @@ interface Props {
   path?: string;
   notFound?: boolean;
   noIndex?: boolean;
+  themeVariant?: SiteThemeId;
 }
 const {
   title,
@@ -20,8 +26,13 @@ const {
   path = Astro.url.pathname,
   notFound = false,
   noIndex = false,
+  themeVariant,
 } = Astro.props;
 const config = readConfig();
+const activeThemeVariant = resolveSiteThemeId(
+  themeVariant ?? process.env["SITE_THEME_VARIANT"],
+);
+const activeThemeCss = renderSiteThemeCss(activeThemeVariant);
 const admin = Astro.locals.admin;
 if (admin) {
   Astro.response.headers.set("Cache-Control", "private, no-store");
@@ -57,12 +68,20 @@ const schema = JSON.stringify({
 ---
 
 <!doctype html>
-<html lang="en" data-site-design="golden-apothecary" data-color-mode="system">
+<html
+  lang="en"
+  data-site-design="golden-apothecary"
+  data-theme-variant={activeThemeVariant}
+  data-color-mode="system"
+>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title} | The True Hive</title>
     <meta name="description" content={description} />
+    {activeThemeCss && (
+      <style is:inline nonce={Astro.locals.nonce} set:html={activeThemeCss} />
+    )}
     <script is:inline nonce={Astro.locals.nonce}>
       try {
         const appearance = localStorage.getItem("true-hive-appearance");

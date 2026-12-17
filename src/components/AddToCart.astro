@@ -359,24 +359,54 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
   }
   .cart-controls-compact form {
     grid-template-columns: minmax(0, 1fr) auto;
-    margin-block: 0.75rem 0;
+    gap: 0.45rem;
+    margin-block: 0.35rem 0;
+  }
+  .cart-controls-compact .scent-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.45rem;
+  }
+  .cart-controls-compact .scent-options-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .cart-controls-compact .scent-pills {
+    gap: 0.28rem;
+  }
+  .cart-controls-compact .scent-pill {
+    min-height: 1.85rem;
+    padding: 0.16rem 0.55rem;
+    font-size: 0.72rem;
   }
   .cart-controls-compact button {
     grid-column: auto;
+    min-height: 2.75rem;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.8rem;
+  }
+  .cart-controls-compact .quick-ingredients {
+    min-height: 2.75rem;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.78rem;
   }
   .cart-controls-compact form[hidden] {
     display: none;
   }
   .cart-controls-compact .format-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
+    gap: 0.38rem;
   }
   .cart-controls-compact .format-option {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.25rem;
-    padding: 0.65rem;
-    border-radius: 0.65rem;
-    font-size: 0.8rem;
+    min-height: 2.75rem;
+    gap: 0.1rem;
+    padding: 0.4rem 0.55rem;
+    border-radius: 0.55rem;
+    font-size: 0.74rem;
+    line-height: 1.25;
   }
   .quick-ingredients {
     border-color: var(--service-border-strong);
