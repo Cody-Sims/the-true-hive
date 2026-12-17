@@ -129,7 +129,7 @@ if (product?.category === "soap") {
             <ProductPrices product={product} compact showStock={false} />
           )}
           <p class="detail-summary">{sensory?.story ?? product.summary}</p>
-          <ProductProfile product={product} />
+          <ProductProfile product={product} showScentNotes />
           <AddToCart
             product={product}
             preferredVariantKey={preferredVariantKey}

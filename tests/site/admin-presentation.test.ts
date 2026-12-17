@@ -1537,7 +1537,12 @@ test("soap reference cards disclose generated imagery, show format prices and pr
     html,
     /A Teawood-scented coconut milk bar crafted with shea and mango butter/,
   );
-  assert.match(html, /data-product-profile/);
+  assert.doesNotMatch(html, /data-product-profile/);
+  const profileHtml = await render("src/components/ProductProfile.astro", {
+    product: record,
+    showScentNotes: true,
+  });
+  assert.match(profileHtml, /data-product-profile/);
   const real = await render("src/components/ProductCard.astro", {
     product: {
       ...record,

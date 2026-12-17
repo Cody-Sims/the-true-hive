@@ -177,35 +177,40 @@ test("unavailable and unpriced formats produce generic product tiles, not select
   }
 });
 
-test("public soap cards and details show the exact selected Golden sensory guides without changing private editor previews", async () => {
+test("product details show the exact selected Golden sensory guides while shelf cards and private editor previews stay uncluttered", async () => {
   for (const [key, scores] of [
     ["coconut-milk-delight", [95, 78, 84]],
     ["the-true-soap", [82, 94, 92]],
   ] as const) {
     const soap = product(key, [variant(`${key}-bar`, "available")]);
-    for (const component of ["ProductCard", "ProductProfile"]) {
-      const html = await render(`src/components/${component}.astro`, {
-        product: soap,
-      });
-      const meters = [...html.matchAll(/<[^>]+role="meter"[^>]*>/g)].map(
-        ([meter]) => ({
-          label: meter.match(/aria-label="([^"]+)"/)?.[1],
-          score: Number(meter.match(/aria-valuenow="(\d+)"/)?.[1]),
-        }),
-      );
-      assert.deepEqual(
-        meters,
-        ["Creaminess", "Scent Warmth", "Bar Firmness"].map((label, index) => ({
-          label,
-          score: scores[index],
-        })),
-      );
-      for (const score of scores)
-        assert.match(html, new RegExp(`${score}/100`));
-      assert.match(html, /Scent &amp; lather profile/i);
-      assert.match(html, /Illustrative sensory guide.*not lab-tested scores/);
-      assert.doesNotMatch(html, /Recipe at a glance|listed<\/dd>|<dt>Formats/);
-    }
+    const detail = await render("src/components/ProductProfile.astro", {
+      product: soap,
+      showScentNotes: true,
+    });
+    const meters = [...detail.matchAll(/<[^>]+role="meter"[^>]*>/g)].map(
+      ([meter]) => ({
+        label: meter.match(/aria-label="([^"]+)"/)?.[1],
+        score: Number(meter.match(/aria-valuenow="(\d+)"/)?.[1]),
+      }),
+    );
+    assert.deepEqual(
+      meters,
+      ["Creaminess", "Scent Warmth", "Bar Firmness"].map((label, index) => ({
+        label,
+        score: scores[index],
+      })),
+    );
+    for (const score of scores)
+      assert.match(detail, new RegExp(`${score}/100`));
+    assert.match(detail, /Scent &amp; lather profile/i);
+    assert.match(detail, /Illustrative sensory guide.*not lab-tested scores/);
+    assert.doesNotMatch(detail, /Recipe at a glance|listed<\/dd>|<dt>Formats/);
+
+    const card = await render("src/components/ProductCard.astro", {
+      product: soap,
+    });
+    assert.doesNotMatch(card, /role="meter"|data-product-profile/);
+
     const editor = await render("src/components/ProductCard.astro", {
       product: soap,
       preview: true,
@@ -230,7 +235,7 @@ test("sensory guide scores are not invented for unrelated products or concepts",
   }
 });
 
-test("public cards expose canonical one-item format selection and quick add without enabling unavailable choices", async () => {
+test("public cards expose clean 1-click quick add for the featured offered variant while delegating full format selection to product details", async () => {
   const soap = product("quick-soap", [
     variant("quick-bar", "available"),
     { ...variant("quick-wolf", "available"), priceMinor: 1250 },
@@ -242,9 +247,10 @@ test("public cards expose canonical one-item format selection and quick add with
 
   assert.match(card, /data-catalog-card/);
   assert.match(card, /data-quick-add/);
+  assert.match(card, /type="hidden" name="variantKey" value="quick-bar"/);
   assert.match(card, /type="hidden" name="quantity" value="1"/);
-  assert.match(card, /data-card-image="quick-wolf"/);
-  assert.match(card, /value="quick-sold"[^>]*disabled/);
+  assert.match(card, /Details/);
+  assert.doesNotMatch(card, /role="meter"|data-product-profile/);
   assert.doesNotMatch(card, /href="[^"]*#ingredients"/);
   const editor = await render("src/components/ProductCard.astro", {
     product: soap,
@@ -327,10 +333,16 @@ test("ProductCard and ProductProfile render DB-backed merchandising and fall bac
   });
   assert.match(cardHtml, /Crisp Mint/);
   assert.match(cardHtml, /Cooling peppermint poured/);
-  assert.match(cardHtml, /Garden Peppermint/);
-  assert.match(cardHtml, /84\/100/);
-  assert.match(cardHtml, /88\/100/);
-  assert.match(cardHtml, /91\/100/);
+  assert.doesNotMatch(cardHtml, /role="meter"|data-product-profile/);
+
+  const profileHtml = await render("src/components/ProductProfile.astro", {
+    product: customScent,
+    showScentNotes: true,
+  });
+  assert.match(profileHtml, /Garden Peppermint/);
+  assert.match(profileHtml, /84\/100/);
+  assert.match(profileHtml, /88\/100/);
+  assert.match(profileHtml, /91\/100/);
 
   const partialScent = {
     ...customScent,
@@ -355,7 +367,11 @@ test("ProductCard and ProductProfile render DB-backed merchandising and fall bac
     product: legacyNull,
   });
   assert.match(legacyCard, /The Original Bar/);
-  assert.match(legacyCard, /82\/100/);
+  const legacyProfile = await render("src/components/ProductProfile.astro", {
+    product: legacyNull,
+    showScentNotes: true,
+  });
+  assert.match(legacyProfile, /82\/100/);
 });
 
 test("/goods supports ingredient search without rendering any soap lines strip", async () => {

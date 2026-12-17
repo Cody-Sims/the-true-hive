@@ -94,6 +94,10 @@ test("quick formats update each real card independently and preserve PDP selecti
     const gallery = await render("src/components/ProductGallery.astro", {
       product: products[0],
     });
+    const profile = await render("src/components/ProductProfile.astro", {
+      product: products[0],
+      showScentNotes: true,
+    });
     const form = await render("src/components/AddToCart.astro", {
       product: products[0],
     });
@@ -101,7 +105,7 @@ test("quick formats update each real card independently and preserve PDP selecti
     const html = (await response.text())
       .replace(
         "</main>",
-        `<div class="wrap">${cards.join("")}<div data-product-detail>${gallery}<span data-detail-price>$10.00</span><span data-detail-format>Single 4oz bar</span>${form}</div></div></main>`,
+        `<div class="wrap">${cards.join("")}<div data-product-detail>${gallery}<span data-detail-price>$10.00</span><span data-detail-format>Single 4oz bar</span>${profile}${form}</div></div></main>`,
       )
       .replace(
         "</head>",
@@ -121,56 +125,32 @@ test("quick formats update each real card independently and preserve PDP selecti
     detail.getByRole("spinbutton", { name: "Quantity", exact: true }),
   ).toBeVisible();
   await expect(first.locator("[data-quick-add]")).toBeVisible();
-  for (const [card, values] of [
-    [first, [95, 78, 84]],
-    [second, [82, 94, 92]],
-  ] as const) {
-    const guide = card.locator("[data-product-profile]");
-    await expect(guide).toContainText("Scent & lather profile");
-    await expect(guide).not.toContainText("Recipe at a glance");
-    for (const [index, label] of [
-      "Creaminess",
-      "Scent Warmth",
-      "Bar Firmness",
-    ].entries()) {
-      const meter = guide.getByRole("meter", { name: label, exact: true });
-      await expect(meter).toHaveAttribute(
-        "aria-valuenow",
-        String(values[index]),
-      );
-      const fill = await meter.evaluate(
-        (node) =>
-          node.firstElementChild!.getBoundingClientRect().width /
-          node.getBoundingClientRect().width,
-      );
-      expect(fill).toBeCloseTo(values[index]! / 100, 2);
-    }
+  await expect(first.locator("[data-product-profile]")).toHaveCount(0);
+  await expect(second.locator("[data-product-profile]")).toHaveCount(0);
+  const guide = detail.locator("[data-product-profile]");
+  await expect(guide).toContainText("Scent & lather profile");
+  await expect(guide).not.toContainText("Recipe at a glance");
+  for (const [index, label] of [
+    "Creaminess",
+    "Scent Warmth",
+    "Bar Firmness",
+  ].entries()) {
+    const meter = guide.getByRole("meter", { name: label, exact: true });
+    await expect(meter).toHaveAttribute(
+      "aria-valuenow",
+      String([95, 78, 84][index]),
+    );
+    const fill = await meter.evaluate(
+      (node) =>
+        node.firstElementChild!.getBoundingClientRect().width /
+        node.getBoundingClientRect().width,
+    );
+    expect(fill).toBeCloseTo([95, 78, 84][index]! / 100, 2);
   }
-  const unknown = first
-    .locator(".format-option")
-    .filter({ hasText: "Unverified format" });
-  await unknown.locator("input").focus();
-  expect(
-    await unknown.evaluate((node) => getComputedStyle(node).outlineStyle),
-  ).toBe("solid");
-  await unknown.click();
-  await expect(first.locator(".card-stock")).not.toContainText("In Stock");
-  await first
-    .locator(".format-option")
-    .filter({ hasText: "Single 1oz Wolf Mold" })
-    .click();
-  await expect(first.locator("[data-card-price]")).toHaveText("$12.50");
-  await expect(first.locator("[data-card-image-display] img")).toHaveAttribute(
-    "src",
-    /soap-delight-wolf/,
-  );
-  await expect(first.locator("[data-card-link]").first()).toHaveAttribute(
-    "href",
-    /variant=coconut-milk-delight-4oz-wolf/,
-  );
+  await expect(first.locator("[data-card-price]")).toHaveText("$10.00");
   await expect(second.locator("[data-card-price]")).toHaveText("$10.00");
   await expect(
-    first.getByRole("radio", { name: /Unavailable batch/ }),
+    detail.getByRole("radio", { name: /Unavailable batch/ }),
   ).toBeDisabled();
   await detail.getByRole("radio", { name: /Single 1oz Wolf Mold/ }).check();
   await expect(
@@ -180,10 +160,6 @@ test("quick formats update each real card independently and preserve PDP selecti
   await expect(detail.locator("[data-gallery-note]")).toContainText(
     "wolf-shaped soap",
   );
-  await second
-    .locator(".format-option")
-    .filter({ hasText: "Single 1oz Wolf Mold" })
-    .click();
   await expect(detail.locator("[data-gallery-art] img")).toHaveAttribute(
     "src",
     /soap-delight-wolf/,
@@ -194,22 +170,7 @@ test("quick formats update each real card independently and preserve PDP selecti
     "aria-busy",
     "true",
   );
-  try {
-    await first
-      .locator(".format-option")
-      .filter({ hasText: "Single 4oz bar" })
-      .click();
-    await expect(first.locator("[data-card-price]")).toHaveText("$10.00");
-    await expect(
-      first.locator("[data-card-image-display] img"),
-    ).toHaveAttribute("src", /soap-delight-bar/);
-    await expect(first.locator("[data-card-link]").first()).toHaveAttribute(
-      "href",
-      /variant=coconut-milk-delight-4oz-single/,
-    );
-  } finally {
-    releaseCatalog();
-  }
+  releaseCatalog();
   await expect(first.locator("[data-add-status]")).toContainText(
     "Added to your cart",
   );
@@ -219,10 +180,10 @@ test("quick formats update each real card independently and preserve PDP selecti
     ),
   ).toEqual({
     version: 1,
-    lines: [{ variantKey: "coconut-milk-delight-4oz-wolf", quantity: 1 }],
+    lines: [{ variantKey: "coconut-milk-delight-4oz-single", quantity: 1 }],
   });
-  await first.getByRole("button", { name: /Add to Cart/ }).click();
-  await expect(first.locator("[data-quick-add]")).toHaveAttribute(
+  await second.getByRole("button", { name: /Add to Cart/ }).click();
+  await expect(second.locator("[data-quick-add]")).toHaveAttribute(
     "aria-busy",
     "false",
   );
@@ -233,12 +194,11 @@ test("quick formats update each real card independently and preserve PDP selecti
   ).toEqual({
     version: 1,
     lines: [
-      { variantKey: "coconut-milk-delight-4oz-wolf", quantity: 1 },
       { variantKey: "coconut-milk-delight-4oz-single", quantity: 1 },
+      { variantKey: "the-true-soap-4oz-single", quantity: 1 },
     ],
   });
   expect(mutations).toBe(0);
-  await detail.evaluate((node) => node.remove());
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.evaluate(() => {
@@ -248,7 +208,7 @@ test("quick formats update each real card independently and preserve PDP selecti
       await page.evaluate(() => document.documentElement.scrollWidth),
       `active soap cards/${width}/200%`,
     ).toBeLessThanOrEqual(width);
-    for (const meter of await first.getByRole("meter").all()) {
+    for (const meter of await detail.getByRole("meter").all()) {
       expect(
         (await meter.boundingBox())!.width,
         "enlarged-text tracks remain visible",

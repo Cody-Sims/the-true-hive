@@ -60,103 +60,108 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
         data-quick-add={compact ? "" : undefined}
         hidden={compact}
       >
-        {hasScentPicker && (
-          <div
-            class="scent-options"
-            role="group"
-            aria-label={`Choose a scent for ${product.title}`}
-            data-scent-picker
-          >
-            <span class="scent-options-label">Scent</span>
-            <div class="scent-pills">
-              {scents.map((scent) => {
-                const scentHasStock = offered.some(
-                  (variant) => (variant.scent?.trim() ?? "") === scent,
-                );
+        {compact ? (
+          <>
+            <input type="hidden" name="variantKey" value={selected?.key} />
+            <input type="hidden" name="quantity" value="1" />
+          </>
+        ) : (
+          <>
+            {hasScentPicker && (
+              <div
+                class="scent-options"
+                role="group"
+                aria-label={`Choose a scent for ${product.title}`}
+                data-scent-picker
+              >
+                <span class="scent-options-label">Scent</span>
+                <div class="scent-pills">
+                  {scents.map((scent) => {
+                    const scentHasStock = offered.some(
+                      (variant) => (variant.scent?.trim() ?? "") === scent,
+                    );
+                    return (
+                      <button
+                        type="button"
+                        class="scent-pill"
+                        data-scent-choice={scent}
+                        aria-pressed={scent === initialScent}
+                        disabled={!scentHasStock}
+                      >
+                        {scent}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <fieldset class="format-options">
+              <legend>Format</legend>
+              {variants.map((variant) => {
+                const variantScent = variant.scent?.trim() ?? "";
+                const displayLabel = variantScent
+                  ? `${variantScent} · ${variant.label}`
+                  : variant.label;
+                const hiddenByScent =
+                  hasScentPicker && variantScent !== initialScent;
                 return (
-                  <button
-                    type="button"
-                    class="scent-pill"
-                    data-scent-choice={scent}
-                    aria-pressed={scent === initialScent}
-                    disabled={!scentHasStock}
+                  <label
+                    class="format-option"
+                    data-option-scent={variantScent || undefined}
+                    data-option-format={variant.label}
+                    hidden={hiddenByScent}
                   >
-                    {scent}
-                  </button>
+                    <input
+                      type="radio"
+                      name="variantKey"
+                      value={variant.key}
+                      data-variant-price={money(variant.priceMinor!)}
+                      data-variant-label={displayLabel}
+                      data-variant-scent={variantScent || undefined}
+                      data-variant-format={variant.label}
+                      data-variant-stock-state={
+                        projectedStock(variant)?.state ?? "unverified"
+                      }
+                      data-variant-href={
+                        unavailable(variant)
+                          ? undefined
+                          : `/goods/${encodeURIComponent(product.slug)}?variant=${encodeURIComponent(variant.key)}`
+                      }
+                      data-variant-stock-label={
+                        ["available", "low_stock"].includes(
+                          projectedStock(variant)?.state ?? "",
+                        )
+                          ? "In Stock / Local Pickup"
+                          : stockLabel(variant)
+                      }
+                      checked={variant.key === selected?.key}
+                      disabled={unavailable(variant)}
+                      required
+                    />
+                    <span>
+                      {variant.label}
+                      {projectedStock(variant) &&
+                        projectedStock(variant)?.state !== "available" && (
+                          <small>{stockLabel(variant)}</small>
+                        )}
+                    </span>
+                    <strong>{money(variant.priceMinor!)}</strong>
+                  </label>
                 );
               })}
-            </div>
-          </div>
-        )}
-        <fieldset class="format-options">
-          <legend>Format</legend>
-          {variants.map((variant) => {
-            const variantScent = variant.scent?.trim() ?? "";
-            const displayLabel = variantScent
-              ? `${variantScent} · ${variant.label}`
-              : variant.label;
-            const hiddenByScent =
-              hasScentPicker && variantScent !== initialScent;
-            return (
-              <label
-                class="format-option"
-                data-option-scent={variantScent || undefined}
-                data-option-format={variant.label}
-                hidden={hiddenByScent}
-              >
-                <input
-                  type="radio"
-                  name="variantKey"
-                  value={variant.key}
-                  data-variant-price={money(variant.priceMinor!)}
-                  data-variant-label={displayLabel}
-                  data-variant-scent={variantScent || undefined}
-                  data-variant-format={variant.label}
-                  data-variant-stock-state={
-                    projectedStock(variant)?.state ?? "unverified"
-                  }
-                  data-variant-href={
-                    unavailable(variant)
-                      ? undefined
-                      : `/goods/${encodeURIComponent(product.slug)}?variant=${encodeURIComponent(variant.key)}`
-                  }
-                  data-variant-stock-label={
-                    ["available", "low_stock"].includes(
-                      projectedStock(variant)?.state ?? "",
-                    )
-                      ? "In Stock / Local Pickup"
-                      : stockLabel(variant)
-                  }
-                  checked={variant.key === selected?.key}
-                  disabled={unavailable(variant)}
-                  required
-                />
-                <span>
-                  {variant.label}
-                  {projectedStock(variant) &&
-                    projectedStock(variant)?.state !== "available" && (
-                      <small>{stockLabel(variant)}</small>
-                    )}
-                </span>
-                <strong>{money(variant.priceMinor!)}</strong>
-              </label>
-            );
-          })}
-        </fieldset>
-        {compact ? (
-          <input type="hidden" name="quantity" value="1" />
-        ) : (
-          <FormField
-            id={`qty-${product.key}`}
-            name="quantity"
-            label="Quantity"
-            type="number"
-            min="1"
-            max="100"
-            step="1"
-            value="1"
-            required
-          />
+            </fieldset>
+            <FormField
+              id={`qty-${product.key}`}
+              name="quantity"
+              label="Quantity"
+              type="number"
+              min="1"
+              max="100"
+              step="1"
+              value="1"
+              required
+            />
+          </>
         )}
         <button type="submit" class="button button-primary">
           {compact || showPrice ? (
@@ -173,9 +178,9 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
         {compact && (
           <a
             class="button quick-ingredients"
-            href={`/goods/${encodeURIComponent(product.slug)}${product.ingredients?.length ? "#ingredients" : ""}`}
+            href={`/goods/${encodeURIComponent(product.slug)}${selected ? `?variant=${encodeURIComponent(selected.key)}` : ""}`}
           >
-            {product.ingredients?.length ? "Ingredients" : "Details"}
+            Details
           </a>
         )}
         {showPrice && (
