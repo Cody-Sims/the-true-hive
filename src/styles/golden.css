@@ -26,7 +26,7 @@
   --stock-badge-ink: #165e3d;
   --stock-badge-line: rgba(24, 102, 66, 0.32);
   --eyebrow-ink: #994a04;
-  --font-display: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+  --font-brand: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
 }
 
 :root[data-site-design="golden-apothecary"][data-color-mode="dark"] {
@@ -56,7 +56,7 @@
   --stock-badge-ink: #9bf0c1;
   --stock-badge-line: rgba(105, 224, 158, 0.35);
   --eyebrow-ink: #e8ae42;
-  --font-display: Didot, "Bodoni MT", Georgia, serif;
+  --font-brand: Didot, "Bodoni MT", Georgia, serif;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -87,7 +87,7 @@
     --stock-badge-ink: #9bf0c1;
     --stock-badge-line: rgba(105, 224, 158, 0.35);
     --eyebrow-ink: #e8ae42;
-    --font-display: Didot, "Bodoni MT", Georgia, serif;
+    --font-brand: Didot, "Bodoni MT", Georgia, serif;
   }
 }
 
@@ -162,9 +162,6 @@
   letter-spacing: normal;
 }
 
-:root[data-site-design="golden-apothecary"] .button {
-  border-radius: 0.65rem;
-}
 :root[data-site-design="golden-apothecary"] .header-cart {
   background: var(--tomato);
   color: var(--paper);
@@ -246,12 +243,12 @@
   flex-basis: 38px;
   border: 1px solid var(--line);
   border-radius: 0.65rem;
-  font-family: var(--font-display);
+  font-family: var(--font-brand);
   font-weight: 700;
 }
 
 .golden-shell .brand-name {
-  font-family: var(--font-display);
+  font-family: var(--font-brand);
   font-size: 1rem;
   letter-spacing: 0.04em;
   overflow-wrap: anywhere;
@@ -551,13 +548,6 @@
   color: var(--muted);
   font-size: 0.9rem;
   line-height: 1.55;
-}
-
-.rewards-callout-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.55rem;
-  align-items: center;
 }
 
 .cart-rewards-note {

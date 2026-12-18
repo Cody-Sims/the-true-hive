@@ -31,12 +31,12 @@ test("homepage service copy agrees with the published rescue and pollination off
   await expect(call).toHaveAttribute("href", "tel:+14233682262");
   await expect(
     services.getByRole("link", {
-      name: "Discuss Farm Pollination",
+      name: "Call for Pollination",
       exact: true,
     }),
   ).toHaveAttribute("href", "tel:+14233682262");
   await expect(
-    services.getByRole("link", { name: /Assessment Checklist/ }),
+    services.getByRole("link", { name: "Farm Checklist", exact: true }),
   ).toHaveAttribute("href", "/services#farm-pollination");
   await expect(services.locator(".service-path-safety")).toContainText(
     "Safety First:",

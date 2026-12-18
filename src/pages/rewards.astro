@@ -133,7 +133,7 @@ const showCard = Boolean((member || hasBuyerCookie) && summary);
               )}
             </p>
           </div>
-          <div class="rewards-account-actions">
+          <div class="rewards-account-actions action-row">
             {member.role === "admin" && (
               <a
                 class="rewards-btn rewards-btn-secondary"
@@ -320,7 +320,7 @@ const showCard = Boolean((member || hasBuyerCookie) && summary);
                   maxlength="128"
                   placeholder="At least 6 characters"
                 />
-                <div class="rewards-actions">
+                <div class="rewards-actions action-row">
                   <FormSubmit
                     data-member-email-submit
                     disabled={!firebaseWeb.enabled}
@@ -401,7 +401,7 @@ const showCard = Boolean((member || hasBuyerCookie) && summary);
             </p>
           </li>
         </ol>
-        <div class="rewards-actions">
+        <div class="rewards-actions action-row">
           <a class="rewards-btn rewards-btn-primary" href="/goods">
             Shop small-batch soaps
           </a>

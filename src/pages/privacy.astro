@@ -118,7 +118,7 @@ const isLive = checkoutMode === "stripe-live";
               When you follow a link to a social platform, research publisher or
               other external website, that provider's privacy practices apply.
             </p>
-            <div class="policy-actions">
+            <div class="policy-actions action-row">
               <ActionLink href={contact.phoneHref} arrow>
                 Call {contact.phone}
               </ActionLink>
@@ -478,10 +478,6 @@ const isLive = checkoutMode === "stripe-live";
     color: var(--eyebrow-ink);
   }
   .privacy-page .policy-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.65rem 0.85rem;
-    align-items: center;
     margin-top: 1.25rem;
   }
   .privacy-page .text-link {

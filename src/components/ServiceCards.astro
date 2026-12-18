@@ -37,9 +37,13 @@ const { contact } = readConfig();
         </ul>
       </div>
     )}
-    <div class="service-actions">
-      <a class="button button-primary" href={contact.phoneHref}>
-        Call {contact.phone} &mdash; Free Rescue
+    <div class="service-actions action-row">
+      <a
+        class="button button-primary"
+        href={contact.phoneHref}
+        aria-label={`Call for Free Rescue: ${contact.phone}`}
+      >
+        Call for Free Rescue
       </a>
       {detailed ? (
         <a class="button service-secondary" href="/contact#inquiry">
@@ -47,7 +51,7 @@ const { contact } = readConfig();
         </a>
       ) : (
         <a class="button service-secondary" href="/services#bee-helper">
-          Bee vs. Wasp Helper &rarr;
+          Bee vs. Wasp Helper
         </a>
       )}
     </div>
@@ -92,9 +96,9 @@ const { contact } = readConfig();
         </ul>
       </div>
     )}
-    <div class="service-actions">
+    <div class="service-actions action-row">
       <a class="button service-farm-action" href={contact.phoneHref}>
-        Discuss Farm Pollination
+        Call for Pollination
       </a>
       {detailed ? (
         <a class="button service-secondary" href="/contact#inquiry">
@@ -102,7 +106,7 @@ const { contact } = readConfig();
         </a>
       ) : (
         <a class="button service-secondary" href="/services#farm-pollination">
-          Assessment Checklist &rarr;
+          Farm Checklist
         </a>
       )}
     </div>
@@ -124,7 +128,7 @@ const { contact } = readConfig();
     min-width: 0;
     flex-direction: column;
     gap: 0.9rem;
-    padding: 1.65rem;
+    padding: clamp(0.875rem, 3vw, 1.65rem);
     border: 1.5px solid var(--line);
     border-radius: 1rem;
     background: var(--white);
@@ -175,17 +179,7 @@ const { contact } = readConfig();
     line-height: 1.6;
   }
   .service-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.65rem;
     margin-top: auto;
-  }
-  .service-actions :global(.button) {
-    padding: 0.7rem 1.1rem;
-    min-height: 44px;
-    font-size: 0.88rem;
-    font-weight: 700;
-    text-align: center;
   }
   .service-secondary {
     background: transparent;
@@ -199,6 +193,7 @@ const { contact } = readConfig();
   }
   .pollination-evidence {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 1rem;
     padding: 0.95rem 1.1rem;
@@ -215,6 +210,8 @@ const { contact } = readConfig();
     flex-shrink: 0;
   }
   .pollination-evidence p {
+    flex: 1 1 10rem;
+    min-width: 0;
     margin: 0;
     color: var(--forest);
     font-size: 0.84rem;
@@ -243,6 +240,15 @@ const { contact } = readConfig();
   @media (max-width: 940px) {
     .service-path-grid {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 42rem) {
+    .service-actions {
+      align-items: stretch;
+    }
+    .service-actions .button {
+      flex: 1 1 7.5rem;
+      min-inline-size: 0;
     }
   }
 </style>

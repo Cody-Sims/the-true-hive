@@ -529,7 +529,7 @@ function serializePaletteVars(palette: SiteThemePalette): string {
     `--stock-badge-line:${palette.stockBadgeLine}`,
     `--eyebrow-ink:${palette.eyebrowInk}`,
     `--hive-input-border:${palette.hiveInputBorder}`,
-    `--font-display:${palette.fontDisplay}`,
+    `--font-brand:${palette.fontDisplay}`,
   ].join(";");
 }
 

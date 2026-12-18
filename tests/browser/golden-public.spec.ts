@@ -95,6 +95,86 @@ test("homepage actions and tags share rows when they fit and reflow with larger 
   }
 });
 
+test("service card buttons share a row on Home and Services and reflow at large text sizes", async ({
+  page,
+}) => {
+  for (const path of ["/", "/services"]) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const groups = await page.locator(".service-actions").all();
+    expect(groups).toHaveLength(2);
+    for (const group of groups) {
+      const links = group.getByRole("link");
+      await expect(links).toHaveCount(2);
+      const first = (await links.first().boundingBox())!;
+      const second = (await links.last().boundingBox())!;
+      expect(second.x, `${path} stacks service buttons`).toBeGreaterThanOrEqual(
+        first.x + first.width,
+      );
+      expect(Math.abs(first.y - second.y)).toBeLessThan(
+        Math.min(first.height, second.height),
+      );
+      expect(Math.min(first.height, second.height)).toBeGreaterThanOrEqual(44);
+      expect(Math.max(first.height, second.height)).toBeLessThanOrEqual(48);
+    }
+
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+      `${path} has horizontal overflow at 200%`,
+    ).toBe(0);
+  }
+});
+
+test("storefront pages share the self-hosted typeface and compact action controls", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["/", "/goods", "/services", "/about", "/cart"]) {
+    await page.goto(path);
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toBeVisible();
+    const typography = await heading.evaluate(async (element) => {
+      const family = getComputedStyle(element).fontFamily;
+      const faces = await document.fonts.load(
+        '700 18px "Atkinson Hyperlegible Next"',
+      );
+      return {
+        family,
+        body: getComputedStyle(document.body).fontFamily,
+        loaded: faces.some((face) => face.status === "loaded"),
+      };
+    });
+    expect(typography.family).toMatch(/^"Atkinson Hyperlegible Next",/);
+    expect(typography.body).toBe(typography.family);
+    expect(typography.loaded).toBe(true);
+  }
+
+  for (const [path, selector] of [
+    ["/about", ".about-actions .button"],
+    ["/cart", ".cart-actions .button"],
+  ] as const) {
+    await page.goto(path);
+    const buttons = page.locator(selector);
+    await expect(buttons).toHaveCount(2);
+    const first = (await buttons.first().boundingBox())!;
+    const second = (await buttons.last().boundingBox())!;
+    expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
+    expect(Math.abs(first.y - second.y)).toBeLessThan(
+      Math.min(first.height, second.height),
+    );
+    expect(Math.min(first.height, second.height)).toBeGreaterThanOrEqual(44);
+  }
+});
+
 test("dark search placeholders and inquiry validation remain readable", async ({
   page,
 }) => {

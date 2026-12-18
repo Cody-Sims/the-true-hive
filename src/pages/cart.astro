@@ -67,7 +67,7 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
             Shop In-Stock Soaps &rarr;
           </a>
         </section>
-        <div class="cart-actions">
+        <div class="cart-actions action-row">
           <button type="button" class="button" data-cart-clear disabled>
             Clear cart
           </button>
@@ -115,7 +115,7 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
               placeholder="e.g. FIRST25 or FREE-8N2P"
               data-cart-promo-input
             />
-            <div class="cart-promo-actions">
+            <div class="cart-promo-actions action-row">
               <FormSubmit variant="secondary" data-cart-promo-apply>
                 Apply code
               </FormSubmit>
@@ -333,8 +333,7 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
   .cart-page .cart-line p.cart-issue {
     color: var(--form-error, #a63226);
   }
-  .cart-page .cart-line form,
-  .cart-page .cart-actions {
+  .cart-page .cart-line form {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
@@ -342,7 +341,6 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
     margin-block: 1rem 0;
   }
   .cart-page .cart-actions {
-    align-items: center;
     margin-top: 1.15rem;
   }
   .cart-page .cart-line label {
@@ -372,9 +370,9 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
     cursor: pointer;
   }
   .cart-page button:not(.button-primary):not(.hive-submit) {
-    padding: 0.62rem 1.05rem;
+    padding: 0.62rem var(--site-action-padding);
     border: 1.5px solid var(--hive-input-border, var(--line));
-    border-radius: 0.75rem;
+    border-radius: var(--site-action-radius);
     color: var(--forest);
     background: var(--white);
     font-size: 0.88rem;
@@ -450,11 +448,6 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
     text-transform: uppercase;
     background: var(--white);
   }
-  .cart-page .cart-promo-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
   .cart-page .cart-promo-status,
   .cart-page .cart-stacking-note {
     margin-block: 0.5rem 0;
@@ -516,9 +509,6 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
       ),
       var(--white);
     box-shadow: var(--golden-shadow, 0 14px 36px rgb(140 82 16 / 10%));
-  }
-  .cart-page .cart-checkout .button-primary {
-    border-radius: 0.75rem;
   }
   .cart-page .cart-policy-note {
     margin-block: 0.75rem 0;

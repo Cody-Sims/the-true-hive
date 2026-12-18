@@ -75,7 +75,7 @@ const hasReferences = selection.hero.some(
           ? "Coconut Milk Delight or The True Soap. Find your scent, compare the lather, and choose an everyday bar or sculpted Wolf Mold - with free local pickup along US-411."
           : "Find your scent. Explore every ingredient, compare formats, and choose a bar for your everyday routine or a sculpted gift."}
       </p>
-      <div class="home-actions">
+      <div class="home-actions action-row">
         <a
           class="button button-primary"
           href={fromPrice ? "/goods?view=in-stock" : "/goods"}
@@ -304,10 +304,6 @@ const hasReferences = selection.hero.some(
     line-height: 1.8;
   }
   .home-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem 1.5rem;
-    align-items: center;
     margin-top: 1.75rem;
   }
   .home-hero-note {
@@ -471,16 +467,8 @@ const hasReferences = selection.hero.some(
     }
   }
   @media (max-width: 42rem) {
-    .home-actions,
     .home-promises {
       column-gap: 0.375rem;
-    }
-    .home-actions .button {
-      max-inline-size: 100%;
-      gap: 0.375rem;
-      padding-inline: 0.625rem;
-      text-align: center;
-      overflow-wrap: anywhere;
     }
     .home-promises span {
       max-inline-size: 100%;

@@ -189,21 +189,14 @@
   margin: 0;
 }
 
-.rewards-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.65rem;
-}
-
 .rewards-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.55rem;
-  min-height: 2.75rem;
-  padding: 0.6rem 1.15rem;
-  border-radius: 0.75rem;
+  min-height: var(--site-action-height);
+  padding: 0.6rem var(--site-action-padding);
+  border-radius: var(--site-action-radius);
   font: inherit;
   font-size: 0.92rem;
   font-weight: 700;
@@ -302,12 +295,6 @@
   letter-spacing: 0.04em;
   color: var(--forest);
   overflow-wrap: anywhere;
-}
-
-.rewards-voucher-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
 }
 
 .rewards-disclosure {
@@ -422,13 +409,6 @@
 .rewards-account-name {
   margin: 0;
   font-size: 0.92rem;
-}
-
-.rewards-account-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
 }
 
 .rewards-auth-grid {
@@ -582,6 +562,6 @@
 
   .rewards-voucher-actions .rewards-btn,
   .rewards-actions .rewards-btn {
-    flex: 1 1 8.5rem;
+    flex: 1 1 7.5rem;
   }
 }

@@ -21,7 +21,7 @@
 }
 .pickup-intro h1,
 .pickup-intro h2 {
-  font-family: Georgia, serif;
+  font-family: var(--font-display, Georgia, serif);
   font-weight: 400;
   line-height: 1.12;
   font-size: clamp(2.2rem, 5vw, 4rem);
@@ -35,7 +35,7 @@
   font-weight: 700;
 }
 .pickup-app h3 {
-  font-family: Georgia, serif;
+  font-family: var(--font-display, Georgia, serif);
   font-weight: 400;
   font-size: 1.65rem;
   margin: 0 0 0.75rem;
@@ -57,18 +57,20 @@
 .pickup-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.65rem;
+  gap: var(--site-action-gap, 0.65rem);
   align-items: center;
   margin-block: 1rem;
 }
 .pickup-app button {
-  min-height: 44px;
-  padding: 0.6rem 1rem;
+  min-height: var(--site-action-height, 44px);
+  max-inline-size: 100%;
+  padding: 0.6rem var(--site-action-padding, 1rem);
   border: 1px solid var(--pickup-ink);
   background: var(--pickup-ink);
   color: #fffdf6;
-  border-radius: 0.4rem;
+  border-radius: var(--site-action-radius, 0.4rem);
   font: inherit;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .pickup-app button.pickup-secondary {

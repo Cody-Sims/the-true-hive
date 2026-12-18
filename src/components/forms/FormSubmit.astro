@@ -86,12 +86,14 @@ const {
     justify-content: center;
     gap: 0.55rem;
     min-height: 3.1rem;
-    padding: 0.72rem 1.35rem;
-    border-radius: 0.8rem;
+    padding: 0.72rem var(--site-action-padding, 1.35rem);
+    border-radius: var(--site-action-radius, 0.8rem);
+    max-inline-size: 100%;
     font: inherit;
     font-size: 0.98rem;
     font-weight: 750;
     line-height: 1.25;
+    overflow-wrap: anywhere;
     cursor: pointer;
     transition:
       transform 140ms ease,

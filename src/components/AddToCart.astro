@@ -163,34 +163,36 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
             />
           </>
         )}
-        <button type="submit" class="button button-primary">
-          {compact || showPrice ? (
-            <>
-              Add to Cart —{" "}
-              <span data-selected-price>
-                {selected ? money(selected.priceMinor!) : ""}
-              </span>
-            </>
-          ) : (
-            "Add to cart"
+        <div class="cart-control-actions action-row">
+          <button type="submit" class="button button-primary">
+            {compact || showPrice ? (
+              <>
+                Add to Cart —{" "}
+                <span data-selected-price>
+                  {selected ? money(selected.priceMinor!) : ""}
+                </span>
+              </>
+            ) : (
+              "Add to cart"
+            )}
+          </button>
+          {compact && (
+            <a
+              class="button quick-ingredients"
+              href={`/goods/${encodeURIComponent(product.slug)}${selected ? `?variant=${encodeURIComponent(selected.key)}` : ""}`}
+            >
+              Details
+            </a>
           )}
-        </button>
-        {compact && (
-          <a
-            class="button quick-ingredients"
-            href={`/goods/${encodeURIComponent(product.slug)}${selected ? `?variant=${encodeURIComponent(selected.key)}` : ""}`}
-          >
-            Details
-          </a>
-        )}
-        {showPrice && (
-          <a
-            class="button quick-ingredients detail-cart-link"
-            href="/cart#pickup"
-          >
-            Cart &amp; Pickup
-          </a>
-        )}
+          {showPrice && (
+            <a
+              class="button quick-ingredients detail-cart-link"
+              href="/cart#pickup"
+            >
+              Cart &amp; Pickup
+            </a>
+          )}
+        </div>
         <p data-add-status role="status"></p>
       </form>
     ) : (
@@ -316,15 +318,11 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
     display: block;
     margin-top: 0.2rem;
   }
-  .cart-controls button,
-  .cart-controls .detail-cart-link {
+  .cart-control-actions {
     align-self: end;
-    min-height: 3rem;
-    cursor: pointer;
-    white-space: nowrap;
   }
-  .cart-controls button {
-    white-space: normal;
+  .cart-control-actions button {
+    cursor: pointer;
   }
   .cart-controls [data-add-status] {
     grid-column: 1 / -1;
@@ -336,9 +334,6 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
   @media (max-width: 32rem) {
     .cart-controls form {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .cart-controls button {
-      grid-column: 1 / -1;
     }
   }
   .cart-controls :focus-visible {
@@ -363,7 +358,7 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
     clip-path: inset(50%);
   }
   .cart-controls-compact form {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.45rem;
     margin-block: 0.35rem 0;
   }
@@ -386,16 +381,12 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
     padding: 0.16rem 0.55rem;
     font-size: 0.72rem;
   }
-  .cart-controls-compact button {
-    grid-column: auto;
-    min-height: 2.75rem;
+  .cart-controls-compact .button {
     padding: 0.45rem 0.75rem;
     font-size: 0.8rem;
   }
-  .cart-controls-compact .quick-ingredients {
-    min-height: 2.75rem;
-    padding: 0.45rem 0.75rem;
-    font-size: 0.78rem;
+  .cart-controls-compact .cart-control-actions button {
+    flex: 1 1 auto;
   }
   .cart-controls-compact form[hidden] {
     display: none;
@@ -423,14 +414,11 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
     gap: 0.5rem;
   }
   .cart-controls-detail form {
-    grid-template-columns: minmax(4.5rem, 5rem) minmax(0, 1fr) auto;
+    grid-template-columns: minmax(4.5rem, 5rem) minmax(0, 1fr);
   }
   @media (max-width: 700px) {
     .cart-controls-detail form {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .cart-controls-detail .detail-cart-link {
-      width: 100%;
     }
   }
   .cart-controls-detail .format-option {

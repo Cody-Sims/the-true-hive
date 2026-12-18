@@ -570,9 +570,12 @@ async function open(page: Page, html: string, handler?: Handler) {
   page.setDefaultTimeout(5000);
   const css = (
     await Promise.all(
-      ["admin.css", "inventory-pages.css", "inventory-theme.css"].map((file) =>
-        readFile(new URL(`src/styles/${file}`, root), "utf8"),
-      ),
+      [
+        "admin.css",
+        "inventory-pages.css",
+        "hive-type.css",
+        "inventory-theme.css",
+      ].map((file) => readFile(new URL(`src/styles/${file}`, root), "utf8")),
     )
   ).join("\n");
   await page.route(`${origin}/**`, async (route) => {
