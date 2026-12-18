@@ -17,8 +17,6 @@ const links = [
   ["/inventory/products", "Products"],
   ["/inventory/supplies", "Supplies"],
   ["/inventory/orders", "Orders"],
-  ["/inventory/pickups", "Pickups"],
-  ["/inventory/locations", "Locations"],
   ["/inventory/history", "History"],
   ["/inventory/store", "Store settings"],
   ["/team-sprint", "Team board"],
@@ -37,6 +35,8 @@ const active = (href: string) => {
     return (
       path === "/inventory/orders" ||
       path.startsWith("/inventory/orders/") ||
+      path === "/inventory/pickups" ||
+      path === "/inventory/pickups/" ||
       path === "/inventory/sales" ||
       path.startsWith("/inventory/sales/") ||
       path === "/inventory/growth" ||
@@ -47,6 +47,8 @@ const active = (href: string) => {
     return (
       path === "/inventory/store" ||
       path.startsWith("/inventory/store/") ||
+      path === "/inventory/locations" ||
+      path.startsWith("/inventory/locations/") ||
       path === "/inventory/growth/cards" ||
       path.startsWith("/inventory/growth/cards/")
     );

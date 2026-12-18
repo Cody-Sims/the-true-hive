@@ -41,14 +41,20 @@ async function navigation(props: Record<string, unknown> = {}) {
   });
 }
 
-test("inventory navigation separates the unified Locations workspace from the pickup appointment desk", async () => {
-  const html = await navigation();
-  assert.match(html, /href="\/inventory\/locations"[^>]*aria-current="page"/);
-  assert.match(html, /href="\/inventory\/pickups"[^>]*>\s*Pickups\s*</);
-  assert.match(html, /data-inventory-menu-toggle/);
+test("Locations lives under Store settings and the pickup appointment desk lives under Orders", async () => {
+  for (const path of ["/inventory/locations", "/inventory/locations/stock"]) {
+    const html = await navigation({ path });
+    assert.match(html, /href="\/inventory\/store"[^>]*aria-current="page"/);
+    assert.doesNotMatch(html, /href="\/inventory\/locations"/);
+    assert.doesNotMatch(html, /href="\/inventory\/pickups"/);
+    assert.match(html, /data-inventory-menu-toggle/);
+  }
+  const pickups = await navigation({ path: "/inventory/pickups" });
+  assert.match(pickups, /href="\/inventory\/orders"[^>]*aria-current="page"/);
+  assert.doesNotMatch(pickups, /href="\/inventory\/pickups"/);
 });
 
-test("inventory navigation renders an accessible order alert pill inside Orders while keeping exactly 8 links", async () => {
+test("inventory navigation renders an accessible order alert pill inside Orders while keeping exactly 6 links", async () => {
   const linkCount = (html: string) => {
     const navMatch = html.match(
       /<nav[^>]*id="inventory-navigation"[^>]*>([\s\S]*?)<\/nav>/,
@@ -58,18 +64,18 @@ test("inventory navigation renders an accessible order alert pill inside Orders 
   };
 
   const zero = await navigation({ orderAlertCount: 0 });
-  assert.equal(linkCount(zero), 8);
+  assert.equal(linkCount(zero), 6);
   assert.doesNotMatch(zero, /inventory-nav-alert/);
 
   const single = await navigation({ orderAlertCount: 1 });
-  assert.equal(linkCount(single), 8);
+  assert.equal(linkCount(single), 6);
   assert.match(
     single,
     /<a[^>]*href="\/inventory\/orders"[^>]*>[\s\S]*?Orders[\s\S]*?<span[^>]*class="inventory-nav-alert(?:\s+[^"]*)?"[^>]*aria-label="1 order needs attention"[^>]*>\s*1\s*<\/span>[\s\S]*?<\/a>/,
   );
 
   const multiple = await navigation({ orderAlertCount: 4 });
-  assert.equal(linkCount(multiple), 8);
+  assert.equal(linkCount(multiple), 6);
   assert.match(
     multiple,
     /<a[^>]*href="\/inventory\/orders"[^>]*>[\s\S]*?Orders[\s\S]*?<span[^>]*class="inventory-nav-alert(?:\s+[^"]*)?"[^>]*aria-label="4 orders need attention"[^>]*>\s*4\s*<\/span>[\s\S]*?<\/a>/,
@@ -134,7 +140,7 @@ domTest(
       });
       assert.equal(
         await nav.getByRole("link").count(),
-        8,
+        6,
         "the no-JavaScript fallback retains all destinations",
       );
       const script = stripTypeScriptTypes(

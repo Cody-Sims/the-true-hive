@@ -578,12 +578,11 @@ test(
       );
       assert.match(generalHtml, /data-print-cards/);
 
-      // Preserve the 8-link InventoryNavbar budget (zero new top-level links)
       const navMatch = generalHtml.match(
         /<nav[^>]+id="inventory-navigation"[^>]*>([\s\S]*?)<\/nav>/,
       );
       assert.ok(navMatch?.[1], "inventory navigation must render");
-      assert.equal((navMatch[1].match(/<a\s/g) ?? []).length, 8);
+      assert.equal((navMatch[1].match(/<a\s/g) ?? []).length, 6);
 
       // Count 10 cards in the printable 10-up sheet
       const sheetSection = generalHtml.split("data-card-sheet-grid")[1] ?? "";

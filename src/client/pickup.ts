@@ -531,16 +531,20 @@ export function initPickup(root: HTMLElement) {
           "pickup-card",
         ),
       );
-    for (const order of context.orders) renderOrder(order, context.enabled);
+    for (const order of context.orders)
+      content.append(renderOrder(order, context.enabled));
   }
-  function renderOrder(order: Order, enabled: boolean) {
+  function renderOrder(order: Order, enabled: boolean, deskStatus?: string) {
     const card = el("article", "", "pickup-card");
-    card.append(
+    const header = admin ? el("header", "", "pickup-desk-order-header") : card;
+    header.append(
       el("p", order.state.replaceAll("_", " "), "pickup-badge"),
       el(
-        "h3",
+        admin ? "h4" : "h3",
         order.state === "paid"
-          ? "Your pickup"
+          ? admin
+            ? "Pickup order"
+            : "Your pickup"
           : order.state === "picked_up"
             ? "Pickup complete"
             : liveCheckout
@@ -550,9 +554,16 @@ export function initPickup(root: HTMLElement) {
       el("p", `Order ${order.id}`, "pickup-order-id"),
     );
     if (admin) {
+      if (deskStatus)
+        header.prepend(el("p", deskStatus, "pickup-badge pickup-desk-status"));
       card.append(
+        header,
         link(
-          "Open order & record physical pickup",
+          order.state === "paid" ||
+            (order.state === "partially_refunded" &&
+              order.booking?.status !== "completed")
+            ? "Open order & record physical pickup"
+            : "Open order",
           `/inventory/orders/${encodeURIComponent(order.id)}`,
         ),
       );
@@ -577,7 +588,7 @@ export function initPickup(root: HTMLElement) {
       const receipt = el("section", "", "pickup-receipt");
       receipt.append(
         el(
-          "h4",
+          admin ? "h5" : "h4",
           booking.status === "needs_review"
             ? "Appointment needs operator review"
             : order.state === "picked_up"
@@ -700,7 +711,7 @@ export function initPickup(root: HTMLElement) {
         ),
       );
     }
-    content.append(card);
+    return card;
   }
 
   function bookingForm(order: Order) {
@@ -938,7 +949,85 @@ export function initPickup(root: HTMLElement) {
       renderLocationDetails(value);
       return;
     }
+    const toolbar = el("div", "", "pickup-toolbar pickup-desk-toolbar");
+    toolbar.append(
+      el(
+        "span",
+        value.settings.enabled
+          ? "Online scheduling on"
+          : "Online scheduling off",
+        "pickup-badge",
+      ),
+      link("Scheduling settings", "#pickup-scheduling-settings"),
+    );
+    content.append(toolbar);
+    if (value.truncated)
+      content.append(
+        el(
+          "p",
+          "Showing at most 200 priority records. Use Online orders for the complete order history.",
+          "pickup-notice",
+        ),
+      );
+    if (value.orders.length) {
+      const groups = [
+        [
+          "attention",
+          "Needs attention",
+          "Pickup help, appointment review, or no time booked.",
+        ],
+        [
+          "scheduled",
+          "Scheduled appointments",
+          "A time is booked. Physical pickup is not yet recorded.",
+        ],
+        [
+          "other",
+          "Other pickup records",
+          "Completed pickups and other order records.",
+        ],
+      ] as const;
+      const cards = { attention: [], scheduled: [], other: [] } as Record<
+        (typeof groups)[number][0],
+        HTMLElement[]
+      >;
+      for (const order of value.orders) {
+        const status = order.helpRequested
+          ? "Help requested"
+          : order.booking?.status === "needs_review" &&
+              order.state !== "picked_up"
+            ? "Appointment needs review"
+            : order.state === "paid" && !order.booking
+              ? "Needs appointment"
+              : null;
+        const scheduled =
+          order.booking?.status === "scheduled" &&
+          (order.state === "paid" || order.state === "partially_refunded");
+        const group = status ? "attention" : scheduled ? "scheduled" : "other";
+        cards[group].push(
+          renderOrder(order, value.settings.enabled, status ?? undefined),
+        );
+      }
+      for (const [group, title, description] of groups) {
+        const records = cards[group];
+        if (group === "other" && !records.length) continue;
+        const section = el("section", "", "pickup-desk-group");
+        section.setAttribute("aria-label", title);
+        section.append(
+          el("h3", title),
+          el("p", description, "pickup-muted"),
+          ...(records.length
+            ? records
+            : [el("p", "No records in this group.", "pickup-desk-empty")]),
+        );
+        content.append(section);
+      }
+    } else {
+      content.append(el("p", "No pickup orders in this queue.", "pickup-card"));
+    }
+
     const settings = el("section", "", "pickup-card");
+    settings.id = "pickup-scheduling-settings";
     settings.append(
       el(
         "h3",
@@ -986,30 +1075,6 @@ export function initPickup(root: HTMLElement) {
       ),
     );
     content.append(settings);
-    content.append(
-      link("Edit locations, pickup details & hours", "/inventory/locations"),
-    );
-    const heading = el("section");
-    heading.append(
-      el("h3", "Paid orders, help & appointments"),
-      el(
-        "p",
-        "Paid orders without a time, help requests and appointments needing review appear first. Booking never marks an order collected. Use the order record for physical pickup.",
-      ),
-    );
-    if (value.truncated)
-      heading.append(
-        el(
-          "p",
-          "Showing at most 200 priority records. This is not the complete order history; use Orders & physical pickup for other records.",
-          "pickup-notice",
-        ),
-      );
-    if (!value.orders.length)
-      heading.append(el("p", "No pickup orders in this queue."));
-    content.append(heading);
-    for (const order of value.orders)
-      renderOrder(order, value.settings.enabled);
   }
   function renderLocationDetails(value: AdminPickupDashboard) {
     const sites = el("section", "", "pickup-card");

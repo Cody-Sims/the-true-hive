@@ -31,19 +31,15 @@ const authorized = Boolean(
   >
     <header class="pickup-intro">
       <p class="pickup-eyebrow">
-        {view === "locations"
-          ? "Customer collection"
-          : "Inventory / Pickup desk"}
+        {view === "locations" ? "Customer collection" : "Orders / Fulfillment"}
       </p>
       <h2>
-        {view === "locations"
-          ? "Pickup details & hours"
-          : "Make room for a good handoff."}
+        {view === "locations" ? "Pickup details & hours" : "Appointment desk"}
       </h2>
       <p>
         {view === "locations"
           ? "Manage customer meetup points and their collection windows. Pickup locations do not hold inventory; several meetup points can be supplied from one inventory location. Changes affecting appointments require review."
-          : "Help paid orders find a time and review upcoming handoffs. Scheduling never records physical pickup, changes stock, or changes payment."}
+          : "Review appointments and help customers find a time. Record physical pickup from the order itself; scheduling does not change stock or payment."}
       </p>
       <a
         href={

@@ -1,5 +1,6 @@
 ---
 import AdminLayout from "../../../layouts/AdminLayout.astro";
+import OrderWorkspaceNav from "../../../components/admin/OrderWorkspaceNav.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
 import Pagination from "../../../components/admin/Pagination.astro";
 import { pageQuery, money } from "../../../components/admin/presentation.ts";
@@ -30,14 +31,7 @@ try {
     <a href="/inventory/pickups">Appointment desk</a>
   </Fragment>
   <div class="inventory-pages" data-checkout-mode={checkoutMode}>
-    <nav class="inventory-stock-filters" aria-label="Sales channels">
-      <a href="/inventory/orders" aria-current="page">
-        Online orders
-      </a>
-      <a href="/inventory/sales">Stand sales</a>
-      <a href="/inventory/sales/samples">Samples &amp; testers</a>
-      <a href="/inventory/growth">Growth &amp; loyalty</a>
-    </nav>
+    <OrderWorkspaceNav current="online" />
     <p class="admin-page-intro">
       Review a checkout, see its merchandise, and record a physical pickup.
       Merchandise and inventory state only. No customer or payment credentials

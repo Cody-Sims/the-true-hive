@@ -1,5 +1,6 @@
 ---
 import AdminLayout from "../../../layouts/AdminLayout.astro";
+import OrderWorkspaceNav from "../../../components/admin/OrderWorkspaceNav.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
 import { money } from "../../../components/admin/presentation.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
@@ -83,14 +84,7 @@ const formatBps = (bps: number) => {
   </Fragment>
 
   <div class="inventory-pages">
-    <nav class="inventory-stock-filters" aria-label="Sales channels">
-      <a href="/inventory/orders">Online orders</a>
-      <a href="/inventory/sales">Stand sales</a>
-      <a href="/inventory/sales/samples">Samples &amp; testers</a>
-      <a href="/inventory/growth" aria-current="page">
-        Growth &amp; loyalty
-      </a>
-    </nav>
+    <OrderWorkspaceNav current="growth" />
 
     <p class="admin-page-intro">
       Zero-tracker PostgreSQL cohort analytics covering 30-day and 60-day

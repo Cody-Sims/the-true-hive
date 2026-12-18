@@ -534,7 +534,7 @@ test("/inventory/growth denies unauthenticated requests with 403, no-store, noin
   assert.equal(body, "");
 });
 
-test("/inventory/growth renders truthful null empty-DB state without NaN or fake 0%, preserving 8-link navbar and sub-tabs", async () => {
+test("/inventory/growth renders truthful null empty-DB state without NaN or fake 0%, preserving the main navbar and sub-tabs", async () => {
   const { response } = await renderGrowthPage({
     authorized: true,
     analytics: emptyAnalytics,
@@ -544,20 +544,26 @@ test("/inventory/growth renders truthful null empty-DB state without NaN or fake
   assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
   const html = await response.text();
 
-  // Preserve 8-link InventoryNavbar budget
   const navMatch = html.match(
     /<nav[^>]*id="inventory-navigation"[^>]*>([\s\S]*?)<\/nav>/,
   );
   assert.ok(navMatch, "InventoryNavbar must render");
-  assert.equal((navMatch[1]!.match(/<a\b/g) ?? []).length, 8);
+  assert.equal((navMatch[1]!.match(/<a\b/g) ?? []).length, 6);
 
   // Sub-tab nav under Orders -> Growth & loyalty
   assert.match(html, /class="inventory-stock-filters"/);
-  assert.match(html, /href="\/inventory\/orders"[^>]*>Online orders<\/a>/);
-  assert.match(html, /href="\/inventory\/sales"[^>]*>Stand sales<\/a>/);
   assert.match(
     html,
-    /href="\/inventory\/sales\/samples"[^>]*>Samples &amp; testers<\/a>/,
+    /href="\/inventory\/orders"[^>]*>\s*Online orders\s*<\/a>/,
+  );
+  assert.match(
+    html,
+    /href="\/inventory\/pickups"[^>]*>\s*Pickup appointments\s*<\/a>/,
+  );
+  assert.match(html, /href="\/inventory\/sales"[^>]*>\s*Stand sales\s*<\/a>/);
+  assert.match(
+    html,
+    /href="\/inventory\/sales\/samples"[^>]*>\s*Samples &amp; testers\s*<\/a>/,
   );
   assert.match(
     html,

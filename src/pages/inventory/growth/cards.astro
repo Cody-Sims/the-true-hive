@@ -4,6 +4,7 @@ import BusinessCardSheets, {
   type CardSheetSide,
   type CardTemplateId,
 } from "../../../components/admin/BusinessCardSheets.astro";
+import StoreWorkspaceNav from "../../../components/admin/StoreWorkspaceNav.astro";
 import { readConfig } from "../../../server/config.ts";
 
 if (!Astro.locals.admin || !Astro.locals.csrfToken) {
@@ -53,16 +54,7 @@ const config = readConfig();
       Growth &amp; loyalty
     </a>
   </Fragment>
-  <nav
-    class="inventory-stock-filters"
-    data-card-page-controls
-    aria-label="Store workspaces"
-  >
-    <a href="/inventory/store">Checkout &amp; promos</a>
-    <a href="/inventory/growth/cards" aria-current="page">
-      Printable QR cards
-    </a>
-  </nav>
+  <StoreWorkspaceNav current="cards" />
   <BusinessCardSheets
     template={template}
     code={code}

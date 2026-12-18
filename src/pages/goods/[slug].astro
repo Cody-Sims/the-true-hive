@@ -95,10 +95,13 @@ if (product?.category === "soap") {
     </nav>
     {product ? (
       <div class="detail-layout" data-product-detail>
-        <ProductGallery
-          product={product}
-          preferredVariantKey={preferredVariantKey}
-        />
+        <div class="detail-media">
+          <ProductGallery
+            product={product}
+            preferredVariantKey={preferredVariantKey}
+          />
+          <ProductProfile product={product} showScentNotes />
+        </div>
         <section class="detail-copy" aria-labelledby="product-title">
           <div class="detail-overline">
             <p class="eyebrow">The True Hive collection</p>
@@ -129,7 +132,6 @@ if (product?.category === "soap") {
             <ProductPrices product={product} compact showStock={false} />
           )}
           <p class="detail-summary">{sensory?.story ?? product.summary}</p>
-          <ProductProfile product={product} showScentNotes />
           <AddToCart
             product={product}
             preferredVariantKey={preferredVariantKey}
@@ -214,8 +216,14 @@ if (product?.category === "soap") {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 1.5rem;
   }
+  .detail-media,
   .detail-copy {
     min-width: 0;
+  }
+  .detail-media {
+    display: grid;
+    align-content: start;
+    gap: 0.45rem;
   }
   .detail-overline {
     display: flex;

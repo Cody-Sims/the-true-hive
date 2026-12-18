@@ -1,0 +1,21 @@
+scripts:
+  buildCommand: npm run build:apphosting
+  runCommand: npm run start:apphosting
+
+runConfig:
+  cpu: 1
+  memoryMiB: 512
+  concurrency: 20
+  minInstances: 0
+  maxInstances: 2
+
+env:
+  - variable: NODE_ENV
+    value: production
+    availability: [RUNTIME]
+  - variable: HOST
+    value: 0.0.0.0
+    availability: [RUNTIME]
+  - variable: CHECKOUT_RECONCILE_INTERVAL_SECONDS
+    value: "0"
+    availability: [RUNTIME]

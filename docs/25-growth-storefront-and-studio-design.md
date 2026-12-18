@@ -142,9 +142,13 @@ Upgrades `src/pages/cart.astro` cleanly without clutter:
 
 ---
 
-## 5. Private Studio Integration (Preserving the 8-Link `InventoryNavbar`)
+## 5. Private Studio Integration
 
-`InventoryNavbar.astro` currently holds 8 top-level links (`Products | Supplies | Orders | Pickups | Locations | History | Store settings | Team board`) calibrated to fit cleanly above `1180px` without wrapping or horizontal overflow. **We add ZERO new top-level links**, attaching all new operator tools cleanly via the existing `.inventory-stock-filters` sub-tab pattern established in `docs/23-two-tier-inventory-plan.md`:
+The original design used eight top-level links. `InventoryNavbar.astro` now groups
+pickup appointments under Orders and location setup under Store settings, leaving
+six top-level links (`Products | Supplies | Orders | History | Store settings |
+Team board`). Operator workspaces use the `.inventory-stock-filters` sub-tab
+pattern established in `docs/23-two-tier-inventory-plan.md`:
 
 | Existing Top Nav | New / Extended Sub-Tabs & Routes | Operator Capabilities |
 |---|---|---|

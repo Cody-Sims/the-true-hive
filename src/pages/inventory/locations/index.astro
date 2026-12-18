@@ -1,6 +1,7 @@
 ---
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import LocationWorkspace from "../../../components/admin/LocationWorkspace.astro";
+import StoreWorkspaceNav from "../../../components/admin/StoreWorkspaceNav.astro";
 import { listAdminLocations } from "../../../server/admin/catalog.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
 import type { AdminLocation } from "../../../domain/admin.ts";
@@ -14,13 +15,14 @@ try {
 }
 ---
 
-<AdminLayout title="Locations">
+<AdminLayout title="Locations & pickup">
   <a href="#new-location" slot="page-actions">
     Add location
   </a>
   <a href="/inventory/pickups" slot="page-actions">
     Pickup appointments
   </a>
+  <StoreWorkspaceNav current="locations" />
   <LocationWorkspace
     locations={locations}
     selectedKey={Astro.url.searchParams.get("stock") ?? ""}

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { defineMiddleware } from "astro:middleware";
 import { readAdminConfig } from "./server/admin/config.ts";
+import { normalizeAppHostingRequestHost } from "./server/apphosting.ts";
 import { getAdminBoundary } from "./server/auth/runtime.ts";
 import { isAdminPath, isInventoryRequest } from "./server/auth/http.ts";
 import { isStudioPath } from "../scripts/private-studio.mjs";
@@ -14,6 +15,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   let response: Response;
   try {
     const config = readAdminConfig();
+    normalizeAppHostingRequestHost(context.request, config.origin);
     inventory = isInventoryRequest(context.request, config);
     if (inventory) firebaseProject = config.projectId;
     // Missing fallback URLs contain no private resource; retain the public 404.

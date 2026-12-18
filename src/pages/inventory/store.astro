@@ -1,6 +1,7 @@
 ---
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import StoreSettingsForm from "../../components/admin/StoreSettingsForm.astro";
+import StoreWorkspaceNav from "../../components/admin/StoreWorkspaceNav.astro";
 import PromotionsPanel from "../../components/admin/PromotionsPanel.astro";
 import ReadState from "../../components/admin/ReadState.astro";
 import PickupLocation from "../../components/PickupLocation.astro";
@@ -44,12 +45,7 @@ if (settings) {
     <a href="/inventory/pickups">Appointment desk</a>
   </Fragment>
   <div class="inventory-pages" data-checkout-mode={checkoutMode}>
-    <nav class="inventory-stock-filters" aria-label="Store workspaces">
-      <a href="/inventory/store" aria-current="page">
-        Checkout &amp; promos
-      </a>
-      <a href="/inventory/growth/cards">Printable QR cards</a>
-    </nav>
+    <StoreWorkspaceNav current="checkout" />
     <p class="admin-page-intro">
       One deliberate switch for new checkouts. Existing orders and their stock
       commitments remain separate.

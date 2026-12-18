@@ -9,6 +9,7 @@ import {
 } from "../domain/catalog.ts";
 import type { SiteConfig } from "./config.ts";
 import { showcaseProducts } from "../content/showcase.ts";
+import { uatSoaps } from "../content/uat-soaps.ts";
 import { DatabaseConfigurationError } from "./db/connection.mjs";
 import { getPool } from "./db/pool.ts";
 import { readStoreSettings, storeSettingsQuery } from "./storefront.ts";
@@ -165,6 +166,12 @@ function database(config: SiteConfig, pool?: Pool) {
   return pool ?? getPool(config);
 }
 
+function getShowcaseProducts(config: SiteConfig): readonly Product[] {
+  return config.uatShowcase
+    ? [...uatSoaps, ...showcaseProducts]
+    : showcaseProducts;
+}
+
 export async function getCatalog(
   config: SiteConfig,
   pool?: Pool,
@@ -172,7 +179,7 @@ export async function getCatalog(
   if (config.catalogSource === "showcase") {
     return {
       source: "showcase",
-      products: structuredClone([...showcaseProducts]),
+      products: structuredClone([...getShowcaseProducts(config)]),
     };
   }
   try {
@@ -199,7 +206,8 @@ export async function getProduct(
 ): Promise<Product | null> {
   if (config.catalogSource === "showcase") {
     return structuredClone(
-      showcaseProducts.find((product) => product.slug === slug) ?? null,
+      getShowcaseProducts(config).find((product) => product.slug === slug) ??
+        null,
     );
   }
   try {
@@ -227,11 +235,15 @@ export async function getAvailability(
   pool?: Pool,
 ): Promise<Availability | null> {
   if (config.catalogSource === "showcase") {
-    const product = showcaseProducts.find((entry) =>
+    const product = getShowcaseProducts(config).find((entry) =>
       entry.variants.some((entryVariant) => entryVariant.key === variant),
     );
     return product
-      ? { variantKey: variant, locationKey: location, state: "concept" }
+      ? {
+          variantKey: variant,
+          locationKey: location,
+          state: product.kind === "concept" ? "concept" : "unverified",
+        }
       : null;
   }
   try {

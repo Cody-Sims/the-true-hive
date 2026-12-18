@@ -29,6 +29,7 @@ const {
   themeVariant,
 } = Astro.props;
 const config = readConfig();
+const uat = process.env["HIVE_HOSTING_ENV"] === "uat";
 const activeThemeVariant = resolveSiteThemeId(
   themeVariant ?? process.env["SITE_THEME_VARIANT"],
 );
@@ -130,13 +131,27 @@ const schema = JSON.stringify({
     <a class="skip-link" href="#main">
       Skip to content
     </a>
-    {shoppingPage && testCheckout && (
-      <aside class="opening-note" aria-label="Shopping information">
+    {uat ? (
+      <aside class="opening-note" aria-label="Preview information">
         <div class="wrap">
-          <span>Stripe test checkout</span>
-          <span>Test store — no real payments or pickups.</span>
+          <span>{config.uatShowcase ? "UAT showcase" : "UAT test store"}</span>
+          <span>
+            {config.uatShowcase
+              ? "Demo scents and formats. No live stock or checkout."
+              : "Demo inventory. No real payments or pickups."}
+          </span>
         </div>
       </aside>
+    ) : (
+      shoppingPage &&
+      testCheckout && (
+        <aside class="opening-note" aria-label="Shopping information">
+          <div class="wrap">
+            <span>Stripe test checkout</span>
+            <span>Test store — no real payments or pickups.</span>
+          </div>
+        </aside>
+      )
     )}
     <aside class="fulfillment-bar" aria-label="Local fulfillment">
       <div class="wrap">

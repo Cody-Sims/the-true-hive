@@ -85,6 +85,37 @@ function variant(
   };
 }
 
+test("the database-backed catalog labels synthetic stock only in UAT", async (t) => {
+  const tier = process.env.HIVE_HOSTING_ENV;
+  const source = process.env.CATALOG_SOURCE;
+  t.after(() => {
+    if (tier === undefined) delete process.env.HIVE_HOSTING_ENV;
+    else process.env.HIVE_HOSTING_ENV = tier;
+    if (source === undefined) delete process.env.CATALOG_SOURCE;
+    else process.env.CATALOG_SOURCE = source;
+  });
+  process.env.CATALOG_SOURCE = "database";
+  const catalog: Catalog = {
+    source: "database",
+    products: [product("first-soap", [variant("first-bar", "available")])],
+  };
+  process.env.HIVE_HOSTING_ENV = "uat";
+  const uat = await renderCatalogPage(
+    "src/pages/goods/index.astro",
+    "https://uat.thetruehive.com/goods",
+    catalog,
+  );
+  assert.match(uat.html, /Demo inventory\. No real payments or pickups\./);
+
+  process.env.HIVE_HOSTING_ENV = "production";
+  const production = await renderCatalogPage(
+    "src/pages/goods/index.astro",
+    "https://thetruehive.com/goods",
+    catalog,
+  );
+  assert.doesNotMatch(production.html, /Demo inventory/);
+});
+
 test("the live shelf leads with stocked products while preserving source order and identities", () => {
   const first = product("first-soap", [variant("first-bar", "available")]);
   const sold = product("seasonal", [variant("seasonal-bar", "out_of_stock")]);
@@ -217,6 +248,22 @@ test("product details show the exact selected Golden sensory guides while shelf 
     });
     assert.doesNotMatch(editor, /role="meter"|data-product-profile/);
   }
+});
+
+test("the product page keeps the sensory guide under the gallery and out of the purchasing column", async () => {
+  const soap = product("the-true-soap", [variant("true-bar", "available")]);
+  const { status, html } = await renderCatalogPage(
+    "src/pages/goods/[slug].astro",
+    "http://127.0.0.1/goods/the-true-soap",
+    { source: "database", products: [soap] },
+  );
+  assert.equal(status, 200);
+  assert.ok(
+    /<figure\b[^>]*data-product-gallery[\s\S]*?<\/figure>[\s\S]*?data-product-profile[\s\S]*?<section\b[^>]*aria-labelledby="product-title"/.test(
+      html,
+    ),
+    "The gallery and sensory guide should precede the purchase section in that order.",
+  );
 });
 
 test("sensory guide scores are not invented for unrelated products or concepts", async () => {

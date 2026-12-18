@@ -95,7 +95,17 @@ async function moduleUrl(
       );
     if (file.pathname.endsWith("/server/admin/catalog.ts"))
       return inline(
-        `export async function listAdminHistory(){${result(fixture.movements ?? [movement])}}`,
+        `export async function listAdminHistory(){${result(fixture.movements ?? [movement])}}
+         export async function listAdminLocations(){${result([
+           {
+             key: "fixture-stock",
+             name: "Synthetic stock room",
+             publicLabel: null,
+             active: true,
+             pickupEnabled: false,
+             revision: 1,
+           },
+         ])}}`,
       );
     if (file.pathname.endsWith("/server/admin/store.ts"))
       return inline(
@@ -392,7 +402,11 @@ test("orders pages expose accessible reconcile controls and navbar alert badge w
     /<nav[^>]*id="inventory-navigation"[^>]*>([\s\S]*?)<\/nav>/,
   );
   assert.ok(navMatch);
-  assert.equal((navMatch[1]!.match(/<a\b/g) ?? []).length, 8);
+  assert.equal((navMatch[1]!.match(/<a\b/g) ?? []).length, 6);
+  assert.match(
+    ordersHtml,
+    /<nav[^>]*aria-label="Order workspaces"[^>]*>[\s\S]*?<a href="\/inventory\/pickups">\s*Pickup appointments\s*<\/a>/,
+  );
 
   const unavailableOrders = await render(
     "pages/inventory/orders/index",
@@ -458,6 +472,52 @@ test("store controls expose saved state separately and route hours setup to Loca
   assert.match(html, /href="\/inventory\/locations"/);
   assert.match(html, /href="\/inventory\/pickups"/);
   assert.doesNotMatch(html, /data-admin-form="pickup"/);
+});
+
+test("Store workspaces expose one shared set of tabs and preserve location detail links", async () => {
+  const views = [
+    ["store", "/inventory/store", "Checkout &amp; promos"],
+    ["locations/index", "/inventory/locations", "Locations &amp; pickup"],
+    [
+      "locations/[key]",
+      "/inventory/locations/fixture-stock",
+      "Locations &amp; pickup",
+    ],
+    ["growth/cards", "/inventory/growth/cards", "Printable QR cards"],
+  ] as const;
+  for (const [page, url, current] of views) {
+    const response = await render(
+      `pages/inventory/${page}`,
+      {},
+      {},
+      url,
+      true,
+      { key: "fixture-stock" },
+    );
+    assert.equal(response.status, 200, url);
+    const html = await response.text();
+    const nav = html.match(
+      /<nav[^>]*aria-label="Store workspaces"[^>]*>([\s\S]*?)<\/nav>/,
+    )?.[0];
+    assert.ok(nav, url);
+    assert.match(nav, /href="\/inventory\/store"/);
+    assert.match(nav, /href="\/inventory\/locations"/);
+    assert.match(nav, /href="\/inventory\/growth\/cards"/);
+    assert.deepEqual(
+      Array.from(
+        nav.matchAll(/aria-current="page"[^>]*>\s*([^<]+?)\s*<\/a>/g),
+        (match) => match[1],
+      ),
+      [current],
+      url,
+    );
+    if (page === "locations/index") {
+      assert.match(html, /href="\/inventory\/locations\/fixture-stock"/);
+      assert.match(html, /Inventory storage/);
+      assert.match(html, /Pickup details &amp; hours/);
+    }
+    if (page === "growth/cards") assert.match(nav, /data-card-page-controls/);
+  }
 });
 
 test("the shared board groups its filters and keeps saved task details and empty state", async () => {

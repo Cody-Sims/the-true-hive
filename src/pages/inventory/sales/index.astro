@@ -1,5 +1,6 @@
 ---
 import AdminLayout from "../../../layouts/AdminLayout.astro";
+import OrderWorkspaceNav from "../../../components/admin/OrderWorkspaceNav.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
 import MakerPanel from "../../../components/admin/MakerPanel.astro";
 import {
@@ -34,14 +35,7 @@ try {
     </a>
   </Fragment>
   <div class="inventory-pages">
-    <nav class="inventory-stock-filters" aria-label="Sales channels">
-      <a href="/inventory/orders">Online orders</a>
-      <a href="/inventory/sales" aria-current="page">
-        Stand sales
-      </a>
-      <a href="/inventory/sales/samples">Samples &amp; testers</a>
-      <a href="/inventory/growth">Growth &amp; loyalty</a>
-    </nav>
+    <OrderWorkspaceNav current="stand" />
     {state ? (
       <div class="sales-maker-host">
         <MakerPanel
