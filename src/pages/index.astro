@@ -80,17 +80,19 @@ const hasReferences = selection.hero.some(
           class="button button-primary"
           href={fromPrice ? "/goods?view=in-stock" : "/goods"}
         >
-          {fromPrice
-            ? `Shop In-Stock Soaps - From ${fromPrice}`
-            : "Shop the collection"}{" "}
+          <span>
+            {fromPrice
+              ? `Shop In-Stock Soaps - From ${fromPrice}`
+              : "Shop the collection"}
+          </span>
           <span aria-hidden="true">&rarr;</span>
         </a>
         <a class="button home-compare" href="#goods">
-          Compare the Bars <span aria-hidden="true">&darr;</span>
+          <span>Compare the Bars</span> <span aria-hidden="true">&darr;</span>
         </a>
       </div>
       <div class="home-promises">
-        <span>Every Ingredient Explained</span>
+        <span>Ingredients</span>
         <span>Free Local Pickup</span>
         <span>Bars &amp; Gift Molds</span>
       </div>
@@ -471,6 +473,22 @@ const hasReferences = selection.hero.some(
     }
   }
   @media (max-width: 42rem) {
+    .home-actions,
+    .home-promises {
+      column-gap: 0.375rem;
+    }
+    .home-actions .button {
+      max-inline-size: 100%;
+      gap: 0.375rem;
+      padding-inline: 0.625rem;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+    .home-promises span {
+      max-inline-size: 100%;
+      padding-inline: 0.45rem;
+      overflow-wrap: anywhere;
+    }
     .home-scene-art {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }

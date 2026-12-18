@@ -41,6 +41,60 @@ async function contrast(
   );
 }
 
+test("homepage actions and tags share rows when they fit and reflow with larger text", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const actions = page.locator(".home-actions a");
+  const tags = page.locator(".home-promises > span");
+  await expect(actions).toHaveCount(2);
+  await expect(tags).toHaveCount(3);
+
+  const rowCount = (items: typeof actions) =>
+    items.evaluateAll(
+      (elements) =>
+        new Set(elements.map((element) => element.getBoundingClientRect().top))
+          .size,
+    );
+  expect(await rowCount(actions)).toBe(1);
+  expect(await rowCount(tags)).toBe(1);
+  for (const action of await actions.all()) {
+    expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(0);
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  expect(await rowCount(actions)).toBe(2);
+  expect(await rowCount(tags)).toBeGreaterThan(1);
+  for (const items of [actions, tags]) {
+    expect(
+      await items.evaluateAll((elements) =>
+        elements.every((element) => {
+          const item = element.getBoundingClientRect();
+          const row = element.parentElement!.getBoundingClientRect();
+          return (
+            item.left >= row.left &&
+            item.right <= row.right &&
+            element.scrollWidth <= element.clientWidth
+          );
+        }),
+      ),
+    ).toBe(true);
+  }
+});
+
 test("dark search placeholders and inquiry validation remain readable", async ({
   page,
 }) => {
