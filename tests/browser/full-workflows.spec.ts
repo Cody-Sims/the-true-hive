@@ -30,6 +30,22 @@ async function assertCleanPage(page: Page, label: string) {
   expect(severe, `${label} critical/serious axe violations`).toEqual([]);
 }
 
+test("the stocked homepage keeps both shopping actions on one mobile row", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const actions = page.locator(".home-actions");
+  const shop = actions.getByRole("link", { name: /from \$\d/i });
+  const compare = actions.getByRole("link", { name: "Compare the Bars" });
+  await expect(shop).toHaveAttribute("href", "/goods?view=in-stock");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const first = (await shop.boundingBox())!;
+  const second = (await compare.boundingBox())!;
+  expect(second.y).toBe(first.y);
+  expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
+});
+
 test.describe
   .serial("Full End-to-End True Hive Production Workflows (Real PostgreSQL + Signed Stripe Webhooks)", () => {
   test("1. Live storefront catalog, icon-only OS-default theme toggle, and responsive product shelf on / and /goods", async ({

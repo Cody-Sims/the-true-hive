@@ -81,9 +81,7 @@ const hasReferences = selection.hero.some(
           href={fromPrice ? "/goods?view=in-stock" : "/goods"}
         >
           <span>
-            {fromPrice
-              ? `Shop In-Stock Soaps - From ${fromPrice}`
-              : "Shop the collection"}
+            {fromPrice ? `Soaps from ${fromPrice}` : "Shop the collection"}
           </span>
           <span aria-hidden="true">&rarr;</span>
         </a>
