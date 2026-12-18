@@ -1,7 +1,7 @@
 .inventory-pages {
   min-width: 0;
-  --inventory-page-line: #d9dece;
-  --inventory-page-muted: #596851;
+  --inventory-page-line: var(--inventory-card-line, #d9dece);
+  --inventory-page-muted: var(--muted, #596851);
 }
 
 .inventory-pages > .admin-page-intro {
@@ -10,10 +10,10 @@
 
 .inventory-pages .inventory-page-card {
   min-width: 0;
-  padding: clamp(1.1rem, 2.5vw, 1.75rem);
+  padding: var(--inventory-card-inset, clamp(1.1rem, 2.5vw, 1.75rem));
   border: 1px solid var(--inventory-page-line);
-  border-radius: var(--radius-card, 0.95rem);
-  background: #fffefb;
+  border-radius: var(--inventory-card-radius, var(--radius-card, 0.95rem));
+  background: var(--inventory-card-surface, #fffefb);
   box-shadow: var(--shadow-card, 0 8px 24px rgb(35 59 48 / 6%));
 }
 
@@ -22,8 +22,8 @@
   flex-wrap: wrap;
   align-items: start;
   justify-content: space-between;
-  gap: 0.8rem 1.5rem;
-  margin-bottom: 1rem;
+  gap: var(--inventory-inline-gap, 0.8rem) 1.5rem;
+  margin-bottom: var(--inventory-flow-gap, 1rem);
 }
 
 .inventory-pages .inventory-card-heading > div {
@@ -44,15 +44,19 @@
   letter-spacing: -0.025em;
 }
 
+.inventory-themed .inventory-pages .inventory-card-heading h2 {
+  font: 700 var(--inventory-section-size) / 1.2 var(--inventory-font);
+}
+
 .inventory-pages :is(.inventory-result-count, .inventory-state) {
   display: inline-block;
   max-width: 100%;
   margin: 0;
   padding: 0.4rem 0.65rem;
-  border: 1px solid #e6dec6;
+  border: 1px solid var(--inventory-status-line, #e6dec6);
   border-radius: 0.5rem;
-  background: #f7f2e4;
-  color: #4e573d;
+  background: var(--inventory-status-surface, #f7f2e4);
+  color: var(--inventory-status-ink, #4e573d);
   font-size: 0.78rem;
   font-weight: 650;
   overflow-wrap: anywhere;

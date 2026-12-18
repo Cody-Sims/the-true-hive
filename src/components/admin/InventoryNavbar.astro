@@ -175,7 +175,7 @@ const active = (href: string) => {
     border-bottom: 1px solid #d3d9c6;
   }
   .admin-navbar-inner {
-    width: min(100% - 2rem, 88rem);
+    width: var(--inventory-shell-width, min(100% - 2rem, 88rem));
     margin-inline: auto;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -336,7 +336,7 @@ const active = (href: string) => {
     font-size: 0.8rem;
   }
   .admin-navbar-status {
-    width: min(100% - 2rem, 88rem);
+    width: var(--inventory-shell-width, min(100% - 2rem, 88rem));
     margin: 0 auto;
     padding-block: 0.5rem;
     font-size: 0.8rem;
@@ -377,6 +377,21 @@ const active = (href: string) => {
     }
   }
   @media (max-width: 480px) {
+    :global(.inventory-themed) .admin-navbar-inner {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    :global(.inventory-themed) .admin-brand {
+      flex: 1 1 7rem;
+      overflow-wrap: anywhere;
+    }
+    :global(.inventory-themed) .admin-navbar-links {
+      flex-basis: 100%;
+      order: 1;
+    }
+    :global(.inventory-themed) .admin-account {
+      margin-inline-start: auto;
+    }
     .admin-account-label {
       display: none;
     }

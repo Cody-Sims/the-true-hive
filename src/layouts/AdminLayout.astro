@@ -1,5 +1,6 @@
 ---
 import "../styles/admin.css";
+import "../styles/inventory-theme.css";
 import InventoryNavbar from "../components/admin/InventoryNavbar.astro";
 import AdminPageHeader from "../components/admin/AdminPageHeader.astro";
 import { getAdminPool } from "../server/admin/pool.ts";
@@ -31,6 +32,7 @@ if (suppliedOrderAlertCount === undefined && !publicShell && admin) {
 Astro.response.headers.set("Cache-Control", "no-store");
 Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
 const path = Astro.url.pathname;
+const themed = !publicShell && path.startsWith("/inventory/");
 ---
 
 <!doctype html>
@@ -42,7 +44,12 @@ const path = Astro.url.pathname;
     <meta name="csrf-token" content={Astro.locals.csrfToken} />
     <title>{title} | True Hive inventory</title>
   </head>
-  <body class:list={["admin-app", { "admin-inventory": compact }]}>
+  <body
+    class:list={[
+      "admin-app",
+      { "admin-inventory": compact, "inventory-themed": themed },
+    ]}
+  >
     <a class="admin-skip" href="#main">
       Skip to inventory
     </a>

@@ -214,7 +214,7 @@ button:disabled {
   outline-offset: 3px;
 }
 .admin-wrap {
-  width: min(100% - 2rem, 78rem);
+  width: var(--inventory-shell-width, min(100% - 2rem, 78rem));
   margin-inline: auto;
 }
 .admin-actions,
@@ -254,11 +254,11 @@ button:disabled {
 }
 .admin-panel,
 .admin-notice {
-  padding: clamp(1.1rem, 2.5vw, 1.5rem);
-  margin-block: 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--surface);
+  padding: var(--inventory-card-inset, clamp(1.1rem, 2.5vw, 1.5rem));
+  margin-block: var(--inventory-flow-gap, 1rem);
+  border: 1px solid var(--inventory-card-line, var(--line));
+  border-radius: var(--inventory-card-radius, var(--radius-card));
+  background: var(--inventory-card-surface, var(--surface));
 }
 .admin-panel {
   box-shadow: var(--shadow-card);
@@ -1059,7 +1059,7 @@ html:has(.workbench-preview-dialog[open]) {
   }
 }
 .admin-inventory .admin-wrap {
-  width: min(100% - 2rem, 88rem);
+  width: var(--inventory-shell-width, min(100% - 2rem, 88rem));
 }
 .inventory-workspace {
   --inventory-muted: #596a52;

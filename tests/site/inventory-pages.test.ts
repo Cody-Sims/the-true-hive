@@ -570,7 +570,7 @@ async function open(page: Page, html: string, handler?: Handler) {
   page.setDefaultTimeout(5000);
   const css = (
     await Promise.all(
-      ["admin.css", "inventory-pages.css"].map((file) =>
+      ["admin.css", "inventory-pages.css", "inventory-theme.css"].map((file) =>
         readFile(new URL(`src/styles/${file}`, root), "utf8"),
       ),
     )
@@ -578,6 +578,12 @@ async function open(page: Page, html: string, handler?: Handler) {
   await page.route(`${origin}/**`, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
+    if (path === "/fonts/atkinson-hyperlegible-next-latin.woff2") {
+      return route.fulfill({
+        contentType: "font/woff2",
+        body: await readFile(new URL(`public${path}`, root)),
+      });
+    }
     if (path.endsWith(".ts")) {
       return route.fulfill({
         contentType: "text/javascript",
@@ -616,6 +622,78 @@ async function open(page: Page, html: string, handler?: Handler) {
     () => (window as Window & { fixtureReady?: boolean }).fixtureReady,
   );
 }
+
+domTest(
+  "Inventory destinations share one readable page heading and aligned gutters",
+  { timeout: 20000 },
+  async () => {
+    const page = await browser.newPage();
+    try {
+      for (const [width, scale] of [
+        [320, "100%"],
+        [1440, "100%"],
+        [320, "200%"],
+      ] as const) {
+        await page.setViewportSize({ width, height: 900 });
+        let gutter: number | undefined;
+        for (const [slug, title] of [
+          ["products", "Products"],
+          ["supplies", "Supplies"],
+          ["orders", "Orders"],
+          ["pickups", "Pickups"],
+          ["locations", "Locations"],
+          ["history", "History"],
+          ["store", "Store settings"],
+        ] as const) {
+          const route = `/inventory/${slug}`;
+          const html = await (
+            await render(
+              "layouts/AdminLayout",
+              { title, compact: slug === "products" || slug === "supplies" },
+              {},
+              route,
+            )
+          ).text();
+          await page.unrouteAll();
+          await open(page, html);
+          await page.evaluate((size) => {
+            document.documentElement.style.fontSize = size;
+          }, scale);
+          const heading = page.getByRole("heading", {
+            level: 1,
+            name: title,
+            exact: true,
+          });
+          const layout = await heading.evaluate((element) => ({
+            left: element.getBoundingClientRect().left,
+            font: getComputedStyle(element).fontFamily,
+            body: getComputedStyle(document.body).fontFamily,
+            overflow:
+              document.documentElement.scrollWidth >
+              document.documentElement.clientWidth,
+          }));
+          gutter ??= layout.left;
+          assert.equal(layout.left, gutter, `${route} has a different gutter`);
+          assert.match(layout.font, /^"Atkinson Hyperlegible Next",/);
+          assert.equal(layout.font, layout.body, `${route} uses two typefaces`);
+          assert.equal(
+            layout.overflow,
+            false,
+            `${route} overflows at ${width} with ${scale} text`,
+          );
+        }
+      }
+      const loaded = await page.evaluate(async () =>
+        (
+          await document.fonts.load('700 18px "Atkinson Hyperlegible Next"')
+        ).some((font) => font.status === "loaded"),
+      );
+      assert.equal(loaded, true, "the self-hosted face did not load");
+    } finally {
+      await page.close();
+    }
+  },
+);
 
 domTest(
   "native records reflow without horizontal or nested form scrolling at mobile and desktop widths",
