@@ -116,8 +116,8 @@ An explicitly approved worktree preview is not a production promotion.
 ### GitHub branch automation
 
 The UAT backend currently uses manual source deployments. Do not bind it to a
-baseline-only `develop` branch: the next automatic build would use that branch,
-not the candidate already live in UAT.
+branch until the reviewed UAT candidate is on that branch and a linked build
+can reproduce the working UAT configuration.
 
 1. Prepare a reviewed, deployable `develop` commit containing the App Hosting
    build/start configuration. Put UAT-only values and Secret Manager references
@@ -131,8 +131,10 @@ not the candidate already live in UAT.
    off while verifying one manual rollout from the exact `develop` commit.
 3. After the linked build and UAT checks pass, enable
    [automatic rollouts](https://firebase.google.com/docs/app-hosting/rollouts#change-rollout-settings).
-   App Hosting then builds pushes to `develop` directly, without a separate
-   GitHub Actions deploy job. Firebase build and usage charges still apply.
+   First require reviewed changes and passing checks before updates to
+   `develop`: App Hosting then builds pushes to the branch directly rather than
+   waiting for a separate GitHub Actions deploy job. Firebase build and usage
+   charges still apply. Do not also run manual deploys for the same revision.
 4. While production is on Render, keep `main` and `autoDeployTrigger: checksPass`
    as declared in `render.yaml`. [Render deploys after CI passes](https://render.com/docs/deploys#automatic-deploys).
    Local checks do not publish required GitHub statuses. If the required checks
@@ -140,6 +142,71 @@ not the candidate already live in UAT.
    or switch Render to deploy on any commit. After a separate production
    migration, a production App Hosting backend can track `main` with its own
    environment and secrets.
+
+### Manual UAT release from `develop`
+
+Use this path while the existing UAT backend has no linked GitHub repository.
+`apphosting:rollouts:create --git-commit` requires a linked repository and
+cannot release an unlinked source backend.
+
+1. Coordinate one release operator and check that no build or rollout is
+   already in progress. Fetch `origin/develop`. Record the reviewed full commit
+   SHA, verify that it is the current remote tip, and check its formatter, type
+   checks, relevant browser tests, and `npm run build:apphosting` with the UAT
+   build configuration. Do not deploy from a dirty checkout or roll out merely
+   to test whether a candidate builds.
+2. From the repository, create a clean release directory and archive the
+   reviewed commit, not the working directory. Record the archive checksum.
+
+   ```sh
+   release_sha="$(git rev-parse --verify 'origin/develop^{commit}')"
+   release_dir="$(mktemp -d)"
+   git archive --format=tar --output="$release_dir/source.tar" "$release_sha"
+   shasum -a 256 "$release_dir/source.tar"
+   mkdir "$release_dir/source"
+   tar -xf "$release_dir/source.tar" -C "$release_dir/source"
+   ```
+
+3. Use the existing, verified UAT configuration for that upload. When no
+   backend environment is selected, merge the approved UAT settings into the
+   extracted `apphosting.yaml` **only in the release directory**. The baseline
+   manifest does not supply `HIVE_HOSTING_ENV` or the canonical UAT `SITE_URL`,
+   which must both be available at build and runtime. Keep indexing off,
+   checkout disabled, and the UAT-only upstream hostname, Firebase project,
+   and database bindings from the last successful UAT release. Preserve
+   existing Secret Manager **references** and their availability; never
+   retrieve secret values, add `.env` files, or copy production settings into
+   the upload. If the known-good configuration or its isolation cannot be
+   verified, stop rather than guessing values or creating new credentials.
+4. Save this CLI-only config as `firebase.uat-deploy.json` in the extracted
+   `source` directory. Check that the release contains only archived source
+   plus the reviewed App Hosting configuration overlay, then deploy only the
+   existing UAT backend:
+
+   ```json
+   {
+     "apphosting": {
+       "backendId": "the-true-hive-uat",
+       "rootDir": ".",
+       "ignore": [".git", "node_modules", "firebase.uat-deploy.json"]
+     }
+   }
+   ```
+
+   ```sh
+   cd "$release_dir/source"
+   firebase deploy --project the-true-hive-uat \
+     --only apphosting:the-true-hive-uat \
+     --config firebase.uat-deploy.json --message "develop $release_sha" \
+     --non-interactive
+   ```
+
+5. Record the build and rollout IDs against the commit and archive checksum.
+   Confirm that the successful build serves traffic at `uat.thetruehive.com`,
+   then run the UAT checks under [Rollout and cutover checks](#rollout-and-cutover-checks).
+   On failure, inspect the build or rollout and verify which build is still
+   serving before retrying. Do not change production or repeat an upload whose
+   rollout status is unknown.
 
 ### Rollout and cutover checks
 
