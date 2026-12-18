@@ -22,13 +22,13 @@ const endpoint = location
     type="hidden"
     value={location?.revision ?? ""}
   />
-  <fieldset data-intent-fields>
+  <fieldset data-intent-fields class="location-fieldset">
     <legend>
       {location
         ? `Edit location · revision ${location.revision}`
         : "Establish inventory storage"}
     </legend>
-    <div class="admin-grid">
+    <div class="admin-grid location-identity-grid">
       <label>
         Stable location key{" "}
         <input
@@ -38,6 +38,7 @@ const endpoint = location
           value={location?.key ?? ""}
           pattern="[a-z0-9][a-z0-9-]{0,79}"
           maxlength="80"
+          placeholder={location ? undefined : "e.g. main-studio-storage"}
         />
       </label>
       <label>
@@ -47,16 +48,20 @@ const endpoint = location
           required
           maxlength="160"
           value={location?.name ?? ""}
+          placeholder={location ? undefined : "e.g. Main studio storage"}
         />
       </label>
-      <label>
+      <label class="location-public-label">
         Public label (optional, no private address){" "}
         <input
           name="publicLabel"
           maxlength="160"
           value={location?.publicLabel ?? ""}
+          placeholder="e.g. Local pickup area"
         />
       </label>
+    </div>
+    <div class="location-toggles-grid">
       <label class="admin-check">
         <input
           name="active"
@@ -74,15 +79,62 @@ const endpoint = location
         Can fulfill pickup orders
       </label>
     </div>
-    <p class="admin-muted">
+    <p class="admin-muted location-form-note">
       New locations are inactive and non-pickup unless explicitly selected. No
       stock or address is assumed. This record tracks stored goods, not a
       customer meetup address. One inventory location can supply multiple pickup
       points, managed separately.
     </p>
   </fieldset>
-  <button type="submit">
-    {location ? "Save location" : "Create location"}
-  </button>
+  <div class="location-form-actions">
+    <button type="submit">
+      {location ? "Save location" : "Create location"}
+    </button>
+  </div>
   <FormFeedback />
 </form>
+
+<style>
+  .location-record-form > .location-fieldset {
+    padding: clamp(1rem, 2.4vw, 1.4rem);
+    border: 1px solid var(--line, #d9dece);
+    border-radius: var(--radius-fieldset, 0.9rem);
+    background: var(--surface-tint, #fcfdf8);
+    box-shadow: 0 2px 10px rgb(35 59 48 / 4%);
+  }
+  .location-identity-grid {
+    gap: 0.15rem 1rem;
+  }
+  .location-public-label {
+    grid-column: 1 / -1;
+  }
+  .location-toggles-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  .location-toggles-grid .admin-check {
+    margin-bottom: 0;
+  }
+  .location-form-note {
+    margin: 0;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--line, #d9dece);
+    line-height: 1.55;
+  }
+  .location-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  @media (max-width: 650px) {
+    .location-toggles-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .location-form-actions button {
+      width: 100%;
+    }
+  }
+</style>

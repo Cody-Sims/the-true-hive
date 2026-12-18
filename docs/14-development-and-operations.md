@@ -882,3 +882,45 @@ CI's disposable integration role has `CREATEROLE` solely to create/drop isolated
 Only after MFA/access-removal, least-privilege, sandbox and backup/restore rehearsals pass should the operator add **`inventory.thetruehive.com`** to the existing Render service and create its specific DNS record using Render's verified instructions. Verify TLS and direct anonymous/non-admin/API denial. Do not repoint root/www, change email, add wildcard DNS or advertise an admin link in the public storefront.
 
 Apply noindex/nofollow and no-store to inventory responses and exclude private routes from public navigation/sitemaps. Allow search crawlers to observe noindex on the non-sensitive login/error shell; robots.txt alone can leave bare URLs indexed. None of these signals replaces authentication or guarantees the hostname is invisible.
+
+## Live payments & growth engine rollout (migrations 012 and 013)
+
+Before deploying migrations `012_order_totals_tax_refunds.sql` and `013_soap_lines_growth_loyalty.sql`, take a fresh private Neon backup, verify the archive listing, and run `npm run db:migrate` with the direct schema-owner connection (`MIGRATION_DATABASE_URL`). Never edit earlier migrations or run the web service with owner credentials.
+
+### Additional runtime environment variables
+
+| Variable | Default | Purpose & Boundary |
+|---|---|---|
+| `CHECKOUT_MODE` | `disabled` | `disabled`, `stripe-test` (`rk_test_`/`sk_test_` + `cs_test_` + `livemode=false`), or `stripe-live` (`rk_live_`/`sk_live_` + `cs_live_` + `livemode=true`, rejects synthetic `test`/`sandbox` location keys) |
+| `STRIPE_TAX_ENABLED` | `false` | Enables Stripe Automatic Tax (`automatic_tax.enabled=true`) with strict component-wise exclusive & inclusive tax verification; keep `false` until Tennessee registration & canonical `txcd_########` product codes are confirmed (`AP-06`) |
+| `CHECKOUT_RECONCILE_INTERVAL_SECONDS` | `0` | Optional leader-safe periodic reconciliation sweep (`0` disabled, or integer `60`–`3600` seconds) with Neon sleep backoff & full loyalty/referral settlement hooks |
+
+### Least-privilege PostgreSQL grants for migration 013
+
+Run explicitly as the schema owner (`MIGRATION_DATABASE_URL`) — migrations never hardcode SQL role names:
+
+```sql
+-- Private runtime/admin role (ADMIN_DATABASE_URL), verified at startup by checkAdminDatabaseAccess:
+GRANT SELECT, UPDATE ON
+  public.growth_settings
+  TO <admin_writer_role>;
+
+GRANT SELECT, INSERT ON
+  public.sample_distributions,
+  public.sample_feedback,
+  public.loyalty_ledger
+  TO <admin_writer_role>;
+
+GRANT SELECT, INSERT, UPDATE ON
+  public.customer_accounts,
+  public.customer_sessions,
+  public.promotions,
+  public.reward_vouchers,
+  public.referral_attributions
+  TO <admin_writer_role>;
+```
+
+### Rollback guidance
+
+Roll back application code or disable feature toggles (`CHECKOUT_MODE=disabled`, `STRIPE_TAX_ENABLED=false`, `growth_settings.loyalty_enabled=false`, `growth_settings.referrals_enabled=false`) without dropping migration `012`/`013` tables or deleting append-only ledger rows (`sample_distributions`, `sample_feedback`, `loyalty_ledger`, `payment_events`, `inventory_movements`).
+

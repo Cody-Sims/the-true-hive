@@ -1,15 +1,68 @@
 ---
-import type { AdminOrder } from "../../domain/admin.ts";
+import { randomUUID } from "node:crypto";
+import type { AdminOrder, OrderDisputeState } from "../../domain/admin.ts";
 import FormFeedback from "./FormFeedback.astro";
 import { money } from "./presentation.ts";
 import "../../styles/inventory-pages.css";
 interface Props {
   order: AdminOrder;
+  csrfToken?: string;
+  commitmentReleased?: boolean;
 }
-const { order } = Astro.props;
+const { order, csrfToken, commitmentReleased = false } = Astro.props;
+const subtotalMinor = order.subtotalMinor ?? order.totalMinor;
+const discountMinor = order.discountMinor ?? 0;
+const taxMinor = order.taxMinor ?? 0;
+const refundedMinor = order.refundedMinor ?? 0;
+const canReleaseCommitment =
+  order.state === "refunded" && !order.pickedUpAt && !commitmentReleased;
+const releaseOperationId = canReleaseCommitment ? randomUUID() : null;
+
+const disputeMeta: Record<
+  OrderDisputeState,
+  { heading: string; copy: string; urgent: boolean }
+> = {
+  needs_response: {
+    heading: "Dispute requires response",
+    copy: "Stripe dispute status: needs_response. Action required — submit evidence in the Stripe Dashboard before the deadline. Physical inventory is never auto-restocked.",
+    urgent: true,
+  },
+  under_review: {
+    heading: "Dispute under review",
+    copy: "Stripe dispute status: under_review. Evidence has been submitted and is under card-network review. Physical inventory is never auto-restocked.",
+    urgent: false,
+  },
+  won: {
+    heading: "Dispute closed — won",
+    copy: "Stripe dispute status: won. The dispute closed in your favor.",
+    urgent: false,
+  },
+  lost: {
+    heading: "Dispute closed — lost",
+    copy: "Stripe dispute status: lost. Funds were debited by the card network. Review physical fulfillment separately — inventory is never auto-restocked.",
+    urgent: true,
+  },
+};
+const dispute = order.disputeState ? disputeMeta[order.disputeState] : null;
+const fullRefund = refundedMinor >= order.totalMinor && refundedMinor > 0;
 ---
 
 <div class="inventory-pages inventory-order-workspace">
+  {dispute && order.disputeState && (
+    <section
+      class:list={[
+        "admin-notice",
+        "order-dispute-banner",
+        { "order-dispute-banner--urgent": dispute.urgent },
+      ]}
+      data-order-dispute={order.disputeState}
+      role={dispute.urgent ? "alert" : "status"}
+      aria-label="Order dispute notice"
+    >
+      <h2>{dispute.heading}</h2>
+      <p>{dispute.copy}</p>
+    </section>
+  )}
   <section class="inventory-page-card" aria-label="Order record">
     <header class="inventory-card-heading">
       <div>
@@ -33,8 +86,30 @@ const { order } = Astro.props;
         <dd>{order.locationKey}</dd>
       </div>
       <div>
-        <dt>Immutable total</dt>
-        <dd>{money(order.totalMinor)}</dd>
+        <dt>Subtotal</dt>
+        <dd data-order-subtotal>{money(subtotalMinor)}</dd>
+      </div>
+      {discountMinor > 0 && (
+        <div>
+          <dt>Discount</dt>
+          <dd data-order-discount>-{money(discountMinor)}</dd>
+        </div>
+      )}
+      <div>
+        <dt>Tax</dt>
+        <dd data-order-tax>{money(taxMinor)}</dd>
+      </div>
+      {refundedMinor > 0 && (
+        <div>
+          <dt>Refunded</dt>
+          <dd data-order-refunded>-{money(refundedMinor)}</dd>
+        </div>
+      )}
+      <div>
+        <dt>Total</dt>
+        <dd>
+          <strong data-order-total>{money(order.totalMinor)}</strong>
+        </dd>
       </div>
     </dl>
     <dl class="inventory-record-times">
@@ -53,6 +128,15 @@ const { order } = Astro.props;
         <dd>{order.pickedUpAt ?? "Not recorded"}</dd>
       </div>
     </dl>
+    {(refundedMinor > 0 ||
+      order.state === "partially_refunded" ||
+      order.state === "refunded") && (
+      <p class="admin-notice" data-order-refund-status>
+        {fullRefund ? "Full refund" : "Partial refund"} recorded (
+        {money(refundedMinor)} of {money(order.totalMinor)}). Stripe refunds
+        never automatically restock physical inventory.
+      </p>
+    )}
     {order.reconciliationReason && (
       <p class="admin-notice">
         Reconciliation required: {order.reconciliationReason}
@@ -91,46 +175,381 @@ const { order } = Astro.props;
         </tbody>
       </table>
     </section>
-    <section class="inventory-page-card" aria-label="Physical collection">
-      <header class="inventory-card-heading">
-        <div>
-          <p class="admin-eyebrow">Physical collection</p>
-          <h2>Record the handover</h2>
-        </div>
-      </header>
-      {order.state === "paid" ? (
-        <form
-          data-admin-form="pickup"
-          data-endpoint={`/api/admin/orders/${order.id}/pickup`}
-          data-method="POST"
-          data-refresh={`/api/admin/orders/${order.id}`}
-          class="admin-form inventory-pickup-form"
-        >
-          <input name="expectedRevision" type="hidden" value={order.revision} />
-          <fieldset data-intent-fields>
-            <legend>Record physical departure</legend>
-            <label class="admin-check">
-              <input name="confirmedPickup" type="checkbox" required /> I
-              confirm all listed merchandise has physically been picked up.
-            </label>
-            <p>
-              This decreases physical on-hand and paid commitments together,
-              once. It does not refund or automatically restock anything.
-            </p>
-          </fieldset>
-          <button type="submit">Record pickup</button>
-          <FormFeedback />
-        </form>
-      ) : (
-        <p class="admin-notice">
-          Pickup can be recorded only after the server confirms payment. Browser
-          callbacks do not prove payment or release.
+    <div class="order-operations-stack">
+      <section class="inventory-page-card" aria-label="Physical collection">
+        <header class="inventory-card-heading">
+          <div>
+            <p class="admin-eyebrow">Physical collection</p>
+            <h2>Record the handover</h2>
+          </div>
+        </header>
+        {order.state === "paid" ||
+        (order.state === "partially_refunded" && !order.pickedUpAt) ? (
+          <form
+            data-admin-form="pickup"
+            data-endpoint={`/api/admin/orders/${order.id}/pickup`}
+            data-method="POST"
+            data-refresh={`/api/admin/orders/${order.id}`}
+            class="admin-form inventory-pickup-form"
+          >
+            <input
+              name="expectedRevision"
+              type="hidden"
+              value={order.revision}
+            />
+            <fieldset data-intent-fields>
+              <legend>Record physical departure</legend>
+              <div class="order-choice-card">
+                <label class="admin-check">
+                  <input name="confirmedPickup" type="checkbox" required /> I
+                  confirm all listed merchandise has physically been picked up.
+                </label>
+                <p>
+                  This decreases physical on-hand and paid commitments together,
+                  once. It does not refund or automatically restock anything.
+                </p>
+              </div>
+            </fieldset>
+            <div class="order-form-actions">
+              <button type="submit">Record pickup</button>
+            </div>
+            <FormFeedback />
+          </form>
+        ) : (
+          <p class="admin-notice">
+            Pickup can be recorded only after the server confirms payment.
+            Browser callbacks do not prove payment or release.
+          </p>
+        )}
+        <p class="inventory-collection-note">
+          Appointments do not record collection.{" "}
+          <a href="/inventory/pickups">Review pickup scheduling</a>.
         </p>
+      </section>
+      {(canReleaseCommitment ||
+        order.state === "refunded" ||
+        order.state === "partially_refunded" ||
+        order.state === "cancelled" ||
+        commitmentReleased) && (
+        <section
+          class="inventory-page-card"
+          aria-labelledby="order-release-heading"
+        >
+          <header class="inventory-card-heading">
+            <div>
+              <p class="admin-eyebrow">Post-refund stock disposition</p>
+              <h2 id="order-release-heading">
+                Release or write off unpicked stock
+              </h2>
+            </div>
+          </header>
+          {canReleaseCommitment && releaseOperationId ? (
+            <form
+              method="post"
+              data-admin-form="order-release"
+              data-endpoint={`/api/admin/orders/${order.id}/release`}
+              data-method="POST"
+              data-refresh={`/api/admin/orders/${order.id}`}
+              data-csrf-token={csrfToken}
+              class="admin-form inventory-pickup-form"
+            >
+              <input
+                name="expectedRevision"
+                type="hidden"
+                value={order.revision}
+              />
+              <input
+                name="operationId"
+                type="hidden"
+                value={releaseOperationId}
+              />
+              <fieldset data-intent-fields>
+                <legend>Choose audited stock disposition</legend>
+                <div class="order-radio-stack">
+                  <div class="order-radio-card order-radio-card--sellable">
+                    <label class="admin-check">
+                      <input
+                        name="resolution"
+                        type="radio"
+                        value="release_to_sellable"
+                        required
+                      />
+                      Release unpicked bars back to sellable
+                    </label>
+                    <p>
+                      Decreases paid commitments only; physical on-hand stock
+                      stays unchanged because the bars never left the shelf.
+                    </p>
+                  </div>
+                  <div class="order-radio-card order-radio-card--writeoff">
+                    <label class="admin-check">
+                      <input
+                        name="resolution"
+                        type="radio"
+                        value="write_off"
+                        required
+                      />
+                      Write off damaged/unsellable bars
+                    </label>
+                    <p>
+                      Decreases both paid commitments and physical on-hand
+                      stock, recording an append-only negative inventory
+                      movement per line.
+                    </p>
+                  </div>
+                </div>
+                <label class="order-release-reason">
+                  Operator reason (required)
+                  <textarea
+                    name="reason"
+                    required
+                    maxlength="500"
+                    rows="3"
+                    placeholder="Explain why stock is being returned to sellable or written off"
+                  ></textarea>
+                </label>
+              </fieldset>
+              <div class="order-form-actions">
+                <button type="submit">Record stock disposition</button>
+              </div>
+              <FormFeedback />
+            </form>
+          ) : order.pickedUpAt ? (
+            <p class="admin-notice">
+              This refunded order was already physically picked up. Committed
+              stock was fulfilled at handover and cannot be released back to
+              sellable.
+            </p>
+          ) : order.state === "cancelled" || commitmentReleased ? (
+            <p class="admin-notice">
+              Post-refund stock disposition has already been recorded for this
+              order.
+            </p>
+          ) : (
+            <p class="admin-notice">
+              Partially refunded orders retain their committed stock until fully
+              refunded or reconciled manually.
+            </p>
+          )}
+        </section>
       )}
-      <p class="inventory-collection-note">
-        Appointments do not record collection.{" "}
-        <a href="/inventory/pickups">Review pickup scheduling</a>.
-      </p>
-    </section>
+    </div>
   </div>
 </div>
+
+<style is:global>
+  .inventory-order-workspace .inventory-page-card {
+    box-shadow:
+      0 1px 2px rgba(35, 59, 48, 0.05),
+      0 6px 18px rgba(35, 59, 48, 0.04);
+  }
+
+  .inventory-order-workspace .inventory-record-facts {
+    gap: 0.85rem;
+  }
+
+  .inventory-order-workspace .inventory-record-facts > div {
+    min-width: 0;
+    padding: 0.8rem 0.95rem;
+    border: 1px solid #e3e7db;
+    border-radius: 0.75rem;
+    background: #fafbf6;
+  }
+
+  .inventory-order-workspace [data-order-state] {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.16rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid #c5d3b4;
+    background: #eaf0e2;
+    color: var(--forest, #233b30);
+    font-size: 0.86rem;
+  }
+
+  .inventory-order-workspace .order-dispute-banner {
+    margin-block: 0;
+    border-radius: 0.85rem;
+    box-shadow: 0 2px 10px rgba(35, 59, 48, 0.05);
+  }
+
+  .inventory-order-workspace .order-dispute-banner p:last-child {
+    margin-bottom: 0;
+  }
+
+  .inventory-order-workspace .order-dispute-banner--urgent {
+    border-color: #d9a098;
+    border-left: 4px solid #a63226;
+    background: #fdf1ef;
+    color: #5c1912;
+  }
+
+  .inventory-order-workspace .order-operations-stack {
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .inventory-order-workspace .inventory-pickup-form fieldset {
+    margin-top: 0.5rem;
+    padding: 1.15rem;
+    border: 1px solid #e1e6d8;
+    border-radius: 0.85rem;
+    background: #fafbf6;
+  }
+
+  .inventory-order-workspace .inventory-pickup-form legend {
+    padding-inline: 0.4rem;
+    color: var(--muted, #596a52);
+    font-size: 0.75rem;
+    font-weight: 750;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+
+  .inventory-order-workspace .order-choice-card,
+  .inventory-order-workspace .order-radio-card {
+    padding: 0.85rem 0.95rem;
+    border: 1.5px solid var(--inventory-page-line, #d9dece);
+    border-radius: 0.75rem;
+    background: #fffefb;
+    transition:
+      border-color 140ms ease,
+      background-color 140ms ease,
+      box-shadow 140ms ease;
+  }
+
+  .inventory-order-workspace .order-choice-card:hover,
+  .inventory-order-workspace .order-radio-card:hover {
+    border-color: #8fa37d;
+    background: #f5f8ef;
+  }
+
+  .inventory-order-workspace .order-choice-card:has(input:checked),
+  .inventory-order-workspace .order-radio-card--sellable:has(input:checked) {
+    border-color: #5d7e52;
+    background: #edf5ea;
+    box-shadow: 0 2px 8px rgba(35, 59, 48, 0.08);
+  }
+
+  .inventory-order-workspace .order-radio-card--writeoff:has(input:checked) {
+    border-color: #c25c4f;
+    background: #fdf2f0;
+    box-shadow: 0 2px 8px rgba(166, 50, 38, 0.08);
+  }
+
+  .inventory-order-workspace .order-choice-card:has(input:focus-visible),
+  .inventory-order-workspace .order-radio-card:has(input:focus-visible) {
+    outline: 3px solid var(--tomato, #a63226);
+    outline-offset: 2px;
+  }
+
+  .inventory-order-workspace .order-choice-card .admin-check,
+  .inventory-order-workspace .order-radio-card .admin-check {
+    margin-bottom: 0.4rem;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--forest, #233b30);
+    cursor: pointer;
+  }
+
+  .inventory-order-workspace .order-choice-card p,
+  .inventory-order-workspace .order-radio-card p {
+    margin: 0;
+    padding-left: 2.15rem;
+    color: var(--inventory-page-muted, #596851);
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+
+  .inventory-order-workspace .order-radio-stack {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 0.25rem;
+  }
+
+  .inventory-order-workspace .order-release-reason {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin: 1.05rem 0 0;
+    font-size: 0.85rem;
+    font-weight: 650;
+    color: var(--forest, #233b30);
+  }
+
+  .inventory-order-workspace .order-release-reason textarea {
+    margin-top: 0;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid var(--input-line, #b7c3a5);
+    border-radius: var(--radius-control, 0.65rem);
+    background: var(--surface, #fffdf7);
+    font-weight: 400;
+    box-shadow: inset 0 1px 2px rgb(35 59 48 / 4%);
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .inventory-order-workspace
+    .order-release-reason
+    textarea:hover:not(:disabled) {
+    border-color: var(--input-line-hover, #728563);
+    background: #fffefb;
+  }
+
+  .inventory-order-workspace .order-release-reason textarea:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    border-color: var(--forest, #233b30);
+    background: #fffefb;
+    box-shadow: var(
+      --focus-halo,
+      0 0 0 1px var(--forest, #233b30),
+      0 0 0 4px rgb(184 74 39 / 22%)
+    );
+  }
+
+  .inventory-order-workspace .admin-check input[type="radio"],
+  .inventory-order-workspace .admin-check input[type="checkbox"] {
+    width: 1.4rem;
+    height: 1.4rem;
+    min-height: 0;
+    accent-color: var(--forest, #233b30);
+  }
+
+  .inventory-order-workspace .order-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+  }
+
+  .inventory-order-workspace .order-form-actions button[type="submit"] {
+    border-radius: 0.65rem;
+    padding: 0.6rem 1.25rem;
+    font-weight: 700;
+  }
+
+  @media (max-width: 600px) {
+    .inventory-order-workspace .inventory-pickup-form fieldset {
+      padding: 0.9rem;
+    }
+
+    .inventory-order-workspace .order-choice-card p,
+    .inventory-order-workspace .order-radio-card p {
+      padding-left: 0;
+    }
+
+    .inventory-order-workspace .order-form-actions button[type="submit"] {
+      width: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .inventory-order-workspace .order-choice-card,
+    .inventory-order-workspace .order-radio-card,
+    .inventory-order-workspace .order-release-reason textarea {
+      transition: none;
+    }
+  }
+</style>

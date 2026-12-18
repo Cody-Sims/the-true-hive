@@ -1,0 +1,23 @@
+---
+interface Props {
+  current: "checkout" | "locations" | "cards";
+}
+const { current } = Astro.props;
+const links = [
+  ["checkout", "/inventory/store", "Checkout & promos"],
+  ["locations", "/inventory/locations", "Locations & pickup"],
+  ["cards", "/inventory/growth/cards", "Printable QR cards"],
+] as const;
+---
+
+<nav
+  class="inventory-stock-filters"
+  aria-label="Store workspaces"
+  data-card-page-controls={current === "cards" ? "" : undefined}
+>
+  {links.map(([key, href, label]) => (
+    <a href={href} aria-current={current === key ? "page" : undefined}>
+      {label}
+    </a>
+  ))}
+</nav>

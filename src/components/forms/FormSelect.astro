@@ -1,0 +1,163 @@
+---
+import type { HTMLAttributes } from "astro/types";
+
+interface Props extends Omit<HTMLAttributes<"select">, "class"> {
+  label: string;
+  help?: string | undefined;
+  helpId?: string | undefined;
+  errorId?: string | undefined;
+  errorKey?: string | undefined;
+  selectClass?: string | undefined;
+  wrapperClass?: string | undefined;
+}
+
+const {
+  id,
+  label,
+  help,
+  helpId,
+  errorId,
+  errorKey,
+  selectClass,
+  wrapperClass,
+  ...selectAttrs
+} = Astro.props;
+---
+
+<div class:list={["hive-field", wrapperClass]}>
+  <label for={id} class="hive-field-label">
+    {label}
+  </label>
+  <div class="hive-select-wrap">
+    <select id={id} class:list={["hive-select", selectClass]} {...selectAttrs}>
+      <slot />
+    </select>
+    <svg
+      class="hive-select-chevron"
+      viewBox="0 0 20 20"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m6 8 4 4 4-4" />
+    </svg>
+  </div>
+  {help && (
+    <p id={helpId} class="hive-field-help">
+      {help}
+    </p>
+  )}
+  {errorId && (
+    <p
+      id={errorId}
+      class="hive-field-error"
+      data-error={errorKey || undefined}
+    ></p>
+  )}
+</div>
+
+<style is:global>
+  .hive-select-wrap {
+    position: relative;
+    min-width: 0;
+  }
+
+  .hive-select {
+    box-sizing: border-box;
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    min-width: 0;
+    min-height: 3rem;
+    padding: 0.65rem 2.6rem 0.65rem 0.92rem;
+    border-radius: 0.75rem;
+    border: 1.5px solid var(--hive-input-border, #8a7968);
+    background: var(--hive-input-bg, var(--paper, #fffbf4));
+    color: var(--forest, #1f1711);
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1.4;
+    cursor: pointer;
+    box-shadow:
+      inset 0 1px 2px rgb(31 23 17 / 4%),
+      0 0 0 0 transparent;
+    transition: box-shadow 140ms ease;
+  }
+
+  .hive-select:hover:not(:disabled) {
+    border-color: var(--tomato, #af5705);
+  }
+
+  .hive-select:focus-visible {
+    outline: none;
+    border-color: var(--tomato, #af5705);
+    box-shadow:
+      inset 0 1px 2px rgb(31 23 17 / 0%),
+      0 0 0 3.5px color-mix(in srgb, var(--tomato, #af5705) 26%, transparent);
+  }
+
+  .hive-select[aria-invalid="true"] {
+    border: 2px solid var(--form-error, #a63226);
+    transition: none;
+  }
+
+  .hive-select[aria-invalid="true"]:focus-visible {
+    border-color: var(--form-error, #a63226);
+    box-shadow:
+      inset 0 1px 2px rgb(31 23 17 / 0%),
+      0 0 0 3.5px
+        color-mix(in srgb, var(--form-error, #a63226) 22%, transparent);
+    transition: none;
+  }
+
+  .hive-select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .hive-select-chevron {
+    position: absolute;
+    right: 0.85rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted, #5b4c3f);
+    pointer-events: none;
+  }
+
+  .hive-select-wrap:focus-within .hive-select-chevron,
+  .hive-select-wrap:hover .hive-select-chevron {
+    color: var(--tomato, #af5705);
+  }
+
+  .hive-select-wrap:has(.hive-select[aria-invalid="true"])
+    .hive-select-chevron {
+    color: var(--form-error, #a63226);
+  }
+
+  .hive-select-wrap:has(.hive-select:disabled) .hive-select-chevron {
+    opacity: 0.55;
+    color: var(--muted, #5b4c3f);
+  }
+
+  @media (forced-colors: active) {
+    .hive-select {
+      appearance: auto;
+    }
+
+    .hive-select-chevron {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hive-select {
+      transition: none;
+    }
+  }
+</style>

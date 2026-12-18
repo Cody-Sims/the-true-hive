@@ -310,3 +310,28 @@ test("database outages never expose SQL, role or connection exceptions through p
     },
   );
 });
+
+test("invalid product merchandising fails validation before any database work", async () => {
+  for (const overrides of [
+    { merchandising: [] },
+    { merchandising: { unknown: "nope" } },
+    { merchandising: { badge: "" } },
+    { merchandising: { badge: "x".repeat(81) } },
+    { merchandising: { hook: "x".repeat(301) } },
+    { merchandising: { story: "x".repeat(2001) } },
+    { merchandising: { notes: Array(11).fill("Note") } },
+    { merchandising: { notes: [""] } },
+    { merchandising: { scores: [50, 60] } },
+    { merchandising: { scores: [50, 101, 60] } },
+    { merchandising: { scores: [50, 60.5, 70] } },
+  ]) {
+    await assert.rejects(
+      createAdminProduct(
+        pool,
+        { ...input, product: { ...product, ...overrides } },
+        actor,
+      ),
+      invalid,
+    );
+  }
+});

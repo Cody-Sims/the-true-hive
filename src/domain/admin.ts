@@ -1,4 +1,8 @@
-import type { ProductCategory, ProductPhoto } from "./catalog.ts";
+import type {
+  ProductCategory,
+  ProductMerchandising,
+  ProductPhoto,
+} from "./catalog.ts";
 
 export const TEST_INVENTORY_LOCATION_KEY = "stripe-sandbox-pickup";
 
@@ -38,11 +42,19 @@ export interface AdminVariant {
   key: string;
   sku: string;
   label: string;
+  scent?: string | null;
   priceMinor: number | null;
   currency: "USD";
   active: boolean;
   levels: AdminInventoryLevel[];
 }
+
+export type StripeTaxBehavior = "exclusive" | "inclusive";
+
+export type PaymentChannel = "stripe" | "reward_voucher";
+
+export type OrderDisputeState =
+  "needs_response" | "under_review" | "won" | "lost";
 
 export interface AdminProduct {
   key: string;
@@ -57,6 +69,9 @@ export interface AdminProduct {
   kind: "draft" | "concept" | "active";
   status: "draft" | "published" | "archived";
   revision: number;
+  stripeTaxCode?: string | null;
+  taxBehavior?: StripeTaxBehavior | null;
+  merchandising?: ProductMerchandising | null;
   variants: AdminVariant[];
 }
 
@@ -74,13 +89,22 @@ export type AdminOrderState =
   | "paid"
   | "expired"
   | "picked_up"
+  | "partially_refunded"
+  | "refunded"
+  | "cancelled"
   | "reconciliation_required";
 
 export interface AdminOrder {
   id: string;
   state: AdminOrderState;
   locationKey: string;
+  subtotalMinor?: number;
+  discountMinor?: number;
+  taxMinor?: number;
+  refundedMinor?: number;
   totalMinor: number;
+  paymentChannel?: PaymentChannel;
+  disputeState?: OrderDisputeState | null;
   currency: "USD";
   revision: number;
   createdAt: string;
@@ -97,6 +121,7 @@ export interface AdminMovement {
   delta: number;
   actorId: string;
   reason: string;
+  movementType?: string;
   beforeOnHand: number;
   onHand: number;
   createdAt: string;

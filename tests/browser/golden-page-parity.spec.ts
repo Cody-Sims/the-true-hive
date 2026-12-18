@@ -241,9 +241,7 @@ test("all Golden pages are compared with the rendered prototype on desktop and m
             );
           }
           if (width === 1440)
-            await expect(
-              page.getByRole("button", { name: /^Appearance:/ }),
-            ).toBeVisible();
+            await expect(page.locator("[data-site-appearance]")).toBeVisible();
           else
             await expect(
               page.getByRole("button", { name: "Menu", exact: true }),
@@ -271,22 +269,28 @@ test("all Golden pages are compared with the rendered prototype on desktop and m
               name: `${recipe.title} sensory profile`,
               exact: true,
             });
-            if (await prototypeGuide.count()) {
-              await expect(guide).toHaveCount(1);
-              for (const label of [
-                "Creaminess",
-                "Scent Warmth",
-                "Bar Firmness",
-              ])
-                await expect(
-                  guide.getByRole("meter", { name: label, exact: true }),
-                ).toHaveAttribute(
-                  "aria-valuenow",
-                  (await prototypeGuide
-                    .getByRole("meter", { name: label, exact: true })
-                    .getAttribute("aria-valuenow"))!,
-                );
+            // The approved shelf simplification keeps profiles on the selected product page.
+            if (entry.slug !== recipe.slug) {
+              await expect(guide).toHaveCount(0);
+              continue;
             }
+            await expect(guide).toHaveCount(1);
+            await expect(prototypeGuide).toHaveCount(1);
+            await expect(
+              page.locator(".detail-media").getByRole("group", {
+                name: `${recipe.title} sensory profile`,
+                exact: true,
+              }),
+            ).toBeVisible();
+            for (const label of ["Creaminess", "Scent Warmth", "Bar Firmness"])
+              await expect(
+                guide.getByRole("meter", { name: label, exact: true }),
+              ).toHaveAttribute(
+                "aria-valuenow",
+                (await prototypeGuide
+                  .getByRole("meter", { name: label, exact: true })
+                  .getAttribute("aria-valuenow"))!,
+              );
           }
           for (const target of [page, reference]) {
             for (const image of await target.locator("main img").all()) {

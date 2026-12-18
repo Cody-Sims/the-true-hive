@@ -51,3 +51,34 @@ test("checkout establishes same-browser access in a separate no-stock preflight 
   });
   assert.equal((await limited(request())).status, 429);
 });
+
+test("checkout access supports stripe-live and fails closed without test-checkout copy when disabled", async () => {
+  const liveConfig = {
+    mode: "stripe-live" as const,
+    locationKey: "madisonville-main",
+    siteOrigin: "https://shop.example.test",
+    secretKey: "rk_live_offlineFixture",
+    webhookSecret: "whsec_liveOfflineFixture",
+  };
+  const liveHandle = createCheckoutAccessHandler({
+    getConfig: () => liveConfig,
+    readJsonBody,
+    allowAttempt: () => true,
+  });
+  const liveResponse = await liveHandle(request());
+  assert.equal(liveResponse.status, 200);
+  const liveBody = await liveResponse.json();
+  assert.equal(liveBody.ready, true);
+  assert.equal(typeof liveBody.csrfToken, "string");
+
+  const disabledHandle = createCheckoutAccessHandler({
+    getConfig: () => ({ mode: "disabled" }),
+    readJsonBody,
+    allowAttempt: () => true,
+  });
+  const disabledResponse = await disabledHandle(request());
+  assert.equal(disabledResponse.status, 503);
+  const disabledBody = await disabledResponse.json();
+  assert.equal(disabledBody.error.code, "CHECKOUT_DISABLED");
+  assert.doesNotMatch(disabledBody.error.message, /test checkout/i);
+});

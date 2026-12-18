@@ -10,10 +10,11 @@
 
 .inventory-pages .inventory-page-card {
   min-width: 0;
-  padding: clamp(1rem, 2.5vw, 1.75rem);
+  padding: clamp(1.1rem, 2.5vw, 1.75rem);
   border: 1px solid var(--inventory-page-line);
-  border-radius: 1rem;
+  border-radius: var(--radius-card, 0.95rem);
   background: #fffefb;
+  box-shadow: var(--shadow-card, 0 8px 24px rgb(35 59 48 / 6%));
 }
 
 .inventory-pages .inventory-card-heading {
@@ -57,13 +58,38 @@
   overflow-wrap: anywhere;
 }
 
-.inventory-pages :is(button, input:not([type="checkbox"]), select) {
+.inventory-pages .inventory-reconcile-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0 0 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--inventory-page-line);
+  border-radius: 0.8rem;
+  background: #f7f8f2;
+}
+
+.inventory-pages .inventory-reconcile-status {
+  margin: 0;
+  color: var(--inventory-page-muted);
+  font-size: 0.85rem;
+}
+
+.inventory-pages
+  :is(
+    button,
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea
+  ) {
   min-height: 2.75rem;
-  border-radius: 0.55rem;
+  border-radius: var(--radius-control, 0.65rem);
 }
 
 .inventory-pages .admin-check {
   min-height: 2.75rem;
+  border-radius: var(--radius-check, 0.7rem);
 }
 
 .inventory-pages :is(.admin-pagination, .inventory-page-actions) {
@@ -176,8 +202,9 @@
   padding: clamp(1rem, 2.5vw, 1.5rem);
   border: 1px solid var(--inventory-page-line);
   border-left: 3px solid #7d8d69;
-  border-radius: 0.85rem;
+  border-radius: var(--radius-card, 0.95rem);
   background: #fffefb;
+  box-shadow: 0 4px 16px rgb(35 59 48 / 5%);
 }
 
 .inventory-pages .inventory-movement-heading {
@@ -310,15 +337,25 @@
 }
 
 .inventory-pages :is(.inventory-pickup-form, .inventory-store-form) fieldset {
-  margin-top: 1.5rem;
-  padding: 1rem;
-  background: #fafbf6;
+  margin-top: 1.25rem;
+  padding: clamp(1rem, 2.4vw, 1.35rem);
+  border-radius: var(--radius-fieldset, 0.9rem);
+  background: var(--surface-tint, #fcfdf8);
 }
 
 .inventory-pages :is(.inventory-pickup-form, .inventory-store-form) fieldset p {
-  margin-bottom: 0;
+  margin: 0.75rem 0 0;
   color: var(--inventory-page-muted);
   font-size: 0.85rem;
+  line-height: 1.55;
+}
+
+.inventory-pages
+  :is(.inventory-pickup-form, .inventory-store-form)
+  fieldset
+  p
+  + .admin-check {
+  margin-top: 0.9rem;
 }
 
 .inventory-pages .inventory-collection-note {
@@ -330,31 +367,36 @@
 }
 
 .inventory-pages .inventory-saved-setting {
-  padding: 1.25rem;
-  border: 1px solid #dfe5d4;
-  border-radius: 0.75rem;
-  background: #f0f4e9;
+  padding: 1.15rem 1.25rem;
+  border: 1px solid #d5dec7;
+  border-left: 4px solid var(--forest, #233b30);
+  border-radius: 0.85rem;
+  background: linear-gradient(180deg, #f3f7ec 0%, #edf2e4 100%);
 }
 
 .inventory-pages .inventory-saved-setting .admin-eyebrow {
-  margin-top: 0;
+  margin: 0 0 0.35rem;
 }
 
 .inventory-pages .inventory-saved-setting strong {
   display: block;
-  font-size: 1.2rem;
+  font-size: 1.22rem;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
 }
 
 .inventory-pages .inventory-saved-setting > p:last-child {
-  margin-bottom: 0;
+  margin: 0.45rem 0 0;
   color: var(--inventory-page-muted);
-  font-size: 0.8rem;
+  font-size: 0.82rem;
 }
 
 .inventory-pages .inventory-form-actions {
   display: flex;
   flex-wrap: wrap;
-  padding-top: 0.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 0.35rem;
 }
 
 .inventory-pages .inventory-pickup-reference .pickup-location {
@@ -379,9 +421,12 @@
   gap: 0.3rem;
   padding: 1rem;
   border: 1px solid var(--inventory-page-line);
-  border-radius: 0.65rem;
+  border-radius: 0.75rem;
   background: #f7f8f2;
   text-decoration: none;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
 }
 
 .inventory-pages .inventory-workspace-links a:hover {
@@ -449,7 +494,24 @@
     display: flex;
   }
 
-  .inventory-pages .inventory-form-actions button {
+  .inventory-pages .inventory-form-actions button,
+  .inventory-pages .inventory-reconcile-bar button {
     width: 100%;
   }
+}
+
+.workbench-merchandising {
+  margin-block: 1rem;
+  padding: 0.95rem 1.15rem;
+  border: 1px solid var(--line, #d9dece);
+  border-radius: 0.85rem;
+  background: var(--surface-tint, #fcfdf8);
+}
+
+.workbench-merchandising > summary {
+  cursor: pointer;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  font-weight: 700;
 }

@@ -7,7 +7,9 @@ import type {
   AdminProduct,
   AdminVariant,
   AdminDeletionReceipt,
+  StripeTaxBehavior,
 } from "../../domain/admin.ts";
+import type { ProductMerchandising } from "../../domain/catalog.ts";
 import { adjustStock, type AdjustmentResult } from "../inventory/adjust.ts";
 import { isRecordKey, validateAdjustment } from "../inventory/rules.ts";
 import { AdminError, adminError } from "./errors.ts";
@@ -111,6 +113,110 @@ function operation(input: Record<string, unknown>, actorId: string) {
   return { operationId: id.toLowerCase(), actorId };
 }
 
+function optionalTaxCode(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string")
+    invalid(
+      "product.stripeTaxCode",
+      "Enter a canonical Stripe tax code like txcd_35010000 or leave blank.",
+    );
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!/^txcd_[0-9]{8}$/.test(trimmed))
+    invalid(
+      "product.stripeTaxCode",
+      "Enter a canonical Stripe tax code like txcd_35010000 or leave blank.",
+    );
+  return trimmed;
+}
+
+function optionalTaxBehavior(
+  value: unknown,
+): StripeTaxBehavior | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string")
+    invalid("product.taxBehavior", "Choose exclusive, inclusive, or blank.");
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return choice<StripeTaxBehavior>(
+    trimmed,
+    ["exclusive", "inclusive"],
+    "product.taxBehavior",
+  );
+}
+
+function optionalMerchandising(
+  value: unknown,
+): ProductMerchandising | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  const raw = object(value, "product.merchandising");
+  only(
+    raw,
+    ["badge", "hook", "story", "notes", "scores"],
+    "product.merchandising",
+  );
+  const merchandising: ProductMerchandising = {};
+  if (raw["badge"] !== undefined) {
+    const badge = text(raw["badge"], "product.merchandising.badge", 80).trim();
+    if (/[\r\n]/.test(badge))
+      invalid(
+        "product.merchandising.badge",
+        "Badge must be single-line plain text.",
+      );
+    merchandising.badge = badge;
+  }
+  if (raw["hook"] !== undefined) {
+    merchandising.hook = text(
+      raw["hook"],
+      "product.merchandising.hook",
+      300,
+    ).trim();
+  }
+  if (raw["story"] !== undefined) {
+    merchandising.story = text(
+      raw["story"],
+      "product.merchandising.story",
+      2000,
+    ).trim();
+  }
+  if (raw["notes"] !== undefined) {
+    if (!Array.isArray(raw["notes"]) || raw["notes"].length > 10)
+      invalid(
+        "product.merchandising.notes",
+        "At most 10 scent notes are allowed.",
+      );
+    merchandising.notes = (raw["notes"] as unknown[]).map((entry) => {
+      const note = text(entry, "product.merchandising.notes", 100).trim();
+      if (/[\r\n]/.test(note))
+        invalid(
+          "product.merchandising.notes",
+          "Each scent note must be single-line plain text.",
+        );
+      return note;
+    });
+  }
+  if (raw["scores"] !== undefined) {
+    if (!Array.isArray(raw["scores"]) || raw["scores"].length !== 3)
+      invalid(
+        "product.merchandising.scores",
+        "Provide exactly three whole-number sensory scores from 0 to 100.",
+      );
+    const scores = (raw["scores"] as unknown[]).map((score) =>
+      integer(score, "product.merchandising.scores", 0, 100),
+    );
+    merchandising.scores = [scores[0]!, scores[1]!, scores[2]!];
+  }
+  if (Buffer.byteLength(JSON.stringify(merchandising), "utf8") > 8192)
+    invalid(
+      "product.merchandising",
+      "Merchandising content exceeds the 8 KiB budget.",
+    );
+  return Object.keys(merchandising).length > 0 ? merchandising : null;
+}
+
 function productFields(input: unknown, creating = false): ProductFields {
   const value = object(input, "product");
   only(
@@ -125,6 +231,9 @@ function productFields(input: unknown, creating = false): ProductFields {
       "category",
       "imageKey",
       "kind",
+      "stripeTaxCode",
+      "taxBehavior",
+      "merchandising",
     ],
     "product",
   );
@@ -153,6 +262,9 @@ function productFields(input: unknown, creating = false): ProductFields {
             );
           return entry;
         });
+  const stripeTaxCode = optionalTaxCode(value["stripeTaxCode"]);
+  const taxBehavior = optionalTaxBehavior(value["taxBehavior"]);
+  const merchandising = optionalMerchandising(value["merchandising"]);
   return {
     key: key(value["key"], "product.key"),
     slug: key(value["slug"], "product.slug"),
@@ -162,6 +274,9 @@ function productFields(input: unknown, creating = false): ProductFields {
     ...(validatedIngredients === undefined
       ? {}
       : { ingredients: validatedIngredients }),
+    ...(stripeTaxCode === undefined ? {} : { stripeTaxCode }),
+    ...(taxBehavior === undefined ? {} : { taxBehavior }),
+    ...(merchandising === undefined ? {} : { merchandising }),
     category: choice(
       value["category"],
       ["soap", "honey", "candles", "gifts"],
@@ -180,6 +295,24 @@ function productFields(input: unknown, creating = false): ProductFields {
   };
 }
 
+function optionalVariantScent(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string")
+    invalid(
+      "variants.scent",
+      "Scent must be single-line plain text of at most 80 characters.",
+    );
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if ([...trimmed].length > 80 || /[\r\n\0\ud800-\udfff]/u.test(trimmed))
+    invalid(
+      "variants.scent",
+      "Scent must be single-line plain text of at most 80 characters.",
+    );
+  return trimmed;
+}
+
 function variantFields(input: unknown): VariantFields[] {
   if (!Array.isArray(input) || input.length > 50)
     invalid("variants", "A complete list of at most 50 variants is required.");
@@ -187,13 +320,15 @@ function variantFields(input: unknown): VariantFields[] {
     const value = object(entry, "variants");
     only(
       value,
-      ["key", "sku", "label", "priceMinor", "currency", "active"],
+      ["key", "sku", "label", "scent", "priceMinor", "currency", "active"],
       "variants",
     );
+    const scent = optionalVariantScent(value["scent"]);
     return {
       key: key(value["key"], "variants.key"),
       sku: text(value["sku"], "variants.sku", 128),
       label: text(value["label"], "variants.label", 160),
+      ...(scent === undefined ? {} : { scent }),
       priceMinor:
         value["priceMinor"] === null
           ? null
@@ -327,10 +462,13 @@ const locationQuery = `
 const productQuery = `
   SELECT p.product_key AS key, p.slug, p.title, p.summary, p.details, p.ingredients,
     p.category, p.image_key AS "imageKey", p.kind, p.revision, p.photo,
+    to_jsonb(p)->>'stripe_tax_code' AS "stripeTaxCode",
+    to_jsonb(p)->>'tax_behavior' AS "taxBehavior",
+    to_jsonb(p)->'merchandising' AS merchandising,
     CASE WHEN p.archived THEN 'archived' WHEN p.published THEN 'published' ELSE 'draft' END AS status,
     COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
-        'key', v.variant_key, 'sku', v.sku, 'label', v.label,
+        'key', v.variant_key, 'sku', v.sku, 'label', v.label, 'scent', to_jsonb(v)->>'scent',
         'priceMinor', v.price_minor, 'currency', v.currency, 'active', v.active,
         'levels', COALESCE((
           SELECT jsonb_agg(to_jsonb(level) ORDER BY level."locationKey")
@@ -369,9 +507,21 @@ async function readProduct(
 }
 
 function projectPhoto(product: AdminProduct): AdminProduct {
-  const { photo: stored, ...rest } = product;
+  const {
+    photo: stored,
+    stripeTaxCode,
+    taxBehavior,
+    merchandising,
+    ...rest
+  } = product;
   const photo = projectProductPhoto(stored);
-  return { ...rest, ...(photo ? { photo } : {}) };
+  return {
+    ...rest,
+    stripeTaxCode: stripeTaxCode ?? null,
+    taxBehavior: taxBehavior ?? null,
+    merchandising: merchandising ?? null,
+    ...(photo ? { photo } : {}),
+  };
 }
 
 export async function getAdminProduct(
@@ -645,32 +795,64 @@ async function writeVariants(
           "STABLE_SKU_REQUIRED",
           "An existing variant's SKU cannot be replaced.",
         );
-      await client.query(
-        "UPDATE product_variants SET label=$2,price_minor=$3,currency=$4,active=$5,display_order=$6 WHERE variant_key=$1",
-        [
-          variant.key,
-          variant.label,
-          variant.priceMinor,
-          variant.currency,
-          variant.active,
-          index,
-        ],
-      );
+      if (variant.scent !== undefined) {
+        await client.query(
+          "UPDATE product_variants SET label=$2,scent=$3,price_minor=$4,currency=$5,active=$6,display_order=$7 WHERE variant_key=$1",
+          [
+            variant.key,
+            variant.label,
+            variant.scent,
+            variant.priceMinor,
+            variant.currency,
+            variant.active,
+            index,
+          ],
+        );
+      } else {
+        await client.query(
+          "UPDATE product_variants SET label=$2,price_minor=$3,currency=$4,active=$5,display_order=$6 WHERE variant_key=$1",
+          [
+            variant.key,
+            variant.label,
+            variant.priceMinor,
+            variant.currency,
+            variant.active,
+            index,
+          ],
+        );
+      }
     } else {
       await assertKeyNotDeleted(client, "variant", variant.key);
-      await client.query(
-        "INSERT INTO product_variants (variant_key,product_key,sku,label,price_minor,currency,active,display_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-        [
-          variant.key,
-          productKey,
-          variant.sku,
-          variant.label,
-          variant.priceMinor,
-          variant.currency,
-          variant.active,
-          index,
-        ],
-      );
+      if (variant.scent !== undefined) {
+        await client.query(
+          "INSERT INTO product_variants (variant_key,product_key,sku,label,scent,price_minor,currency,active,display_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+          [
+            variant.key,
+            productKey,
+            variant.sku,
+            variant.label,
+            variant.scent,
+            variant.priceMinor,
+            variant.currency,
+            variant.active,
+            index,
+          ],
+        );
+      } else {
+        await client.query(
+          "INSERT INTO product_variants (variant_key,product_key,sku,label,price_minor,currency,active,display_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+          [
+            variant.key,
+            productKey,
+            variant.sku,
+            variant.label,
+            variant.priceMinor,
+            variant.currency,
+            variant.active,
+            index,
+          ],
+        );
+      }
       await client.query(
         'INSERT INTO inventory_levels (variant_key,location_key) SELECT $1,location_key FROM inventory_locations ORDER BY location_key COLLATE "C"',
         [variant.key],
@@ -703,19 +885,62 @@ export async function createAdminProduct(
         replayed: true,
       };
     await assertKeyNotDeleted(client, "product", product.key);
+    const columns = [
+      "product_key",
+      "slug",
+      "title",
+      "summary",
+      "details",
+      "category",
+      "image_key",
+      "kind",
+      "ingredients",
+    ];
+    const placeholders = [
+      "$1",
+      "$2",
+      "$3",
+      "$4",
+      "$5::jsonb",
+      "$6",
+      "$7",
+      "$8",
+      "$9::jsonb",
+    ];
+    const params: unknown[] = [
+      product.key,
+      product.slug,
+      product.title,
+      product.summary,
+      JSON.stringify(product.details),
+      product.category,
+      product.imageKey,
+      product.kind,
+      JSON.stringify(product.ingredients ?? []),
+    ];
+    const appendColumn = (name: string, val: unknown, cast = "") => {
+      columns.push(name);
+      params.push(val);
+      placeholders.push(`$${params.length}${cast}`);
+    };
+    if (
+      product.stripeTaxCode !== undefined ||
+      product.taxBehavior !== undefined
+    ) {
+      appendColumn("stripe_tax_code", product.stripeTaxCode ?? null);
+      appendColumn("tax_behavior", product.taxBehavior ?? null);
+    }
+    if (product.merchandising !== undefined)
+      appendColumn(
+        "merchandising",
+        product.merchandising === null
+          ? null
+          : JSON.stringify(product.merchandising),
+        "::jsonb",
+      );
     await client.query(
-      "INSERT INTO products (product_key,slug,title,summary,details,category,image_key,kind,ingredients) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9::jsonb)",
-      [
-        product.key,
-        product.slug,
-        product.title,
-        product.summary,
-        JSON.stringify(product.details),
-        product.category,
-        product.imageKey,
-        product.kind,
-        JSON.stringify(product.ingredients ?? []),
-      ],
+      `INSERT INTO products (${columns.join(",")}) VALUES (${placeholders.join(",")})`,
+      params,
     );
     await writeVariants(client, product.key, variants);
     const created = (await readProduct(client, product.key))!;
@@ -840,21 +1065,48 @@ export async function updateAdminProduct(
       action === "archive" || (action === "save" && locked.archived);
     if (product && variants) {
       if (published) publishable(product, variants);
-      await client.query(
-        "UPDATE products SET slug=$2,title=$3,summary=$4,details=$5::jsonb,category=$6,image_key=$7,kind=$8,ingredients=COALESCE($9::jsonb,ingredients) WHERE product_key=$1",
-        [
-          resourceKey,
-          product.slug,
-          product.title,
-          product.summary,
-          JSON.stringify(product.details),
-          product.category,
-          product.imageKey,
-          product.kind,
-          product.ingredients === undefined
+      const sets = [
+        "slug=$2",
+        "title=$3",
+        "summary=$4",
+        "details=$5::jsonb",
+        "category=$6",
+        "image_key=$7",
+        "kind=$8",
+        "ingredients=COALESCE($9::jsonb,ingredients)",
+      ];
+      const params: unknown[] = [
+        resourceKey,
+        product.slug,
+        product.title,
+        product.summary,
+        JSON.stringify(product.details),
+        product.category,
+        product.imageKey,
+        product.kind,
+        product.ingredients === undefined
+          ? null
+          : JSON.stringify(product.ingredients),
+      ];
+      const appendSet = (name: string, val: unknown, cast = "") => {
+        params.push(val);
+        sets.push(`${name}=$${params.length}${cast}`);
+      };
+      if (product.stripeTaxCode !== undefined)
+        appendSet("stripe_tax_code", product.stripeTaxCode, "::text");
+      if (product.taxBehavior !== undefined)
+        appendSet("tax_behavior", product.taxBehavior, "::text");
+      if (product.merchandising !== undefined)
+        appendSet(
+          "merchandising",
+          product.merchandising === null
             ? null
-            : JSON.stringify(product.ingredients),
-        ],
+            : JSON.stringify(product.merchandising),
+          "::jsonb",
+        );
+      await client.query(
+        `UPDATE products SET ${sets.join(",")} WHERE product_key=$1`,
+        params,
       );
       await writeVariants(client, resourceKey, variants, before.variants);
     }
@@ -1042,11 +1294,26 @@ export async function adjustAdminStock(
   });
 }
 
+const HISTORY_MOVEMENT_TYPES = new Set([
+  "adjustment",
+  "order_pickup",
+  "stand_sale",
+  "batch_output",
+  "curing_discard",
+  "gifted_sample",
+  "referral_redemption",
+  "loyalty_redemption",
+]);
+
 export async function listAdminHistory(
   pool: Pool,
   query?: unknown,
 ): Promise<AdminMovement[]> {
-  const { value, limit, offset } = page(query, ["variantKey", "locationKey"]);
+  const { value, limit, offset } = page(query, [
+    "variantKey",
+    "locationKey",
+    "movementType",
+  ]);
   const variantKey =
     value["variantKey"] === undefined
       ? null
@@ -1055,17 +1322,51 @@ export async function listAdminHistory(
     value["locationKey"] === undefined
       ? null
       : key(value["locationKey"], "locationKey");
+  let movementType: string | null = null;
+  if (value["movementType"] !== undefined) {
+    if (
+      typeof value["movementType"] !== "string" ||
+      !HISTORY_MOVEMENT_TYPES.has(value["movementType"])
+    ) {
+      throw new AdminError(
+        400,
+        "INVALID_HISTORY_FILTER",
+        "Choose a valid movement type filter.",
+      );
+    }
+    movementType = value["movementType"];
+  }
   return safe(async () => {
-    const result = await pool.query<MovementRow>(
-      `
-      SELECT operation_id AS "operationId",variant_key AS "variantKey",location_key AS "locationKey",
-        delta,actor_id AS "actorId",reason,before_on_hand AS "beforeOnHand",after_on_hand AS "onHand",created_at AS "createdAt"
-      FROM inventory_movements
-      WHERE ($1::text IS NULL OR variant_key=$1) AND ($2::text IS NULL OR location_key=$2)
-      ORDER BY created_at DESC,operation_id DESC LIMIT $3 OFFSET $4
-    `,
-      [variantKey, locationKey, limit, offset],
-    );
+    let result;
+    try {
+      result = await pool.query<MovementRow>(
+        `
+        SELECT operation_id AS "operationId",variant_key AS "variantKey",location_key AS "locationKey",
+          delta,actor_id AS "actorId",reason,movement_type AS "movementType",before_on_hand AS "beforeOnHand",after_on_hand AS "onHand",created_at AS "createdAt"
+        FROM inventory_movements
+        WHERE ($1::text IS NULL OR variant_key=$1)
+          AND ($2::text IS NULL OR location_key=$2)
+          AND ($3::text IS NULL OR movement_type=$3)
+        ORDER BY created_at DESC,operation_id DESC LIMIT $4 OFFSET $5
+      `,
+        [variantKey, locationKey, movementType, limit, offset],
+      );
+    } catch (error) {
+      if ((error as { code?: string })?.code !== "42703") throw error;
+      if (movementType !== null && movementType !== "adjustment") {
+        return [];
+      }
+      result = await pool.query<MovementRow>(
+        `
+        SELECT operation_id AS "operationId",variant_key AS "variantKey",location_key AS "locationKey",
+          delta,actor_id AS "actorId",reason,before_on_hand AS "beforeOnHand",after_on_hand AS "onHand",created_at AS "createdAt"
+        FROM inventory_movements
+        WHERE ($1::text IS NULL OR variant_key=$1) AND ($2::text IS NULL OR location_key=$2)
+        ORDER BY created_at DESC,operation_id DESC LIMIT $3 OFFSET $4
+      `,
+        [variantKey, locationKey, limit, offset],
+      );
+    }
     return result.rows.map((row) => ({
       ...row,
       createdAt: new Date(row.createdAt).toISOString(),
@@ -1190,16 +1491,35 @@ async function deleteCatalogRecord(
       )
     )
       blocked("Inventory balances and allocations must all be zero.");
-    const used = (
+    let used = (
       await client.query<{ used: boolean }>(
         `SELECT EXISTS(SELECT 1 FROM inventory_movements WHERE variant_key=ANY($1::text[]))
         OR EXISTS(SELECT 1 FROM order_lines WHERE variant_key=ANY($1::text[])) AS used`,
         [keys],
       )
     ).rows[0]!.used;
+    if (!used) {
+      try {
+        used = (
+          await client.query<{ used: boolean }>(
+            `SELECT EXISTS(
+               SELECT 1 FROM sample_feedback
+               WHERE ($1::text IS NOT NULL AND product_key=$1)
+                  OR variant_key=ANY($2::text[])
+             )
+             OR EXISTS(
+               SELECT 1 FROM sample_distributions WHERE variant_key=ANY($2::text[])
+             ) AS used`,
+            [variantKey === null ? resourceKey : null, keys],
+          )
+        ).rows[0]!.used;
+      } catch (error) {
+        if ((error as { code?: string })?.code !== "42P01") throw error;
+      }
+    }
     if (used)
       blocked(
-        "Movement history or order references prevent permanent deletion.",
+        "Movement history, order, or sample feedback references prevent permanent deletion.",
       );
     await client.query(
       "DELETE FROM inventory_levels WHERE variant_key=ANY($1::text[])",

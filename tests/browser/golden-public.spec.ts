@@ -44,9 +44,9 @@ async function contrast(
 test("dark search placeholders and inquiry validation remain readable", async ({
   page,
 }) => {
+  await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/goods");
-  await page.getByRole("button", { name: /^Appearance:/ }).click();
-  await page.getByRole("button", { name: /^Appearance:/ }).click();
+  await page.getByRole("button", { name: /^Switch to dark mode$/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark");
   expect(
     await contrast(page, "#collection-query", "color", "::placeholder"),
@@ -140,7 +140,11 @@ test("the production theme follows the OS and preserves explicit appearance acro
       .locator("body")
       .evaluate((element) => getComputedStyle(element).backgroundColor),
   ).toBe("rgb(17, 18, 16)");
-  const appearance = page.getByRole("button", { name: /^Appearance:/ });
+  const appearance = page.locator("[data-site-appearance]");
+  await expect(appearance).toHaveAttribute(
+    "aria-label",
+    "Switch to light mode",
+  );
   await appearance.focus();
   await appearance.press("Enter");
   await expect(page.locator("html")).toHaveAttribute(
@@ -148,6 +152,7 @@ test("the production theme follows the OS and preserves explicit appearance acro
     "light",
   );
   await expect(appearance).toBeFocused();
+  await expect(appearance).toHaveAttribute("aria-label", "Switch to dark mode");
   await appearance.press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark");
   for (const path of [
@@ -191,13 +196,13 @@ test("production mobile navigation keeps cart access and keyboard focus without 
     await menu.press("Enter");
     await menu.press("Tab");
     await expect(
-      panel.getByRole("link", { name: "Home", exact: true }),
+      panel.getByRole("link", { name: "Shop", exact: true }),
     ).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
     await expect(panel).toBeHidden();
     await menu.click();
-    await panel.getByRole("link", { name: "Shop Soaps", exact: true }).click();
+    await panel.getByRole("link", { name: "Shop", exact: true }).click();
     await expect(page).toHaveURL(/\/goods$/);
     await expect(panel).toBeHidden();
     await menu.click();
@@ -217,7 +222,7 @@ test("production mobile navigation keeps cart access and keyboard focus without 
       brand.y + brand.height <= button.y || brand.x + brand.width <= button.x,
     ).toBe(true);
     await menu.click();
-    const appearance = panel.getByRole("button", { name: /^Appearance:/ });
+    const appearance = panel.locator("[data-site-appearance]");
     await appearance.focus();
     await appearance.press("Enter");
     await expect(appearance).toBeFocused();
@@ -272,8 +277,9 @@ test("public navigation and appearance remain usable without browser storage", a
       });
     }
   });
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
-  const appearance = page.getByRole("button", { name: /^Appearance:/ });
+  const appearance = page.locator("[data-site-appearance]");
   await appearance.click();
   await expect(page.locator("html")).toHaveAttribute(
     "data-color-mode",

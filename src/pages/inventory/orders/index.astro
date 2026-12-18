@@ -1,13 +1,21 @@
 ---
 import AdminLayout from "../../../layouts/AdminLayout.astro";
+import OrderWorkspaceNav from "../../../components/admin/OrderWorkspaceNav.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
 import Pagination from "../../../components/admin/Pagination.astro";
 import { pageQuery, money } from "../../../components/admin/presentation.ts";
 import { listAdminOrders } from "../../../server/commerce/orders.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
+import { getCheckoutPresentation } from "../../../server/commerce/config.ts";
+import {
+  adminCheckoutCopy,
+  resolveCheckoutMode,
+} from "../../../domain/storefront.ts";
 import "../../../styles/inventory-pages.css";
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
+const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
+const copy = adminCheckoutCopy(checkoutMode);
 const { limit, offset } = pageQuery(Astro.url);
 let result: Awaited<ReturnType<typeof listAdminOrders>> | null = null;
 try {
@@ -17,18 +25,13 @@ try {
 }
 ---
 
-<AdminLayout title="Test orders">
+<AdminLayout title={copy.ordersTitle}>
   <Fragment slot="page-actions">
     <a href="/inventory/sales">Record stand sale</a>
     <a href="/inventory/pickups">Appointment desk</a>
   </Fragment>
-  <div class="inventory-pages">
-    <nav class="inventory-stock-filters" aria-label="Sales channels">
-      <a href="/inventory/orders" aria-current="page">
-        Online orders
-      </a>
-      <a href="/inventory/sales">Stand sales</a>
-    </nav>
+  <div class="inventory-pages" data-checkout-mode={checkoutMode}>
+    <OrderWorkspaceNav current="online" />
     <p class="admin-page-intro">
       Review a checkout, see its merchandise, and record a physical pickup.
       Merchandise and inventory state only. No customer or payment credentials
@@ -37,9 +40,10 @@ try {
     <section class="inventory-page-card" aria-labelledby="order-list-title">
       <header class="inventory-card-heading">
         <div>
-          <p class="admin-eyebrow">Test checkout ledger</p>
+          <p class="admin-eyebrow">{copy.ordersEyebrow}</p>
           <h2 id="order-list-title">Order records</h2>
         </div>
+        <span class="inventory-state">{copy.storeBadge}</span>
         {result && (
           <p class="inventory-result-count">
             {result.orders.length}{" "}
@@ -47,11 +51,27 @@ try {
           </p>
         )}
       </header>
+      <div class="inventory-reconcile-bar" data-admin-reconcile-panel>
+        <button
+          type="button"
+          data-admin-reconcile
+          data-endpoint="/api/admin/orders/reconcile"
+        >
+          Reconcile pending checkouts
+        </button>
+        <p
+          class="inventory-reconcile-status"
+          data-admin-reconcile-status
+          role="status"
+          aria-live="polite"
+          tabindex="-1"
+        ></p>
+      </div>
       {!result ? (
         <ReadState unavailable />
       ) : result.orders.length ? (
         <table class="admin-table inventory-record-table" role="table">
-          <caption>Private test checkout orders</caption>
+          <caption>{copy.ordersCaption}</caption>
           <thead>
             <tr>
               <th scope="col">Order</th>
@@ -79,6 +99,22 @@ try {
                 </td>
                 <td data-label="State">
                   <span class="inventory-state">{order.state}</span>
+                  {order.disputeState && (
+                    <span
+                      class="inventory-state"
+                      data-order-list-dispute={order.disputeState}
+                    >
+                      Dispute: {order.disputeState}
+                    </span>
+                  )}
+                  {order.reconciliationReason && (
+                    <span
+                      class="inventory-state"
+                      data-order-list-reconciliation
+                    >
+                      Needs reconciliation
+                    </span>
+                  )}
                 </td>
                 <td data-label="Location">{order.locationKey}</td>
                 <td data-label="Total">{money(order.totalMinor)}</td>
@@ -87,7 +123,7 @@ try {
           </tbody>
         </table>
       ) : (
-        <ReadState empty="No test orders yet." />
+        <ReadState empty={copy.ordersEmpty} />
       )}
       {result && (
         <Pagination

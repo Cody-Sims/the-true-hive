@@ -263,7 +263,7 @@ test("the admin access guard accepts exact maker grants and rejects table and co
       ["SELECT", "admin_memberships,team_tasks"],
       [
         "SELECT,INSERT,UPDATE",
-        "admin_sessions,inventory_locations,orders,pickup_sites,pickup_bookings,pickup_help_requests,supply_items,production_batches",
+        "admin_sessions,inventory_locations,orders,pickup_sites,pickup_bookings,pickup_help_requests,supply_items,production_batches,customer_accounts,customer_sessions,promotions,reward_vouchers,referral_attributions",
       ],
       [
         "SELECT,INSERT,UPDATE,DELETE",
@@ -271,9 +271,9 @@ test("the admin access guard accepts exact maker grants and rejects table and co
       ],
       [
         "SELECT,INSERT",
-        "inventory_movements,admin_operations,order_lines,payment_events,supply_movements,production_batch_outputs,production_batch_consumptions,production_batch_releases,stand_sales,stand_sale_lines",
+        "inventory_movements,admin_operations,order_lines,payment_events,supply_movements,production_batch_outputs,production_batch_consumptions,production_batch_releases,stand_sales,stand_sale_lines,sample_distributions,sample_feedback,loyalty_ledger",
       ],
-      ["SELECT,UPDATE", "storefront_settings,pickup_settings"],
+      ["SELECT,UPDATE", "storefront_settings,pickup_settings,growth_settings"],
       ["SELECT,INSERT,DELETE", "pickup_site_stock_locations"],
       ["UPDATE(assignee,status,revision,updated_at,updated_by)", "team_tasks"],
     ]) {
@@ -303,7 +303,10 @@ test("the admin access guard accepts exact maker grants and rejects table and co
     await runtime?.end();
     if (migrated) {
       await operator.query(`
-        DROP TABLE public.stand_sale_lines,public.stand_sales,public.production_batch_releases,
+        DROP TABLE public.loyalty_ledger,public.referral_attributions,public.reward_vouchers,
+          public.promotions,public.sample_feedback,public.sample_distributions,
+          public.customer_sessions,public.customer_accounts,public.growth_settings,
+          public.stand_sale_lines,public.stand_sales,public.production_batch_releases,
           public.production_batch_consumptions,public.production_batch_outputs,public.production_batches,
           public.recipe_ingredients,public.product_recipes,public.supply_movements,public.supply_items,
           public.pickup_help_requests,public.pickup_bookings,public.pickup_site_stock_locations,
@@ -314,9 +317,12 @@ test("the admin access guard accepts exact maker grants and rejects table and co
         DROP FUNCTION public.prevent_inventory_history_changes(),
           public.prevent_admin_commerce_history_changes(),
           public.valid_product_ingredients(jsonb),
+          public.valid_product_merchandising(jsonb),
           public.prevent_pickup_buyer_rebinding(),
           public.prevent_two_tier_history_changes(),
-          public.preserve_production_batch_provenance();
+          public.preserve_production_batch_provenance(),
+          public.preserve_order_reserved_totals(),
+          public.prevent_growth_history_changes();
       `);
     }
     await operator

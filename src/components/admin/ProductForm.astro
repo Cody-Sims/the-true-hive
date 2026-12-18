@@ -57,23 +57,45 @@ const storageKey =
     </button>
   </header>
   <nav class="workbench-sections" aria-label="Product sections">
-    <a href="#workbench-essentials">01 Essentials</a>
-    <a href="#workbench-story">02 Photo &amp; details</a>
-    <a href="#workbench-variants">03 Variants</a>
-    <a href="#workbench-record">04 Record &amp; publication</a>
+    <a href="#workbench-essentials">
+      <span class="pf-nav-num" aria-hidden="true">
+        01
+      </span>{" "}
+      Essentials
+    </a>
+    <a href="#workbench-story">
+      <span class="pf-nav-num" aria-hidden="true">
+        02
+      </span>{" "}
+      Photo &amp; details
+    </a>
+    <a href="#workbench-variants">
+      <span class="pf-nav-num" aria-hidden="true">
+        03
+      </span>{" "}
+      Variants
+    </a>
+    <a href="#workbench-record">
+      <span class="pf-nav-num" aria-hidden="true">
+        04
+      </span>{" "}
+      Record &amp; publication
+    </a>
   </nav>
   <section class="workbench-drafts" aria-label="Device-local draft">
-    <p data-workbench-draft-status role="status" tabindex="-1">
-      {storageKey
-        ? "Bounded editable-text recovery is limited to 12 records for this account for 30 days. Unresolved-operation markers never expire. Local autosave is not a server save or publication."
-        : "Local draft storage is disabled without a verified administrator session."}
-    </p>
-    <p>
-      Recovery never stores photos, stock, variant keys or SKUs. Existing
-      variant identities come from the server; re-enter new unsaved variant keys
-      and SKUs after restoring a local draft.
-    </p>
-    <div class="admin-actions">
+    <div class="pf-draft-copy">
+      <p data-workbench-draft-status role="status" tabindex="-1">
+        {storageKey
+          ? "Bounded editable-text recovery is limited to 12 records for this account for 30 days. Unresolved-operation markers never expire. Local autosave is not a server save or publication."
+          : "Local draft storage is disabled without a verified administrator session."}
+      </p>
+      <p class="pf-draft-sub">
+        Recovery never stores photos, stock, variant keys or SKUs. Existing
+        variant identities come from the server; re-enter new unsaved variant
+        keys and SKUs after restoring a local draft.
+      </p>
+    </div>
+    <div class="admin-actions pf-draft-actions">
       <button
         type="button"
         class="admin-secondary"
@@ -148,242 +170,395 @@ const storageKey =
       </a>
     </p>
     <section id="workbench-essentials" class="workbench-section" tabindex="-1">
-      <p class="admin-eyebrow">01 / The essentials</p>
-      <h2>A name, a place, a first impression.</h2>
-      {!product && (
-        <p class="admin-muted">
-          Start with the product name. We suggest the two identifiers below;
-          review them and change them if needed. Select an (i) for help; select
-          it again or press Escape to close. Nothing is published or added to
-          stock when you create a draft. Examples inside empty fields are hints,
-          not saved values.
-        </p>
-      )}
-      <label>
-        Product name{" "}
-        <input
-          name="title"
-          required
-          minlength="1"
-          maxlength="160"
-          value={product?.title ?? ""}
-          placeholder="e.g. Lavender soap (4 oz)"
-        />
-      </label>
-      <div class="admin-grid">
-        <div class="admin-field">
-          <FieldHelp label="Product key">
-            A permanent internal identifier for the whole product, such as
-            <code>lavender-soap-4oz</code>. Use a unique combination of
-            lowercase letters, numbers and hyphens, up to 80 characters. It is
-            suggested from the name for new products and cannot change after
-            saving.
-          </FieldHelp>
-          <label>
-            <span>Product key</span>
-            <input
-              name="key"
-              required
-              value={product?.key ?? ""}
-              readonly={!!product}
-              pattern="[a-z0-9][a-z0-9-]{0,79}"
-              maxlength="80"
-              placeholder="e.g. lavender-soap-4oz"
-            />
-          </label>
-        </div>
-        <div class="admin-field">
-          <FieldHelp label="Store URL name">
-            Also called a slug: the readable part of a product's storefront
-            link. For example, <code>/goods/lavender-soap-4oz</code>. Use unique
-            lowercase letters, numbers and hyphens, up to 80 characters.
-            Changing an existing slug changes its link; old links are not
-            automatically redirected.
-          </FieldHelp>
-          <label>
-            <span>Store URL name (slug)</span>
-            <input
-              name="slug"
-              required
-              value={product?.slug ?? ""}
-              pattern="[a-z0-9][a-z0-9-]{0,79}"
-              maxlength="80"
-              placeholder="e.g. lavender-soap-4oz"
-            />
-          </label>
+      <header class="pf-section-head">
+        <p class="admin-eyebrow">01 / The essentials</p>
+        <h2>A name, a place, a first impression.</h2>
+        {!product && (
+          <p class="admin-muted">
+            Start with the product name. We suggest the two identifiers below;
+            review them and change them if needed. Select an (i) for help;
+            select it again or press Escape to close. Nothing is published or
+            added to stock when you create a draft. Examples inside empty fields
+            are hints, not saved values.
+          </p>
+        )}
+      </header>
+      <div class="pf-group">
+        <p class="pf-group-title">Product identity</p>
+        <label class="pf-title-label">
+          Product name{" "}
+          <input
+            name="title"
+            required
+            minlength="1"
+            maxlength="160"
+            value={product?.title ?? ""}
+            placeholder="e.g. Lavender soap (4 oz)"
+          />
+        </label>
+        <div class="admin-grid pf-id-grid">
+          <div class="admin-field pf-field">
+            <FieldHelp label="Product key">
+              A permanent internal identifier for the whole product, such as
+              <code>lavender-soap-4oz</code>. Use a unique combination of
+              lowercase letters, numbers and hyphens, up to 80 characters. It is
+              suggested from the name for new products and cannot change after
+              saving.
+            </FieldHelp>
+            <label>
+              <span>Product key</span>
+              <input
+                name="key"
+                required
+                value={product?.key ?? ""}
+                readonly={!!product}
+                pattern="[a-z0-9][a-z0-9-]{0,79}"
+                maxlength="80"
+                placeholder="e.g. lavender-soap-4oz"
+              />
+            </label>
+            <p class="pf-cue">
+              {product
+                ? "Read-only after saving."
+                : "Suggested from name; permanent once saved."}
+            </p>
+          </div>
+          <div class="admin-field pf-field">
+            <FieldHelp label="Store URL name">
+              Also called a slug: the readable part of a product's storefront
+              link. For example, <code>/goods/lavender-soap-4oz</code>. Use
+              unique lowercase letters, numbers and hyphens, up to 80
+              characters. Changing an existing slug changes its link; old links
+              are not automatically redirected.
+            </FieldHelp>
+            <label>
+              <span>Store URL name (slug)</span>
+              <input
+                name="slug"
+                required
+                value={product?.slug ?? ""}
+                pattern="[a-z0-9][a-z0-9-]{0,79}"
+                maxlength="80"
+                placeholder="e.g. lavender-soap-4oz"
+              />
+            </label>
+            <p class="pf-cue">Appears in /goods/[slug].</p>
+          </div>
         </div>
       </div>
-      <div class="admin-field">
-        <FieldHelp label="Summary">
-          A short description for the collection card. Describe what the product
-          is using confirmed facts; save longer instructions for Details.
-        </FieldHelp>
-        <label for={`summary-${product?.key ?? "new"}`}>
-          <span>Summary</span>
-        </label>
-        <textarea
-          id={`summary-${product?.key ?? "new"}`}
-          name="summary"
-          required
-          minlength="1"
-          maxlength="1000"
-          rows="3"
-          placeholder="e.g. A lavender-scented, 4 oz soap bar for everyday use."
-        >{product?.summary ?? ""}</textarea>
+      <div class="pf-group">
+        <p class="pf-group-title">Collection description</p>
+        <div class="admin-field pf-field">
+          <FieldHelp label="Summary">
+            A short description for the collection card. Describe what the
+            product is using confirmed facts; save longer instructions for
+            Details.
+          </FieldHelp>
+          <label for={`summary-${product?.key ?? "new"}`}>
+            <span>Summary</span>
+          </label>
+          <textarea
+            id={`summary-${product?.key ?? "new"}`}
+            name="summary"
+            required
+            minlength="1"
+            maxlength="1000"
+            rows="3"
+            placeholder="e.g. A lavender-scented, 4 oz soap bar for everyday use."
+          >{product?.summary ?? ""}</textarea>
+        </div>
       </div>
     </section>
     <section id="workbench-story" class="workbench-section" tabindex="-1">
-      <p class="admin-eyebrow">02 / Photo &amp; details</p>
-      <h2>Tell the real product story.</h2>
-      <aside class="admin-notice" aria-label="Product photo">
-        <h3>Primary product photo</h3>
-        {photosEnabled ? (
-          product ? (
-            <p>
-              Save any product edits first.{" "}
-              <a
-                href={`/inventory/products/${encodeURIComponent(product.key)}/photo`}
-              >
-                {product.photo
-                  ? "Review or replace product photo"
-                  : "Upload a product photo"}
-              </a>{" "}
-              opens a separate protected editor; it does not save these fields.
-            </p>
+      <header class="pf-section-head">
+        <p class="admin-eyebrow">02 / Photo &amp; details</p>
+        <h2>Tell the real product story.</h2>
+      </header>
+      <aside class="admin-notice pf-photo-callout" aria-label="Product photo">
+        <div class="pf-photo-callout-body">
+          <h3>Primary product photo</h3>
+          {photosEnabled ? (
+            product ? (
+              <p>
+                Save any product edits first.{" "}
+                <a
+                  href={`/inventory/products/${encodeURIComponent(product.key)}/photo`}
+                >
+                  {product.photo
+                    ? "Review or replace product photo"
+                    : "Upload a product photo"}
+                </a>{" "}
+                opens a separate protected editor; it does not save these
+                fields.
+              </p>
+            ) : (
+              <p>
+                Save the draft first. Then open its separate product photo
+                editor.
+              </p>
+            )
           ) : (
             <p>
-              Save the draft first. Then open its separate product photo editor.
+              Use an original illustration for now. Product-photo storage is not
+              enabled.
             </p>
-          )
-        ) : (
-          <p>
-            Use an original illustration for now. Product-photo storage is not
-            enabled.
-          </p>
-        )}
+          )}
+        </div>
       </aside>
-      <div class="admin-field">
-        <FieldHelp label="Details">
-          Longer confirmed information, such as size, care or use. Put each
-          paragraph on its own line. Do not include private addresses or
-          unverified claims.
-        </FieldHelp>
-        <label for={`details-${product?.key ?? "new"}`}>
-          <span>Details (one paragraph per line)</span>
-        </label>
-        <textarea
-          id={`details-${product?.key ?? "new"}`}
-          name="details"
-          maxlength="24011"
-          rows="4"
-          placeholder={"e.g. Size: 4 oz.\nCare: Let the bar dry between uses."}
-        >{product?.details.join("\n") ?? ""}</textarea>
-      </div>
-      <div class="admin-field">
-        <FieldHelp label="Ingredients">
-          Enter only confirmed ingredients in the intended order, one per line.
-          Leave blank if not yet verified. Up to 40 ingredients, each at most
-          200 characters. Plain text only; do not invent ingredients or allergen
-          claims.
-        </FieldHelp>
-        <label for={`ingredients-${product?.key ?? "new"}`}>
-          <span>Ingredients (one per line)</span>
-        </label>
-        <textarea
-          id={`ingredients-${product?.key ?? "new"}`}
-          name="ingredients"
-          rows="4"
-        >{product?.ingredients?.join("\n") ?? ""}</textarea>
-        <IngredientTools
-          ingredients={product?.ingredients ?? []}
-          details={product?.details ?? []}
-          fieldKey={product?.key ?? "new"}
-        />
-      </div>
-      <div class="admin-grid">
-        <div class="admin-field">
-          <FieldHelp label="Category">
-            The collection used to group this product in the shop. Choose the
-            closest match; it does not change stock or publish the product.
+      <div class="pf-group">
+        <p class="pf-group-title">Details &amp; ingredients</p>
+        <div class="admin-field pf-field pf-field-spaced">
+          <FieldHelp label="Details">
+            Longer confirmed information, such as size, care or use. Put each
+            paragraph on its own line. Do not include private addresses or
+            unverified claims.
           </FieldHelp>
-          <label>
-            <span>Category</span>
-            <AdminSelect name="category" aria-label="Category" required>
-              <option value="" selected={!product}>
-                Choose a category
-              </option>
-              {["soap", "honey", "candles", "gifts"].map((category) => (
-                <option
-                  value={category}
-                  selected={product?.category === category}
-                >
-                  {category}
-                </option>
-              ))}
-            </AdminSelect>
+          <label for={`details-${product?.key ?? "new"}`}>
+            <span>Details (one paragraph per line)</span>
           </label>
+          <textarea
+            id={`details-${product?.key ?? "new"}`}
+            name="details"
+            maxlength="24011"
+            rows="4"
+            placeholder={
+              "e.g. Size: 4 oz.\nCare: Let the bar dry between uses."
+            }
+          >{product?.details.join("\n") ?? ""}</textarea>
         </div>
-        <div class="admin-field">
-          <FieldHelp label="Placeholder illustration">
-            Original placeholder artwork, not a product photograph.
-            {photosEnabled
-              ? "This is the fallback when no product photo is attached. Manage the primary photo separately after saving."
-              : "Choose the closest illustration for now. Product-photo upload storage still needs its separate setup and billing authorization."}
+        <div class="admin-field pf-field">
+          <FieldHelp label="Ingredients">
+            Enter only confirmed ingredients in the intended order, one per
+            line. Leave blank if not yet verified. Up to 40 ingredients, each at
+            most 200 characters. Plain text only; do not invent ingredients or
+            allergen claims.
           </FieldHelp>
-          <label>
-            <span>Placeholder illustration</span>
-            <AdminSelect
-              name="imageKey"
-              aria-label="Placeholder illustration"
-              required
-            >
-              <option value="" selected={!product}>
-                Choose an illustration
-              </option>
-              {["soap", "honey", "candle"].map((image) => (
-                <option value={image} selected={product?.imageKey === image}>
-                  {image}
-                </option>
-              ))}
-            </AdminSelect>
+          <label for={`ingredients-${product?.key ?? "new"}`}>
+            <span>Ingredients (one per line)</span>
           </label>
+          <textarea
+            id={`ingredients-${product?.key ?? "new"}`}
+            name="ingredients"
+            rows="4"
+          >{product?.ingredients?.join("\n") ?? ""}</textarea>
+          <IngredientTools
+            ingredients={product?.ingredients ?? []}
+            details={product?.details ?? []}
+            fieldKey={product?.key ?? "new"}
+          />
         </div>
-        <div class="admin-field">
-          <FieldHelp label="Record type">
-            Draft is work in progress. Real product describes actual goods;
-            Concept is only an illustrative idea. Choosing Real product does not
-            publish it: publication is a separate reviewed action.
-          </FieldHelp>
-          <label>
-            <span>Record type</span>
-            <AdminSelect name="kind" aria-label="Record type">
-              {["draft", "concept", "active"].map((kind) => (
-                <option
-                  value={kind}
-                  selected={(product?.kind ?? "draft") === kind}
-                >
-                  {kind === "active"
-                    ? "Real product"
-                    : kind === "draft"
-                      ? "Draft"
-                      : "Concept"}
+      </div>
+      <details
+        class="workbench-merchandising pf-merch-card"
+        open={Boolean(product?.merchandising)}
+      >
+        <summary>
+          <span>Storefront merchandising &amp; sensory profile (optional)</span>
+          <svg
+            viewBox="0 0 16 16"
+            width="15"
+            height="15"
+            fill="none"
+            aria-hidden="true"
+            class="pf-chevron"
+          >
+            <path
+              d="m4 6 4 4 4-4"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </summary>
+        <div class="pf-merch-body">
+          <p class="admin-muted pf-merch-intro">
+            Overrides hardcoded sensory copy for this product on /goods and
+            /goods/[slug]. Leave all fields blank to fall back to default
+            summary rendering.
+          </p>
+          <div class="admin-grid pf-merch-grid">
+            <div class="admin-field pf-field">
+              <label>
+                <span>Card badge (max 80 chars)</span>
+                <input
+                  name="merchandisingBadge"
+                  maxlength="80"
+                  value={product?.merchandising?.badge ?? ""}
+                  placeholder="e.g. Creamiest Lather"
+                />
+              </label>
+            </div>
+            <div class="admin-field pf-field">
+              <label>
+                <span>Collection hook (max 300 chars)</span>
+                <input
+                  name="merchandisingHook"
+                  maxlength="300"
+                  value={product?.merchandising?.hook ?? ""}
+                  placeholder="Short sensory hook for collection cards"
+                />
+              </label>
+            </div>
+          </div>
+          <div class="admin-field pf-field pf-field-spaced">
+            <label for={`merch-story-${product?.key ?? "new"}`}>
+              <span>Sensory story (max 2000 chars)</span>
+            </label>
+            <textarea
+              id={`merch-story-${product?.key ?? "new"}`}
+              name="merchandisingStory"
+              maxlength="2000"
+              rows="3"
+              placeholder="Longer story for the product detail page."
+            >{product?.merchandising?.story ?? ""}</textarea>
+          </div>
+          <div class="admin-field pf-field pf-field-spaced">
+            <label for={`merch-notes-${product?.key ?? "new"}`}>
+              <span>Scent notes (one per line, up to 10)</span>
+            </label>
+            <textarea
+              id={`merch-notes-${product?.key ?? "new"}`}
+              name="merchandisingNotes"
+              rows="3"
+              placeholder={"Warm Vanilla\nToasted Tonka Bean\nLocal Beeswax"}
+            >{product?.merchandising?.notes?.join("\n") ?? ""}</textarea>
+          </div>
+          <div class="pf-scores-block">
+            <p class="pf-group-title">Sensory scores (0–100)</p>
+            <div class="admin-grid pf-scores-grid">
+              <div class="admin-field pf-field">
+                <label>
+                  <span>Creaminess score (0–100)</span>
+                  <input
+                    name="merchandisingScoreCreaminess"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={product?.merchandising?.scores?.[0] ?? ""}
+                  />
+                </label>
+              </div>
+              <div class="admin-field pf-field">
+                <label>
+                  <span>Scent Warmth score (0–100)</span>
+                  <input
+                    name="merchandisingScoreWarmth"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={product?.merchandising?.scores?.[1] ?? ""}
+                  />
+                </label>
+              </div>
+              <div class="admin-field pf-field">
+                <label>
+                  <span>Bar Firmness score (0–100)</span>
+                  <input
+                    name="merchandisingScoreFirmness"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={product?.merchandising?.scores?.[2] ?? ""}
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+      <div class="pf-group">
+        <p class="pf-group-title">Catalog classification</p>
+        <div class="admin-grid pf-class-grid">
+          <div class="admin-field pf-field">
+            <FieldHelp label="Category">
+              The collection used to group this product in the shop. Choose the
+              closest match; it does not change stock or publish the product.
+            </FieldHelp>
+            <label>
+              <span>Category</span>
+              <AdminSelect name="category" aria-label="Category" required>
+                <option value="" selected={!product}>
+                  Choose a category
                 </option>
-              ))}
-            </AdminSelect>
-          </label>
+                {["soap", "honey", "candles", "gifts"].map((category) => (
+                  <option
+                    value={category}
+                    selected={product?.category === category}
+                  >
+                    {category}
+                  </option>
+                ))}
+              </AdminSelect>
+            </label>
+          </div>
+          <div class="admin-field pf-field">
+            <FieldHelp label="Placeholder illustration">
+              Original placeholder artwork, not a product photograph.
+              {photosEnabled
+                ? "This is the fallback when no product photo is attached. Manage the primary photo separately after saving."
+                : "Choose the closest illustration for now. Product-photo upload storage still needs its separate setup and billing authorization."}
+            </FieldHelp>
+            <label>
+              <span>Placeholder illustration</span>
+              <AdminSelect
+                name="imageKey"
+                aria-label="Placeholder illustration"
+                required
+              >
+                <option value="" selected={!product}>
+                  Choose an illustration
+                </option>
+                {["soap", "honey", "candle"].map((image) => (
+                  <option value={image} selected={product?.imageKey === image}>
+                    {image}
+                  </option>
+                ))}
+              </AdminSelect>
+            </label>
+          </div>
+          <div class="admin-field pf-field">
+            <FieldHelp label="Record type">
+              Draft is work in progress. Real product describes actual goods;
+              Concept is only an illustrative idea. Choosing Real product does
+              not publish it: publication is a separate reviewed action.
+            </FieldHelp>
+            <label>
+              <span>Record type</span>
+              <AdminSelect name="kind" aria-label="Record type">
+                {["draft", "concept", "active"].map((kind) => (
+                  <option
+                    value={kind}
+                    selected={(product?.kind ?? "draft") === kind}
+                  >
+                    {kind === "active"
+                      ? "Real product"
+                      : kind === "draft"
+                        ? "Draft"
+                        : "Concept"}
+                  </option>
+                ))}
+              </AdminSelect>
+            </label>
+          </div>
         </div>
       </div>
     </section>
     <section id="workbench-variants" class="workbench-section" tabindex="-1">
-      <p class="admin-eyebrow">03 / Formats &amp; prices</p>
-      <h2>Variants</h2>
-      <p>
-        A variant is one sellable size, scent or format of this product. Even a
-        product sold in just one format needs one variant. Enter your own stock
-        code; prices may stay blank for a draft. Counted stock is added
-        separately through an audited adjustment, not this form.
-      </p>
-      <div data-admin-variants>
+      <header class="pf-section-head">
+        <p class="admin-eyebrow">03 / Formats &amp; prices</p>
+        <h2>Variants</h2>
+        <p class="admin-muted">
+          A variant is one sellable size, scent or format of this product. Even
+          a product sold in just one format needs one variant. Enter your own
+          stock code; prices may stay blank for a draft. Counted stock is added
+          separately through an audited adjustment, not this form.
+        </p>
+      </header>
+      <div class="pf-variants-list" data-admin-variants>
         {product?.variants.length ? (
           product.variants.map((variant, baselineIndex) => (
             <VariantFields variant={variant} baselineIndex={baselineIndex} />
@@ -395,31 +570,85 @@ const storageKey =
       <template data-admin-variant-template>
         <VariantFields />
       </template>
-      <button type="button" data-admin-add-variant>
+      <button type="button" class="pf-add-variant" data-admin-add-variant>
         Add another variant
       </button>
     </section>
     <section id="workbench-record" class="workbench-section" tabindex="-1">
-      <p class="admin-eyebrow">04 / A deliberate decision</p>
-      <h2>Record &amp; publication</h2>
-      <p class="workbench-record-status">
-        Server state:{" "}
-        <strong data-workbench-record-status>
-          {product?.status ?? "Not created"}
-        </strong>
-        {product && (
-          <>
-            {" "}
-            · revision{" "}
-            <span data-workbench-record-revision>{product.revision}</span>
-          </>
-        )}
-      </p>
-      <p>
-        Save keeps publication unchanged. Publish requires valid content and an
-        active real product with an active positive-price USD variant. Archive
-        unpublishes without deleting inventory or history.
-      </p>
+      <header class="pf-section-head">
+        <p class="admin-eyebrow">04 / A deliberate decision</p>
+        <h2>Record &amp; publication</h2>
+      </header>
+      <div class="pf-group">
+        <p class="pf-group-title">Tax configuration (optional)</p>
+        <div class="admin-grid pf-tax-grid">
+          <div class="admin-field pf-field">
+            <FieldHelp label="Stripe tax code">
+              Optional canonical Stripe Tax product code (such as{" "}
+              <code>txcd_35010000</code>) confirmed from Stripe&apos;s official
+              tax code list with your tax advisor. Leave blank if unverified —
+              never guess a tax code from a product name.
+            </FieldHelp>
+            <label>
+              <span>Stripe tax code (optional)</span>
+              <input
+                name="stripeTaxCode"
+                value={product?.stripeTaxCode ?? ""}
+                pattern="txcd_[0-9]{8}"
+                maxlength="13"
+                placeholder="e.g. txcd_35010000"
+              />
+            </label>
+          </div>
+          <div class="admin-field pf-field">
+            <FieldHelp label="Tax behavior">
+              Optional Stripe Tax behavior when automatic tax is enabled. Leave
+              blank to default to exclusive (tax added on top of the listed
+              price). Choose inclusive only when confirmed with your tax
+              advisor.
+            </FieldHelp>
+            <label>
+              <span>Tax behavior (optional)</span>
+              <AdminSelect name="taxBehavior" aria-label="Tax behavior">
+                <option value="" selected={!product?.taxBehavior}>
+                  Default (exclusive when tax enabled)
+                </option>
+                <option
+                  value="exclusive"
+                  selected={product?.taxBehavior === "exclusive"}
+                >
+                  Exclusive (add tax at checkout)
+                </option>
+                <option
+                  value="inclusive"
+                  selected={product?.taxBehavior === "inclusive"}
+                >
+                  Inclusive (tax included in price)
+                </option>
+              </AdminSelect>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="pf-state-card">
+        <p class="workbench-record-status">
+          Server state:{" "}
+          <strong data-workbench-record-status>
+            {product?.status ?? "Not created"}
+          </strong>
+          {product && (
+            <span class="pf-revision-chip">
+              revision{" "}
+              <span data-workbench-record-revision>{product.revision}</span>
+            </span>
+          )}
+        </p>
+        <p class="admin-muted pf-state-note">
+          Save keeps publication unchanged. Publish requires valid content and
+          an active real product with an active positive-price USD variant.
+          Archive unpublishes without deleting inventory or history.
+        </p>
+      </div>
       {product?.status === "archived" && (
         <p class="admin-notice">
           Saving this archived record does not publish or restore it. Restore to
@@ -427,7 +656,7 @@ const storageKey =
         </p>
       )}
       {product && (
-        <details class="workbench-record-tools">
+        <details class="workbench-record-tools pf-danger-disclosure">
           <summary>Permanent record controls</summary>
           <p>
             Deletion is permanent and separately confirmed. The server checks
@@ -496,3 +725,381 @@ const storageKey =
   </footer>
   <FormFeedback />
 </form>
+
+<style>
+  .workbench-sections {
+    gap: 0.45rem;
+    padding-block: 0.6rem;
+    border-block: 1px solid #dce2d0;
+  }
+
+  .workbench-sections a {
+    gap: 0.45rem;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid #d5dcc7;
+    border-radius: 999px;
+    background: var(--surface, #fffdf7);
+    color: var(--forest, #233b30);
+    font-size: 0.78rem;
+    font-weight: 650;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+
+  .workbench-sections a:hover {
+    background: #edf2e3;
+    border-color: #9cad87;
+    text-decoration: none;
+  }
+
+  .pf-nav-num {
+    color: var(--muted, #596a52);
+    font-size: 0.7rem;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .workbench-drafts {
+    padding: 1.05rem 1.25rem;
+    border: 1px solid #cdd6bf;
+    border-radius: 0.85rem;
+    background: #eef2e6;
+  }
+
+  .pf-draft-copy > p:first-child {
+    margin: 0 0 0.4rem;
+    font-weight: 600;
+    color: var(--forest, #233b30);
+  }
+
+  .pf-draft-sub {
+    margin: 0 0 0.85rem;
+    color: #465842;
+    line-height: 1.45;
+  }
+
+  .pf-draft-actions {
+    gap: 0.5rem;
+  }
+
+  .pf-draft-actions button {
+    border-radius: var(--radius-control, 0.65rem);
+  }
+
+  .workbench-section {
+    padding: 1.5rem;
+    margin: 0 0 1.35rem;
+    border: 1px solid var(--line, #d9dece);
+    border-radius: var(--radius-card, 0.95rem);
+    background: var(--surface, #fffdf7);
+    box-shadow: var(--shadow-card, 0 8px 24px rgb(35 59 48 / 6%));
+  }
+
+  .pf-section-head {
+    margin-bottom: 1.25rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #e4e9db;
+  }
+
+  .pf-section-head .admin-eyebrow {
+    margin: 0 0 0.4rem;
+  }
+
+  .pf-section-head h2 {
+    margin: 0;
+    font:
+      400 1.65rem/1.18 Georgia,
+      "Times New Roman",
+      serif;
+    letter-spacing: -0.025em;
+  }
+
+  .pf-section-head > p.admin-muted {
+    margin: 0.65rem 0 0;
+    font-size: 0.84rem;
+    line-height: 1.5;
+  }
+
+  .pf-group {
+    padding: 1.1rem 1.15rem;
+    margin: 0 0 1.1rem;
+    border: 1px solid var(--line, #d9dece);
+    border-radius: 0.85rem;
+    background: var(--surface-tint, #fcfdf8);
+  }
+
+  .pf-group:last-child {
+    margin-bottom: 0;
+  }
+
+  .pf-group-title {
+    margin: 0 0 0.85rem;
+    font-size: 0.7rem;
+    font-weight: 750;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--muted, #596a52);
+  }
+
+  .pf-title-label {
+    margin-bottom: 1rem;
+  }
+
+  .pf-field {
+    margin-bottom: 0;
+  }
+
+  .pf-field-spaced {
+    margin-bottom: 1rem;
+  }
+
+  .pf-id-grid,
+  .pf-merch-grid,
+  .pf-tax-grid {
+    gap: 0.9rem 1.1rem;
+  }
+
+  .pf-class-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+    gap: 0.9rem 1rem;
+  }
+
+  .workbench-section input[readonly] {
+    border-style: dashed;
+  }
+
+  .pf-cue {
+    grid-column: 1 / -1;
+    margin: 0.32rem 0 0;
+    font-size: 0.74rem;
+    line-height: 1.35;
+    color: var(--muted, #596a52);
+  }
+
+  .pf-photo-callout {
+    margin: 0 0 1.15rem;
+    padding: 1rem 1.15rem;
+    border: 1px solid #d8ccad;
+    border-left: 4px solid #aa8740;
+    border-radius: 0.85rem;
+    background: #f7f1e2;
+  }
+
+  .pf-photo-callout h3 {
+    margin: 0 0 0.35rem;
+    font-size: 0.95rem;
+  }
+
+  .pf-photo-callout p {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+
+  .pf-photo-callout a {
+    font-weight: 700;
+  }
+
+  .workbench-section :global(.ingredient-tools) {
+    margin-top: 0.85rem;
+    padding: 1rem;
+    border: 1px solid var(--line, #d9dece);
+    border-radius: 0.75rem;
+    background: var(--surface, #fffdf7);
+  }
+
+  .pf-merch-card {
+    margin: 0 0 1.1rem;
+    padding: 0;
+    border: 1px solid var(--line, #d9dece);
+    border-radius: 0.85rem;
+    background: var(--surface, #fffdf7);
+  }
+
+  .pf-merch-card > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 3rem;
+    padding: 0.75rem 1.1rem;
+    cursor: pointer;
+    font-size: 0.88rem;
+    font-weight: 700;
+    list-style: none;
+    border-radius: calc(0.85rem - 1px);
+    background: var(--surface-soft, #f5f7ef);
+  }
+
+  .pf-merch-card > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .pf-merch-card[open] > summary {
+    border-bottom: 1px solid #dde3d2;
+    border-radius: calc(0.85rem - 1px) calc(0.85rem - 1px) 0 0;
+  }
+
+  .pf-chevron {
+    flex-shrink: 0;
+    color: var(--muted, #596a52);
+    transition: transform 140ms ease;
+  }
+
+  .pf-merch-card[open] > summary .pf-chevron {
+    transform: rotate(180deg);
+  }
+
+  .pf-merch-body {
+    padding: 1rem 1.15rem 1.15rem;
+  }
+
+  .pf-merch-intro {
+    margin: 0 0 1rem;
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+
+  .pf-scores-block {
+    margin-top: 1rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid #e1e6d7;
+    border-radius: 0.75rem;
+    background: var(--surface-tint, #fcfdf8);
+  }
+
+  .pf-scores-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: 0.75rem 0.9rem;
+  }
+
+  .pf-variants-list {
+    display: grid;
+    gap: 1.15rem;
+    margin-bottom: 1.1rem;
+  }
+
+  .pf-add-variant {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 2.75rem;
+    padding: 0.55rem 1.15rem;
+    border: 1.5px dashed #829672;
+    border-radius: var(--radius-control, 0.65rem);
+    background: var(--surface-soft, #f5f7ef);
+    color: var(--forest, #233b30);
+    font-size: 0.85rem;
+    font-weight: 650;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease;
+  }
+
+  .pf-add-variant:hover:not(:disabled) {
+    background: #e7eedb;
+    border-style: solid;
+    border-color: var(--forest, #233b30);
+  }
+
+  .pf-state-card {
+    padding: 1rem 1.15rem;
+    margin: 0 0 1.1rem;
+    border: 1px solid var(--line, #d9dece);
+    border-radius: 0.85rem;
+    background: var(--surface-soft, #f5f7ef);
+  }
+
+  .workbench-record-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0 0 0.45rem;
+    font-size: 0.88rem;
+    color: var(--forest, #233b30);
+  }
+
+  .workbench-record-status strong {
+    padding: 0.14rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid #c5d0b5;
+    background: var(--surface, #fffdf7);
+    font-size: 0.8rem;
+  }
+
+  .pf-revision-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.14rem 0.55rem;
+    border: 1px solid #c8d2b8;
+    border-radius: 999px;
+    background: var(--surface, #fffdf7);
+    color: #465842;
+    font-size: 0.74rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pf-state-note {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+
+  .pf-danger-disclosure {
+    margin-top: 1rem;
+    padding: 0.95rem 1.1rem;
+    border: 1px solid #e1c6c0;
+    border-radius: 0.85rem;
+    background: #fdf6f5;
+  }
+
+  .pf-danger-disclosure summary {
+    min-height: 2.75rem;
+    display: flex;
+    align-items: center;
+    color: #7d251b;
+  }
+
+  .pf-danger-disclosure p {
+    margin: 0.5rem 0 0.9rem;
+    color: #5b3b36;
+  }
+
+  .workbench-action-dock {
+    padding: 0.95rem 1.15rem;
+    border: 1px solid var(--line, #d9dece);
+    border-radius: var(--radius-fieldset, 0.9rem);
+    background: var(--surface, #fffdf7);
+    box-shadow: 0 -0.4rem 1.4rem rgb(35 59 48 / 8%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .workbench-sections a,
+    .pf-chevron,
+    .pf-add-variant {
+      transition: none;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .workbench-section {
+      padding: 1rem;
+    }
+
+    .pf-group {
+      padding: 0.9rem;
+    }
+
+    .pf-merch-body {
+      padding: 0.85rem;
+    }
+
+    .pf-add-variant {
+      width: 100%;
+    }
+  }
+</style>

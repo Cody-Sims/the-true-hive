@@ -1,29 +1,51 @@
 ---
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import StoreSettingsForm from "../../components/admin/StoreSettingsForm.astro";
+import StoreWorkspaceNav from "../../components/admin/StoreWorkspaceNav.astro";
+import PromotionsPanel from "../../components/admin/PromotionsPanel.astro";
 import ReadState from "../../components/admin/ReadState.astro";
 import PickupLocation from "../../components/PickupLocation.astro";
 import { getAdminStoreSettings } from "../../server/admin/store.ts";
 import { getAdminPool } from "../../server/admin/pool.ts";
 import { getCheckoutPresentation } from "../../server/commerce/config.ts";
-import type { StoreSettings } from "../../domain/storefront.ts";
+import {
+  listAdminPromotions,
+  type AdminPromotion,
+} from "../../server/commerce/promotions.ts";
+import {
+  adminCheckoutCopy,
+  resolveCheckoutMode,
+  type StoreSettings,
+} from "../../domain/storefront.ts";
 import "../../styles/inventory-pages.css";
 
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
+const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
+const copy = adminCheckoutCopy(checkoutMode);
 let settings: StoreSettings | null = null;
+let promotions: AdminPromotion[] | null = null;
 try {
   settings = await getAdminStoreSettings(getAdminPool());
 } catch {
   Astro.response.status = 503;
 }
+if (settings) {
+  try {
+    promotions = await listAdminPromotions(getAdminPool());
+  } catch {
+    promotions = null;
+  }
+}
 ---
 
 <AdminLayout title="Store settings">
-  <a href="/inventory/pickups" slot="page-actions">
-    Appointment desk
-  </a>
-  <div class="inventory-pages">
+  <Fragment slot="page-actions">
+    <a href="/inventory/growth/cards">Printable QR cards</a>
+    <a href="/inventory/pickups">Appointment desk</a>
+  </Fragment>
+  <div class="inventory-pages" data-checkout-mode={checkoutMode}>
+    <StoreWorkspaceNav current="checkout" />
     <p class="admin-page-intro">
       One deliberate switch for new checkouts. Existing orders and their stock
       commitments remain separate.
@@ -35,12 +57,13 @@ try {
             <p class="admin-eyebrow">Storefront controls</p>
             <h2>Checkout availability</h2>
           </div>
-          <span class="inventory-state">Test checkout only</span>
+          <span class="inventory-state">{copy.storeBadge}</span>
         </header>
         {settings ? (
           <StoreSettingsForm
             settings={settings}
-            paymentReady={getCheckoutPresentation().enabled}
+            paymentReady={checkoutMode !== "disabled"}
+            checkoutMode={checkoutMode}
           />
         ) : (
           <ReadState unavailable />
@@ -66,8 +89,16 @@ try {
             <strong>Appointment desk</strong>
             <span>Review appointments and requests for help.</span>
           </a>
+          <a href="/inventory/growth/cards">
+            <strong>Printable QR business cards</strong>
+            <span>
+              Print 10-up 3.5&Prime;&times;2&Prime; store, tester feedback, and
+              ambassador referral cards.
+            </span>
+          </a>
         </nav>
       </section>
     </div>
+    {settings && <PromotionsPanel promotions={promotions} />}
   </div>
 </AdminLayout>

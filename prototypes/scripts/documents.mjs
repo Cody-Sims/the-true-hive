@@ -36,6 +36,9 @@ export const documents = [
   { id: "pickup", group: "Application delivery", title: "Draft pickup scheduling plan", path: "docs/21-pickup-scheduling-plan.md" },
   { id: "redesign-2026", group: "Application delivery", title: "Customer website redesign & SEO/AI plan", path: "docs/22-customer-website-redesign-plan.md" },
   { id: "two-tier-inventory", group: "Application delivery", title: "Two-tier soap inventory, recipes & AI workflows plan", path: "docs/23-two-tier-inventory-plan.md" },
+  { id: "growth-architecture", group: "Application delivery", title: "Growth engine: soap lines, sampling, referrals & loyalty architecture", path: "docs/24-growth-loyalty-referrals-architecture.md" },
+  { id: "growth-ux", group: "Application delivery", title: "Growth engine storefront, studio & print collateral design", path: "docs/25-growth-storefront-and-studio-design.md" },
+  { id: "live-payments", group: "Application delivery", title: "Live Stripe payments readiness audit & roadmap", path: "docs/26-live-payments-readiness-and-roadmap.md" },
 ];
 
 export function getDocument(id) {

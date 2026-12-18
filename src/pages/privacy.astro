@@ -3,125 +3,514 @@ import SiteLayout from "../layouts/SiteLayout.astro";
 import PageIntro from "../components/PageIntro.astro";
 import ActionLink from "../components/ActionLink.astro";
 import { readConfig } from "../server/config.ts";
+import { getCheckoutPresentation } from "../server/commerce/config.ts";
+import { resolveCheckoutMode } from "../domain/storefront.ts";
 const { contact } = readConfig();
+const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
+const isLive = checkoutMode === "stripe-live";
 ---
 
 <SiteLayout
   title="Privacy and contact"
   description="How The True Hive handles website browsing, collection searches and contact links."
 >
-  <PageIntro
-    eyebrow="Keep things clear"
-    headingId="privacy-title"
-    description="This page explains the information involved in browsing The True Hive, searching the collection and following our contact links."
-  >
-    <Fragment slot="heading">
-      Privacy,
-      <br />
-      <em>without surprises.</em>
-    </Fragment>
-  </PageIntro>
-  <section class="wrap prose-section">
-    <h2>Browsing this site</h2>
-    <p>
-      This website uses no advertising pixels, embedded social feeds or
-      first-party customer analytics. Our hosting provider, Render, processes
-      page requests and may keep access or security logs to operate and protect
-      the website.
-    </p>
-    <p>
-      See <a href="https://render.com/privacy">Render's privacy policy</a>
-      for information about the hosting provider's practices.
-    </p>
-    <h2>Collection search</h2>
-    <p>
-      Collection search uses a public GET request. Search terms and category
-      filter choices are included in the URL, so they can appear in browser
-      history, copied or shared links, and potentially hosting access or
-      security logs.
-    </p>
-    <p>
-      The application creates no search profile or search-history storage of its
-      own. Avoid entering sensitive information in the collection search.
-      Clearing the filters changes the results; it does not erase previously
-      recorded URLs or request logs.
-    </p>
-    <h2>Email drafts and other contact options</h2>
-    <p>
-      The contact form prepares a plain-text email draft in your own email app.
-      Nothing is sent by this website, and no inbox or email provider receives a
-      website submission. The website does not save your form details to a
-      database or local storage. You must review and send the draft yourself;
-      your email provider's privacy practices then apply. Your browser, device
-      or email app may retain draft information under its own settings.
-    </p>
-    <p>
-      If no email app opens or the draft is too long for an email link, copy the
-      displayed email address and your details into your email service. No
-      booking or availability is confirmed by preparing a draft. Please avoid
-      sharing home or site addresses, sensitive details or photos in an initial
-      inquiry.
-    </p>
-    <p>
-      Telephone links open your device's calling tools. Calls and any
-      information you choose to share during them are handled outside this
-      website, rather than through a website submission form.
-    </p>
-    <p>
-      When you follow a link to a social platform, research publisher or other
-      external website, that provider's privacy practices apply.
-    </p>
-    <ActionLink href={contact.phoneHref} arrow>
-      Call {contact.phone}
-    </ActionLink>
-    <h2>Restricted inventory workspace</h2>
-    <p>
-      The inventory workspace is restricted to authorized administrators and
-      uses separate authentication and security cookies. Its sign-in process is
-      separate from public browsing.
-    </p>
-    <p>
-      The product Workbench can keep bounded, account-and-product-scoped
-      editable drafts in this device's local storage. Drafts do not store
-      photos, stock counts, SKUs, customer data or authentication credentials.
-      Administrators can clear editable drafts; clearing one does not undo a
-      server save. A small recovery marker may remain while an uncertain save
-      needs authoritative review.
-    </p>
-    <h2>Shopping</h2>
-    <p>
-      Your cart uses browser storage on this device for selected variant
-      identifiers and quantities, not customer details or authoritative prices.
-      The cart refreshes current catalog information when you review it. Browser
-      storage can be unavailable or cleared by your browser.
-    </p>
-    <p>
-      A pending test checkout may keep a request identifier and its selected
-      variants and quantities in this tab's session storage so a retry can use
-      the same request. This is not a payment confirmation. Clearing a cart,
-      closing a tab or clearing browser storage does not cancel a server order
-      or release a stock hold.
-    </p>
-    <p>
-      Checkout establishes a necessary HttpOnly cookie for same-browser order
-      access. The cookie may last 30 days; access to each associated order
-      expires 30 days after its creation and can be revoked by an authorized
-      operator. The server stores a hash, not the browser's cookie value.
-      Changing browsers or clearing cookies does not transfer order access.
-    </p>
-    <p>
-      Pickup appointments and requests for scheduling help are stored with their
-      order and audit records, not in browser storage. Scheduling help does not
-      submit an email or collect a new contact address. Clearing or expiring
-      browser access does not delete an order, appointment or audit record.
-      Contact the operator if you need help accessing an existing order.
-    </p>
-    <p>
-      When test checkout is enabled, payment details are entered on Stripe's
-      hosted test page, not in a card form on this website. Use Stripe's test
-      details, not a real payment card. See
-      <a href="https://stripe.com/privacy">Stripe's privacy policy</a>
-      for its practices.
-    </p>
-  </section>
+  <div class="privacy-page">
+    <PageIntro
+      eyebrow="Keep things clear"
+      headingId="privacy-title"
+      description="This page explains the information involved in browsing The True Hive, searching the collection and following our contact links."
+    >
+      <Fragment slot="heading">
+        Privacy,
+        <br />
+        <em>without surprises.</em>
+      </Fragment>
+    </PageIntro>
+
+    <nav class="wrap policy-jump-nav" aria-label="On this page">
+      <a class="policy-jump-pill" href="#browsing">
+        Browsing &amp; Contact
+      </a>
+      <a class="policy-jump-pill" href="#shopping">
+        Shopping &amp; Pickup
+      </a>
+      <a class="policy-jump-pill" href="#order-policies">
+        Refunds &amp; Pickup Policies
+      </a>
+      <a class="policy-jump-pill" href="#terms">
+        Terms &amp; Conditions
+      </a>
+    </nav>
+
+    <div class="wrap policy-stack">
+      <section
+        id="browsing"
+        class="policy-card"
+        aria-label="Privacy, browsing, and shopping"
+        tabindex="-1"
+      >
+        <div class="policy-card-kicker">
+          <p class="eyebrow">Privacy &amp; Data Practices</p>
+        </div>
+
+        <div class="policy-topic">
+          <h2 class="policy-topic-heading">Browsing this site</h2>
+          <div class="policy-topic-body">
+            <p>
+              This website uses no advertising pixels, embedded social feeds or
+              first-party customer analytics. Our hosting provider, Render,
+              processes page requests and may keep access or security logs to
+              operate and protect the website.
+            </p>
+            <p>
+              See{" "}
+              <a href="https://render.com/privacy">Render's privacy policy</a>{" "}
+              for information about the hosting provider's practices.
+            </p>
+          </div>
+        </div>
+
+        <div class="policy-topic">
+          <h2 class="policy-topic-heading">Collection search</h2>
+          <div class="policy-topic-body">
+            <p>
+              Collection search uses a public GET request. Search terms and
+              category filter choices are included in the URL, so they can
+              appear in browser history, copied or shared links, and potentially
+              hosting access or security logs.
+            </p>
+            <p>
+              The application creates no search profile or search-history
+              storage of its own. Avoid entering sensitive information in the
+              collection search. Clearing the filters changes the results; it
+              does not erase previously recorded URLs or request logs.
+            </p>
+          </div>
+        </div>
+
+        <div class="policy-topic">
+          <h2 class="policy-topic-heading">
+            Email drafts and other contact options
+          </h2>
+          <div class="policy-topic-body">
+            <p>
+              The contact form prepares a plain-text email draft in your own
+              email app. Nothing is sent by this website, and no inbox or email
+              provider receives a website submission. The website does not save
+              your form details to a database or local storage. You must review
+              and send the draft yourself; your email provider's privacy
+              practices then apply. Your browser, device or email app may retain
+              draft information under its own settings.
+            </p>
+            <p>
+              If no email app opens or the draft is too long for an email link,
+              copy the displayed email address and your details into your email
+              service. No booking or availability is confirmed by preparing a
+              draft. Please avoid sharing home or site addresses, sensitive
+              details or photos in an initial inquiry.
+            </p>
+            <p>
+              Telephone links open your device's calling tools. Calls and any
+              information you choose to share during them are handled outside
+              this website, rather than through a website submission form.
+            </p>
+            <p>
+              When you follow a link to a social platform, research publisher or
+              other external website, that provider's privacy practices apply.
+            </p>
+            <div class="policy-actions">
+              <ActionLink href={contact.phoneHref} arrow>
+                Call {contact.phone}
+              </ActionLink>
+            </div>
+          </div>
+        </div>
+
+        <div class="policy-topic">
+          <h2 class="policy-topic-heading">Restricted inventory workspace</h2>
+          <div class="policy-topic-body">
+            <p>
+              The inventory workspace is restricted to authorized administrators
+              and uses separate authentication and security cookies. Its sign-in
+              process is separate from public browsing.
+            </p>
+            <p>
+              The product Workbench can keep bounded, account-and-product-scoped
+              editable drafts in this device's local storage. Drafts do not
+              store photos, stock counts, SKUs, customer data or authentication
+              credentials. Administrators can clear editable drafts; clearing
+              one does not undo a server save. A small recovery marker may
+              remain while an uncertain save needs authoritative review.
+            </p>
+          </div>
+        </div>
+
+        <div id="shopping" class="policy-topic" tabindex="-1">
+          <h2 class="policy-topic-heading">Shopping</h2>
+          <div class="policy-topic-body">
+            <p>
+              Your cart uses browser storage on this device for selected variant
+              identifiers and quantities, not customer details or authoritative
+              prices. The cart refreshes current catalog information when you
+              review it. Browser storage can be unavailable or cleared by your
+              browser.
+            </p>
+            <p>
+              {isLive ? (
+                <>
+                  A pending checkout may keep a request identifier and its
+                  selected variants and quantities in this tab's session storage
+                  so a retry can use the same request. This is not a payment
+                  confirmation. Clearing a cart, closing a tab or clearing
+                  browser storage does not cancel a server order or release a
+                  stock hold.
+                </>
+              ) : (
+                <>
+                  A pending test checkout may keep a request identifier and its
+                  selected variants and quantities in this tab's session storage
+                  so a retry can use the same request. This is not a payment
+                  confirmation. Clearing a cart, closing a tab or clearing
+                  browser storage does not cancel a server order or release a
+                  stock hold.
+                </>
+              )}
+            </p>
+            <p>
+              Checkout establishes a necessary HttpOnly cookie for same-browser
+              order access. The cookie may last 30 days; access to each
+              associated order expires 30 days after its creation and can be
+              revoked by an authorized operator. The server stores a hash, not
+              the browser's cookie value. Changing browsers or clearing cookies
+              does not transfer order access.
+            </p>
+            <p>
+              Pickup appointments and requests for scheduling help are stored
+              with their order and audit records, not in browser storage.
+              Scheduling help does not submit an email or collect a new contact
+              address. Clearing or expiring browser access does not delete an
+              order, appointment or audit record. Contact the operator if you
+              need help accessing an existing order.
+            </p>
+            <p>
+              {isLive ? (
+                <>
+                  Payment details are entered on Stripe's hosted checkout page,
+                  not in a card form on this website. See{" "}
+                </>
+              ) : (
+                <>
+                  When test checkout is enabled, payment details are entered on
+                  Stripe's hosted test page, not in a card form on this website.
+                  Use Stripe's test details, not a real payment card. See{" "}
+                </>
+              )}
+              <a href="https://stripe.com/privacy">Stripe's privacy policy</a>{" "}
+              for its practices.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="order-policies"
+        class="policy-card order-policies"
+        aria-labelledby="order-policies-title"
+        tabindex="-1"
+      >
+        <div class="policy-card-header">
+          <p class="eyebrow">Order Policies</p>
+          <h2 id="order-policies-title">
+            Refunds, Cancellations &amp; Local Pickup Policies
+          </h2>
+        </div>
+
+        <div class="policy-topic">
+          <h3 class="policy-topic-heading">Local pickup only</h3>
+          <div class="policy-topic-body">
+            <p>
+              Online orders from The True Hive are fulfilled by local pickup
+              only in the Madisonville and Vonore, Tennessee area at our{" "}
+              <a href="/cart#pickup">confirmed US-411 meetup points</a>.
+              Shipping and delivery are not offered, and meetup points are not a
+              walk-in storefront. Please schedule a pickup time after your
+              payment is confirmed and wait for confirmation before traveling.
+            </p>
+          </div>
+        </div>
+
+        <div class="policy-topic">
+          <h3 class="policy-topic-heading">Cancellations before pickup</h3>
+          <div class="policy-topic-body">
+            <p>
+              Clearing your cart, closing a browser tab or navigating away does
+              not cancel a paid order or release a server stock hold. If you
+              need to cancel a paid order before pickup, call us at{" "}
+              <a href={contact.phoneHref}>{contact.phone}</a> or reach out
+              through <a href="/contact">our contact page</a> as early as
+              possible before your scheduled meetup window so we can cancel the
+              order and refund your original payment method.
+            </p>
+          </div>
+        </div>
+
+        <div class="policy-topic">
+          <h3 class="policy-topic-heading">Refunds and order issues</h3>
+          <div class="policy-topic-body">
+            <p>
+              Because small-batch soaps and personal-care items are handmade and
+              cannot be resold after handover, opened or used items are
+              generally not eligible for return. If an item is incorrect,
+              missing or damaged at pickup, please call{" "}
+              <a href={contact.phoneHref}>{contact.phone}</a> or reach out via{" "}
+              <a href="/contact">our contact page</a> with your order details so
+              we can arrange a replacement or issue a refund. Approved refunds
+              are processed through Stripe to the original payment card; posting
+              times depend on your card issuer.
+            </p>
+          </div>
+        </div>
+
+        <div class="policy-topic">
+          <h3 class="policy-topic-heading">
+            Missed appointments and unpicked orders
+          </h3>
+          <div class="policy-topic-body">
+            <p>
+              If you cannot make a confirmed pickup time, please reschedule from
+              your order status page or call{" "}
+              <a href={contact.phoneHref}>{contact.phone}</a> as soon as you
+              can. Paid orders remain reserved while we coordinate a meetup, and
+              unpicked items are never marked collected until physical handover
+              occurs. If an order stays unpicked and we cannot confirm a new
+              pickup time after reasonable follow-up, The True Hive may cancel
+              the uncollected order and refund the payment to your original
+              payment method, or hold it by mutual agreement.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="terms"
+        class="policy-card order-policies"
+        aria-labelledby="terms-title"
+        tabindex="-1"
+      >
+        <div class="policy-card-header">
+          <p class="eyebrow">Feedback &amp; Hive Rewards</p>
+          <h2 id="terms-title">
+            Terms &amp; Conditions — Feedback, Samples &amp; Hive Rewards
+          </h2>
+        </div>
+
+        <div class="policy-topic">
+          <h3 class="policy-topic-heading">
+            Honest feedback &amp; zero review-gating
+          </h3>
+          <div class="policy-topic-body">
+            <p>
+              Honest feedback only: whether you rate a bar 1/10 or 10/10, every
+              honest rating receives the exact same thank-you progress — zero
+              review-gating. Verified sample cards earn the configured Hive
+              Points thank-you bonus regardless of whether your scores or
+              recommendation are positive, mixed, or critical.
+            </p>
+          </div>
+        </div>
+
+        <div class="policy-topic">
+          <h3 class="policy-topic-heading">Gifted sample disclosures</h3>
+          <div class="policy-topic-body">
+            <p>
+              Submitting feedback never publishes your name or email address. If
+              you explicitly opt in to letting us quote your anonymous notes on
+              thetruehive.com, notes from free evaluation bars are labeled as a
+              gifted sample in accordance with FTC 16 CFR Part 255.
+            </p>
+          </div>
+        </div>
+
+        <div class="policy-topic">
+          <h3 class="policy-topic-heading">
+            Hive Points &amp; referral rewards
+          </h3>
+          <div class="policy-topic-body">
+            <p>
+              Hive Points are earned on qualifying small-batch soap purchases
+              (100 pts per 4 oz bar), one-time verified account signup (+50
+              pts), and verified sample card feedback (+50 pts). Every 500 Hive
+              Points unlocks a Free 4 oz Bar voucher redeemable at checkout.
+              Personal referral links give eligible first-time friends 25% off
+              their first qualifying bar and award the referring customer a Free
+              4 oz Bar voucher once the order is paid. Points and vouchers have
+              no cash value and may be reversed on refunded or fraudulent
+              orders.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
 </SiteLayout>
+
+<style is:global>
+  .privacy-page {
+    position: relative;
+    isolation: isolate;
+    padding-bottom: clamp(3.5rem, 7vw, 5.5rem);
+  }
+  .privacy-page::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 24rem;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse 68% 92% at 68% 0%,
+      var(--golden-glow),
+      transparent 74%
+    );
+  }
+  .privacy-page .page-intro {
+    padding-block: clamp(2.5rem, 5vw, 3.75rem) clamp(1.5rem, 3vw, 2.15rem);
+  }
+  .privacy-page .page-intro > p:last-child {
+    max-width: 66ch;
+    color: var(--muted);
+  }
+  .privacy-page .policy-jump-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-bottom: clamp(1.5rem, 3vw, 2.25rem);
+  }
+  .privacy-page .policy-jump-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    max-width: 100%;
+    padding: 0.5rem 1.05rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--white);
+    color: var(--forest);
+    font-size: 0.85rem;
+    font-weight: 650;
+    line-height: 1.25;
+    text-decoration: none;
+    transition: none;
+  }
+  .privacy-page .policy-jump-pill:hover {
+    background: var(--surface);
+    border-color: var(--tomato);
+  }
+  .privacy-page .policy-stack {
+    display: grid;
+    gap: clamp(1.35rem, 2.6vw, 1.85rem);
+  }
+  .privacy-page .policy-card {
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 1.15rem;
+    box-shadow: var(--golden-shadow);
+    padding: clamp(1.35rem, 3.5vw, 2.5rem);
+    min-width: 0;
+  }
+  .privacy-page :is(.policy-card, .policy-topic):focus:not(:focus-visible) {
+    outline: none;
+  }
+  .privacy-page :is(.policy-card, .policy-topic):focus-visible {
+    outline: 3px solid var(--forest);
+    outline-offset: 4px;
+  }
+  .privacy-page .policy-card-kicker {
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .privacy-page .policy-card-header {
+    padding-bottom: clamp(1.1rem, 2.4vw, 1.6rem);
+    border-bottom: 1px solid var(--line);
+  }
+  .privacy-page .policy-card-header h2 {
+    margin-top: 0.45rem;
+    font-size: clamp(1.55rem, 2.8vw, 2.1rem);
+    line-height: 1.18;
+    text-wrap: balance;
+  }
+  .privacy-page .policy-topic {
+    display: grid;
+    grid-template-columns: minmax(14rem, 19rem) minmax(0, 1fr);
+    gap: 0.65rem clamp(1.5rem, 3.5vw, 2.75rem);
+    align-items: start;
+    padding-block: clamp(1.25rem, 2.6vw, 1.75rem);
+  }
+  .privacy-page .policy-topic + .policy-topic {
+    border-top: 1px solid var(--line);
+  }
+  .privacy-page .policy-topic:last-child {
+    padding-bottom: 0;
+  }
+  .privacy-page .policy-topic-heading {
+    margin: 0;
+    font-size: clamp(1.2rem, 1.9vw, 1.45rem);
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  .privacy-page .policy-topic-body {
+    min-width: 0;
+  }
+  .privacy-page .policy-topic-body p {
+    max-width: 66ch;
+    line-height: 1.68;
+  }
+  .privacy-page .policy-topic-body a:not(.text-link) {
+    color: var(--forest);
+    font-weight: 600;
+    text-decoration-color: var(--tomato);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 0.22em;
+    transition: none;
+  }
+  .privacy-page .policy-topic-body a:not(.text-link):hover {
+    color: var(--eyebrow-ink);
+  }
+  .privacy-page .policy-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem 0.85rem;
+    align-items: center;
+    margin-top: 1.25rem;
+  }
+  .privacy-page .text-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 2.75rem;
+    max-width: 100%;
+    padding: 0.45rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--paper);
+    color: var(--forest);
+    font-size: 0.86rem;
+    font-weight: 650;
+    text-decoration: none;
+    transition: none;
+  }
+  .privacy-page .text-link:hover {
+    background: var(--surface);
+    border-color: var(--tomato);
+  }
+  .privacy-page .text-link span {
+    color: var(--eyebrow-ink);
+  }
+  @media (max-width: 860px) {
+    .privacy-page .policy-topic {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.7rem;
+    }
+  }
+</style>

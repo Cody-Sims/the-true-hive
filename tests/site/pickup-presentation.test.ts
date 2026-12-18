@@ -117,6 +117,10 @@ test("the native pickup page rejects missing session bootstrap and renders the s
   const html = await verified.text();
   assert.match(html, /<meta name="csrf-token" content="synthetic-admin-token"/);
   assert.match(html, /data-pickup-authorized="true"/);
+  assert.match(
+    html,
+    /<nav[^>]*aria-label="Order workspaces"[^>]*>[\s\S]*?<a href="\/inventory\/pickups" aria-current="page">\s*Pickup appointments\s*<\/a>/,
+  );
 });
 
 export { moduleUrl, render, root };
@@ -789,6 +793,121 @@ domTest(
       0,
     );
     await page.close();
+  },
+);
+
+domTest(
+  "the appointment desk separates action-needed orders from scheduled and completed pickups on mobile",
+  async () => {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    const operatorOrder = {
+      ...paidOrder,
+      stockLocationKey: "synthetic-stock",
+      buyerAccessRevoked: true,
+    };
+    const scheduledId = "44444444-4444-4444-8444-444444444444";
+    const completedId = "55555555-5555-4555-8555-555555555555";
+    const booking = {
+      id: "synthetic-booking",
+      siteKey: site.key,
+      siteLabel: site.label,
+      timezone: site.timezone,
+      startsAt: "2026-11-20T15:00:00Z",
+      endsAt: "2026-11-20T15:30:00Z",
+      revision: 2,
+      rescheduleCutoffHours: 1,
+      travelBufferMinutes: 0,
+    };
+    try {
+      await open(
+        page,
+        "admin",
+        async () => ({
+          body: {
+            settings: { enabled: false, revision: 2 },
+            sites: [site],
+            stockLocations: [],
+            truncated: false,
+            orders: [
+              { ...operatorOrder, helpRequested: true },
+              {
+                ...operatorOrder,
+                id: scheduledId,
+                booking: {
+                  ...booking,
+                  orderId: scheduledId,
+                  status: "scheduled",
+                },
+              },
+              {
+                ...operatorOrder,
+                id: completedId,
+                state: "picked_up",
+                booking: {
+                  ...booking,
+                  orderId: completedId,
+                  status: "completed",
+                },
+              },
+            ],
+          },
+        }),
+        "appointments",
+      );
+      const needsAttention = page.getByRole("region", {
+        name: "Needs attention",
+      });
+      await needsAttention
+        .getByText("Help requested", { exact: true })
+        .waitFor();
+      const scheduled = page.getByRole("region", {
+        name: "Scheduled appointments",
+      });
+      assert.equal(
+        await scheduled
+          .getByText("Current appointment", { exact: true })
+          .count(),
+        1,
+      );
+      assert.equal(
+        await scheduled
+          .getByRole("link", { name: "Open order & record physical pickup" })
+          .getAttribute("href"),
+        `/inventory/orders/${scheduledId}`,
+      );
+      const other = page.getByRole("region", { name: "Other pickup records" });
+      assert.equal(
+        await other.getByText("Pickup complete", { exact: true }).count(),
+        1,
+      );
+      assert.equal(
+        await other
+          .getByRole("link", { name: "Open order", exact: true })
+          .getAttribute("href"),
+        `/inventory/orders/${completedId}`,
+      );
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+      );
+      if (screenshots) {
+        await page.screenshot({
+          path: `${screenshots}/pickup-desk-mobile.png`,
+          fullPage: true,
+        });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.screenshot({
+          path: `${screenshots}/pickup-desk-desktop.png`,
+          fullPage: true,
+        });
+      }
+    } finally {
+      await page.close();
+    }
   },
 );
 

@@ -1,13 +1,24 @@
 ---
 import FormFeedback from "./FormFeedback.astro";
-import type { StoreSettings } from "../../domain/storefront.ts";
+import {
+  adminCheckoutCopy,
+  resolveCheckoutMode,
+  type CheckoutMode,
+  type StoreSettings,
+} from "../../domain/storefront.ts";
 import "../../styles/inventory-pages.css";
 
 interface Props {
   settings: StoreSettings;
   paymentReady?: boolean;
+  checkoutMode?: CheckoutMode;
 }
-const { settings, paymentReady = false } = Astro.props;
+const { settings, paymentReady = false, checkoutMode } = Astro.props;
+const mode = resolveCheckoutMode({
+  enabled: paymentReady,
+  mode: checkoutMode,
+});
+const copy = adminCheckoutCopy(mode);
 ---
 
 <form
@@ -19,27 +30,24 @@ const { settings, paymentReady = false } = Astro.props;
 >
   <section class="inventory-saved-setting" aria-label="Saved checkout setting">
     <p class="admin-eyebrow">Current saved setting</p>
-    <strong data-store-status>
-      {settings.purchasesEnabled
-        ? "New checkouts allowed"
-        : "New checkouts paused"}
-    </strong>
+    <div class="store-setting-status-row">
+      <span class="store-setting-dot" aria-hidden="true"></span>
+      <strong data-store-status>
+        {settings.purchasesEnabled
+          ? "New checkouts allowed"
+          : "New checkouts paused"}
+      </strong>
+    </div>
     <p>Changes below take effect only after a verified save.</p>
   </section>
-  <p class="admin-notice">
-    {paymentReady
-      ? "The configured payment flow is Stripe TEST MODE only. No real charges are accepted."
-      : "Checkout is disabled by the runtime configuration. This switch cannot enable payments by itself."}
-    Sales tax is not calculated by the current test-only integration. Live sales
-    require separate payment and tax setup.
-  </p>
+  <p class="admin-notice store-setting-notice">{copy.storeNotice}</p>
   <input name="expectedRevision" type="hidden" value={settings.revision} />
   <fieldset data-intent-fields>
     <legend>
       Purchase availability · revision{" "}
       <span data-store-revision>{settings.revision}</span>
     </legend>
-    <label class="admin-check">
+    <label class="admin-check store-setting-toggle">
       <input
         name="purchasesEnabled"
         type="checkbox"
@@ -47,7 +55,7 @@ const { settings, paymentReady = false } = Astro.props;
       />{" "}
       Allow new checkouts
     </label>
-    <p>
+    <p class="store-setting-policy">
       The catalog, prices and cart stay visible when purchases are paused.
       Existing orders, stock holds and payment processing are not canceled.
       Checkouts already admitted before closing may finish.
@@ -58,3 +66,28 @@ const { settings, paymentReady = false } = Astro.props;
   </div>
   <FormFeedback />
 </form>
+
+<style>
+  .store-setting-status-row {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+  .store-setting-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 999px;
+    background: var(--forest, #233b30);
+    flex-shrink: 0;
+  }
+  .store-setting-notice {
+    margin-block: 1rem 0;
+  }
+  .store-setting-toggle {
+    margin-bottom: 0;
+  }
+  .store-setting-policy {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--line, #d9dece);
+  }
+</style>

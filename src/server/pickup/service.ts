@@ -415,8 +415,18 @@ async function loadOrder(
   return row;
 }
 
+function isPickupEligibleOrder(
+  state: string,
+  reconciliationReason: string | null | undefined,
+): boolean {
+  return (
+    (state === "paid" || state === "partially_refunded") &&
+    !reconciliationReason
+  );
+}
+
 function requirePaid(order: BuyerOrder) {
-  if (order.state !== "paid" || order.reconciliationReason)
+  if (!isPickupEligibleOrder(order.state, order.reconciliationReason))
     throw new PickupError(
       409,
       "PICKUP_ORDER_NOT_READY",
@@ -728,7 +738,10 @@ export async function getCustomerPickupContext(
       };
       for (const order of orders) {
         const booking = await loadBooking(client, order.id);
-        const paid = order.state === "paid" && !order.reconciliationReason;
+        const paid = isPickupEligibleOrder(
+          order.state,
+          order.reconciliationReason,
+        );
         const allowed = paid
           ? sites.filter(
               (site) =>
@@ -827,7 +840,7 @@ export async function getAdminPickupDashboard(
        (h.order_key IS NOT NULL AND h.resolved_at IS NULL) AS "helpRequested",
        EXISTS(SELECT 1 FROM admin_operations a WHERE a.action='revoke_pickup_access' AND a.resource_key=o.order_key::text) AS "buyerAccessRevoked"
        FROM orders o LEFT JOIN pickup_bookings b USING(order_key) LEFT JOIN pickup_help_requests h USING(order_key)
-       WHERE o.state='paid' OR b.order_key IS NOT NULL
+       WHERE o.state IN ('paid','partially_refunded') OR b.order_key IS NOT NULL
        ORDER BY CASE WHEN h.order_key IS NOT NULL AND h.resolved_at IS NULL THEN 0 WHEN b.status='needs_review' AND o.state<>'picked_up' THEN 1 WHEN b.order_key IS NULL THEN 2 ELSE 3 END,
        b.starts_at NULLS FIRST,o.created_at,o.order_key LIMIT 201`,
         )
@@ -859,16 +872,15 @@ export async function getAdminPickupDashboard(
           helpRequested: row.helpRequested,
           buyerAccessRevoked: row.buyerAccessRevoked,
           booking: byOrder.get(row.id) ?? null,
-          sites:
-            row.state === "paid" && !row.reconciliationReason
-              ? sites
-                  .filter(
-                    (site) =>
-                      site.active &&
-                      site.stockLocationKeys.includes(row.locationKey),
-                  )
-                  .map(publicSite)
-              : [],
+          sites: isPickupEligibleOrder(row.state, row.reconciliationReason)
+            ? sites
+                .filter(
+                  (site) =>
+                    site.active &&
+                    site.stockLocationKeys.includes(row.locationKey),
+                )
+                .map(publicSite)
+            : [],
         })),
       };
     },

@@ -1,4 +1,6 @@
 import type { Catalog } from "../domain/catalog.ts";
+import type { CartQuoteResult } from "../domain/promotions.ts";
+import type { CheckoutMode } from "../domain/storefront.ts";
 import {
   CART_STORAGE_KEY,
   money,
@@ -11,13 +13,22 @@ import {
 } from "../domain/cart.ts";
 import { readStoredCart, saveStoredCart } from "./cart-storage.ts";
 import { createCartCheckout } from "./cart-checkout.ts";
-import { requestCheckout } from "./checkout-request.ts";
+import {
+  requestCartQuote,
+  requestCheckout,
+  requestFreeBarRedemption,
+} from "./checkout-request.ts";
 
 const storage = () => window.localStorage;
 const saved = readStoredCart(storage);
 let lines = saved.lines;
 let persistent = saved.persistent;
 let catalog: Catalog | null = null;
+let quote: CartQuoteResult | null = null;
+let activeCode: string | null = null;
+let quoteSequence = 0;
+let redeeming = false;
+let pendingFreeRedeemOpId: string | null = null;
 let refreshing = false;
 let verifying = false;
 const page = document.querySelector<HTMLElement>("[data-cart-page]");
@@ -25,9 +36,43 @@ const content = page?.querySelector<HTMLElement>("[data-cart-content]");
 const list = page?.querySelector<HTMLUListElement>("[data-cart-lines]");
 const empty = page?.querySelector<HTMLElement>("[data-cart-empty]");
 const subtotal = page?.querySelector<HTMLElement>("[data-cart-subtotal]");
+const bundleNudge = page?.querySelector<HTMLElement>(
+  "[data-cart-bundle-nudge]",
+);
+const promoDetails =
+  page?.querySelector<HTMLDetailsElement>("[data-cart-promo]");
+const promoForm = page?.querySelector<HTMLFormElement>(
+  "[data-cart-promo-form]",
+);
+const promoInput = page?.querySelector<HTMLInputElement>(
+  "[data-cart-promo-input]",
+);
+const promoApply = page?.querySelector<HTMLButtonElement>(
+  "[data-cart-promo-apply]",
+);
+const promoClear = page?.querySelector<HTMLButtonElement>(
+  "[data-cart-promo-clear]",
+);
+const promoStatus = page?.querySelector<HTMLElement>(
+  "[data-cart-promo-status]",
+);
+const discountRow = page?.querySelector<HTMLElement>(
+  "[data-cart-discount-row]",
+);
+const discountLabel = page?.querySelector<HTMLElement>(
+  "[data-cart-discount-label]",
+);
+const discountAmount = page?.querySelector<HTMLElement>("[data-cart-discount]");
+const stackingNote = page?.querySelector<HTMLElement>(
+  "[data-cart-stacking-note]",
+);
+const totalRow = page?.querySelector<HTMLElement>("[data-cart-total-row]");
+const totalAmount = page?.querySelector<HTMLElement>("[data-cart-total]");
 const clear = page?.querySelector<HTMLButtonElement>("[data-cart-clear]");
 const refresh = page?.querySelector<HTMLButtonElement>("[data-cart-refresh]");
 const submit = page?.querySelector<HTMLButtonElement>("[data-cart-checkout]");
+const defaultSubmitLabel =
+  submit?.dataset.defaultLabel ?? submit?.textContent?.trim() ?? "Checkout";
 const retry = page?.querySelector<HTMLButtonElement>("[data-cart-retry]");
 const checkoutStatus = page?.querySelector<HTMLElement>(
   "[data-cart-checkout-status]",
@@ -37,11 +82,22 @@ const storageStatus = page?.querySelector<HTMLElement>("[data-cart-storage]");
 let recoveryNotice: HTMLElement | null = null;
 let showingPendingSelection = false;
 let latestCartUnavailable = false;
+const detectedCheckoutMode =
+  page?.dataset.checkoutMode ??
+  document.querySelector<HTMLElement>("[data-checkout-mode]")?.dataset
+    .checkoutMode;
+const checkoutMode: CheckoutMode =
+  detectedCheckoutMode === "stripe-live" ||
+  detectedCheckoutMode === "stripe-test"
+    ? detectedCheckoutMode
+    : "disabled";
+const isLiveMode = checkoutMode === "stripe-live";
 
 const checkout = createCartCheckout({
   pendingStorage: () => window.sessionStorage,
   operationId: () => crypto.randomUUID(),
   navigate: (url) => window.location.assign(url),
+  mode: checkoutMode,
   onState(phase, message) {
     if (checkout.hasPendingIntent) {
       showingPendingSelection = true;
@@ -81,10 +137,14 @@ const checkout = createCartCheckout({
   },
 });
 
+let quoting = false;
+
 function locked() {
   return (
     verifying ||
     refreshing ||
+    quoting ||
+    redeeming ||
     latestCartUnavailable ||
     checkout.phase !== "idle"
   );
@@ -94,9 +154,107 @@ function cartLocked() {
   return (
     verifying ||
     refreshing ||
+    redeeming ||
     latestCartUnavailable ||
     checkout.hasPendingIntent
   );
+}
+
+function isStandaloneFreeBar(
+  displayedLines: { variantKey: string; quantity: number }[],
+): boolean {
+  return Boolean(
+    quote &&
+    quote.standaloneFreeBarEligible &&
+    quote.appliedKind === "voucher" &&
+    quote.appliedCode &&
+    displayedLines.length === 1 &&
+    displayedLines[0]!.quantity === 1,
+  );
+}
+
+function parseQuoteResult(value: unknown): CartQuoteResult | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const data = value as Record<string, unknown>;
+  if (
+    typeof data["subtotalMinor"] !== "number" ||
+    !Number.isSafeInteger(data["subtotalMinor"]) ||
+    typeof data["discountMinor"] !== "number" ||
+    !Number.isSafeInteger(data["discountMinor"]) ||
+    typeof data["totalMinor"] !== "number" ||
+    !Number.isSafeInteger(data["totalMinor"]) ||
+    typeof data["standaloneFreeBarEligible"] !== "boolean"
+  )
+    return null;
+  return data as unknown as CartQuoteResult;
+}
+
+async function refreshQuote(explicitSubmission = false): Promise<void> {
+  if (!page) return;
+  const displayedLines = checkout.pendingLines ?? lines;
+  if (!displayedLines.length || !catalog || catalog.source !== "database") {
+    quote = null;
+    if (promoStatus && !explicitSubmission) promoStatus.textContent = "";
+    render();
+    return;
+  }
+  const resolved = resolveCart(displayedLines, catalog);
+  if (resolved.subtotalMinor === null) {
+    quote = null;
+    render();
+    return;
+  }
+  const sequence = ++quoteSequence;
+  quoting = true;
+  render();
+  try {
+    const response = await requestCartQuote({
+      lines: displayedLines,
+      code: activeCode,
+    });
+    if (sequence !== quoteSequence) return;
+    if (!response.ok) {
+      quote = null;
+      if (explicitSubmission && promoStatus) {
+        const body = (await response.json().catch(() => ({}))) as {
+          error?: { message?: string };
+        };
+        promoStatus.textContent =
+          body.error?.message ?? "Code could not be verified.";
+      }
+      return;
+    }
+    const parsed = parseQuoteResult(await response.json());
+    if (sequence !== quoteSequence) return;
+    quote = parsed;
+    if (promoStatus) {
+      if (activeCode && quote) {
+        if (quote.appliedCode === activeCode && quote.discountMinor > 0) {
+          promoStatus.textContent = `Applied ${quote.appliedLabel ?? activeCode}.`;
+        } else if (quote.stackingBlockedReason) {
+          promoStatus.textContent = quote.stackingBlockedReason;
+        } else if (explicitSubmission) {
+          promoStatus.textContent =
+            "That code is not eligible for your current cart or has expired.";
+        }
+      } else if (quote?.appliedKind === "referral" && quote.appliedLabel) {
+        promoStatus.textContent = `${quote.appliedLabel} applied automatically.`;
+      } else if (!activeCode) {
+        promoStatus.textContent = "";
+      }
+    }
+  } catch {
+    if (sequence !== quoteSequence) return;
+    quote = null;
+    if (explicitSubmission && promoStatus) {
+      promoStatus.textContent = "Unable to verify code right now.";
+    }
+  } finally {
+    if (sequence === quoteSequence) {
+      quoting = false;
+      render();
+    }
+  }
 }
 
 function announce(message: string) {
@@ -105,7 +263,9 @@ function announce(message: string) {
 
 function showRecoveryNotice(
   message: string,
-  heading = "TEST checkout — outcome not confirmed",
+  heading = isLiveMode
+    ? "Checkout — outcome not confirmed"
+    : "TEST checkout — outcome not confirmed",
 ) {
   if (!recoveryNotice) {
     recoveryNotice = document.createElement("aside");
@@ -115,7 +275,9 @@ function showRecoveryNotice(
     const link = document.createElement("a");
     link.href = "/cart";
     link.className = "text-link";
-    link.textContent = "Review or retry the pending test checkout";
+    link.textContent = isLiveMode
+      ? "Review or retry the pending checkout"
+      : "Review or retry the pending test checkout";
     recoveryNotice.append(link);
     document.querySelector("#main")?.prepend(recoveryNotice);
   }
@@ -203,9 +365,12 @@ function render() {
       heading.append(link);
     } else heading.textContent = "Unavailable product";
     item.append(heading);
-    item.append(
-      text("p", line.variant?.label ?? `Saved variant: ${line.variantKey}`),
-    );
+    const variantDisplay = line.variant
+      ? line.variant.scent
+        ? `${line.variant.scent} · ${line.variant.label}`
+        : line.variant.label
+      : `Saved variant: ${line.variantKey}`;
+    item.append(text("p", variantDisplay));
     item.append(
       text(
         "p",
@@ -231,7 +396,7 @@ function render() {
     input.disabled = busy;
     input.setAttribute(
       "aria-label",
-      `Quantity for ${line.product?.title ?? line.variantKey} ${line.variant?.label ?? ""}`,
+      `Quantity for ${line.product?.title ?? line.variantKey} ${line.variant ? (line.variant.scent ? `${line.variant.scent} ${line.variant.label}` : line.variant.label) : ""}`,
     );
     label.append(input);
     const update = document.createElement("button");
@@ -245,8 +410,10 @@ function render() {
       if (cartLocked() || !form.reportValidity()) return;
       try {
         lines = updateCart(lines, line.variantKey, Number(input.value));
+        pendingFreeRedeemOpId = null;
         persist();
         render();
+        void refreshQuote();
         announce("Cart quantity updated. No stock has been reserved.");
         focusHeading();
       } catch (error) {
@@ -263,14 +430,16 @@ function render() {
     remove.textContent = "Remove";
     remove.setAttribute(
       "aria-label",
-      `Remove ${line.product?.title ?? line.variantKey} ${line.variant?.label ?? ""}`,
+      `Remove ${line.product?.title ?? line.variantKey} ${line.variant ? (line.variant.scent ? `${line.variant.scent} ${line.variant.label}` : line.variant.label) : ""}`,
     );
     remove.disabled = busy;
     remove.addEventListener("click", () => {
       if (cartLocked()) return;
       lines = updateCart(lines, line.variantKey, 0);
+      pendingFreeRedeemOpId = null;
       persist();
       render();
+      void refreshQuote();
       announce("Item removed from your cart.");
       focusHeading();
     });
@@ -279,20 +448,69 @@ function render() {
     list.append(item);
   }
   empty.hidden = displayedLines.length > 0;
+  const verifiedSubtotal = quote?.subtotalMinor ?? resolved.subtotalMinor;
   subtotal.textContent =
-    resolved.subtotalMinor === null
+    verifiedSubtotal === null
       ? "Unavailable until all prices are verified"
-      : money(resolved.subtotalMinor);
+      : money(verifiedSubtotal);
+  if (bundleNudge) {
+    if (quote?.bundleNudge && displayedLines.length > 0) {
+      bundleNudge.textContent = quote.bundleNudge;
+      bundleNudge.hidden = false;
+    } else {
+      bundleNudge.textContent = "";
+      bundleNudge.hidden = true;
+    }
+  }
+  if (discountRow && discountLabel && discountAmount) {
+    if (quote && quote.discountMinor > 0 && displayedLines.length > 0) {
+      discountLabel.textContent = quote.appliedLabel ?? "Discount";
+      discountAmount.textContent = `-${money(quote.discountMinor)}`;
+      discountRow.hidden = false;
+    } else {
+      discountRow.hidden = true;
+    }
+  }
+  if (stackingNote) {
+    if (quote?.stackingBlockedReason && displayedLines.length > 0) {
+      stackingNote.textContent = quote.stackingBlockedReason;
+      stackingNote.hidden = false;
+    } else {
+      stackingNote.textContent = "";
+      stackingNote.hidden = true;
+    }
+  }
+  if (totalRow && totalAmount) {
+    if (quote && displayedLines.length > 0) {
+      totalAmount.textContent = money(quote.totalMinor);
+      totalRow.hidden = false;
+    } else {
+      totalRow.hidden = true;
+    }
+  }
+  if (promoInput) promoInput.disabled = busy;
+  if (promoApply) promoApply.disabled = busy || !displayedLines.length;
+  if (promoClear) {
+    promoClear.hidden = !activeCode;
+    promoClear.disabled = busy;
+  }
   clear.disabled = busy || !lines.length;
-  refresh.disabled = verifying || refreshing || checkout.hasPendingIntent;
-  if (submit)
+  refresh.disabled =
+    verifying || refreshing || redeeming || checkout.hasPendingIntent;
+  const freeBarMode = isStandaloneFreeBar(displayedLines);
+  if (submit) {
+    submit.textContent = freeBarMode
+      ? "Confirm Free Reward Pickup ($0.00)"
+      : defaultSubmitLabel;
+    submit.dataset.redeemMode = freeBarMode ? "free-bar" : "stripe";
     submit.disabled =
       locked() || !resolved.canCheckout || page.dataset.testEnabled !== "true";
+  }
   if (retry) {
     retry.hidden = !checkout.canRetry;
-    retry.disabled = refreshing || verifying;
+    retry.disabled = refreshing || verifying || redeeming;
   }
-  content?.setAttribute("aria-busy", String(refreshing));
+  content?.setAttribute("aria-busy", String(refreshing || redeeming));
 }
 
 function displaySignature() {
@@ -323,6 +541,7 @@ async function refreshCatalog(initialRead = false) {
     return true;
   } catch {
     catalog = null;
+    quote = null;
     announce(
       "The catalog is unavailable. Saved selections are kept, but prices and availability cannot be verified. Try refreshing later.",
     );
@@ -330,12 +549,47 @@ async function refreshCatalog(initialRead = false) {
   } finally {
     refreshing = false;
     render();
+    if (catalog) void refreshQuote();
   }
 }
+
+promoForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (cartLocked() || !promoInput) return;
+  const entered = promoInput.value.trim().toUpperCase();
+  if (!entered) {
+    activeCode = null;
+    pendingFreeRedeemOpId = null;
+    void refreshQuote();
+    return;
+  }
+  if (!/^[A-Z0-9][A-Z0-9-]{2,39}$/.test(entered)) {
+    if (promoStatus) {
+      promoStatus.textContent =
+        "Codes must be 3 to 40 letters, numbers, or hyphens.";
+    }
+    return;
+  }
+  promoInput.value = entered;
+  activeCode = entered;
+  pendingFreeRedeemOpId = null;
+  void refreshQuote(true);
+});
+
+promoClear?.addEventListener("click", () => {
+  if (cartLocked()) return;
+  activeCode = null;
+  pendingFreeRedeemOpId = null;
+  if (promoInput) promoInput.value = "";
+  if (promoStatus) promoStatus.textContent = "Code removed.";
+  void refreshQuote();
+});
 
 clear?.addEventListener("click", () => {
   if (cartLocked()) return;
   lines = [];
+  quote = null;
+  pendingFreeRedeemOpId = null;
   persist();
   render();
   announce("Your cart has been cleared.");
@@ -375,13 +629,80 @@ submit?.addEventListener("click", async () => {
     render();
   }
   if (before !== displaySignature()) {
+    void refreshQuote();
     announce(
-      "Prices or availability changed. Review the refreshed cart before continuing to TEST checkout.",
+      isLiveMode
+        ? "Prices or availability changed. Review the refreshed cart before proceeding to checkout."
+        : "Prices or availability changed. Review the refreshed cart before continuing to TEST checkout.",
     );
     focusHeading();
     return;
   }
-  if (resolveCart(lines, catalog).canCheckout) await checkout.start(lines);
+  if (!resolveCart(lines, catalog).canCheckout) return;
+  if (activeCode || quote === null) {
+    await refreshQuote();
+  }
+  if (isStandaloneFreeBar(lines) && quote?.appliedCode) {
+    redeeming = true;
+    render();
+    if (checkoutStatus) {
+      checkoutStatus.textContent =
+        "Confirming your free bar local pickup order…";
+    }
+    try {
+      pendingFreeRedeemOpId ??= crypto.randomUUID();
+      const response = await requestFreeBarRedemption(
+        JSON.stringify({
+          operationId: pendingFreeRedeemOpId,
+          variantKey: lines[0]!.variantKey,
+          voucherCode: quote.appliedCode,
+        }),
+        { signal: AbortSignal.timeout(15000) },
+      );
+      const result = (await response.json().catch(() => ({}))) as {
+        redirectUrl?: unknown;
+        error?: { message?: string };
+      };
+      if (!response.ok) {
+        if (response.status === 400 || response.status === 403) {
+          pendingFreeRedeemOpId = null;
+        }
+        if (checkoutStatus) {
+          checkoutStatus.textContent =
+            result.error?.message ??
+            "Free reward pickup could not be confirmed. Review your cart and try again.";
+          checkoutStatus.focus();
+        }
+        return;
+      }
+      if (result.redirectUrl !== "/checkout/return") {
+        throw new Error("Unverified redemption redirect");
+      }
+      pendingFreeRedeemOpId = null;
+      if (checkoutStatus) {
+        checkoutStatus.textContent =
+          "Free reward pickup confirmed! Opening pickup scheduling…";
+      }
+      window.location.assign("/checkout/return");
+    } catch {
+      if (checkoutStatus) {
+        checkoutStatus.textContent =
+          "Reward redemption outcome could not be confirmed. Click Confirm Free Reward Pickup again to safely retry the same request.";
+        checkoutStatus.focus();
+      }
+    } finally {
+      redeeming = false;
+      render();
+    }
+    return;
+  }
+  const discountCodes =
+    quote?.appliedKind === "voucher" && quote.appliedCode
+      ? { voucherCode: quote.appliedCode }
+      : activeCode
+        ? { promoCode: activeCode }
+        : undefined;
+  await checkout.start(lines, discountCodes);
 });
 retry?.addEventListener("click", () => {
   void checkout.retry();
@@ -390,6 +711,55 @@ retry?.addEventListener("click", () => {
 for (const form of document.querySelectorAll<HTMLFormElement>(
   "[data-add-to-cart]",
 )) {
+  const scentPicker = form.querySelector<HTMLElement>("[data-scent-picker]");
+  if (scentPicker) {
+    scentPicker.addEventListener("click", (event) => {
+      const button =
+        event.target instanceof Element
+          ? event.target.closest<HTMLButtonElement>("[data-scent-choice]")
+          : null;
+      if (
+        !button ||
+        button.disabled ||
+        form.getAttribute("aria-busy") === "true"
+      )
+        return;
+      const chosenScent = button.dataset["scentChoice"] ?? "";
+      const currentChecked = form.querySelector<HTMLInputElement>(
+        'input[type="radio"][name="variantKey"]:checked',
+      );
+      const preferredFormat = currentChecked?.dataset["variantFormat"] ?? "";
+      for (const pill of scentPicker.querySelectorAll<HTMLButtonElement>(
+        "[data-scent-choice]",
+      )) {
+        pill.setAttribute(
+          "aria-pressed",
+          String(pill.dataset["scentChoice"] === chosenScent),
+        );
+      }
+      const matchingRadios: HTMLInputElement[] = [];
+      for (const option of form.querySelectorAll<HTMLLabelElement>(
+        "label[data-option-scent]",
+      )) {
+        const matches = (option.dataset["optionScent"] ?? "") === chosenScent;
+        option.hidden = !matches;
+        if (matches) {
+          const input = option.querySelector<HTMLInputElement>(
+            'input[type="radio"][name="variantKey"]',
+          );
+          if (input && !input.disabled) matchingRadios.push(input);
+        }
+      }
+      const nextRadio =
+        matchingRadios.find(
+          (input) => input.dataset["variantFormat"] === preferredFormat,
+        ) ?? matchingRadios[0];
+      if (nextRadio) {
+        nextRadio.checked = true;
+        nextRadio.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+  }
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!form.reportValidity() || form.getAttribute("aria-busy") === "true")
@@ -397,8 +767,9 @@ for (const form of document.querySelectorAll<HTMLFormElement>(
     const feedback = form.querySelector<HTMLElement>("[data-add-status]");
     if (checkout.hasPendingIntent) {
       if (feedback)
-        feedback.textContent =
-          "TEST checkout recovery is required before changing this selection. Open your cart to recover the same intent; no item was added.";
+        feedback.textContent = isLiveMode
+          ? "Checkout recovery is required before changing this selection. Open your cart to recover the same intent; no item was added."
+          : "TEST checkout recovery is required before changing this selection. Open your cart to recover the same intent; no item was added.";
       return;
     }
     const button = form.querySelector<HTMLButtonElement>(
@@ -482,6 +853,31 @@ window.addEventListener("beforeunload", (event) => {
 checkout.announceRecovery();
 updateCounts();
 if (page) {
+  let pendingCode: string | null = null;
+  try {
+    const stored = window.sessionStorage.getItem(
+      "true-hive:pending-promo-code",
+    );
+    if (stored) {
+      pendingCode = stored.trim().toUpperCase();
+      // Preserve the voucher code across navigation to /goods if the cart is currently empty.
+      if (lines.length > 0) {
+        window.sessionStorage.removeItem("true-hive:pending-promo-code");
+      }
+    }
+  } catch {
+    pendingCode = null;
+  }
+  const queryCode =
+    new URLSearchParams(window.location.search)
+      .get("code")
+      ?.trim()
+      .toUpperCase() || pendingCode;
+  if (queryCode && /^[A-Z0-9][A-Z0-9-]{2,39}$/.test(queryCode)) {
+    activeCode = queryCode;
+    if (promoInput) promoInput.value = queryCode;
+    if (promoDetails) promoDetails.open = true;
+  }
   if (!checkout.hasPendingIntent) persist();
   if (saved.recovered)
     announce(

@@ -19,6 +19,7 @@ type Envelope = {
   location?: AdminLocation;
   locations?: AdminLocation[];
   order?: AdminOrder;
+  resolution?: "release_to_sellable" | "write_off";
   settings?: StoreSettings;
   deleted?: AdminDeletionReceipt;
   adjustment?: {
@@ -28,6 +29,13 @@ type Envelope = {
     replayed: boolean;
   };
   level?: AdminInventoryLevel;
+  summary?: {
+    checked: number;
+    settled: number;
+    pending: number;
+    quarantined: number;
+    failed: number;
+  };
   error?: { code?: string; message?: string; fields?: Record<string, string> };
 };
 type Phase = "idle" | "pending" | "uncertain" | "conflict" | "confirmed";
@@ -53,11 +61,48 @@ function integer(value: string, label: string, min = 1) {
   return number;
 }
 
+function serializeMerchandising(data: FormData) {
+  const badge = text(data, "merchandisingBadge");
+  const hook = text(data, "merchandisingHook");
+  const story = text(data, "merchandisingStory");
+  const notes = text(data, "merchandisingNotes")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const rawScores = [
+    text(data, "merchandisingScoreCreaminess"),
+    text(data, "merchandisingScoreWarmth"),
+    text(data, "merchandisingScoreFirmness"),
+  ];
+  const anyScore = rawScores.some(Boolean);
+  let scores: [number, number, number] | undefined;
+  if (anyScore) {
+    if (rawScores.some((value) => !value))
+      throw new Error(
+        "Enter all three sensory scores (0–100) or leave all three blank.",
+      );
+    scores = rawScores.map((value) => {
+      const parsed = integer(value, "Sensory score", 0);
+      if (parsed > 100)
+        throw new Error("Sensory scores must be whole numbers from 0 to 100.");
+      return parsed;
+    }) as [number, number, number];
+  }
+  const result: Record<string, unknown> = {};
+  if (badge) result.badge = badge;
+  if (hook) result.hook = hook;
+  if (story) result.story = story;
+  if (notes.length) result.notes = notes;
+  if (scores) result.scores = scores;
+  return Object.keys(result).length ? result : null;
+}
+
 function serialize(form: HTMLFormElement, action: string): Payload {
   const data = new FormData(form);
   const editing = form.dataset.method === "PUT";
   const revision =
     form.dataset.adminForm === "pickup" ||
+    form.dataset.adminForm === "order-release" ||
     form.dataset.adminForm === "adjustment" ||
     editing
       ? {
@@ -92,6 +137,21 @@ function serialize(form: HTMLFormElement, action: string): Payload {
         category: text(data, "category"),
         imageKey: text(data, "imageKey"),
         kind: text(data, "kind"),
+        ...(data.has("stripeTaxCode")
+          ? { stripeTaxCode: text(data, "stripeTaxCode") || null }
+          : {}),
+        ...(data.has("taxBehavior")
+          ? { taxBehavior: text(data, "taxBehavior") || null }
+          : {}),
+        ...(data.has("merchandisingBadge") ||
+        data.has("merchandisingHook") ||
+        data.has("merchandisingStory") ||
+        data.has("merchandisingNotes") ||
+        data.has("merchandisingScoreCreaminess") ||
+        data.has("merchandisingScoreWarmth") ||
+        data.has("merchandisingScoreFirmness")
+          ? { merchandising: serializeMerchandising(data) }
+          : {}),
       };
       const variants = [
         ...form.querySelectorAll<HTMLFieldSetElement>("[data-admin-variant]"),
@@ -101,10 +161,17 @@ function serialize(form: HTMLFormElement, action: string): Payload {
             row.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value ?? ""
           ).trim();
         const price = value("priceMinor");
+        const scentInput =
+          row.querySelector<HTMLInputElement>('[name="scent"]');
+        const scentValue = scentInput?.value.trim() ?? "";
+        const scentBaseline = scentInput?.defaultValue.trim() ?? "";
         return {
           key: value("variantKey"),
           sku: row.querySelector<HTMLInputElement>('[name="sku"]')?.value ?? "",
           label: value("label"),
+          ...(scentInput && (scentValue || scentBaseline)
+            ? { scent: scentValue || null }
+            : {}),
           priceMinor: price ? integer(price, "Variant price") : null,
           currency: "USD",
           active: row.querySelector<HTMLInputElement>('[name="variantActive"]')!
@@ -159,6 +226,19 @@ function serialize(form: HTMLFormElement, action: string): Payload {
       if (!data.has("confirmedPickup"))
         throw new Error("Confirm physical pickup before recording it.");
       return revision;
+    case "order-release": {
+      const resolution = text(data, "resolution");
+      if (resolution !== "release_to_sellable" && resolution !== "write_off")
+        throw new Error(
+          "Choose whether to release unpicked bars to sellable or write them off.",
+        );
+      const reason = text(data, "reason");
+      if (!reason || reason.length > 500)
+        throw new Error(
+          "Enter an operator reason between 1 and 500 characters.",
+        );
+      return { ...revision, resolution, reason };
+    }
     default:
       throw new Error(
         "This form is not configured for an inventory operation.",
@@ -166,7 +246,12 @@ function serialize(form: HTMLFormElement, action: string): Payload {
   }
 }
 
-async function request(path: string, method = "GET", body?: string) {
+async function request(
+  path: string,
+  method = "GET",
+  body?: string,
+  timeoutMs = 15000,
+) {
   const url = new URL(path, window.location.origin);
   if (
     url.origin !== window.location.origin ||
@@ -174,13 +259,14 @@ async function request(path: string, method = "GET", body?: string) {
   ) {
     throw new Error("Only same-origin inventory requests are allowed.");
   }
-  const csrf = document.querySelector<HTMLMetaElement>(
-    'meta[name="csrf-token"]',
-  )?.content;
+  const csrf =
+    document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
+      ?.content ||
+    document.querySelector<HTMLElement>("[data-csrf-token]")?.dataset.csrfToken;
   if (method !== "GET" && !csrf)
     throw new Error("A signed session token is required. Sign in again.");
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 15000);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url.href, {
       method,
@@ -493,6 +579,7 @@ function setup(form: HTMLFormElement) {
             )?.revision;
         break;
       case "pickup":
+      case "order-release":
         currentOrder = body.order ?? null;
         revision = body.order?.revision;
         if (body.order) {
@@ -559,6 +646,9 @@ function setup(form: HTMLFormElement) {
                   locationKey: body.order.locationKey,
                   lines: body.order.lines,
                   totalMinor: body.order.totalMinor,
+                  refundedMinor: body.order.refundedMinor ?? 0,
+                  disputeState: body.order.disputeState ?? null,
+                  pickedUpAt: body.order.pickedUpAt,
                 }
               : body.level));
     currentText.textContent = JSON.stringify(record, null, 2);
@@ -625,7 +715,8 @@ function setup(form: HTMLFormElement) {
     } else if (body.location) {
       receiptText.textContent = `Operation ${operationId} confirmed: location ${body.location.key}, revision ${body.location.revision}.`;
     } else if (body.order) {
-      receiptText.textContent = `Operation ${operationId} confirmed: order ${body.order.id}, ${body.order.state}, revision ${body.order.revision}.`;
+      const disposition = body.resolution ? ` (${body.resolution})` : "";
+      receiptText.textContent = `Operation ${operationId} confirmed: order ${body.order.id}, ${body.order.state}${disposition}, revision ${body.order.revision}.`;
     }
     const resource =
       body.deleted?.type === "product"
@@ -734,6 +825,11 @@ function setup(form: HTMLFormElement) {
         body.order?.state !== "picked_up"
       )
         throw new Error("Pickup is not confirmed.");
+      if (
+        form.dataset.adminForm === "order-release" &&
+        body.order?.state !== "cancelled"
+      )
+        throw new Error("Stock disposition is not confirmed.");
       if (intent.deletion) {
         const deleted = body.deleted;
         if (
@@ -871,9 +967,20 @@ function setup(form: HTMLFormElement) {
     if (action !== "archive" && action !== "restore" && !form.reportValidity())
       return;
     try {
+      const existingOperationId =
+        form.dataset.adminForm === "order-release"
+          ? input(form, "operationId")?.value.trim()
+          : "";
+      const operationId =
+        existingOperationId &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          existingOperationId,
+        )
+          ? existingOperationId
+          : crypto.randomUUID();
       const payload = {
         ...serialize(form, action),
-        operationId: crypto.randomUUID(),
+        operationId,
       };
       intent = { payload, body: JSON.stringify(payload) };
       fieldErrors();
@@ -965,15 +1072,34 @@ function setup(form: HTMLFormElement) {
   });
   review.addEventListener("click", () => {
     if (phase !== "conflict" || reviewedRevision === null) return;
-    if (form.dataset.adminForm === "pickup" && currentOrder?.state !== "paid") {
+    if (
+      form.dataset.adminForm === "pickup" &&
+      currentOrder?.state !== "paid" &&
+      !(
+        currentOrder?.state === "partially_refunded" &&
+        currentOrder.pickedUpAt === null
+      )
+    ) {
       state(
         "confirmed",
         "The current order is not paid and eligible for pickup. No new pickup action is permitted.",
       );
       return;
     }
+    if (
+      form.dataset.adminForm === "order-release" &&
+      (currentOrder?.state !== "refunded" || currentOrder.pickedUpAt !== null)
+    ) {
+      state(
+        "confirmed",
+        "The current order is not an unpicked refunded order eligible for stock disposition. No new release action is permitted.",
+      );
+      return;
+    }
     const expected = input(form, "expectedRevision");
     if (expected) expected.value = String(reviewedRevision);
+    const opField = input(form, "operationId");
+    if (opField) opField.value = crypto.randomUUID();
     intent = null;
     reviewedRevision = null;
     state(
@@ -1407,3 +1533,64 @@ logout?.addEventListener("click", async () => {
     status.focus();
   }
 });
+
+for (const panel of document.querySelectorAll<HTMLElement>(
+  "[data-admin-reconcile-panel]",
+)) {
+  const button = panel.querySelector<HTMLButtonElement>(
+    "[data-admin-reconcile], [data-admin-reconcile-order]",
+  );
+  const status = panel.querySelector<HTMLElement>(
+    "[data-admin-reconcile-status]",
+  );
+  if (!button || !status) continue;
+  button.addEventListener("click", async () => {
+    if (button.disabled) return;
+    const endpoint = button.dataset.endpoint || "/api/admin/orders/reconcile";
+    const orderId = button.dataset.adminReconcileOrder;
+    button.disabled = true;
+    panel.setAttribute("aria-busy", "true");
+    status.textContent = orderId
+      ? "Refreshing order status from Stripe…"
+      : "Reconciling pending checkouts with Stripe…";
+    try {
+      const payload = orderId ? { orderId } : {};
+      const { response, body } = await request(
+        endpoint,
+        "POST",
+        JSON.stringify(payload),
+        30000,
+      );
+      if (!response.ok || !body.summary) {
+        status.textContent =
+          body.error?.message ||
+          "Reconciliation could not be completed. Retry or review order records.";
+        return;
+      }
+      const { checked, settled, pending, quarantined, failed } = body.summary;
+      if (body.order) {
+        const stateNode =
+          document.querySelector<HTMLElement>("[data-order-state]");
+        const revisionNode = document.querySelector<HTMLElement>(
+          "[data-order-revision]",
+        );
+        if (stateNode) stateNode.textContent = body.order.state;
+        if (revisionNode)
+          revisionNode.textContent = String(body.order.revision);
+        status.textContent = `Refreshed order (${body.order.state}): ${checked} checked, ${settled} settled, ${pending} pending, ${quarantined} quarantined, ${failed} failed. Reload this page to update available actions.`;
+      } else if (checked === 0) {
+        status.textContent =
+          "Checked 0 pending checkouts. No pending holds need attention.";
+      } else {
+        status.textContent = `Checked ${checked}: ${settled} settled, ${pending} pending, ${quarantined} quarantined, ${failed} failed. Reload this page to view updated order states.`;
+      }
+    } catch {
+      status.textContent =
+        "Reconciliation is unverified. Retry or review current order records.";
+    } finally {
+      button.disabled = false;
+      panel.removeAttribute("aria-busy");
+      status.focus();
+    }
+  });
+}

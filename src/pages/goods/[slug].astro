@@ -53,13 +53,17 @@ const sensory =
   product?.kind === "active" && product.category === "soap"
     ? soapSensoryProfile(product.key)
     : null;
-let related = null;
+let relatedProducts: NonNullable<typeof product>[] = [];
 if (product?.category === "soap") {
   try {
-    related =
-      prioritizeProducts((await getCatalog(config)).products).find(
-        (entry) => entry.category === "soap" && entry.key !== product.key,
-      ) ?? null;
+    relatedProducts = prioritizeProducts((await getCatalog(config)).products)
+      .filter(
+        (entry) =>
+          entry.category === "soap" &&
+          entry.kind === "active" &&
+          entry.key !== product.key,
+      )
+      .slice(0, 3);
   } catch (error) {
     if (!(error instanceof CatalogUnavailableError)) throw error;
   }
@@ -91,10 +95,13 @@ if (product?.category === "soap") {
     </nav>
     {product ? (
       <div class="detail-layout" data-product-detail>
-        <ProductGallery
-          product={product}
-          preferredVariantKey={preferredVariantKey}
-        />
+        <div class="detail-media">
+          <ProductGallery
+            product={product}
+            preferredVariantKey={preferredVariantKey}
+          />
+          <ProductProfile product={product} showScentNotes />
+        </div>
         <section class="detail-copy" aria-labelledby="product-title">
           <div class="detail-overline">
             <p class="eyebrow">The True Hive collection</p>
@@ -115,13 +122,16 @@ if (product?.category === "soap") {
           {selected ? (
             <p class="selected-detail-price">
               <strong data-detail-price>{money(selected.priceMinor!)}</strong>{" "}
-              <span data-detail-format>{selected.label}</span>
+              <span data-detail-format>
+                {selected.scent
+                  ? `${selected.scent} · ${selected.label}`
+                  : selected.label}
+              </span>
             </p>
           ) : (
             <ProductPrices product={product} compact showStock={false} />
           )}
           <p class="detail-summary">{sensory?.story ?? product.summary}</p>
-          <ProductProfile product={product} />
           <AddToCart
             product={product}
             preferredVariantKey={preferredVariantKey}
@@ -173,10 +183,17 @@ if (product?.category === "soap") {
         soapRecipe={product.category === "soap"}
       />
     )}
-    {related && (
+    {relatedProducts.length > 0 && (
       <section class="related-soap" aria-label="Pair your pickup">
-        <p class="eyebrow">Pair Your Pickup</p>
-        <ProductCard product={related} />
+        <div class="related-soap-head">
+          <p class="eyebrow">Pair Your Pickup</p>
+          <h2>More small-batch bars</h2>
+        </div>
+        <div class="product-shelf">
+          {relatedProducts.map((entry) => (
+            <ProductCard product={entry} />
+          ))}
+        </div>
       </section>
     )}
   </div>
@@ -199,8 +216,14 @@ if (product?.category === "soap") {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 1.5rem;
   }
+  .detail-media,
   .detail-copy {
     min-width: 0;
+  }
+  .detail-media {
+    display: grid;
+    align-content: start;
+    gap: 0.45rem;
   }
   .detail-overline {
     display: flex;
@@ -236,8 +259,17 @@ if (product?.category === "soap") {
     color: var(--muted);
   }
   .related-soap {
-    max-width: 35rem;
-    margin-top: 2.6rem;
+    margin-top: 3rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--line);
+  }
+  .related-soap-head {
+    margin-bottom: 1.25rem;
+  }
+  .related-soap-head h2 {
+    margin: 0.35rem 0 0;
+    font-size: clamp(1.45rem, 2.8vw, 1.9rem);
+    line-height: 1.15;
   }
   .product-status .pill {
     margin: 0;

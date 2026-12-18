@@ -1,92 +1,95 @@
 ---
 import type { Product } from "../domain/catalog.ts";
-import { soapSensoryProfile } from "../content/soap-sensory.ts";
+import { resolveProductMerchandising } from "../content/soap-sensory.ts";
 interface Props {
   product: Product;
   showScentNotes?: boolean;
 }
 const { product, showScentNotes = false } = Astro.props;
-const profile =
-  product.kind === "active" && product.category === "soap"
-    ? soapSensoryProfile(product.key)
-    : null;
+const profile = resolveProductMerchandising(product);
+const notes = profile?.notes ?? [];
+const scores = profile?.scores?.length === 3 ? profile.scores : null;
 const labels = ["Creaminess", "Scent Warmth", "Bar Firmness"];
 ---
 
-{profile && (
+{(showScentNotes && notes.length > 0) || scores ? (
   <>
-    {showScentNotes && (
+    {showScentNotes && notes.length > 0 && (
       <div class="scent-chips" aria-label={`${product.title} scent notes`}>
-        {profile.notes.map((note) => (
+        {notes.map((note) => (
           <span>{note}</span>
         ))}
       </div>
     )}
-    <div
-      class="product-profile ga-sensory-profile"
-      role="group"
-      aria-label={`${product.title} sensory profile`}
-      data-product-profile
-    >
-      <p class="eyebrow">Scent &amp; lather profile</p>
-      <div class="profile-meters">
-        {labels.map((label, index) => (
-          <div class="profile-row">
-            <span>{label}</span>
-            <div
-              class="profile-track"
-              role="meter"
-              aria-label={label}
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow={profile.scores[index]}
-              aria-valuetext={`${profile.scores[index]} out of 100, illustrative sensory guide`}
-            >
+    {scores && (
+      <div
+        class="product-profile ga-sensory-profile"
+        role="group"
+        aria-label={`${product.title} sensory profile`}
+        data-product-profile
+      >
+        <p class="eyebrow">Scent &amp; lather profile</p>
+        <div class="profile-meters">
+          {labels.map((label, index) => (
+            <div class="profile-row">
+              <span>{label}</span>
               <div
-                class="profile-fill"
-                style={`width: ${profile.scores[index]}%`}
-              ></div>
+                class="profile-track"
+                role="meter"
+                aria-label={label}
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={scores[index]}
+                aria-valuetext={`${scores[index]} out of 100, illustrative sensory guide`}
+              >
+                <div
+                  class="profile-fill"
+                  style={`width: ${scores[index]}%`}
+                ></div>
+              </div>
+              <span class="profile-value" aria-hidden="true">
+                {scores[index]}/100
+              </span>
             </div>
-            <span class="profile-value" aria-hidden="true">
-              {profile.scores[index]}/100
-            </span>
-          </div>
-        ))}
+          ))}
+        </div>
+        <p class="profile-note">
+          Illustrative sensory guide, not lab-tested scores.
+        </p>
       </div>
-      <p class="profile-note">
-        Illustrative sensory guide, not lab-tested scores.
-      </p>
-    </div>
+    )}
   </>
-)}
+) : null}
 
 <style>
   .product-profile {
-    margin-block: 1rem;
-    padding-block: 0.8rem;
+    margin-block: 0.45rem;
+    padding-block: 0.4rem;
     border-block: 1px solid var(--line);
   }
   .product-profile > .eyebrow {
     margin: 0;
-    font-size: 0.7rem;
+    font-size: 0.64rem;
+    line-height: 1.2;
     color: var(--forest);
   }
   .profile-meters {
     display: grid;
-    gap: 0.45rem;
-    margin-block: 0.75rem 1rem;
+    gap: 0.22rem;
+    margin-block: 0.3rem 0.28rem;
   }
   .profile-row {
     display: grid;
-    grid-template-columns: 95px minmax(0, 1fr) 48px;
+    grid-template-columns: 88px minmax(0, 1fr) 44px;
     align-items: center;
-    gap: 0.6rem;
-    font-size: 0.78rem;
+    gap: 0.5rem;
+    font-size: 0.72rem;
+    line-height: 1.25;
     font-weight: 700;
     color: var(--muted);
   }
   .profile-track {
-    height: 7px;
+    height: 5px;
     border-radius: 999px;
     background: var(--surface);
     overflow: hidden;
@@ -104,18 +107,20 @@ const labels = ["Creaminess", "Scent Warmth", "Bar Firmness"];
   }
   .profile-note {
     margin: 0;
-    font-size: 0.72rem;
+    font-size: 0.65rem;
+    line-height: 1.25;
     color: var(--muted);
   }
   .scent-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
-    margin-top: 0.8rem;
+    gap: 0.25rem;
+    margin-top: 0.35rem;
   }
   .scent-chips span {
-    font-size: 0.74rem;
-    padding: 0.22rem 0.55rem;
+    font-size: 0.68rem;
+    line-height: 1.25;
+    padding: 0.14rem 0.45rem;
     border-radius: 999px;
     background: var(--surface);
     color: var(--forest);

@@ -1,6 +1,7 @@
 ---
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import LocationForm from "../../../components/admin/LocationForm.astro";
+import StoreWorkspaceNav from "../../../components/admin/StoreWorkspaceNav.astro";
 import AdminPickup from "../../../components/pickup/AdminPickup.astro";
 import "../../../styles/locations.css";
 import ReadState from "../../../components/admin/ReadState.astro";
@@ -29,6 +30,7 @@ if (!location) Astro.response.status = unavailable ? 503 : 404;
   <a href="/inventory/locations" slot="page-actions">
     Back to locations
   </a>
+  <StoreWorkspaceNav current="locations" />
   {location ? (
     <div class="location-workspace">
       <p class="admin-page-intro">

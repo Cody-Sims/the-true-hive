@@ -1,0 +1,421 @@
+---
+import {
+  DEFAULT_LOYALTY_POLICY,
+  computeHoneycombProgress,
+} from "../domain/loyalty.ts";
+import type { BuyerRewardsSummary } from "../server/growth/loyalty.ts";
+import "../styles/rewards.css";
+
+export interface Props {
+  summary?: BuyerRewardsSummary | null;
+  mode?: "portal" | "checkout-return";
+  headingLevel?: "h2" | "h3";
+  clientHydrate?: boolean;
+  svgPrefix?: string;
+}
+
+const {
+  summary = null,
+  mode = "portal",
+  headingLevel = "h2",
+  clientHydrate = false,
+  svgPrefix = mode === "checkout-return" ? "return-hex" : "portal-hex",
+} = Astro.props;
+
+const policy = summary?.policy ?? DEFAULT_LOYALTY_POLICY;
+const pointsBalance = summary?.pointsBalance ?? 0;
+const enrolled = Boolean(summary?.enrolled);
+const loyaltyEnabled = summary?.loyaltyEnabled ?? true;
+const progress =
+  summary?.progress ?? computeHoneycombProgress(pointsBalance, policy);
+const activeVouchers = summary?.activeVouchers ?? [];
+const recentLedger = summary?.recentLedger ?? [];
+const referralUrl = summary?.referralUrl ?? null;
+
+function hexPoints(cx: number, cy: number, r: number): string {
+  const coords: string[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    const angle = ((60 * i - 30) * Math.PI) / 180;
+    coords.push(
+      `${(cx + r * Math.cos(angle)).toFixed(1)},${(cy + r * Math.sin(angle)).toFixed(1)}`,
+    );
+  }
+  return coords.join(" ");
+}
+
+function formatMoney(minor: number | null): string {
+  if (minor === null || !Number.isFinite(minor)) return "$12.00";
+  return `$${(minor / 100).toFixed(2)}`;
+}
+
+const radius = 44;
+const centerY = 62;
+const hexCells = progress.cells.map((cell, idx) => {
+  const cx = 62 + idx * 104;
+  const poly = hexPoints(cx, centerY, radius);
+  const clipId = `${svgPrefix}-clip-${cell.index}`;
+  const topY = centerY - radius;
+  const totalH = radius * 2;
+  const fillH = (totalH * cell.percent) / 100;
+  const fillY = topY + (totalH - fillH);
+  const isFull = cell.fill === "full";
+  const isEmpty = cell.fill === "empty";
+  const fillLabel = isFull
+    ? "FULL"
+    : cell.fill === "partial"
+      ? cell.percent === 50
+        ? "HALF"
+        : `${cell.percent}%`
+      : "OPEN";
+  return {
+    ...cell,
+    cx,
+    poly,
+    clipId,
+    fillH,
+    fillY,
+    isFull,
+    isEmpty,
+    fillLabel,
+  };
+});
+
+const fullCount = progress.cells.filter((c) => c.fill === "full").length;
+const partialCount = progress.cells.filter((c) => c.fill === "partial").length;
+const emptyCount = progress.cells.filter((c) => c.fill === "empty").length;
+const unlocked = progress.redeemableFreeBars > 0;
+const canClaim =
+  enrolled && loyaltyEnabled && pointsBalance >= policy.pointsForFreeBar;
+
+const svgAriaLabel = `5-cell Honeycomb stamp card: ${progress.pointsBalance} of ${progress.pointsForFreeBar} Hive Points (${fullCount} full, ${partialCount} partial, ${emptyCount} empty cells; ${unlocked ? "Free 4 oz Bar unlocked" : `${progress.pointsRemaining} points to a Free 4 oz Bar`})`;
+
+let statusBadge = `0 / ${policy.honeycombCells} Honeycomb Cells`;
+let statusTone: "ready" | "gold" | "muted" = "muted";
+let progressCopy = `Earn +${policy.pointsPerBar} Hive Points per paid 4 oz bar — or submit a verified 60-second tester feedback card for an immediate +${policy.feedbackBonusPoints} pt head start.`;
+
+if (!loyaltyEnabled) {
+  statusBadge = "Hive Points Paused";
+  statusTone = "muted";
+  progressCopy =
+    "Your earned points remain safely preserved on your account while redemptions are paused.";
+} else if (pointsBalance >= policy.pointsForFreeBar) {
+  statusBadge = "Free Bar Ready to Claim!";
+  statusTone = "ready";
+  progressCopy =
+    "All 5 honeycomb cells are filled! Claim your single-use Free Bar voucher below and apply it in your cart for $0.00 local pickup.";
+} else if (
+  policy.feedbackBonusPoints > 0 &&
+  pointsBalance === policy.feedbackBonusPoints
+) {
+  statusBadge = "Endowed Progress Active";
+  statusTone = "gold";
+  progressCopy = `Your +${policy.feedbackBonusPoints} pt tester feedback head start fills half of Cell 1. Earn ${progress.pointsRemaining} more points for a Free 4 oz Bar.`;
+} else if (pointsBalance > 0) {
+  const pct = Math.round(
+    (progress.cyclePoints / policy.pointsForFreeBar) * 100,
+  );
+  statusBadge = `${pct}% Toward Free Bar`;
+  statusTone = "gold";
+  progressCopy = `Every full-size 4 oz bar earns ${policy.pointsPerBar} Hive Points. Earn ${progress.pointsRemaining} more points to unlock your next Free 4 oz Bar.`;
+}
+
+const HeadingTag = headingLevel === "h3" ? "h3" : "h2";
+const SubHeadingTag = headingLevel === "h3" ? "h4" : "h3";
+---
+
+<section
+  class="honeycomb-rewards"
+  data-rewards-root
+  data-rewards-mode={mode}
+  data-rewards-hydrate={clientHydrate ? "true" : "false"}
+  data-rewards-svg-prefix={svgPrefix}
+  data-rewards-referral-url={referralUrl ?? ""}
+  aria-label="Hive Points Honeycomb Rewards"
+>
+  <div class="honeycomb-card">
+    <div class="rewards-card-header">
+      <div>
+        <p class="eyebrow">5-Cell Honeycomb Progress</p>
+        <HeadingTag data-rewards-balance>
+          {pointsBalance} / {policy.pointsForFreeBar} Hive Points
+        </HeadingTag>
+      </div>
+      <span
+        class="rewards-badge"
+        data-rewards-status-badge
+        data-tone={statusTone}
+      >
+        {statusBadge}
+      </span>
+    </div>
+
+    <div class="honeycomb-svg-wrap" data-rewards-svg-host>
+      <svg viewBox="0 0 656 124" role="img" aria-label={svgAriaLabel}>
+        <defs>
+          {hexCells.map((cell) => (
+            <clipPath id={cell.clipId}>
+              <polygon points={cell.poly} />
+            </clipPath>
+          ))}
+        </defs>
+        {hexCells.map((cell) => (
+          <g data-honeycomb-cell={cell.index} data-cell-fill={cell.fill}>
+            <polygon
+              points={cell.poly}
+              fill="#f8eed9"
+              stroke="#8a5607"
+              stroke-width={cell.isEmpty ? "2" : "2.5"}
+              stroke-dasharray={cell.isEmpty ? "5 4" : undefined}
+            />
+            {cell.fillH > 0 && (
+              <>
+                <rect
+                  x={cell.cx - radius}
+                  y={cell.fillY.toFixed(1)}
+                  width={radius * 2}
+                  height={cell.fillH.toFixed(1)}
+                  fill="#fae3b2"
+                  clip-path={`url(#${cell.clipId})`}
+                />
+                <rect
+                  x={cell.cx - radius}
+                  y={cell.fillY.toFixed(1)}
+                  width={radius * 2}
+                  height={Math.min(cell.fillH, 8).toFixed(1)}
+                  fill="#d89b2b"
+                  clip-path={`url(#${cell.clipId})`}
+                />
+              </>
+            )}
+            <polygon
+              points={cell.poly}
+              fill="none"
+              stroke={cell.isFull ? "#994a04" : "#8a5607"}
+              stroke-width={cell.isFull ? "3" : "2"}
+              stroke-dasharray={cell.isEmpty ? "5 4" : undefined}
+            />
+            <text
+              x={cell.cx}
+              y={centerY - 4}
+              text-anchor="middle"
+              font-size="16"
+              font-weight="800"
+              fill="#1f1711"
+            >
+              {cell.pointsInCell > 0 ? cell.pointsInCell : "--"}
+            </text>
+            <text
+              x={cell.cx}
+              y={centerY + 15}
+              text-anchor="middle"
+              font-size="10.5"
+              font-weight="700"
+              fill="#5b4c3f"
+            >
+              {cell.fillLabel}
+            </text>
+          </g>
+        ))}
+        <path
+          d="M518 62 H534 M528 56 L534 62 L528 68"
+          fill="none"
+          stroke="var(--eyebrow-ink, #8a5607)"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        />
+        <g
+          transform="translate(540, 24)"
+          data-honeycomb-milestone={unlocked ? "unlocked" : "locked"}
+        >
+          <rect
+            width="108"
+            height="76"
+            rx="12"
+            fill={unlocked ? "#24573b" : "#f8eed9"}
+            stroke={unlocked ? "#24573b" : "#8a5607"}
+            stroke-width="2"
+          />
+          <text
+            x="54"
+            y="33"
+            text-anchor="middle"
+            font-size="12"
+            font-weight="800"
+            fill={unlocked ? "#ffffff" : "#1f1711"}
+          >
+            FREE 4 oz
+          </text>
+          <text
+            x="54"
+            y="51"
+            text-anchor="middle"
+            font-size="11.5"
+            font-weight="800"
+            fill={unlocked ? "#fae3b2" : "#994a04"}
+          >
+            {unlocked ? "BAR READY" : `BAR @ ${progress.pointsForFreeBar}`}
+          </text>
+        </g>
+      </svg>
+    </div>
+
+    <p class="rewards-progress-copy" data-rewards-progress-copy>
+      {progressCopy}
+    </p>
+
+    <div class="rewards-actions">
+      <button
+        type="button"
+        class="rewards-btn rewards-btn-primary"
+        data-rewards-claim
+        disabled={!canClaim}
+      >
+        {canClaim
+          ? `Claim Free Bar Voucher (${policy.pointsForFreeBar} pts)`
+          : loyaltyEnabled
+            ? `Redeem Free Bar (need ${progress.pointsRemaining} more pts)`
+            : "Redemptions currently paused"}
+      </button>
+      {mode === "checkout-return" ? (
+        <a class="rewards-btn rewards-btn-secondary" href="/rewards">
+          Open full Hive Rewards
+        </a>
+      ) : (
+        <a class="rewards-btn rewards-btn-secondary" href="/feedback">
+          Earn +{policy.feedbackBonusPoints} pts via Feedback
+        </a>
+      )}
+    </div>
+
+    <p
+      class="rewards-feedback"
+      role="status"
+      aria-live="polite"
+      tabindex="-1"
+      data-rewards-feedback
+      hidden
+    ></p>
+  </div>
+
+  <div class="rewards-grid">
+    <div class="rewards-panel" data-rewards-vouchers-section>
+      <div class="rewards-card-header">
+        <SubHeadingTag>Active Free Bar Vouchers</SubHeadingTag>
+        <span class="rewards-badge" data-rewards-vouchers-count>
+          {activeVouchers.length} active
+        </span>
+      </div>
+      <div class="rewards-vouchers-list" data-rewards-vouchers-list>
+        {activeVouchers.length > 0 ? (
+          activeVouchers.map((voucher) => (
+            <div class="rewards-voucher-row" data-voucher-code={voucher.code}>
+              <div class="rewards-voucher-meta">
+                <code class="rewards-code">{voucher.code}</code>
+                <span class="rewards-muted">
+                  Free 4 oz Bar (up to {formatMoney(voucher.maxValueMinor)})
+                </span>
+              </div>
+              <div class="rewards-voucher-actions">
+                <button
+                  type="button"
+                  class="rewards-btn rewards-btn-secondary"
+                  data-copy-voucher={voucher.code}
+                >
+                  Copy code
+                </button>
+                <button
+                  type="button"
+                  class="rewards-btn rewards-btn-primary"
+                  data-apply-voucher={voucher.code}
+                >
+                  Apply to cart
+                </button>
+              </div>
+            </div>
+          ))
+        ) : (
+          <p class="rewards-empty">
+            No active vouchers yet. Fill all {policy.honeycombCells} honeycomb
+            cells ({policy.pointsForFreeBar} pts) to mint a single-use Free 4 oz
+            Bar code.
+          </p>
+        )}
+      </div>
+    </div>
+
+    <div
+      class="rewards-panel"
+      data-rewards-referral-panel
+      hidden={!referralUrl}
+    >
+      <SubHeadingTag>Share The True Hive</SubHeadingTag>
+      <p class="rewards-disclosure">
+        <strong>Referral disclosure:</strong> Friends get 25% off their first
+        bar — and you earn a free bar when they order.
+      </p>
+      <div class="rewards-share-box">
+        <code data-rewards-referral-url>{referralUrl ?? ""}</code>
+        <button
+          type="button"
+          class="rewards-btn rewards-btn-secondary"
+          data-copy-referral-link
+        >
+          Copy link
+        </button>
+        <button
+          type="button"
+          class="rewards-btn rewards-btn-primary"
+          data-share-referral-link
+        >
+          Share
+        </button>
+      </div>
+      <p
+        class="rewards-share-status"
+        role="status"
+        aria-live="polite"
+        data-rewards-share-status
+      ></p>
+    </div>
+  </div>
+
+  {mode === "portal" && (
+    <div class="rewards-panel">
+      <SubHeadingTag>Recent Hive Points Activity</SubHeadingTag>
+      <ul class="rewards-ledger-list" data-rewards-ledger-list>
+        {recentLedger.length > 0 ? (
+          recentLedger.map((entry) => (
+            <li class="rewards-ledger-item">
+              <div class="rewards-ledger-main">
+                <strong>{entry.reason}</strong>
+                <span class="rewards-muted">
+                  {new Date(entry.createdAt).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })}{" "}
+                  · Balance: {entry.balanceAfter} pts
+                </span>
+              </div>
+              <span
+                class="rewards-delta"
+                data-delta-sign={entry.pointsDelta > 0 ? "pos" : "neg"}
+              >
+                {entry.pointsDelta > 0 ? "+" : ""}
+                {entry.pointsDelta} pts
+              </span>
+            </li>
+          ))
+        ) : (
+          <li class="rewards-empty">No Hive Points activity recorded yet.</li>
+        )}
+      </ul>
+    </div>
+  )}
+</section>
+
+<script>
+  import "../client/rewards.ts";
+</script>

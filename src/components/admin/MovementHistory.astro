@@ -1,9 +1,49 @@
 ---
 import type { AdminMovement } from "../../domain/admin.ts";
 import "../../styles/inventory-pages.css";
+
+export type MovementTypeKey =
+  | "adjustment"
+  | "order_pickup"
+  | "stand_sale"
+  | "batch_output"
+  | "curing_discard"
+  | "gifted_sample"
+  | "referral_redemption"
+  | "loyalty_redemption";
+
+export type MovementHistoryItem = AdminMovement & {
+  movementType?: MovementTypeKey | string | null | undefined;
+  movement_type?: MovementTypeKey | string | null | undefined;
+};
+
 interface Props {
-  movements: AdminMovement[];
+  movements: MovementHistoryItem[];
 }
+
+const MOVEMENT_TYPE_LABELS: Record<MovementTypeKey, string> = {
+  adjustment: "Adjustment",
+  order_pickup: "Order pickup",
+  stand_sale: "Stand sale",
+  batch_output: "Batch output",
+  curing_discard: "Curing discard",
+  gifted_sample: "Gifted sample",
+  referral_redemption: "Referral reward",
+  loyalty_redemption: "Loyalty reward",
+};
+
+function resolveMovementType(item: MovementHistoryItem): {
+  key: MovementTypeKey;
+  label: string;
+} {
+  const raw = (item.movementType ?? item.movement_type ?? "").trim();
+  if (raw && Object.hasOwn(MOVEMENT_TYPE_LABELS, raw)) {
+    const key = raw as MovementTypeKey;
+    return { key, label: MOVEMENT_TYPE_LABELS[key] };
+  }
+  return { key: "adjustment", label: MOVEMENT_TYPE_LABELS.adjustment };
+}
+
 const { movements } = Astro.props;
 ---
 
@@ -11,38 +51,94 @@ const { movements } = Astro.props;
   class="admin-history inventory-pages inventory-movement-list"
   aria-label="Recorded stock movements"
 >
-  {movements.map((movement) => (
-    <li class="inventory-movement-card">
-      <header class="inventory-movement-heading">
-        <div>
-          <p class="admin-eyebrow">Counted stock / {movement.locationKey}</p>
-          <h3>{movement.variantKey}</h3>
-        </div>
-        <strong class="inventory-movement-delta">
-          {movement.delta > 0 ? "+" : ""}
-          {movement.delta} units
-        </strong>
-      </header>
-      <p class="inventory-movement-balance">
-        Recorded on hand:{" "}
-        <strong>
-          {movement.beforeOnHand} → {movement.onHand}
-        </strong>
-      </p>
-      <p class="inventory-movement-reason">Reason: {movement.reason}</p>
-      <p class="inventory-movement-time">
-        <time datetime={movement.createdAt}>{movement.createdAt}</time>
-      </p>
-      <dl class="inventory-audit-identifiers">
-        <div>
-          <dt>Actor</dt>
-          <dd>{movement.actorId}</dd>
-        </div>
-        <div>
-          <dt>Operation</dt>
-          <dd>{movement.operationId}</dd>
-        </div>
-      </dl>
-    </li>
-  ))}
+  {movements.map((movement) => {
+    const badge = resolveMovementType(movement);
+    return (
+      <li class="inventory-movement-card">
+        <header class="inventory-movement-heading">
+          <div>
+            <p class="admin-eyebrow">Counted stock / {movement.locationKey}</p>
+            <h3>{movement.variantKey}</h3>
+          </div>
+          <div class="inventory-movement-badges">
+            <span
+              class="inventory-movement-type"
+              data-movement-type={badge.key}
+            >
+              {badge.label}
+            </span>
+            <strong class="inventory-movement-delta">
+              {movement.delta > 0 ? "+" : ""}
+              {movement.delta} units
+            </strong>
+          </div>
+        </header>
+        <p class="inventory-movement-balance">
+          Recorded on hand:{" "}
+          <strong>
+            {movement.beforeOnHand} → {movement.onHand}
+          </strong>
+        </p>
+        <p class="inventory-movement-reason">Reason: {movement.reason}</p>
+        <p class="inventory-movement-time">
+          <time datetime={movement.createdAt}>{movement.createdAt}</time>
+        </p>
+        <dl class="inventory-audit-identifiers">
+          <div>
+            <dt>Actor</dt>
+            <dd>{movement.actorId}</dd>
+          </div>
+          <div>
+            <dt>Operation</dt>
+            <dd>{movement.operationId}</dd>
+          </div>
+        </dl>
+      </li>
+    );
+  })}
 </ol>
+
+<style>
+  .inventory-movement-badges {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .inventory-movement-type {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid #cbd3be;
+    background: #f1f4ea;
+    color: #233b30;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .inventory-movement-type[data-movement-type="gifted_sample"],
+  .inventory-movement-type[data-movement-type="loyalty_redemption"],
+  .inventory-movement-type[data-movement-type="referral_redemption"] {
+    background: #f9eccb;
+    border-color: #d6b260;
+    color: #543705;
+  }
+  .inventory-movement-type[data-movement-type="order_pickup"],
+  .inventory-movement-type[data-movement-type="stand_sale"] {
+    background: #e2f0e6;
+    border-color: #a9cdb5;
+    color: #184a2d;
+  }
+  .inventory-movement-type[data-movement-type="batch_output"] {
+    background: #e8eef4;
+    border-color: #b7c8da;
+    color: #1f3c58;
+  }
+  .inventory-movement-type[data-movement-type="curing_discard"] {
+    background: #fbeae7;
+    border-color: #e3b2aa;
+    color: #7c2418;
+  }
+</style>

@@ -1,5 +1,11 @@
 import type { Pool } from "pg";
-import type { StoreSettings, StorefrontStatus } from "../domain/storefront.ts";
+import {
+  resolveCheckoutMode,
+  type CheckoutMode,
+  type CheckoutPresentation,
+  type StoreSettings,
+  type StorefrontStatus,
+} from "../domain/storefront.ts";
 import type { SiteConfig } from "./config.ts";
 import { getPool } from "./db/pool.ts";
 
@@ -29,19 +35,45 @@ export async function getStorefrontStatus(
   config: SiteConfig,
   paymentReady: boolean,
   pool?: Pool,
+): Promise<StorefrontStatus>;
+export async function getStorefrontStatus(
+  config: SiteConfig,
+  paymentReady: CheckoutMode | CheckoutPresentation,
+  pool?: Pool,
+): Promise<StorefrontStatus & { checkoutMode: CheckoutMode }>;
+export async function getStorefrontStatus(
+  config: SiteConfig,
+  paymentReady: boolean | CheckoutMode | CheckoutPresentation,
+  pool?: Pool,
 ): Promise<StorefrontStatus> {
+  const includeMode = typeof paymentReady !== "boolean";
+  const requestedMode: CheckoutMode =
+    typeof paymentReady === "boolean"
+      ? paymentReady
+        ? "stripe-test"
+        : "disabled"
+      : typeof paymentReady === "string"
+        ? paymentReady
+        : resolveCheckoutMode(paymentReady);
+  const ready = requestedMode !== "disabled";
+  const withMode = (
+    status: StorefrontStatus,
+    mode: CheckoutMode = requestedMode,
+  ): StorefrontStatus =>
+    includeMode ? { ...status, checkoutMode: mode } : status;
   const closed = { purchasesEnabled: false, checkoutEnabled: false };
   if (config.catalogSource !== "database" || !config.databaseUrl)
-    return { ...closed, state: "unconfigured" };
+    return withMode({ ...closed, state: "unconfigured" }, "disabled");
   try {
     const settings = await readStoreSettings(pool ?? getPool(config));
-    if (!settings.purchasesEnabled) return { ...closed, state: "closed" };
-    return {
+    if (!settings.purchasesEnabled)
+      return withMode({ ...closed, state: "closed" });
+    return withMode({
       purchasesEnabled: true,
-      checkoutEnabled: paymentReady === true,
-      state: paymentReady === true ? "open" : "unconfigured",
-    };
+      checkoutEnabled: ready,
+      state: ready ? "open" : "unconfigured",
+    });
   } catch {
-    return { ...closed, state: "unavailable" };
+    return withMode({ ...closed, state: "unavailable" });
   }
 }

@@ -21,10 +21,14 @@ const Editor = compact ? "details" : "div";
 <section class:list={["admin-panel", { "inventory-count-form": compact }]}>
   {!compact && (
     <div class="stock-overview">
-      <h3 class="stock-location">
-        {`${variant.label} · ${location?.name ?? level.locationKey}`}
-      </h3>
-      <p class="admin-muted">Current server balance, not a browser estimate.</p>
+      <header class="stock-overview-header">
+        <h3 class="stock-location">
+          {`${variant.label} · ${location?.name ?? level.locationKey}`}
+        </h3>
+        <p class="admin-muted">
+          Current server balance, not a browser estimate.
+        </p>
+      </header>
       <Quantities level={level} />
     </div>
   )}
@@ -75,7 +79,10 @@ const Editor = compact ? "details" : "div";
           </label>
         </div>
         {compact && (
-          <>
+          <div class="inventory-presets-block">
+            <p class="inventory-presets-label" aria-hidden="true">
+              Quick add units
+            </p>
             <div
               class="inventory-presets"
               role="group"
@@ -94,7 +101,7 @@ const Editor = compact ? "details" : "div";
             >
               Enter units to preview the new balance. No stock has changed.
             </p>
-          </>
+          </div>
         )}
         <label>
           {compact ? "Reason / reference" : "Reason"}{" "}
@@ -111,15 +118,73 @@ const Editor = compact ? "details" : "div";
             rows="2"
           ></textarea>
         </label>
-        <p class:list={{ "inventory-form-help": compact }}>
+        <p class:list={["count-form-help", { "inventory-form-help": compact }]}>
           The server rejects reductions below held + committed + unavailable. An
           uncertain response must be retried unchanged before another intent.
         </p>
       </fieldset>
-      <button type="submit">
-        {compact ? "Confirm stock update" : "Confirm count correction"}
-      </button>
+      <div class="count-form-actions">
+        <button type="submit">
+          {compact ? "Confirm stock update" : "Confirm count correction"}
+        </button>
+      </div>
       <FormFeedback />
     </form>
   </Editor>
 </section>
+
+<style>
+  .stock-overview {
+    padding-bottom: 0.75rem;
+    margin-bottom: 1.15rem;
+    border-bottom: 1px solid var(--line, #d9dece);
+  }
+  .stock-overview-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+  }
+  .stock-overview-header .stock-location {
+    margin: 0;
+  }
+  .stock-overview-header .admin-muted {
+    margin: 0;
+  }
+  .inventory-presets-block {
+    margin-bottom: 0.85rem;
+  }
+  .inventory-presets-block .inventory-balance-preview {
+    margin-bottom: 0;
+  }
+  .inventory-presets-label {
+    margin: 0 0 0.4rem;
+    color: var(--muted, #596a52);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .count-form-help {
+    margin: 0;
+    color: var(--muted, #596a52);
+    font-size: 0.82rem;
+    line-height: 1.5;
+  }
+  .count-form-help.inventory-form-help {
+    font-size: 0.72rem;
+    line-height: 1.45;
+  }
+  .count-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  @media (max-width: 600px) {
+    .count-form-actions button {
+      width: 100%;
+    }
+  }
+</style>

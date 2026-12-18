@@ -3,9 +3,8 @@ import type { Product } from "../domain/catalog.ts";
 import ProductArt from "./ProductArt.astro";
 import ProductPrices from "./ProductPrices.astro";
 import StockNotice from "./StockNotice.astro";
-import ProductProfile from "./ProductProfile.astro";
 import AddToCart from "./AddToCart.astro";
-import { soapSensoryProfile } from "../content/soap-sensory.ts";
+import { resolveProductMerchandising } from "../content/soap-sensory.ts";
 import { getSoapReference } from "../content/soap-references.ts";
 import { money, pricedVariants, projectedStock } from "../domain/cart.ts";
 
@@ -40,18 +39,32 @@ const offered = variants.filter(
     ),
 );
 const selected = offered[0] ?? variants[0];
-const sensory =
-  !preview && product.kind === "active" && product.category === "soap"
-    ? soapSensoryProfile(product.key)
-    : null;
+const sensory = !preview ? resolveProductMerchandising(product) : null;
 const selectedStock = selected && projectedStock(selected);
 const cardStockLabel = ["available", "low_stock"].includes(
   selectedStock?.state ?? "",
 )
-  ? "In Stock / Local Pickup"
+  ? "In Stock"
   : ["out_of_stock", "not_offered"].includes(selectedStock?.state ?? "")
-    ? "Currently unavailable"
-    : "Availability unverified";
+    ? "Unavailable"
+    : "Check Stock";
+const scentCount = new Set(
+  variants
+    .map((variant) => variant.scent?.trim() ?? "")
+    .filter((entry) => entry.length > 0),
+).size;
+const formatCount = new Set(variants.map((variant) => variant.label.trim()))
+  .size;
+const optionSummary = [
+  scentCount >= 2 ? `${scentCount} scents` : null,
+  formatCount >= 2 ? `${formatCount} formats` : null,
+]
+  .filter(Boolean)
+  .join(" · ");
+const eyebrowParts = [
+  sensory?.badge ?? sensory?.category ?? categories[product.category],
+  optionSummary || null,
+].filter(Boolean);
 const productHref = `/goods/${encodeURIComponent(product.slug)}${offered[0] ? `?variant=${encodeURIComponent(offered[0].key)}` : ""}`;
 ---
 
@@ -87,7 +100,6 @@ const productHref = `/goods/${encodeURIComponent(product.slug)}${offered[0] ? `?
         {cardStockLabel}
       </span>
     )}
-    {sensory && <span class="card-recipe-badge">{sensory.badge}</span>}
     {reference && <span class="reference-caption">AI styling reference</span>}
     {preview && (
       <span class="art-caption">
@@ -96,7 +108,7 @@ const productHref = `/goods/${encodeURIComponent(product.slug)}${offered[0] ? `?
     )}
   </ArtLink>
   <div class="shelf-copy">
-    <p class="eyebrow">{sensory?.category ?? categories[product.category]}</p>
+    <p class="eyebrow">{eyebrowParts.join(" · ")}</p>
     <div class="card-title-row">
       <h3>
         <TitleLink
@@ -122,7 +134,6 @@ const productHref = `/goods/${encodeURIComponent(product.slug)}${offered[0] ? `?
       <ProductPrices product={product} compact showStock={!variants.length} />
     )}
     <p class="shelf-description">{sensory?.hook ?? product.summary}</p>
-    {!preview && <ProductProfile product={product} showScentNotes />}
     {(preview || product.kind === "concept") && (
       <div class="shelf-meta">
         <span class="pill">
@@ -205,32 +216,66 @@ const productHref = `/goods/${encodeURIComponent(product.slug)}${offered[0] ? `?
 <style>
   .shelf-product.golden-product,
   .shelf-product.golden-product + .shelf-product.golden-product {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     border: 1px solid var(--line);
     border-radius: 1rem;
     background: var(--white);
     box-shadow: var(--golden-shadow);
   }
   .golden-product .shelf-art {
-    aspect-ratio: 4 / 3;
+    width: 100%;
+    height: clamp(11rem, 23vh, 13.5rem);
+    aspect-ratio: auto;
+    max-height: none;
+    overflow: hidden;
+    padding: 1rem;
     border-radius: 0;
   }
+  .golden-product.shelf-reference .shelf-art {
+    padding: 0;
+  }
+  .golden-product .shelf-art :global(.product-illustration) {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: contain;
+  }
+  .golden-product.shelf-reference .shelf-art :global(.product-illustration) {
+    object-fit: cover;
+    object-position: 50% 58%;
+  }
   .golden-product .shelf-copy {
-    padding: 1.35rem;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    padding: 0.95rem 1.05rem 1.05rem;
+  }
+  .golden-product .shelf-copy > .eyebrow {
+    font-size: 0.68rem;
+    line-height: 1.3;
+  }
+  .golden-product .shelf-copy :global(.cart-controls-compact) {
+    margin-top: auto;
+    padding-top: 0.65rem;
   }
   .card-image {
     width: 100%;
     height: 100%;
     min-height: 0;
+    overflow: hidden;
   }
   .card-stock {
     position: absolute;
-    top: 0.75rem;
-    left: 0.75rem;
-    padding: 0.25rem 0.55rem;
+    top: 0.55rem;
+    left: 0.55rem;
+    padding: 0.18rem 0.5rem;
     border-radius: 2rem;
     background: var(--white);
     color: var(--forest);
-    font-size: 0.75rem;
+    font-size: 0.7rem;
+    font-weight: 650;
   }
   .card-stock[data-stock-state="available"],
   .card-stock[data-stock-state="low_stock"] {
@@ -240,35 +285,44 @@ const productHref = `/goods/${encodeURIComponent(product.slug)}${offered[0] ? `?
   }
   .card-recipe-badge {
     position: absolute;
-    top: 0.75rem;
-    right: 0.75rem;
-    padding: 0.25rem 0.55rem;
+    top: 0.55rem;
+    right: 0.55rem;
+    padding: 0.18rem 0.5rem;
     border-radius: 2rem;
     background: var(--white);
     color: var(--forest);
-    font-size: 0.73rem;
+    font-size: 0.68rem;
     font-weight: 700;
   }
   .golden-product .shelf-copy h3 {
-    font-size: 1.45rem;
-    line-height: 1.6;
-    margin: 0;
+    font-size: 1.12rem;
+    line-height: 1.25;
+    margin: 0.15rem 0 0;
   }
-  .golden-product .shelf-description {
+  .golden-product .shelf-copy > .shelf-description {
     color: var(--muted);
-    font-size: 0.92rem;
-    line-height: 1.6;
+    font-size: 0.8rem;
+    line-height: 1.38;
+    margin: 0.25rem 0 0;
+  }
+  .golden-product .reference-caption {
+    bottom: 0.5rem;
+    left: 0.5rem;
+    padding: 0.16rem 0.42rem;
+    border-radius: 0.35rem;
+    font-size: 0.62rem;
+    line-height: 1.35;
   }
   .card-title-row {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 0.75rem;
+    gap: 0.6rem;
   }
   .card-price {
     flex-shrink: 0;
     color: var(--tomato);
-    font-size: 1.2rem;
+    font-size: 1.08rem;
   }
   .card-link-label {
     position: absolute;

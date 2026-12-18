@@ -48,8 +48,34 @@ const { title } = Astro.props;
   .admin-page-actions :global(a) {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     min-height: 2.75rem;
+    padding: 0.45rem 0.9rem;
+    border: 1px solid #c8d2b8;
+    border-radius: 0.45rem;
+    background: #f5f7ee;
+    color: var(--forest);
     font-size: 0.8rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+  .admin-page-actions :global(a:hover) {
+    background: #e9efe0;
+    border-color: #9cad87;
+  }
+  .admin-page-actions :global(a.admin-action-primary),
+  .admin-page-actions :global(a.btn:not(.btn-soft):not(.btn-secondary)) {
+    background: var(--forest);
+    border-color: var(--forest);
+    color: #fffdf7;
+  }
+  .admin-page-actions :global(a.admin-action-primary:hover),
+  .admin-page-actions :global(a.btn:not(.btn-soft):not(.btn-secondary):hover) {
+    background: #1a3026;
+    border-color: #1a3026;
   }
   .admin-page-actions :global(p) {
     margin: 0;

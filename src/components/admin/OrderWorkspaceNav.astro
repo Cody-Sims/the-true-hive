@@ -1,0 +1,21 @@
+---
+interface Props {
+  current: "online" | "pickups" | "stand" | "samples" | "growth";
+}
+const { current } = Astro.props;
+const links = [
+  ["online", "/inventory/orders", "Online orders"],
+  ["pickups", "/inventory/pickups", "Pickup appointments"],
+  ["stand", "/inventory/sales", "Stand sales"],
+  ["samples", "/inventory/sales/samples", "Samples & testers"],
+  ["growth", "/inventory/growth", "Growth & loyalty"],
+] as const;
+---
+
+<nav class="inventory-stock-filters" aria-label="Order workspaces">
+  {links.map(([key, href, label]) => (
+    <a href={href} aria-current={current === key ? "page" : undefined}>
+      {label}
+    </a>
+  ))}
+</nav>

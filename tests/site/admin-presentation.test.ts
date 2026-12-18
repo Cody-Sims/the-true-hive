@@ -65,6 +65,7 @@ async function productionHeaders(
           projectId: "hive-test",
         })});`,
       ),
+      "./server/apphosting.ts": new URL("src/server/apphosting.ts", root).href,
       "./server/auth/runtime.ts": inline(
         "export const getAdminBoundary = () => ({gate: async () => ({cookies: [], response: null})});",
       ),
@@ -272,7 +273,7 @@ test("verified inventory navigation includes store purchase controls", async () 
   );
   assert.match(html, /href="\/inventory\/store"/);
   assert.match(html, /Store settings/);
-  assert.match(html, /href="\/inventory\/pickups"/);
+  assert.doesNotMatch(html, /href="\/inventory\/(?:locations|pickups)"/);
 });
 
 test("Workbench drafts require a verified actor and use an opaque account and record namespace", async () => {
@@ -1477,9 +1478,7 @@ domTest(
       });
       const hero = page.locator("[data-gallery-art] img");
       assert.match((await hero.getAttribute("src"))!, /soap-delight-bar/);
-      await page
-        .getByRole("button", { name: "View Single 1oz Wolf Mold", exact: true })
-        .click();
+      await page.getByRole("radio", { name: /Single 1oz Wolf Mold/ }).check();
       assert.match((await hero.getAttribute("src"))!, /soap-delight-wolf/);
       assert.equal(
         await page
@@ -1491,12 +1490,8 @@ domTest(
       await bar.focus();
       await page.keyboard.press("Space");
       assert.match((await hero.getAttribute("src"))!, /soap-delight-bar/);
-      assert.equal(
-        await page
-          .getByRole("button", { name: "View Single 4oz bar", exact: true })
-          .getAttribute("aria-pressed"),
-        "true",
-      );
+      assert.equal(await bar.isChecked(), true);
+      assert.equal(await page.locator("[data-variant-image]").count(), 0);
       assert.equal(mutations, 0);
     } finally {
       await page.context().close();
@@ -1543,7 +1538,12 @@ test("soap reference cards disclose generated imagery, show format prices and pr
     html,
     /A Teawood-scented coconut milk bar crafted with shea and mango butter/,
   );
-  assert.match(html, /data-product-profile/);
+  assert.doesNotMatch(html, /data-product-profile/);
+  const profileHtml = await render("src/components/ProductProfile.astro", {
+    product: record,
+    showScentNotes: true,
+  });
+  assert.match(profileHtml, /data-product-profile/);
   const real = await render("src/components/ProductCard.astro", {
     product: {
       ...record,
@@ -5610,11 +5610,11 @@ domTest(
       ["/inventory/batches", "Supplies", true],
       ["/inventory/assistant", "Supplies", true],
       ["/team-sprint", "Team board", false],
-      ["/inventory/locations", "Locations", false],
-      ["/inventory/locations/fixture-location", "Locations", false],
+      ["/inventory/locations", "Store settings", false],
+      ["/inventory/locations/fixture-location", "Store settings", false],
       ["/inventory/orders", "Orders", false],
       ["/inventory/sales", "Orders", true],
-      ["/inventory/pickups", "Pickups", false],
+      ["/inventory/pickups", "Orders", false],
       ["/inventory/orders/fixture-order", "Orders", false],
       ["/inventory/history", "History", false],
       ["/inventory/store/", "Store settings", false],
@@ -5651,8 +5651,6 @@ domTest(
               "Products",
               "Supplies",
               "Orders",
-              "Pickups",
-              "Locations",
               "History",
               "Store settings",
               "Team board",

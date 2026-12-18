@@ -664,6 +664,29 @@ function initSales(
   let sourceType: "manual" | "ai_text" | "ai_photo" = "manual";
   let lastPayload: Record<string, unknown> | null = null;
 
+  const salesHost = section.closest<HTMLElement>(".sales-maker-host");
+  const loyaltyBox = salesHost?.querySelector<HTMLElement>(
+    "[data-stand-sale-loyalty-box]",
+  );
+  const customerEmailField = salesHost?.querySelector<HTMLElement>(
+    "[data-stand-sale-customer-email-field]",
+  );
+  if (
+    form &&
+    noticeEl &&
+    customerEmailField &&
+    !form.contains(customerEmailField)
+  ) {
+    noticeEl.before(customerEmailField);
+    if (loyaltyBox) loyaltyBox.hidden = true;
+  }
+  const customerEmailInput =
+    form?.querySelector<HTMLInputElement>('input[name="customerEmail"]') ??
+    salesHost?.querySelector<HTMLInputElement>(
+      'input[name="customerEmail"][data-stand-sale-customer-email]',
+    ) ??
+    null;
+
   section
     .querySelectorAll<HTMLButtonElement>("[data-sale-mode]")
     .forEach((btn) => {
@@ -722,6 +745,9 @@ function initSales(
   const buildPayload = () => {
     if (!form) return null;
     const data = new FormData(form);
+    const customerEmail = (
+      customerEmailInput?.value ?? String(data.get("customerEmail") || "")
+    ).trim();
     const lines = state.variants
       .map((v) => ({
         variantKey: v.key,
@@ -734,6 +760,7 @@ function initSales(
       saleDate: String(data.get("saleDate") || ""),
       sourceType,
       notes: String(data.get("notes") || "").trim(),
+      ...(customerEmail ? { customerEmail } : {}),
       lines,
     };
   };
@@ -799,16 +826,30 @@ function initSales(
 
   confirmBtn?.addEventListener("click", async () => {
     if (!lastPayload) return;
-    const res = await api("/api/admin/sales/stand", "POST", {
+    const customerEmail = (customerEmailInput?.value ?? "").trim();
+    const body: Record<string, unknown> = {
       operationId: crypto.randomUUID(),
       ...lastPayload,
-    });
+    };
+    if (customerEmail) {
+      body["customerEmail"] = customerEmail;
+    } else {
+      delete body["customerEmail"];
+    }
+    const res = await api<{
+      loyalty?: { status?: string; pointsAwarded?: number };
+    }>("/api/admin/sales/stand", "POST", body);
     if (!res.ok)
       return showStatus(
         res.data.error?.message || "Could not record stand sale.",
         true,
       );
-    showStatus("Stand sale recorded. Reloading…");
+    const awarded = res.data.loyalty?.pointsAwarded ?? 0;
+    showStatus(
+      awarded > 0
+        ? `Stand sale recorded (+${awarded} Hive Points credited). Reloading…`
+        : "Stand sale recorded. Reloading…",
+    );
     window.location.reload();
   });
 

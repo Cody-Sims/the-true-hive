@@ -6,6 +6,11 @@ import shareImage from "../assets/social-card.png?url";
 import { readConfig } from "../server/config.ts";
 import { getCheckoutPresentation } from "../server/commerce/config.ts";
 import { pickupLocations } from "../content/pickup.ts";
+import {
+  renderSiteThemeCss,
+  resolveSiteThemeId,
+  type SiteThemeId,
+} from "../domain/themes.ts";
 
 interface Props {
   title: string;
@@ -13,6 +18,7 @@ interface Props {
   path?: string;
   notFound?: boolean;
   noIndex?: boolean;
+  themeVariant?: SiteThemeId;
 }
 const {
   title,
@@ -20,8 +26,14 @@ const {
   path = Astro.url.pathname,
   notFound = false,
   noIndex = false,
+  themeVariant,
 } = Astro.props;
 const config = readConfig();
+const uat = process.env["HIVE_HOSTING_ENV"] === "uat";
+const activeThemeVariant = resolveSiteThemeId(
+  themeVariant ?? process.env["SITE_THEME_VARIANT"],
+);
+const activeThemeCss = renderSiteThemeCss(activeThemeVariant);
 const admin = Astro.locals.admin;
 if (admin) {
   Astro.response.headers.set("Cache-Control", "private, no-store");
@@ -34,7 +46,8 @@ const storePage =
   cartPage ||
   path.startsWith("/checkout/");
 const shoppingPage = path === "/" || storePage;
-const testCheckout = getCheckoutPresentation().enabled;
+const checkoutMode = getCheckoutPresentation().mode;
+const testCheckout = checkoutMode === "stripe-test";
 const isErrorDocument = notFound || (Astro.response.status ?? 200) >= 400;
 const isSearchResults =
   (Astro.url.pathname === "/goods" || Astro.url.pathname === "/goods/") &&
@@ -56,12 +69,20 @@ const schema = JSON.stringify({
 ---
 
 <!doctype html>
-<html lang="en" data-site-design="golden-apothecary" data-color-mode="system">
+<html
+  lang="en"
+  data-site-design="golden-apothecary"
+  data-theme-variant={activeThemeVariant}
+  data-color-mode="system"
+>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title} | The True Hive</title>
     <meta name="description" content={description} />
+    {activeThemeCss && (
+      <style is:inline nonce={Astro.locals.nonce} set:html={activeThemeCss} />
+    )}
     <script is:inline nonce={Astro.locals.nonce}>
       try {
         const appearance = localStorage.getItem("true-hive-appearance");
@@ -106,17 +127,31 @@ const schema = JSON.stringify({
       set:html={schema}
     />
   </head>
-  <body>
+  <body data-checkout-mode={checkoutMode}>
     <a class="skip-link" href="#main">
       Skip to content
     </a>
-    {shoppingPage && testCheckout && (
-      <aside class="opening-note" aria-label="Shopping information">
+    {uat ? (
+      <aside class="opening-note" aria-label="Preview information">
         <div class="wrap">
-          <span>Stripe test checkout</span>
-          <span>Test store — no real payments or pickups.</span>
+          <span>{config.uatShowcase ? "UAT showcase" : "UAT test store"}</span>
+          <span>
+            {config.uatShowcase
+              ? "Demo scents and formats. No live stock or checkout."
+              : "Demo inventory. No real payments or pickups."}
+          </span>
         </div>
       </aside>
+    ) : (
+      shoppingPage &&
+      testCheckout && (
+        <aside class="opening-note" aria-label="Shopping information">
+          <div class="wrap">
+            <span>Stripe test checkout</span>
+            <span>Test store — no real payments or pickups.</span>
+          </div>
+        </aside>
+      )
     )}
     <aside class="fulfillment-bar" aria-label="Local fulfillment">
       <div class="wrap">
@@ -151,17 +186,22 @@ const schema = JSON.stringify({
         </button>
         <div id="site-header-panel" class="site-header-panel">
           <nav class="site-nav" aria-label="Main navigation">
-            <a href="/" aria-current={path === "/" ? "page" : undefined}>
-              Home
-            </a>
             <a href="/goods" aria-current={storePage ? "page" : undefined}>
-              Shop Soaps
+              Shop
+            </a>
+            <a
+              href="/rewards"
+              aria-current={
+                path === "/rewards" || path === "/rewards/" ? "page" : undefined
+              }
+            >
+              Rewards
             </a>
             <a
               href="/services"
               aria-current={path === "/services" ? "page" : undefined}
             >
-              Bee Services
+              Services
             </a>
             <a
               href="/about"
@@ -181,7 +221,8 @@ const schema = JSON.stringify({
               type="button"
               class="site-appearance"
               data-site-appearance
-              title="Change color appearance"
+              aria-label="Switch color mode"
+              title="Switch color mode"
               hidden
             >
               <svg
@@ -215,13 +256,7 @@ const schema = JSON.stringify({
               >
                 <path d="M17.2 11.4A7.5 7.5 0 0 1 8.6 2.8a7.5 7.5 0 1 0 8.6 8.6Z" />
               </svg>
-              <span data-appearance-label>Appearance: Auto</span>
             </button>
-            {config.contact.phoneHref && (
-              <a class="header-call" href={config.contact.phoneHref}>
-                Call {config.contact.phone}
-              </a>
-            )}
           </div>
         </div>
         <a class="header-cart" href="/cart">
@@ -253,13 +288,13 @@ const schema = JSON.stringify({
             Small-batch soaps, $0 honeybee colony rescue, and farm pollination
             in Madisonville, Tennessee.
           </p>
-          <a href={config.contact.phoneHref}>{config.contact.phone}</a>
         </div>
         <div class="footer-group">
           <h2>Shop</h2>
           <a href="/goods">All Goods</a>
           <a href="/goods/coconut-milk-delight">Coconut Milk Delight</a>
           <a href="/goods/the-true-soap">The True Soap</a>
+          <a href="/rewards">Hive Rewards</a>
           <a href="/cart#pickup">Cart &amp; Pickup</a>
         </div>
         <div class="footer-group">

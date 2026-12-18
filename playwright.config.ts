@@ -23,7 +23,7 @@ export default defineConfig({
     },
     {
       name: "customer-journeys",
-      testIgnore: componentGates,
+      testIgnore: [...componentGates, "**/full-workflows.spec.ts"],
       dependencies: ["component-gates"],
     },
   ],

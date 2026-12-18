@@ -1,18 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import Stripe from "stripe";
 import type { Pool } from "pg";
 import type {
   CheckoutReservation,
   CheckoutPayment,
   CheckoutExpiry,
+  OrderRefundReceipt,
+  OrderDisputeReceipt,
 } from "../../src/domain/commerce.ts";
 import {
   createCheckoutServices,
   type CheckoutPersistence,
   type CheckoutProvider,
 } from "../../src/server/commerce/stripe.ts";
-import type { StripeTestConfig } from "../../src/server/commerce/config.ts";
+import type {
+  StripeCheckoutConfig,
+  StripeCheckoutMode,
+} from "../../src/server/commerce/config.ts";
 import { OrderConflictError } from "../../src/server/commerce/rules.ts";
 import {
   createCheckoutAttemptLimiter,
@@ -25,12 +31,26 @@ import { buyerHeaders } from "../fixtures/buyer.ts";
 const clock = 1_900_000_000_000;
 const orderId = "c995d058-17dc-46b6-9c63-0984c9dc3f17";
 const sessionId = "cs_test_offlineFixture";
-const config: StripeTestConfig = {
+const liveSessionId = "cs_live_offlineFixture";
+const config: StripeCheckoutConfig = {
   mode: "stripe-test",
   locationKey: "pickup-main",
   siteOrigin: "https://shop.example",
   secretKey: "sk_test_offlineFixture",
   webhookSecret: "whsec_offlineFixture",
+  taxEnabled: false,
+};
+const liveConfig: StripeCheckoutConfig = {
+  mode: "stripe-live",
+  locationKey: "madisonville-main",
+  siteOrigin: "https://shop.example",
+  secretKey: "rk_live_offlineFixture",
+  webhookSecret: "whsec_liveOfflineFixture",
+  taxEnabled: false,
+};
+const taxConfig: StripeCheckoutConfig = {
+  ...config,
+  taxEnabled: true,
 };
 const sdk = new Stripe(config.secretKey, {
   timeout: 5_000,
@@ -41,13 +61,21 @@ const intent = {
   lines: [{ variantKey: "soap-bar", quantity: 2 }],
 };
 
-function reservation(): CheckoutReservation {
+function reservation(
+  activeConfig: StripeCheckoutConfig = config,
+): CheckoutReservation {
   return {
     id: orderId,
     state: "creating",
-    locationKey: config.locationKey,
+    locationKey: activeConfig.locationKey,
     currency: "USD",
+    subtotalMinor: 1500,
+    discountMinor: 0,
+    taxMinor: 0,
+    refundedMinor: 0,
     totalMinor: 1500,
+    paymentChannel: "stripe",
+    disputeState: null,
     lines: [
       {
         variantKey: "soap-bar",
@@ -64,11 +92,15 @@ function reservation(): CheckoutReservation {
   };
 }
 
-function session(): Stripe.Checkout.Session {
+function session(
+  mode: StripeCheckoutMode = "stripe-test",
+): Stripe.Checkout.Session {
+  const livemode = mode === "stripe-live";
+  const id = livemode ? liveSessionId : sessionId;
   return {
-    id: sessionId,
+    id,
     object: "checkout.session",
-    livemode: false,
+    livemode,
     mode: "payment",
     status: "open",
     payment_status: "unpaid",
@@ -82,7 +114,7 @@ function session(): Stripe.Checkout.Session {
     metadata: { app: "the-true-hive", orderId },
     client_reference_id: orderId,
     expires_at: Math.floor((clock + 3_600_000) / 1000),
-    url: "https://checkout.stripe.com/c/pay/cs_test_offlineFixture",
+    url: `https://checkout.stripe.com/c/pay/${id}`,
     line_items: {
       object: "list",
       has_more: false,
@@ -100,7 +132,7 @@ function session(): Stripe.Checkout.Session {
           price: {
             id: "price_offline",
             object: "price",
-            livemode: false,
+            livemode,
             currency: "usd",
             unit_amount: 750,
             type: "one_time",
@@ -108,7 +140,7 @@ function session(): Stripe.Checkout.Session {
             product: {
               id: "prod_offline",
               object: "product",
-              livemode: false,
+              livemode,
               name: "Soap — Unscented",
               metadata: { app: "the-true-hive", variantKey: "soap-bar" },
             },
@@ -119,12 +151,17 @@ function session(): Stripe.Checkout.Session {
   } as unknown as Stripe.Checkout.Session;
 }
 
-function harness() {
-  const stored = reservation();
-  const current = session();
+function harness(activeConfig: StripeCheckoutConfig = config) {
+  const expectedLivemode = activeConfig.mode === "stripe-live";
+  const expectedSessionId = expectedLivemode ? liveSessionId : sessionId;
+  const stored = reservation(activeConfig);
+  const current = session(activeConfig.mode);
   const effects: string[] = [];
   const payments: CheckoutPayment[] = [];
   const expiries: CheckoutExpiry[] = [];
+  const refunds: OrderRefundReceipt[] = [];
+  const disputes: OrderDisputeReceipt[] = [];
+  const seenEvents = new Set<string>();
   const creations: {
     input: Stripe.Checkout.SessionCreateParams;
     options: Stripe.RequestOptions;
@@ -132,14 +169,14 @@ function harness() {
   const persistence: CheckoutPersistence = {
     async reserveCheckout(_pool, input, location) {
       assert.deepEqual(input, intent);
-      assert.equal(location, config.locationKey);
+      assert.equal(location, activeConfig.locationKey);
       effects.push("reserve");
       return structuredClone(stored);
     },
     async attachCheckoutSession(_pool, id, sid, expiry) {
       effects.push("attach");
       assert.equal(id, orderId);
-      assert.equal(sid, sessionId);
+      assert.equal(sid, expectedSessionId);
       assert.equal(expiry, stored.checkoutExpiresAt);
       stored.checkoutSessionId = sid;
       stored.state = "open";
@@ -162,6 +199,35 @@ function harness() {
       effects.push("expired");
       expiries.push(input);
       return "expired";
+    },
+    async applyOrderRefund(_pool, input) {
+      effects.push("refund");
+      refunds.push(input);
+      if (seenEvents.has(input.eventId)) return "already_processed";
+      seenEvents.add(input.eventId);
+      if (input.paymentIntentId === "pi_unknownDashboardCharge")
+        return "ignored";
+      if (input.refundedMinor > stored.totalMinor)
+        return "reconciliation_required";
+      stored.refundedMinor = Math.max(
+        stored.refundedMinor,
+        input.refundedMinor,
+      );
+      stored.state =
+        stored.refundedMinor === stored.totalMinor
+          ? "refunded"
+          : "partially_refunded";
+      return stored.state;
+    },
+    async applyOrderDispute(_pool, input) {
+      effects.push("dispute");
+      disputes.push(input);
+      if (seenEvents.has(input.eventId)) return "already_processed";
+      seenEvents.add(input.eventId);
+      if (input.paymentIntentId === "pi_unknownDashboardCharge")
+        return "ignored";
+      stored.disputeState = input.disputeState;
+      return "dispute_updated";
     },
     async markCheckoutReconciliation(_pool, id, reason) {
       assert.equal(id, orderId);
@@ -186,19 +252,19 @@ function harness() {
         },
         async retrieve(id, input) {
           effects.push("retrieve");
-          assert.equal(id, sessionId);
+          assert.equal(id, expectedSessionId);
           assert.deepEqual(input.expand, ["line_items.data.price.product"]);
           return structuredClone(current);
         },
         async listLineItems(id, input) {
           effects.push("lines");
-          assert.equal(id, sessionId);
+          assert.equal(id, expectedSessionId);
           assert.equal(input.limit, 100);
-          return structuredClone(session().line_items!);
+          return structuredClone(session(activeConfig.mode).line_items!);
         },
         async expire(id) {
           effects.push("provider-expire");
-          assert.equal(id, sessionId);
+          assert.equal(id, expectedSessionId);
           current.status = "expired";
           return structuredClone(current);
         },
@@ -206,7 +272,7 @@ function harness() {
     },
   };
   const services = createCheckoutServices({
-    config,
+    config: activeConfig,
     pool: {} as Pool,
     provider,
     persistence,
@@ -215,7 +281,7 @@ function harness() {
   function webhook(
     type = "checkout.session.completed",
     changes: Record<string, unknown> = {},
-    secret = config.webhookSecret,
+    secret = activeConfig.webhookSecret,
     timestamp = clock / 1000,
   ) {
     const payload = JSON.stringify({
@@ -223,8 +289,8 @@ function harness() {
       object: "event",
       api_version: sdk.getApiField("version"),
       type,
-      livemode: false,
-      data: { object: session() },
+      livemode: expectedLivemode,
+      data: { object: session(activeConfig.mode) },
       ...changes,
     });
     const signature = sdk.webhooks.generateTestHeaderString({
@@ -240,6 +306,8 @@ function harness() {
     effects,
     payments,
     expiries,
+    refunds,
+    disputes,
     creations,
     persistence,
     provider,
@@ -402,6 +470,7 @@ test("mismatched persisted terminal identities or line payloads never acknowledg
     if (mismatch === "variant") h.stored.lines[0]!.variantKey = "other-variant";
     if (mismatch === "quantity") {
       h.stored.lines[0]!.quantity = 3;
+      h.stored.subtotalMinor = 2250;
       h.stored.totalMinor = 2250;
     }
     await assert.rejects(h.services.createCheckout(intent));
@@ -458,8 +527,13 @@ test("verified completed event freshly retrieves associated session before durab
       orderId,
       sessionId,
       paymentIntentId: "pi_offlineFixture",
+      subtotalMinor: 1500,
+      discountMinor: 0,
+      taxMinor: 0,
       totalMinor: 1500,
       currency: "USD",
+      customerEmailHash: null,
+      receiptReference: "pi_offlineFixture",
     },
   ]);
   await h.webhook(undefined, { id: "evt_distinctSuccess" });
@@ -576,11 +650,11 @@ test("late paid sessions after release defer to core reconciliation, never alloc
   assert.equal(h.payments.length, 1);
 });
 
-test("unsupported asynchronous/refund events never change payment or stock", async () => {
+test("unsupported asynchronous events never change payment or stock", async () => {
   for (const type of [
     "checkout.session.async_payment_succeeded",
     "checkout.session.async_payment_failed",
-    "charge.refunded",
+    "payment_intent.created",
   ]) {
     const h = harness();
     assert.deepEqual(await h.webhook(type), { result: "ignored" });
@@ -864,7 +938,7 @@ test("terminal replay cannot bypass a canonical payload conflict from reservatio
   assert.deepEqual(await response.json(), {
     error: {
       code: "CHECKOUT_UNAVAILABLE",
-      message: "Test checkout cannot be completed.",
+      message: "Checkout cannot be completed.",
     },
   });
   assert.deepEqual(h.effects, ["reserve"]);
@@ -990,4 +1064,1258 @@ test("CLI bounds private-environment batches and closes resources without IDs/ke
       },
     }),
   );
+});
+
+test("stripe-live creates, replays, and settles cs_live_ livemode sessions across checkout and webhooks", async () => {
+  const h = harness(liveConfig);
+  assert.deepEqual(await h.services.createCheckout(intent), {
+    checkoutUrl: `https://checkout.stripe.com/c/pay/${liveSessionId}`,
+  });
+  assert.equal(h.stored.checkoutSessionId, liveSessionId);
+  assert.deepEqual(await h.services.createCheckout(intent), {
+    checkoutUrl: `https://checkout.stripe.com/c/pay/${liveSessionId}`,
+  });
+  assert.equal(h.creations.length, 1);
+
+  h.current.url = `https://checkout.stripe.com/g/pay/${liveSessionId}#live-fragment`;
+  assert.deepEqual(await h.services.createCheckout(intent), {
+    checkoutUrl: h.current.url,
+  });
+
+  h.current.status = "complete";
+  h.current.payment_status = "paid";
+  h.current.payment_intent = {
+    id: "pi_liveFixture",
+    object: "payment_intent",
+    livemode: true,
+  } as unknown as Stripe.PaymentIntent;
+  assert.deepEqual(await h.webhook("checkout.session.completed"), {
+    result: "paid",
+  });
+  assert.deepEqual(h.payments, [
+    {
+      eventId: "evt_offlineFixture",
+      orderId,
+      sessionId: liveSessionId,
+      paymentIntentId: "pi_liveFixture",
+      subtotalMinor: 1500,
+      discountMinor: 0,
+      taxMinor: 0,
+      totalMinor: 1500,
+      currency: "USD",
+      customerEmailHash: null,
+      receiptReference: "pi_liveFixture",
+    },
+  ]);
+
+  const recovering = harness(liveConfig);
+  recovering.current.status = "complete";
+  recovering.current.payment_status = "paid";
+  assert.deepEqual(await recovering.webhook("checkout.session.completed"), {
+    result: "paid",
+  });
+  assert.equal(recovering.stored.checkoutSessionId, liveSessionId);
+  assert.equal(recovering.payments.length, 1);
+
+  const expiring = harness(liveConfig);
+  expiring.stored.checkoutSessionId = liveSessionId;
+  expiring.current.status = "expired";
+  expiring.current.payment_status = "unpaid";
+  assert.deepEqual(await expiring.webhook("checkout.session.expired"), {
+    result: "expired",
+  });
+  assert.equal(expiring.expiries[0]!.sessionId, liveSessionId);
+
+  const ignored = harness(liveConfig);
+  assert.deepEqual(await ignored.webhook("payment_intent.created"), {
+    result: "ignored",
+  });
+  assert.deepEqual(ignored.effects, []);
+});
+
+test("stripe-live strictly quarantines test sessions, cross-mode objects, and rejects test-mode webhooks", async () => {
+  for (const change of [
+    { id: sessionId, url: `https://checkout.stripe.com/c/pay/${sessionId}` },
+    { livemode: false },
+  ]) {
+    const h = harness(liveConfig);
+    Object.assign(h.current, change);
+    await assert.rejects(h.services.createCheckout(intent), (err: unknown) => {
+      assert(err instanceof Error);
+      assert.match(err.message, /unavailable/i);
+      assert.doesNotMatch(err.message, /test checkout/i);
+      return true;
+    });
+    assert(h.effects.includes("quarantine"));
+    assert.equal(h.payments.length, 0);
+  }
+
+  const storedTest = harness(liveConfig);
+  storedTest.stored.checkoutSessionId = sessionId;
+  storedTest.stored.state = "open";
+  await assert.rejects(storedTest.services.createCheckout(intent));
+  assert(storedTest.effects.includes("quarantine"));
+  assert.equal(storedTest.effects.includes("retrieve"), false);
+
+  const testUnsupported = harness(liveConfig);
+  await assert.rejects(
+    testUnsupported.webhook("charge.refunded", { livemode: false }),
+    (err: unknown) => {
+      assert(err instanceof Error);
+      assert.match(err.message, /live-mode/i);
+      assert.doesNotMatch(err.message, /test-mode/i);
+      return true;
+    },
+  );
+  assert.deepEqual(testUnsupported.effects, []);
+
+  for (const change of [
+    { livemode: false },
+    { data: { object: session("stripe-test") } },
+    {
+      data: {
+        object: { ...session("stripe-live"), id: sessionId },
+      },
+    },
+  ]) {
+    const h = harness(liveConfig);
+    h.stored.checkoutSessionId = liveSessionId;
+    h.current.status = "complete";
+    h.current.payment_status = "paid";
+    assert.deepEqual(await h.webhook("checkout.session.completed", change), {
+      result: "reconciliation_required",
+    });
+    assert(h.effects.includes("quarantine"));
+    assert.equal(h.payments.length, 0);
+  }
+
+  for (const mutate of [
+    (s: Stripe.Checkout.Session) => {
+      s.livemode = false;
+    },
+    (s: Stripe.Checkout.Session) => {
+      s.id = sessionId;
+    },
+    (s: Stripe.Checkout.Session) => {
+      (s.line_items!.data[0]!.price!.product as Stripe.Product).livemode =
+        false;
+    },
+    (s: Stripe.Checkout.Session) => {
+      s.line_items!.data[0]!.price!.livemode = false;
+    },
+    (s: Stripe.Checkout.Session) => {
+      s.payment_intent = {
+        id: "pi_crossMode",
+        object: "payment_intent",
+        livemode: false,
+      } as unknown as Stripe.PaymentIntent;
+    },
+  ]) {
+    const h = harness(liveConfig);
+    h.stored.checkoutSessionId = liveSessionId;
+    h.current.status = "complete";
+    h.current.payment_status = "paid";
+    mutate(h.current);
+    assert.deepEqual(await h.webhook("checkout.session.completed"), {
+      result: "reconciliation_required",
+    });
+    assert(h.effects.includes("quarantine"));
+    assert.equal(h.payments.length, 0);
+  }
+
+  const testModeLiveSessionId = harness(config);
+  testModeLiveSessionId.current.id = liveSessionId;
+  testModeLiveSessionId.current.url = `https://checkout.stripe.com/c/pay/${liveSessionId}`;
+  await assert.rejects(testModeLiveSessionId.services.createCheckout(intent));
+  assert(testModeLiveSessionId.effects.includes("quarantine"));
+
+  const testModeLiveIntent = harness(config);
+  testModeLiveIntent.stored.checkoutSessionId = sessionId;
+  testModeLiveIntent.current.status = "complete";
+  testModeLiveIntent.current.payment_status = "paid";
+  testModeLiveIntent.current.payment_intent = {
+    id: "pi_liveInTest",
+    object: "payment_intent",
+    livemode: true,
+  } as unknown as Stripe.PaymentIntent;
+  assert.deepEqual(
+    await testModeLiveIntent.webhook("checkout.session.completed"),
+    { result: "reconciliation_required" },
+  );
+  assert.equal(testModeLiveIntent.payments.length, 0);
+});
+
+test("HTTP checkout and webhook routes support stripe-live, fail closed when disabled, and omit test-checkout copy", async () => {
+  const h = harness(liveConfig);
+  const checkoutHandler = createCheckoutHandler({
+    getConfig: () => liveConfig,
+    allowAttempt: () => true,
+    readJsonBody: async (request) => request.json(),
+    getServices: async () => h.services,
+  });
+  const liveRequest = () =>
+    new Request("https://shop.example/api/checkout", {
+      method: "POST",
+      headers: {
+        Origin: liveConfig.siteOrigin,
+        "Content-Type": "application/json",
+        ...buyerHeaders(liveConfig.siteOrigin),
+      },
+      body: JSON.stringify(intent),
+    });
+  const created = await checkoutHandler(liveRequest());
+  assert.equal(created.status, 200);
+  assert.deepEqual(await created.json(), {
+    checkoutUrl: `https://checkout.stripe.com/c/pay/${liveSessionId}`,
+  });
+
+  h.persistence.reserveCheckout = async () => {
+    throw new OrderConflictError("conflict");
+  };
+  const conflict = await checkoutHandler(liveRequest());
+  assert.equal(conflict.status, 409);
+  const conflictBody = await conflict.json();
+  assert.equal(conflictBody.error.code, "CHECKOUT_UNAVAILABLE");
+  assert.doesNotMatch(conflictBody.error.message, /test checkout/i);
+
+  h.persistence.reserveCheckout = async () => {
+    throw new Error("unexpected");
+  };
+  const failed = await checkoutHandler(liveRequest());
+  assert.equal(failed.status, 503);
+  assert.doesNotMatch((await failed.json()).error.message, /test checkout/i);
+
+  const disabledCheckout = createCheckoutHandler({
+    getConfig: () => ({ mode: "disabled" }),
+    allowAttempt: () => true,
+    readJsonBody: async () => intent,
+    getServices: async () => h.services,
+  });
+  const disabledCheckoutResponse = await disabledCheckout(liveRequest());
+  assert.equal(disabledCheckoutResponse.status, 503);
+  const disabledCheckoutBody = await disabledCheckoutResponse.json();
+  assert.equal(disabledCheckoutBody.error.code, "CHECKOUT_DISABLED");
+  assert.doesNotMatch(disabledCheckoutBody.error.message, /test checkout/i);
+
+  const wh = harness(liveConfig);
+  wh.stored.checkoutSessionId = liveSessionId;
+  wh.current.status = "complete";
+  wh.current.payment_status = "paid";
+  const payload = JSON.stringify({
+    id: "evt_liveRouteFixture",
+    object: "event",
+    api_version: sdk.getApiField("version"),
+    type: "checkout.session.completed",
+    livemode: true,
+    data: { object: session("stripe-live") },
+  });
+  const signature = sdk.webhooks.generateTestHeaderString({
+    payload,
+    secret: liveConfig.webhookSecret,
+    timestamp: clock / 1000,
+  });
+  const webhookHandler = createStripeWebhookHandler({
+    getConfig: () => liveConfig,
+    readRawBody: async (request) => new Uint8Array(await request.arrayBuffer()),
+    getServices: async () => wh.services,
+  });
+  const webhookResponse = await webhookHandler(
+    new Request("https://shop.example/api/webhooks/stripe", {
+      method: "POST",
+      headers: {
+        "stripe-signature": signature,
+        "Content-Type": "application/json",
+      },
+      body: payload,
+    }),
+  );
+  assert.equal(webhookResponse.status, 200);
+  assert.deepEqual(await webhookResponse.json(), {
+    received: true,
+    result: "paid",
+  });
+
+  const wrongModePayload = JSON.stringify({
+    id: "evt_wrongModeRouteFixture",
+    object: "event",
+    api_version: sdk.getApiField("version"),
+    type: "charge.refunded",
+    livemode: false,
+    data: { object: {} },
+  });
+  const wrongModeSignature = sdk.webhooks.generateTestHeaderString({
+    payload: wrongModePayload,
+    secret: liveConfig.webhookSecret,
+    timestamp: clock / 1000,
+  });
+  const wrongModeResponse = await webhookHandler(
+    new Request("https://shop.example/api/webhooks/stripe", {
+      method: "POST",
+      headers: {
+        "stripe-signature": wrongModeSignature,
+        "Content-Type": "application/json",
+      },
+      body: wrongModePayload,
+    }),
+  );
+  assert.equal(wrongModeResponse.status, 400);
+  const wrongModeBody = await wrongModeResponse.json();
+  assert.equal(wrongModeBody.error.code, "INVALID_MODE");
+  assert.doesNotMatch(wrongModeBody.error.message, /test-mode/i);
+
+  const disabledWebhook = createStripeWebhookHandler({
+    getConfig: () => ({ mode: "disabled" }),
+    readRawBody: async (request) => new Uint8Array(await request.arrayBuffer()),
+    getServices: async () => wh.services,
+  });
+  const disabledWebhookResponse = await disabledWebhook(
+    new Request("https://shop.example/api/webhooks/stripe", {
+      method: "POST",
+      headers: { "stripe-signature": signature },
+      body: payload,
+    }),
+  );
+  assert.equal(disabledWebhookResponse.status, 503);
+  const disabledWebhookBody = await disabledWebhookResponse.json();
+  assert.equal(disabledWebhookBody.error.code, "CHECKOUT_DISABLED");
+  assert.doesNotMatch(disabledWebhookBody.error.message, /test checkout/i);
+});
+
+test("reconciliation supports stripe-live CLI runs and quarantines cross-mode sessions", async () => {
+  const crossMode = harness(liveConfig);
+  crossMode.stored.checkoutSessionId = sessionId;
+  const crossSummary = await crossMode.services.reconcilePending(10);
+  assert.equal(crossSummary.quarantined, 1);
+  assert.deepEqual(crossMode.effects, ["list", "quarantine"]);
+  assert.equal(crossMode.expiries.length, 0);
+
+  const liveReconcile = harness(liveConfig);
+  liveReconcile.stored.checkoutSessionId = liveSessionId;
+  liveReconcile.stored.checkoutExpiresAt = new Date(clock - 1000).toISOString();
+  liveReconcile.current.expires_at = Math.floor(
+    Date.parse(liveReconcile.stored.checkoutExpiresAt) / 1000,
+  );
+  const settledSummary = await liveReconcile.services.reconcilePending(10);
+  assert.equal(settledSummary.settled, 1);
+  assert.equal(liveReconcile.expiries[0]!.sessionId, liveSessionId);
+
+  const liveEnvironment = {
+    CHECKOUT_MODE: "stripe-live",
+    INVENTORY_ENABLED: "true",
+    CATALOG_SOURCE: "database",
+    DATABASE_URL: "postgresql://offline:offline@db.example/hive",
+    ADMIN_DATABASE_URL: "postgresql://offline_writer:offline@db.example/hive",
+    CHECKOUT_LOCATION_KEY: liveConfig.locationKey,
+    SITE_URL: liveConfig.siteOrigin,
+    STRIPE_SECRET_KEY: liveConfig.secretKey,
+    STRIPE_WEBHOOK_SECRET: liveConfig.webhookSecret,
+    RECONCILE_CHECKOUT_LIMIT: "15",
+  };
+  const effects: string[] = [];
+  const summary = await runCheckoutReconciliation({
+    environment: liveEnvironment,
+    openRuntime: async (resolved) => {
+      assert.equal(resolved.mode, "stripe-live");
+      assert.equal(resolved.locationKey, liveConfig.locationKey);
+      return {
+        services: {
+          async reconcilePending(limit) {
+            assert.equal(limit, 15);
+            effects.push("live-batch");
+            return {
+              checked: 2,
+              settled: 2,
+              pending: 0,
+              quarantined: 0,
+              failed: 0,
+            };
+          },
+        },
+        async close() {
+          effects.push("close");
+        },
+      };
+    },
+  });
+  assert.equal(summary.settled, 2);
+  assert.deepEqual(effects, ["live-batch", "close"]);
+
+  await assert.rejects(
+    runCheckoutReconciliation({
+      environment: { ...liveEnvironment, CHECKOUT_MODE: "disabled" },
+      openRuntime: async () => {
+        assert.fail("disabled mode must not open reconciliation runtime");
+      },
+    }),
+  );
+});
+
+test("tax-enabled checkout passes automatic_tax, billing_address_collection, explicit tax_behavior and optional tax_code without guessing", async () => {
+  const h = harness(taxConfig);
+  h.stored.lines[0]!.stripeTaxCode = "txcd_35010000";
+  h.stored.lines[0]!.taxBehavior = "inclusive";
+  h.current.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: "requires_location_inputs",
+  };
+  assert.deepEqual(await h.services.createCheckout(intent), {
+    checkoutUrl: h.current.url,
+  });
+  const params = h.creations[0]!.input;
+  assert.deepEqual(params.automatic_tax, { enabled: true });
+  assert.equal(params.billing_address_collection, "auto");
+  assert.equal(params.line_items![0]!.price_data!.tax_behavior, "inclusive");
+  assert.equal(
+    params.line_items![0]!.price_data!.product_data!.tax_code,
+    "txcd_35010000",
+  );
+
+  // Without product tax metadata: defaults tax_behavior to exclusive and omits tax_code (never guesses).
+  const uncoded = harness(taxConfig);
+  uncoded.current.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: null,
+  };
+  assert.deepEqual(await uncoded.services.createCheckout(intent), {
+    checkoutUrl: uncoded.current.url,
+  });
+  const uncodedParams = uncoded.creations[0]!.input;
+  assert.equal(
+    uncodedParams.line_items![0]!.price_data!.tax_behavior,
+    "exclusive",
+  );
+  assert.equal(
+    "tax_code" in uncodedParams.line_items![0]!.price_data!.product_data!,
+    false,
+  );
+});
+
+test("tax-enabled checkout settles taxable and zero-tax exempt payments with normalized email hash and receipt reference", async () => {
+  // Taxable order: subtotal 1500 + tax 146 = total 1646
+  const taxable = harness(taxConfig);
+  taxable.stored.checkoutSessionId = sessionId;
+  taxable.stored.state = "open";
+  taxable.current.status = "complete";
+  taxable.current.payment_status = "paid";
+  taxable.current.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: "complete",
+  };
+  taxable.current.amount_subtotal = 1500;
+  taxable.current.amount_total = 1646;
+  taxable.current.total_details = {
+    amount_discount: 0,
+    amount_shipping: 0,
+    amount_tax: 146,
+  };
+  taxable.current.line_items!.data[0]!.amount_subtotal = 1500;
+  taxable.current.line_items!.data[0]!.amount_tax = 146;
+  taxable.current.line_items!.data[0]!.amount_total = 1646;
+  taxable.current.customer_details = {
+    email: "  Buyer@Example.COM  ",
+  } as Stripe.Checkout.Session.CustomerDetails;
+
+  assert.deepEqual(
+    await taxable.webhook("checkout.session.completed", {
+      data: { object: taxable.current },
+    }),
+    { result: "paid" },
+  );
+  assert.deepEqual(taxable.payments, [
+    {
+      eventId: "evt_offlineFixture",
+      orderId,
+      sessionId,
+      paymentIntentId: "pi_offlineFixture",
+      subtotalMinor: 1500,
+      discountMinor: 0,
+      taxMinor: 146,
+      totalMinor: 1646,
+      currency: "USD",
+      customerEmailHash: createHash("sha256")
+        .update("true-hive:customer-email:v1:buyer@example.com")
+        .digest("hex"),
+      receiptReference: "pi_offlineFixture",
+    },
+  ]);
+
+  // Valid zero-tax exempt settlement when automatic_tax.status === "complete"
+  const exempt = harness(taxConfig);
+  exempt.stored.checkoutSessionId = sessionId;
+  exempt.stored.state = "open";
+  exempt.current.status = "complete";
+  exempt.current.payment_status = "paid";
+  exempt.current.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: "complete",
+  };
+  assert.deepEqual(
+    await exempt.webhook("checkout.session.completed", {
+      data: { object: exempt.current },
+    }),
+    { result: "paid" },
+  );
+  assert.equal(exempt.payments.length, 1);
+  assert.equal(exempt.payments[0]!.taxMinor, 0);
+  assert.equal(exempt.payments[0]!.totalMinor, 1500);
+
+  // Abandoned open session with requires_location_inputs still expires cleanly
+  const abandoned = harness(taxConfig);
+  abandoned.stored.checkoutSessionId = sessionId;
+  abandoned.current.status = "expired";
+  abandoned.current.payment_status = "unpaid";
+  abandoned.current.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: "requires_location_inputs",
+  };
+  assert.deepEqual(
+    await abandoned.webhook("checkout.session.expired", {
+      data: { object: abandoned.current },
+    }),
+    { result: "expired" },
+  );
+  assert.equal(abandoned.expiries.length, 1);
+});
+
+test("tax-enabled checkout quarantines failed, incomplete, or missing automatic_tax status on settlement", async () => {
+  for (const automaticTax of [
+    undefined,
+    { enabled: false, liability: null, provider: null, status: "complete" },
+    { enabled: true, liability: null, provider: null, status: null },
+    {
+      enabled: true,
+      liability: null,
+      provider: null,
+      status: "requires_location_inputs",
+    },
+    { enabled: true, liability: null, provider: null, status: "failed" },
+  ]) {
+    const h = harness(taxConfig);
+    h.stored.checkoutSessionId = sessionId;
+    h.stored.state = "open";
+    h.current.status = "complete";
+    h.current.payment_status = "paid";
+    if (automaticTax === undefined) {
+      delete (h.current as Partial<Stripe.Checkout.Session>).automatic_tax;
+    } else {
+      h.current.automatic_tax =
+        automaticTax as Stripe.Checkout.Session.AutomaticTax;
+    }
+    assert.deepEqual(
+      await h.webhook("checkout.session.completed", {
+        data: { object: h.current },
+      }),
+      { result: "reconciliation_required" },
+    );
+    assert(h.effects.includes("quarantine"));
+    assert.equal(h.payments.length, 0);
+  }
+});
+
+test("strict component-wise verifier quarantines tampered tax, subtotal, discount, shipping, and line-sum mismatches", async () => {
+  // When tax is disabled, non-zero tax or automatic_tax.enabled must quarantine.
+  for (const mutate of [
+    (s: Stripe.Checkout.Session) => {
+      s.total_details!.amount_tax = 100;
+      s.amount_total = 1600;
+      s.line_items!.data[0]!.amount_tax = 100;
+      s.line_items!.data[0]!.amount_total = 1600;
+    },
+    (s: Stripe.Checkout.Session) => {
+      s.automatic_tax = {
+        enabled: true,
+        liability: null,
+        provider: null,
+        status: "complete",
+      };
+    },
+  ]) {
+    const h = harness(config);
+    h.stored.checkoutSessionId = sessionId;
+    h.current.status = "complete";
+    h.current.payment_status = "paid";
+    mutate(h.current);
+    assert.deepEqual(
+      await h.webhook("checkout.session.completed", {
+        data: { object: h.current },
+      }),
+      { result: "reconciliation_required" },
+    );
+    assert.equal(h.payments.length, 0);
+  }
+
+  // When tax is enabled, every component equation must hold strictly.
+  for (const mutate of [
+    (s: Stripe.Checkout.Session) => {
+      // Total disagrees with subtotal - discount + tax
+      s.total_details!.amount_tax = 146;
+      s.line_items!.data[0]!.amount_tax = 146;
+      s.line_items!.data[0]!.amount_total = 1646;
+      s.amount_total = 1645;
+    },
+    (s: Stripe.Checkout.Session) => {
+      // Sum of line tax disagrees with session total_details.amount_tax
+      s.total_details!.amount_tax = 146;
+      s.amount_total = 1646;
+      s.line_items!.data[0]!.amount_tax = 140;
+      s.line_items!.data[0]!.amount_total = 1640;
+    },
+    (s: Stripe.Checkout.Session) => {
+      // Subtotal tampered even though equation balances
+      s.amount_subtotal = 1400;
+      s.total_details!.amount_tax = 100;
+      s.amount_total = 1500;
+      s.line_items!.data[0]!.amount_subtotal = 1400;
+      s.line_items!.data[0]!.amount_tax = 100;
+      s.line_items!.data[0]!.amount_total = 1500;
+    },
+    (s: Stripe.Checkout.Session) => {
+      // Unexpected discount applied
+      s.total_details!.amount_discount = 100;
+      s.total_details!.amount_tax = 100;
+      s.amount_total = 1500;
+      s.line_items!.data[0]!.amount_discount = 100;
+      s.line_items!.data[0]!.amount_tax = 100;
+      s.line_items!.data[0]!.amount_total = 1500;
+    },
+    (s: Stripe.Checkout.Session) => {
+      // Unexpected shipping added
+      s.total_details!.amount_shipping = 500;
+      s.amount_total = 2000;
+    },
+    (s: Stripe.Checkout.Session) => {
+      // Negative tax
+      s.total_details!.amount_tax = -50;
+      s.amount_total = 1450;
+      s.line_items!.data[0]!.amount_tax = -50;
+      s.line_items!.data[0]!.amount_total = 1450;
+    },
+  ]) {
+    const h = harness(taxConfig);
+    h.stored.checkoutSessionId = sessionId;
+    h.current.status = "complete";
+    h.current.payment_status = "paid";
+    h.current.automatic_tax = {
+      enabled: true,
+      liability: null,
+      provider: null,
+      status: "complete",
+    };
+    mutate(h.current);
+    assert.deepEqual(
+      await h.webhook("checkout.session.completed", {
+        data: { object: h.current },
+      }),
+      { result: "reconciliation_required" },
+    );
+    assert.equal(h.payments.length, 0);
+  }
+});
+
+test("charge.refunded settles partial and full refunds idempotently without payment or stock release side effects", async () => {
+  const h = harness();
+  h.stored.state = "paid";
+
+  const partialCharge = {
+    id: "ch_offlinePartial",
+    object: "charge",
+    livemode: false,
+    currency: "usd",
+    amount: 1500,
+    amount_refunded: 500,
+    payment_intent: "pi_offlineFixture",
+  };
+  assert.deepEqual(
+    await h.webhook("charge.refunded", {
+      id: "evt_refundPartial",
+      data: { object: partialCharge },
+    }),
+    { result: "partially_refunded" },
+  );
+  assert.deepEqual(h.refunds, [
+    {
+      eventId: "evt_refundPartial",
+      paymentIntentId: "pi_offlineFixture",
+      refundedMinor: 500,
+      currency: "USD",
+    },
+  ]);
+  assert.equal(h.payments.length, 0);
+  assert.equal(h.expiries.length, 0);
+
+  // Duplicate event replay returns already_processed
+  assert.deepEqual(
+    await h.webhook("charge.refunded", {
+      id: "evt_refundPartial",
+      data: { object: partialCharge },
+    }),
+    { result: "already_processed" },
+  );
+
+  // Expanded payment_intent object with full refund
+  const fullCharge = {
+    ...partialCharge,
+    amount_refunded: 1500,
+    payment_intent: {
+      id: "pi_offlineFixture",
+      object: "payment_intent",
+      livemode: false,
+    },
+  };
+  assert.deepEqual(
+    await h.webhook("charge.refunded", {
+      id: "evt_refundFull",
+      data: { object: fullCharge },
+    }),
+    { result: "refunded" },
+  );
+  assert.equal(h.stored.state, "refunded");
+  assert.equal(h.stored.refundedMinor, 1500);
+
+  // Non-checkout Dashboard charge (payment_intent: null) is ignored without failing
+  assert.deepEqual(
+    await h.webhook("charge.refunded", {
+      id: "evt_dashboardCharge",
+      data: { object: { ...partialCharge, payment_intent: null } },
+    }),
+    { result: "ignored" },
+  );
+
+  // Unmatched payment_intent is ignored cleanly
+  assert.deepEqual(
+    await h.webhook("charge.refunded", {
+      id: "evt_unknownPi",
+      data: {
+        object: {
+          ...partialCharge,
+          payment_intent: "pi_unknownDashboardCharge",
+        },
+      },
+    }),
+    { result: "ignored" },
+  );
+
+  // Live mode full refund
+  const live = harness(liveConfig);
+  live.stored.state = "paid";
+  assert.deepEqual(
+    await live.webhook("charge.refunded", {
+      id: "evt_liveRefund",
+      data: {
+        object: {
+          id: "ch_liveRefund",
+          object: "charge",
+          livemode: true,
+          currency: "usd",
+          amount: 1500,
+          amount_refunded: 1500,
+          payment_intent: "pi_liveFixture",
+        },
+      },
+    }),
+    { result: "refunded" },
+  );
+  assert.equal(live.refunds[0]!.paymentIntentId, "pi_liveFixture");
+});
+
+test("charge.refunded rejects cross-mode livemode, account/context/api_version, currency, and invalid amount_refunded", async () => {
+  const validCharge = {
+    id: "ch_offline",
+    object: "charge",
+    livemode: false,
+    currency: "usd",
+    amount: 1500,
+    amount_refunded: 500,
+    payment_intent: "pi_offlineFixture",
+  };
+  for (const change of [
+    { livemode: true, data: { object: validCharge } },
+    { data: { object: { ...validCharge, livemode: true } } },
+    {
+      data: {
+        object: {
+          ...validCharge,
+          payment_intent: {
+            id: "pi_offlineFixture",
+            object: "payment_intent",
+            livemode: true,
+          },
+        },
+      },
+    },
+    { account: "acct_unexpected", data: { object: validCharge } },
+    { context: "acct_unexpected", data: { object: validCharge } },
+    { api_version: "2020-08-27", data: { object: validCharge } },
+    { data: { object: { ...validCharge, object: "refund" } } },
+    { data: { object: { ...validCharge, currency: "eur" } } },
+    { data: { object: { ...validCharge, amount_refunded: -1 } } },
+    { data: { object: { ...validCharge, amount_refunded: 12.5 } } },
+    { data: { object: { ...validCharge, amount_refunded: "500" } } },
+    { data: { object: { ...validCharge, payment_intent: "not_a_pi" } } },
+  ]) {
+    const h = harness();
+    await assert.rejects(h.webhook("charge.refunded", change));
+    assert.deepEqual(h.effects, []);
+    assert.equal(h.refunds.length, 0);
+  }
+});
+
+test("charge.dispute.created and charge.dispute.closed map all Stripe statuses and reject mismatched envelopes", async () => {
+  const mappings: [
+    "charge.dispute.created" | "charge.dispute.closed",
+    string,
+    string,
+  ][] = [
+    ["charge.dispute.created", "warning_needs_response", "needs_response"],
+    ["charge.dispute.created", "needs_response", "needs_response"],
+    ["charge.dispute.created", "warning_under_review", "under_review"],
+    ["charge.dispute.created", "under_review", "under_review"],
+    ["charge.dispute.closed", "won", "won"],
+    ["charge.dispute.closed", "warning_closed", "won"],
+    ["charge.dispute.closed", "lost", "lost"],
+  ];
+
+  for (const [
+    index,
+    [type, stripeStatus, expectedState],
+  ] of mappings.entries()) {
+    const h = harness();
+    const eventId = `evt_dispute_${index}`;
+    const disputeObject = {
+      id: `dp_${index}`,
+      object: "dispute",
+      livemode: false,
+      currency: "usd",
+      amount: 1500,
+      status: stripeStatus,
+      payment_intent:
+        index % 2 === 0
+          ? "pi_offlineFixture"
+          : {
+              id: "pi_offlineFixture",
+              object: "payment_intent",
+              livemode: false,
+            },
+    };
+    assert.deepEqual(
+      await h.webhook(type, { id: eventId, data: { object: disputeObject } }),
+      { result: "dispute_updated" },
+    );
+    assert.deepEqual(h.disputes, [
+      {
+        eventId,
+        eventType: type,
+        paymentIntentId: "pi_offlineFixture",
+        disputeState: expectedState,
+        disputeId: `dp_${index}`,
+      },
+    ]);
+    assert.deepEqual(
+      await h.webhook(type, { id: eventId, data: { object: disputeObject } }),
+      { result: "already_processed" },
+    );
+  }
+
+  // Non-checkout dispute without payment_intent is ignored safely
+  const nonCheckout = harness();
+  assert.deepEqual(
+    await nonCheckout.webhook("charge.dispute.created", {
+      id: "evt_dispute_nonCheckout",
+      data: {
+        object: {
+          id: "dp_nonCheckout",
+          object: "dispute",
+          livemode: false,
+          status: "needs_response",
+          payment_intent: null,
+        },
+      },
+    }),
+    { result: "ignored" },
+  );
+  assert.deepEqual(nonCheckout.effects, []);
+
+  // Cross-mode / invalid envelopes rejected before touching persistence
+  const validDispute = {
+    id: "dp_valid",
+    object: "dispute",
+    livemode: false,
+    status: "needs_response",
+    payment_intent: "pi_offlineFixture",
+  };
+  for (const change of [
+    { livemode: true, data: { object: validDispute } },
+    { data: { object: { ...validDispute, livemode: true } } },
+    {
+      data: {
+        object: {
+          ...validDispute,
+          payment_intent: {
+            id: "pi_offlineFixture",
+            object: "payment_intent",
+            livemode: true,
+          },
+        },
+      },
+    },
+    { account: "acct_unexpected", data: { object: validDispute } },
+    { context: "acct_unexpected", data: { object: validDispute } },
+    { api_version: "2020-08-27", data: { object: validDispute } },
+    { data: { object: { ...validDispute, object: "charge" } } },
+    { data: { object: { ...validDispute, status: "unsupported_status" } } },
+    { data: { object: { ...validDispute, payment_intent: "bad_pi" } } },
+  ]) {
+    const h = harness();
+    await assert.rejects(h.webhook("charge.dispute.created", change));
+    assert.deepEqual(h.effects, []);
+    assert.equal(h.disputes.length, 0);
+  }
+
+  // Live mode rejects test-mode dispute
+  const live = harness(liveConfig);
+  await assert.rejects(
+    live.webhook("charge.dispute.closed", {
+      livemode: false,
+      data: { object: validDispute },
+    }),
+    /live-mode/i,
+  );
+  assert.deepEqual(live.effects, []);
+});
+
+test("checkout.session.completed falls back to session.customer_email when customer_details.email is absent", async () => {
+  const h = harness();
+  h.stored.checkoutSessionId = sessionId;
+  h.stored.state = "open";
+  h.current.status = "complete";
+  h.current.payment_status = "paid";
+  h.current.customer_email = "Fallback@Example.COM ";
+  assert.deepEqual(await h.webhook("checkout.session.completed"), {
+    result: "paid",
+  });
+  assert.equal(
+    h.payments[0]!.customerEmailHash,
+    createHash("sha256")
+      .update("true-hive:customer-email:v1:fallback@example.com")
+      .digest("hex"),
+  );
+  assert.equal(h.payments[0]!.receiptReference, "pi_offlineFixture");
+});
+
+test("discounted checkout creates deterministic single-use amount_off Stripe Coupon and passes discounts while keeping allow_promotion_codes false", async () => {
+  const h = harness();
+  h.stored.subtotalMinor = 3600;
+  h.stored.discountMinor = 1100;
+  h.stored.totalMinor = 2500;
+  h.stored.lines = [
+    {
+      variantKey: "soap-bar",
+      title: "Soap",
+      label: "Unscented",
+      quantity: 3,
+      priceMinor: 1200,
+    },
+  ];
+  h.current.amount_subtotal = 3600;
+  h.current.amount_total = 2500;
+  h.current.total_details = {
+    amount_discount: 1100,
+    amount_tax: 0,
+    amount_shipping: 0,
+  };
+  h.current.line_items!.data[0]!.quantity = 3;
+  h.current.line_items!.data[0]!.amount_subtotal = 3600;
+  h.current.line_items!.data[0]!.amount_discount = 1100;
+  h.current.line_items!.data[0]!.amount_total = 2500;
+  h.current.line_items!.data[0]!.price!.unit_amount = 1200;
+
+  const couponCreations: {
+    input: Stripe.CouponCreateParams;
+    options?: Stripe.RequestOptions | undefined;
+  }[] = [];
+  h.provider.coupons = {
+    async create(input, options) {
+      h.effects.push("coupon");
+      couponCreations.push({ input, options });
+      return {
+        id: "cpn_bundle_3for25",
+        object: "coupon",
+        livemode: false,
+        amount_off: input.amount_off ?? null,
+        currency: input.currency ?? null,
+        duration: input.duration ?? "once",
+        name: input.name ?? null,
+        valid: true,
+        metadata: input.metadata ?? {},
+      } as unknown as Stripe.Coupon;
+    },
+  };
+  h.persistence.reserveCheckout = async (_pool, input) => {
+    assert.equal(input.promoCode, "FIRST25");
+    h.effects.push("reserve");
+    return structuredClone(h.stored);
+  };
+
+  const discountedIntent = {
+    operationId: orderId,
+    lines: [{ variantKey: "soap-bar", quantity: 3 }],
+    promoCode: "  first25 ",
+  };
+  assert.deepEqual(await h.services.createCheckout(discountedIntent), {
+    checkoutUrl: h.current.url,
+  });
+  assert.deepEqual(h.effects.slice(0, 4), [
+    "reserve",
+    "coupon",
+    "create",
+    "attach",
+  ]);
+  assert.equal(couponCreations.length, 1);
+  assert.equal(
+    couponCreations[0]!.options?.idempotencyKey,
+    `${orderId}:coupon`,
+  );
+  assert.equal(couponCreations[0]!.input.amount_off, 1100);
+  assert.equal(couponCreations[0]!.input.currency, "usd");
+  assert.equal(couponCreations[0]!.input.duration, "once");
+  assert.deepEqual(couponCreations[0]!.input.metadata, {
+    app: "the-true-hive",
+    orderId,
+  });
+  assert.equal(h.creations[0]!.input.allow_promotion_codes, false);
+  assert.deepEqual(h.creations[0]!.input.discounts, [
+    { coupon: "cpn_bundle_3for25" },
+  ]);
+
+  // Webhook settles discounted session when session and line item discounts match order.discountMinor exactly.
+  h.current.status = "complete";
+  h.current.payment_status = "paid";
+  assert.deepEqual(
+    await h.webhook("checkout.session.completed", {
+      data: { object: h.current },
+    }),
+    { result: "paid" },
+  );
+  assert.equal(h.payments.length, 1);
+  assert.equal(h.payments[0]!.subtotalMinor, 3600);
+  assert.equal(h.payments[0]!.discountMinor, 1100);
+  assert.equal(h.payments[0]!.totalMinor, 2500);
+});
+
+test("discounted checkout with Stripe Tax verifies subtotal - discount + tax across multi-line prorated discounts", async () => {
+  const h = harness(taxConfig);
+  h.stored.subtotalMinor = 3400;
+  h.stored.discountMinor = 900;
+  h.stored.totalMinor = 2500;
+  h.stored.checkoutSessionId = sessionId;
+  h.stored.state = "open";
+  h.stored.lines = [
+    {
+      variantKey: "soap-a",
+      title: "True Soap",
+      label: "4 oz Bar",
+      quantity: 2,
+      priceMinor: 1200,
+    },
+    {
+      variantKey: "soap-b",
+      title: "Coconut Milk",
+      label: "4 oz Bar",
+      quantity: 1,
+      priceMinor: 1000,
+    },
+  ];
+  h.current.status = "complete";
+  h.current.payment_status = "paid";
+  h.current.automatic_tax = {
+    enabled: true,
+    liability: null,
+    provider: null,
+    status: "complete",
+  };
+  h.current.amount_subtotal = 3400;
+  h.current.amount_total = 2744;
+  h.current.total_details = {
+    amount_discount: 900,
+    amount_tax: 244,
+    amount_shipping: 0,
+  };
+  h.current.line_items!.data = [
+    {
+      id: "li_a",
+      object: "item",
+      currency: "usd",
+      quantity: 2,
+      amount_subtotal: 2400,
+      amount_discount: 635,
+      amount_tax: 172,
+      amount_total: 1937,
+      price: {
+        id: "price_a",
+        object: "price",
+        livemode: false,
+        currency: "usd",
+        unit_amount: 1200,
+        type: "one_time",
+        billing_scheme: "per_unit",
+        product: {
+          id: "prod_a",
+          object: "product",
+          livemode: false,
+          name: "True Soap — 4 oz Bar",
+          metadata: { app: "the-true-hive", variantKey: "soap-a" },
+        },
+      },
+    },
+    {
+      id: "li_b",
+      object: "item",
+      currency: "usd",
+      quantity: 1,
+      amount_subtotal: 1000,
+      amount_discount: 265,
+      amount_tax: 72,
+      amount_total: 807,
+      price: {
+        id: "price_b",
+        object: "price",
+        livemode: false,
+        currency: "usd",
+        unit_amount: 1000,
+        type: "one_time",
+        billing_scheme: "per_unit",
+        product: {
+          id: "prod_b",
+          object: "product",
+          livemode: false,
+          name: "Coconut Milk — 4 oz Bar",
+          metadata: { app: "the-true-hive", variantKey: "soap-b" },
+        },
+      },
+    },
+  ] as unknown as Stripe.LineItem[];
+
+  assert.deepEqual(
+    await h.webhook("checkout.session.completed", {
+      data: { object: h.current },
+    }),
+    { result: "paid" },
+  );
+  assert.equal(h.payments.length, 1);
+  assert.equal(h.payments[0]!.subtotalMinor, 3400);
+  assert.equal(h.payments[0]!.discountMinor, 900);
+  assert.equal(h.payments[0]!.taxMinor, 244);
+  assert.equal(h.payments[0]!.totalMinor, 2744);
+});
+
+test("tampered coupon, mismatched amount_discount, or unexpected line discount quarantines without payment", async () => {
+  // 1. Missing coupons provider when order has discountMinor > 0 quarantines instead of charging full price.
+  const noCoupons = harness();
+  noCoupons.stored.subtotalMinor = 1500;
+  noCoupons.stored.discountMinor = 300;
+  noCoupons.stored.totalMinor = 1200;
+  await assert.rejects(noCoupons.services.createCheckout(intent));
+  assert(noCoupons.effects.includes("quarantine"));
+  assert.equal(noCoupons.creations.length, 0);
+
+  // 2. Provider returns tampered coupon amount_off or wrong livemode -> quarantines before session create.
+  for (const badCoupon of [
+    { amount_off: 500 },
+    { livemode: true },
+    { currency: "eur" },
+    { duration: "forever" },
+    { valid: false },
+  ]) {
+    const bad = harness();
+    bad.stored.subtotalMinor = 1500;
+    bad.stored.discountMinor = 300;
+    bad.stored.totalMinor = 1200;
+    bad.provider.coupons = {
+      async create(input) {
+        return {
+          id: "cpn_bad",
+          object: "coupon",
+          livemode: false,
+          amount_off: input.amount_off ?? null,
+          currency: "usd",
+          duration: "once",
+          valid: true,
+          ...badCoupon,
+        } as unknown as Stripe.Coupon;
+      },
+    };
+    await assert.rejects(bad.services.createCheckout(intent));
+    assert(bad.effects.includes("quarantine"));
+    assert.equal(bad.creations.length, 0);
+  }
+
+  // 3. Webhook reports tampered session/line discount amounts -> quarantines strictly.
+  for (const mutate of [
+    // Session discount does not match reserved discountMinor (300 vs 400)
+    (s: Stripe.Checkout.Session) => {
+      s.total_details!.amount_discount = 400;
+      s.amount_total = 1100;
+      s.line_items!.data[0]!.amount_discount = 400;
+      s.line_items!.data[0]!.amount_total = 1100;
+    },
+    // Line discount sum disagrees with session amount_discount
+    (s: Stripe.Checkout.Session) => {
+      s.total_details!.amount_discount = 300;
+      s.amount_total = 1200;
+      s.line_items!.data[0]!.amount_discount = 250;
+      s.line_items!.data[0]!.amount_total = 1250;
+    },
+    // Line total disagrees with line subtotal - discount
+    (s: Stripe.Checkout.Session) => {
+      s.total_details!.amount_discount = 300;
+      s.amount_total = 1200;
+      s.line_items!.data[0]!.amount_discount = 300;
+      s.line_items!.data[0]!.amount_total = 1201;
+    },
+  ]) {
+    const tampered = harness();
+    tampered.stored.subtotalMinor = 1500;
+    tampered.stored.discountMinor = 300;
+    tampered.stored.totalMinor = 1200;
+    tampered.stored.checkoutSessionId = sessionId;
+    tampered.stored.state = "open";
+    tampered.current.status = "complete";
+    tampered.current.payment_status = "paid";
+    mutate(tampered.current);
+    assert.deepEqual(
+      await tampered.webhook("checkout.session.completed", {
+        data: { object: tampered.current },
+      }),
+      { result: "reconciliation_required" },
+    );
+    assert(tampered.effects.includes("quarantine"));
+    assert.equal(tampered.payments.length, 0);
+  }
+
+  // 4. Zero-discount order strictly rejects any non-zero line item discount.
+  const zeroDiscount = harness();
+  zeroDiscount.stored.checkoutSessionId = sessionId;
+  zeroDiscount.stored.state = "open";
+  zeroDiscount.current.status = "complete";
+  zeroDiscount.current.payment_status = "paid";
+  zeroDiscount.current.line_items!.data[0]!.amount_discount = 50;
+  zeroDiscount.current.line_items!.data[0]!.amount_total = 1450;
+  assert.deepEqual(
+    await zeroDiscount.webhook("checkout.session.completed", {
+      data: { object: zeroDiscount.current },
+    }),
+    { result: "reconciliation_required" },
+  );
+  assert(zeroDiscount.effects.includes("quarantine"));
+  assert.equal(zeroDiscount.payments.length, 0);
 });

@@ -1,0 +1,180 @@
+---
+import type { HTMLAttributes } from "astro/types";
+
+interface Props extends Omit<HTMLAttributes<"button">, "type" | "class"> {
+  icon?: "arrow" | "mail" | "check" | "none" | undefined;
+  fullWidth?: boolean | undefined;
+  variant?: "primary" | "secondary" | undefined;
+  class?: string | undefined;
+}
+
+const {
+  icon = "none",
+  fullWidth = false,
+  variant = "primary",
+  class: className,
+  ...buttonAttrs
+} = Astro.props;
+---
+
+<button
+  type="submit"
+  class:list={[
+    "hive-submit",
+    `hive-submit-${variant}`,
+    { "hive-submit-full": fullWidth },
+    className,
+  ]}
+  {...buttonAttrs}
+>
+  <span>
+    <slot />
+  </span>
+  {icon === "arrow" && (
+    <svg
+      viewBox="0 0 20 20"
+      width="17"
+      height="17"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 10h12m-5-5 5 5-5 5" />
+    </svg>
+  )}
+  {icon === "mail" && (
+    <svg
+      viewBox="0 0 20 20"
+      width="17"
+      height="17"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="4.5" width="15" height="11" rx="2" />
+      <path d="m3.5 5.5 6.5 5 6.5-5" />
+    </svg>
+  )}
+  {icon === "check" && (
+    <svg
+      viewBox="0 0 20 20"
+      width="17"
+      height="17"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.1"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M16.5 5.5 8 14l-4.5-4.5" />
+    </svg>
+  )}
+</button>
+
+<style is:global>
+  .hive-submit {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    min-height: 3.1rem;
+    padding: 0.72rem 1.35rem;
+    border-radius: 0.8rem;
+    font: inherit;
+    font-size: 0.98rem;
+    font-weight: 750;
+    line-height: 1.25;
+    cursor: pointer;
+    transition:
+      transform 140ms ease,
+      box-shadow 140ms ease;
+  }
+
+  .hive-submit svg {
+    flex-shrink: 0;
+  }
+
+  .hive-submit-full {
+    width: 100%;
+    min-height: 3.35rem;
+  }
+
+  .hive-submit-primary {
+    border: 1px solid var(--tomato, #af5705);
+    background: var(--tomato, #af5705);
+    color: var(--paper, #fffbf4);
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--paper, #fffbf4) 22%, transparent),
+      0 8px 20px color-mix(in srgb, var(--tomato, #af5705) 26%, transparent);
+  }
+
+  .hive-submit-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--paper, #fffbf4) 28%, transparent),
+      0 12px 26px color-mix(in srgb, var(--tomato, #af5705) 34%, transparent);
+    filter: brightness(1.03);
+  }
+
+  .hive-submit-primary:active:not(:disabled) {
+    transform: translateY(0.5px) scale(0.985);
+    box-shadow:
+      inset 0 1px 2px rgb(31 23 17 / 18%),
+      0 3px 10px color-mix(in srgb, var(--tomato, #af5705) 24%, transparent);
+    filter: brightness(0.97);
+  }
+
+  .hive-submit-secondary {
+    border: 1.5px solid var(--hive-input-border, #8a7968);
+    background: var(--white, #ffffff);
+    color: var(--forest, #1f1711);
+    box-shadow: 0 1px 2px rgb(31 23 17 / 5%);
+  }
+
+  .hive-submit-secondary:hover:not(:disabled) {
+    border-color: var(--tomato, #af5705);
+    background: color-mix(
+      in srgb,
+      var(--ochre, #fae3b2) 30%,
+      var(--white, #ffffff)
+    );
+    box-shadow: 0 4px 12px
+      color-mix(in srgb, var(--tomato, #af5705) 14%, transparent);
+  }
+
+  .hive-submit-secondary:active:not(:disabled) {
+    transform: translateY(0.5px) scale(0.985);
+    box-shadow: none;
+  }
+
+  .hive-submit:focus-visible {
+    outline: 3px solid var(--forest, #1f1711);
+    outline-offset: 3px;
+  }
+
+  .hive-submit:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hive-submit {
+      transition: none;
+    }
+
+    .hive-submit-primary:hover:not(:disabled),
+    .hive-submit-primary:active:not(:disabled),
+    .hive-submit-secondary:active:not(:disabled) {
+      transform: none;
+    }
+  }
+</style>
