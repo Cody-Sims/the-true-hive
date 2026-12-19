@@ -204,6 +204,9 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
               Payment can't be taken on this site right now. Contact us to
               reserve your items for pickup.
             </p>
+            <button type="button" class="button" disabled>
+              Checkout unavailable
+            </button>
             <a class="button button-primary" href={serviceContact.phoneHref}>
               Call {serviceContact.phone}
             </a>
@@ -503,13 +506,6 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
   .cart-page .cart-total {
     font-size: 1.35rem;
     margin-block: 0.5rem 0;
-  }
-  .cart-page[data-cart-empty-state="true"] [data-cart-clear],
-  .cart-page[data-cart-empty-state="true"] [data-cart-pickup-column] {
-    display: none;
-  }
-  .cart-page[data-cart-empty-state="true"] .cart-layout {
-    grid-template-columns: minmax(0, 1fr);
   }
   .cart-page .cart-line {
     display: grid;

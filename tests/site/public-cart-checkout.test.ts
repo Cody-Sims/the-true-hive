@@ -13,18 +13,15 @@ test("cart shows one availability message per line and a specific refresh result
   assert.match(client, /attention before checkout/);
 });
 
-test("cart uses a stepper and hides summary actions when empty", async () => {
+test("cart quantity has a stepper and keeps the update button", async () => {
   const client = await read("src/client/cart.ts");
-  const page = await read("src/pages/cart.astro");
   assert.match(client, /cart-stepper/);
-  assert.doesNotMatch(client, /Update quantity/);
-  assert.match(client, /cartEmptyState/);
-  assert.match(page, /data-cart-empty-state="true"\] \[data-cart-clear\]/);
+  assert.match(client, /Update quantity/);
 });
 
 test("disabled checkout explains why and offers call and email", async () => {
   const page = await read("src/pages/cart.astro");
-  assert.doesNotMatch(page, />\s*Checkout unavailable\s*</);
+  assert.match(page, />\s*Checkout unavailable\s*</);
   assert.match(page, /Online checkout isn't open here/);
   assert.match(page, /serviceContact\.phoneHref/);
   assert.match(page, /mailto:\$\{INQUIRY_EMAIL\}/);

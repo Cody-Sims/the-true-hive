@@ -433,7 +433,12 @@ function render() {
       stepButton(1, "+", "Increase"),
     );
     label.append(stepper);
-    form.append(label);
+    const update = document.createElement("button");
+    update.type = "submit";
+    update.className = "button";
+    update.textContent = "Update quantity";
+    update.disabled = busy;
+    form.append(label, update);
     input.addEventListener("change", () => {
       if (input.value !== String(line.quantity)) form.requestSubmit();
     });
