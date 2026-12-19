@@ -1,6 +1,6 @@
 # Production release checklist: develop to main
 
-Status: **not yet run.** Written 2026-12-19 after the UI plan work shipped to UAT. Use it
+Status: **run once, 2026-12-19** (PR #101, main `69e813d`, Render; migrations 012 to 016 applied before the merge; no DNS change). Written after the UI plan work shipped to UAT; keep it for the next release. Use it
 when promoting `develop` to `main` and production. It does not replace the runbooks; it
 sequences them and records what this particular release changes:
 
