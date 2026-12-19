@@ -46,7 +46,9 @@ try {
   )}
   {invalidFilter ? (
     <p class="admin-notice">
-      Choose a listed inventory location.{" "}
+      {query.locationKey
+        ? `“${query.locationKey}” is not a listed inventory location.`
+        : "Choose a listed inventory location."}{" "}
       <a href="/inventory/products">Reset inventory filters</a>
     </p>
   ) : !result ? (
