@@ -6,7 +6,8 @@ const layout = readFileSync("src/layouts/SiteLayout.astro", "utf8");
 const css = readFileSync("src/styles/site.css", "utf8");
 
 test("site layout emits LocalBusiness data and a phone Call action from config only", () => {
-  assert.match(layout, /"@type": \["Organization", "LocalBusiness"\]/);
+  assert.match(layout, /"@type": "Organization"/);
+  assert.match(layout, /additionalType: "https:\/\/schema.org\/LocalBusiness"/);
   assert.match(
     layout,
     /class="header-call" href=\{config\.contact\.phoneHref\}/,

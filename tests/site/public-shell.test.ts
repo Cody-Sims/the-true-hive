@@ -11,8 +11,8 @@ test("footer has no hard-coded product links that can 404", () => {
   assert.doesNotMatch(layout, /\/goods\/(coconut-milk-delight|the-true-soap)/);
 });
 
-test("footer has no duplicate contact link and a slim cart variant", () => {
-  assert.doesNotMatch(layout, /Contact us/);
+test("footer keeps the Contact us link and a slim cart variant", () => {
+  assert.match(layout, /href="\/contact"[\s\S]{0,120}Contact us/);
   assert.match(layout, /slimFooter/);
 });
 
