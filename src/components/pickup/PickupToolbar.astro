@@ -1,0 +1,37 @@
+---
+interface Props {
+  /** Show the live order search (the desk only). */
+  search?: boolean;
+  loading?: boolean;
+}
+const { search = false, loading = false } = Astro.props;
+---
+
+<div class="pickup-toolbar">
+  {search && (
+    <label class="pickup-search">
+      <span class="pickup-sr-only">Find an order</span>
+      <input
+        type="search"
+        data-pickup-search
+        placeholder="Find name, item or ID"
+        autocomplete="off"
+        maxlength="80"
+      />
+    </label>
+  )}
+  <button
+    type="button"
+    class="inventory-btn"
+    data-variant="secondary"
+    data-pickup-refresh
+  >
+    Refresh
+  </button>
+  <button type="button" class="inventory-btn" data-pickup-retry hidden>
+    Retry exact request
+  </button>
+</div>
+<p class="pickup-feedback" data-pickup-status role="status" tabindex="-1">
+  {loading ? "Loading pickup records…" : ""}
+</p>

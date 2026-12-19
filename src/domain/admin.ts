@@ -6,6 +6,9 @@ import type {
 
 export const TEST_INVENTORY_LOCATION_KEY = "stripe-sandbox-pickup";
 
+// Calendar-day filters and day groupings for the store (pickup sites use this zone).
+export const STORE_TIME_ZONE = "America/New_York";
+
 export interface AdminActor {
   uid: string;
   actorId: string;
@@ -81,6 +84,7 @@ export interface AdminOrderLine {
   label: string;
   quantity: number;
   priceMinor: number;
+  productKey?: string;
 }
 
 export type AdminOrderState =
@@ -114,6 +118,66 @@ export interface AdminOrder {
   lines: AdminOrderLine[];
 }
 
+export const ADMIN_ORDER_STATES: readonly AdminOrderState[] = [
+  "creating",
+  "open",
+  "paid",
+  "expired",
+  "picked_up",
+  "partially_refunded",
+  "refunded",
+  "cancelled",
+  "reconciliation_required",
+];
+
+export type AdminOrderStateFilter = AdminOrderState | "attention";
+
+export interface AdminOrderPickup {
+  siteKey: string;
+  siteLabel: string;
+  startsAt: string;
+  endsAt: string;
+  timezone: string;
+  status: "scheduled" | "needs_review";
+}
+
+export interface AdminOrderSummary extends AdminOrder {
+  locationName: string;
+  pickup: AdminOrderPickup | null;
+  discountReason: string | null;
+}
+
+export type AdminOrderEventKind =
+  | "created"
+  | "paid"
+  | "expired"
+  | "pickup_scheduled"
+  | "pickup_rescheduled"
+  | "pickup_access_revoked"
+  | "picked_up"
+  | "refund"
+  | "dispute"
+  | "release"
+  | "reconciliation";
+
+export interface AdminOrderEvent {
+  at: string;
+  kind: AdminOrderEventKind;
+  label: string;
+  actor: string | null;
+  detail?: string;
+}
+
+export interface AdminOrderDetail extends AdminOrderSummary {
+  events: AdminOrderEvent[];
+}
+
+export interface AdminOrderCounts {
+  total: number;
+  attention: number;
+  byState: Record<AdminOrderState, number>;
+}
+
 export interface AdminMovement {
   operationId: string;
   variantKey: string;
@@ -125,4 +189,35 @@ export interface AdminMovement {
   beforeOnHand: number;
   onHand: number;
   createdAt: string;
+  orderId: string | null;
+  batchId: string | null;
+  saleId: string | null;
+  sampleId: string | null;
+  voucherId: string | null;
+  variantLabel: string | null;
+  productTitle: string | null;
+  locationName: string | null;
+  actorLabel: string;
+}
+
+export interface AdminHistoryFilters {
+  variantKey?: string;
+  locationKey?: string;
+  movementType?: string;
+  orderId?: string;
+  from?: string;
+  to?: string;
+  q?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface AdminHistoryPage {
+  movements: AdminMovement[];
+  total: number;
+}
+
+export interface AdminHistoryFilterOptions {
+  locations: { key: string; name: string }[];
+  variants: { key: string; label: string; productTitle: string }[];
 }

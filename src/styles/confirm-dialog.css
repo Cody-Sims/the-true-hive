@@ -1,0 +1,49 @@
+/* Shared confirm dialog (src/client/confirm-dialog.ts). Buttons are .inventory-btn from the primitive kit. */
+.confirm-dialog {
+  width: min(28rem, calc(100vw - var(--inv-space-5)));
+  max-height: calc(100dvh - var(--inv-space-5));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface);
+  color: var(--inv-text);
+  box-shadow: var(--inv-shadow-2);
+  overflow: auto;
+}
+.confirm-dialog::backdrop {
+  background: rgb(20 32 26 / 55%);
+}
+.confirm-dialog[data-tone="danger"] {
+  border-top: 4px solid var(--inv-tone-bad-strong);
+}
+.confirm-dialog-panel {
+  display: grid;
+  gap: var(--inv-space-3);
+  padding: var(--inv-space-4);
+}
+.confirm-dialog-panel h2 {
+  margin: 0;
+  color: var(--inv-text);
+  font-size: var(--inv-text-lg);
+  line-height: var(--inv-leading-tight);
+}
+.confirm-dialog-panel p {
+  margin: 0;
+  line-height: var(--inv-leading);
+  white-space: pre-line;
+}
+.confirm-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--inv-space-3);
+}
+@media (max-width: 40rem) {
+  .confirm-dialog-actions {
+    flex-direction: column-reverse;
+  }
+  .confirm-dialog-actions .inventory-btn {
+    width: 100%;
+  }
+}

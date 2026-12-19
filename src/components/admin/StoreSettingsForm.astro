@@ -1,5 +1,9 @@
 ---
 import FormFeedback from "./FormFeedback.astro";
+import ConfirmDialog from "./ConfirmDialog.astro";
+import Button from "./Button.astro";
+import Notice from "./Notice.astro";
+import "../../styles/disclosure.css";
 import {
   adminCheckoutCopy,
   resolveCheckoutMode,
@@ -26,27 +30,32 @@ const copy = adminCheckoutCopy(mode);
   data-endpoint="/api/admin/store"
   data-method="PUT"
   data-refresh="/api/admin/store"
+  data-confirm="Customers will not be able to start a new checkout. The catalog, prices and cart stay visible. Existing orders, stock holds and payments are not canceled, and checkouts already in progress may still finish. You can turn checkouts back on here at any time."
+  data-confirm-title="Turn off all new checkouts?"
+  data-confirm-label="Turn off checkouts"
+  data-confirm-cancel="Keep checkouts on"
+  data-confirm-tone="danger"
+  data-confirm-when-unchecked="purchasesEnabled"
+  data-confirm-restore="purchasesEnabled"
   class="admin-form inventory-pages inventory-store-form"
 >
   <section class="inventory-saved-setting" aria-label="Saved checkout setting">
-    <p class="admin-eyebrow">Current saved setting</p>
     <div class="store-setting-status-row">
-      <span class="store-setting-dot" aria-hidden="true"></span>
       <strong data-store-status>
         {settings.purchasesEnabled
           ? "New checkouts allowed"
           : "New checkouts paused"}
       </strong>
     </div>
-    <p>Changes below take effect only after a verified save.</p>
   </section>
-  <p class="admin-notice store-setting-notice">{copy.storeNotice}</p>
+  {mode === "disabled" && (
+    <Notice tone="warn" class="store-setting-notice">
+      {copy.storeNotice}
+    </Notice>
+  )}
   <input name="expectedRevision" type="hidden" value={settings.revision} />
   <fieldset data-intent-fields>
-    <legend>
-      Purchase availability · revision{" "}
-      <span data-store-revision>{settings.revision}</span>
-    </legend>
+    <legend>Purchase availability</legend>
     <label class="admin-check store-setting-toggle">
       <input
         name="purchasesEnabled"
@@ -55,39 +64,52 @@ const copy = adminCheckoutCopy(mode);
       />{" "}
       Allow new checkouts
     </label>
-    <p class="store-setting-policy">
-      The catalog, prices and cart stay visible when purchases are paused.
-      Existing orders, stock holds and payment processing are not canceled.
-      Checkouts already admitted before closing may finish.
+    <details class="inventory-disclosure store-setting-policy">
+      <summary>What changes when checkouts are paused</summary>
+      {mode !== "disabled" && (
+        <Notice tone="info" class="store-setting-notice">
+          {copy.storeNotice}
+        </Notice>
+      )}
+      <p>
+        Changes take effect only after a verified save. The catalog, prices and
+        cart stay visible when purchases are paused. Existing orders, stock
+        holds and payment processing are not canceled. Checkouts already
+        admitted before closing may finish.
+      </p>
+    </details>
+    <p class="admin-muted store-setting-revision">
+      Setting revision <span data-store-revision>{settings.revision}</span>
     </p>
   </fieldset>
   <div class="inventory-form-actions">
-    <button type="submit">Save store setting</button>
+    <Button variant="primary" type="submit">
+      Save store setting
+    </Button>
   </div>
   <FormFeedback />
+  <ConfirmDialog />
 </form>
 
 <style>
   .store-setting-status-row {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
-  }
-  .store-setting-dot {
-    width: 0.55rem;
-    height: 0.55rem;
-    border-radius: 999px;
-    background: var(--forest, #233b30);
-    flex-shrink: 0;
+    gap: var(--inv-space-2);
   }
   .store-setting-notice {
-    margin-block: 1rem 0;
+    margin-block: var(--inv-space-4) 0;
   }
   .store-setting-toggle {
     margin-bottom: 0;
   }
   .store-setting-policy {
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--line, #d9dece);
+    margin-top: var(--inv-space-3);
+    padding-top: var(--inv-space-2);
+    border-top: 1px solid var(--inv-line);
+  }
+  .store-setting-revision {
+    margin: var(--inv-space-2) 0 0;
+    font-size: var(--inv-text-sm);
   }
 </style>

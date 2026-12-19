@@ -1,0 +1,27 @@
+---
+interface Item {
+  href: string;
+  label: string;
+  current?: boolean;
+  count?: number | string;
+}
+interface Props {
+  label: string;
+  items: Item[];
+  attrs?: Record<string, string | undefined>;
+}
+const { label, items, attrs = {} } = Astro.props;
+---
+
+<div class="workspace-tabs" data-workspace-tabs>
+  <nav class="segmented-nav" aria-label={label} {...attrs}>
+    {items.map((item) => (
+      <a href={item.href} aria-current={item.current ? "page" : undefined}>
+        {item.label}
+        {item.count !== undefined && item.count !== 0 && (
+          <span class="seg-count">{item.count}</span>
+        )}
+      </a>
+    ))}
+  </nav>
+</div>

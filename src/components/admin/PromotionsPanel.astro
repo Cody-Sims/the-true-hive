@@ -1,8 +1,19 @@
 ---
 import ReadState from "./ReadState.astro";
 import AdminSelect from "./AdminSelect.astro";
+import ConfirmDialog from "./ConfirmDialog.astro";
+import Field from "./Field.astro";
+import MoneyField from "./MoneyField.astro";
+import StatusBadge from "./StatusBadge.astro";
+import Button from "./Button.astro";
 import type { AdminPromotion } from "../../server/commerce/promotions.ts";
+import {
+  promotionSummary,
+  promotionToggleConfirm,
+} from "../../domain/promotion-copy.ts";
 import "../../styles/inventory-pages.css";
+import "../../styles/disclosure.css";
+import "../../styles/promotions.css";
 
 interface Props {
   promotions: AdminPromotion[] | null;
@@ -10,581 +21,290 @@ interface Props {
 
 const { promotions } = Astro.props;
 const activeCount = (promotions ?? []).filter((promo) => promo.active).length;
-
-function formatUsd(minor: number): string {
-  return `$${(minor / 100).toFixed(2)}`;
-}
-
-function summarizePromotion(promo: AdminPromotion): string {
-  if (promo.kind === "percent_off" && promo.percentBps !== null) {
-    const pct = promo.percentBps / 100;
-    const label = Number.isInteger(pct)
-      ? `${pct}% off`
-      : `${pct.toFixed(2)}% off`;
-    return promo.maxDiscountMinor
-      ? `${label} (max ${formatUsd(promo.maxDiscountMinor)})`
-      : label;
-  }
-  if (promo.kind === "fixed_off" && promo.amountMinor !== null) {
-    return `${formatUsd(promo.amountMinor)} off`;
-  }
-  if (
-    promo.kind === "bundle_fixed_price" &&
-    promo.bundleQty !== null &&
-    promo.bundlePriceMinor !== null
-  ) {
-    return `${promo.bundleQty} for ${formatUsd(promo.bundlePriceMinor)}`;
-  }
-  return promo.kind;
-}
 ---
 
 <section
   class="inventory-page-card inventory-promotions-card"
-  aria-label="Promotions and bundles"
+  aria-labelledby="promotions-heading"
   data-promotions-panel
 >
   <header class="inventory-card-heading">
     <div>
       <p class="admin-eyebrow">Growth &amp; pricing</p>
-      <h2>Promotions &amp; bundles</h2>
+      <h2 id="promotions-heading">Promotions &amp; bundles</h2>
     </div>
-    <span class="inventory-state" data-promotions-active-count>
-      {promotions === null ? "Status unverified" : `${activeCount} active`}
-    </span>
+    <StatusBadge
+      variant="count"
+      label={
+        promotions === null ? "Status unverified" : `${activeCount} active`
+      }
+      data-promotions-active-count
+    />
   </header>
 
   <p class="inventory-promotions-intro">
-    Configure server-authoritative discount codes (such as <code>FIRST25</code>)
-    and automatic multi-bar bundles (such as <strong>3-for-$25</strong>). Only
-    one discount applies per checkout; exact single-use Stripe coupons are
-    created server-side.
+    Discount codes (such as <code>FIRST25</code>) and automatic bundles (such as{" "}
+    <strong>3 for $25</strong>). Only one discount applies per checkout.
   </p>
 
   <p
-    class="inventory-reconcile-status"
+    class="inventory-notice"
+    data-tone="ok"
     data-promotions-status
     role="status"
     tabindex="-1"
   ></p>
 
   {promotions === null ? (
-    <ReadState unavailable />
+    <ReadState
+      unavailable
+      title="Promotions are temporarily unavailable"
+      body="We couldn't load your promotions, so nothing is shown as active or paused. Nothing was changed. Try again in a moment."
+    />
   ) : (
     <div class="inventory-promotions-list" data-promotions-list>
       {promotions.length === 0 ? (
         <p class="inventory-promotions-empty" data-promotions-empty>
-          No promotions saved yet. Use a preset or create a promotion below.
+          No promotions saved yet. Use New promotion below to start from a
+          preset.
         </p>
       ) : (
         <ul class="inventory-promotions-items">
-          {promotions.map((promo) => (
-            <li
-              class="inventory-promotion-row"
-              data-promotion-item={promo.promoKey}
-            >
-              <div class="inventory-promotion-meta">
-                <strong>{promo.title}</strong>
-                <span class="inventory-promotion-badges">
-                  <span class="inventory-state">
-                    {promo.code ? `Code: ${promo.code}` : "Auto-applied"}
+          {promotions.map((promo) => {
+            const confirm = promotionToggleConfirm(promo.title, promo.active);
+            return (
+              <li
+                class="inventory-promotion-row"
+                data-promotion-item={promo.promoKey}
+              >
+                <div class="inventory-promotion-meta">
+                  <strong>{promo.title}</strong>
+                  <span class="inventory-promotion-badges">
+                    <StatusBadge
+                      variant="count"
+                      label={
+                        promo.code ? `Code: ${promo.code}` : "Auto-applied"
+                      }
+                    />
+                    <StatusBadge
+                      variant="count"
+                      label={promotionSummary(promo)}
+                    />
+                    {promo.eligibleCategory && (
+                      <StatusBadge
+                        variant="count"
+                        label={promo.eligibleCategory}
+                      />
+                    )}
+                    {promo.firstOrderOnly && (
+                      <StatusBadge variant="count" label="First order only" />
+                    )}
+                    <StatusBadge
+                      tone={promo.active ? "ok" : "neutral"}
+                      icon={promo.active ? "check" : "clock"}
+                      label={promo.active ? "Active" : "Paused"}
+                      data-promo-state-badge
+                    />
                   </span>
-                  <span class="inventory-state">
-                    {summarizePromotion(promo)}
-                  </span>
-                  {promo.eligibleCategory && (
-                    <span class="inventory-state">
-                      {promo.eligibleCategory}
-                    </span>
-                  )}
-                  {promo.firstOrderOnly && (
-                    <span class="inventory-state">First order only</span>
-                  )}
-                  <span class="inventory-state" data-promo-state-badge>
-                    {promo.active ? "Active" : "Paused"}
-                  </span>
-                </span>
-                <p class="inventory-promotion-details">
-                  Key: <code>{promo.promoKey}</code> · Redemptions:{" "}
-                  {promo.redemptionCount}
-                  {promo.maxRedemptions !== null
-                    ? ` / ${promo.maxRedemptions}`
-                    : " (no cap)"}{" "}
-                  · Revision {promo.revision}
-                </p>
-              </div>
-              <div class="inventory-promotion-actions">
-                <button
-                  type="button"
-                  data-promo-toggle
-                  data-promo-key={promo.promoKey}
-                  data-promo-revision={String(promo.revision)}
-                  data-promo-next-active={String(!promo.active)}
-                >
-                  {promo.active ? "Pause" : "Activate"}
-                </button>
-              </div>
-            </li>
-          ))}
+                  <p class="inventory-promotion-details">
+                    Redemptions: {promo.redemptionCount}
+                    {promo.maxRedemptions !== null
+                      ? ` / ${promo.maxRedemptions}`
+                      : " (no cap)"}
+                  </p>
+                  <details class="inventory-disclosure inventory-promotion-tech">
+                    <summary>Technical details</summary>
+                    <p>
+                      Key: <code>{promo.promoKey}</code> · Revision{" "}
+                      {promo.revision}
+                    </p>
+                  </details>
+                </div>
+                <div class="inventory-promotion-actions">
+                  <Button
+                    data-promo-toggle
+                    data-promo-key={promo.promoKey}
+                    data-promo-revision={String(promo.revision)}
+                    data-promo-next-active={String(!promo.active)}
+                    data-promo-title={promo.title}
+                    data-confirm={confirm.message}
+                    data-confirm-title={confirm.title}
+                    data-confirm-label={confirm.label}
+                    aria-label={`${promo.active ? "Pause" : "Activate"} ${promo.title}`}
+                  >
+                    {promo.active ? "Pause" : "Activate"}
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
   )}
 
-  <div
-    class="inventory-promotions-presets"
-    aria-label="Quick promotion presets"
+  <details
+    class="inventory-disclosure inventory-promotions-create"
+    id="new-promotion"
+    data-promotions-create
   >
-    <span class="inventory-promotions-presets-label">Quick fill</span>
-    <button type="button" data-promo-preset="first25">
-      Preset: FIRST25 (25% off first bar)
-    </button>
-    <button type="button" data-promo-preset="bundle3for25">
-      Preset: 3-for-$25 Soap Bundle
-    </button>
-  </div>
+    <summary>New promotion</summary>
+    <div
+      class="inventory-promotions-presets"
+      aria-label="Quick promotion presets"
+    >
+      <span class="inventory-promotions-presets-label">Quick fill</span>
+      <Button data-promo-preset="first25">
+        Preset: FIRST25 (25% off first bar)
+      </Button>
+      <Button data-promo-preset="bundle3for25">
+        Preset: 3-for-$25 Soap Bundle
+      </Button>
+    </div>
 
-  <form
-    class="admin-form inventory-promotions-form"
-    data-promotions-create-form
-  >
-    <fieldset>
-      <legend>Create promotion or bundle</legend>
-      <div class="inventory-promotions-fields">
-        <label>
-          <span>Promotion key (lowercase slug)</span>
-          <input
-            type="text"
-            name="promoKey"
-            required
-            maxlength="80"
-            pattern="[a-z0-9][a-z0-9-]{0,79}"
-            placeholder="e.g. bundle-3-for-25"
-          />
-        </label>
-        <label>
-          <span>Display title</span>
-          <input
-            type="text"
+    <form
+      class="admin-form inventory-promotions-form"
+      data-promotions-create-form
+      data-confirm="Customers will be able to use this discount on new checkouts as soon as you save. Leave “Make it live now” off to save it paused."
+      data-confirm-title="Make this promotion live now?"
+      data-confirm-label="Save and make live"
+      data-confirm-cancel="Review again"
+      data-confirm-when-checked="active"
+    >
+      <fieldset>
+        <legend>Promotion details</legend>
+        <div class="inventory-promotions-fields">
+          <Field
+            id="promo-title"
             name="title"
+            label="Display title"
             required
-            maxlength="160"
+            maxlength={160}
             placeholder="e.g. 3-for-$25 Soap Bundle"
           />
-        </label>
-        <label>
-          <span>Code (blank = auto-applied)</span>
-          <input
-            type="text"
+          <Field
+            id="promo-code"
             name="code"
-            maxlength="32"
+            label="Code (blank = applies automatically)"
+            maxlength={32}
             pattern="[A-Za-z0-9][A-Za-z0-9-]{2,31}"
             placeholder="e.g. FIRST25"
           />
-        </label>
-        <label>
-          <span>Discount kind</span>
-          <AdminSelect name="kind" data-promo-kind-select>
-            <option value="percent_off">Percent off (percent_off)</option>
-            <option value="bundle_fixed_price">
-              Multi-item bundle (bundle_fixed_price)
-            </option>
-            <option value="fixed_off">Fixed cents off (fixed_off)</option>
-          </AdminSelect>
-        </label>
-        <label data-promo-kind-field="percent_off">
-          <span>Percent (basis points, 2500 = 25%)</span>
-          <input
-            type="number"
+          <Field id="promo-kind" label="Discount type">
+            <AdminSelect id="promo-kind" name="kind" data-promo-kind-select>
+              <option value="percent_off">Percent off</option>
+              <option value="bundle_fixed_price">Multi-item bundle</option>
+              <option value="fixed_off">Dollars off</option>
+            </AdminSelect>
+          </Field>
+          <MoneyField
             name="percentBps"
-            min="1"
-            max="10000"
-            step="1"
-            value="2500"
+            kind="percent"
+            label="Percent off"
+            help="For example 25 for 25% off."
+            value={2500}
+            min={1}
+            max={10000}
+            required
+            data-promo-kind-field="percent_off"
           />
-        </label>
-        <label data-promo-kind-field="fixed_off" hidden>
-          <span>Amount off (cents, e.g. 500 = $5.00)</span>
-          <input
-            type="number"
+          <MoneyField
             name="amountMinor"
-            min="1"
-            max="99999999"
-            step="1"
+            label="Amount off"
+            help="In dollars, for example 5.00."
+            min={1}
             disabled
+            hidden
+            data-promo-kind-field="fixed_off"
           />
-        </label>
-        <label data-promo-kind-field="bundle_fixed_price" hidden>
-          <span>Bundle quantity (e.g. 3)</span>
-          <input
-            type="number"
+          <Field
+            id="promo-bundle-qty"
             name="bundleQty"
-            min="2"
-            max="50"
-            step="1"
-            disabled
-          />
-        </label>
-        <label data-promo-kind-field="bundle_fixed_price" hidden>
-          <span>Bundle price (cents, e.g. 2500 = $25.00)</span>
-          <input
+            label="Bundle quantity"
             type="number"
+            min={2}
+            max={50}
+            step={1}
+            placeholder="e.g. 3"
+            disabled
+            hidden
+            data-promo-kind-field="bundle_fixed_price"
+          />
+          <MoneyField
             name="bundlePriceMinor"
-            min="50"
-            max="99999999"
-            step="1"
+            label="Bundle price"
+            help="Total for the whole bundle, for example 25.00."
+            min={50}
             disabled
+            hidden
+            data-promo-kind-field="bundle_fixed_price"
           />
-        </label>
-        <label>
-          <span>Eligible category</span>
-          <AdminSelect name="eligibleCategory">
-            <option value="soap">Soap</option>
-            <option value="">All categories</option>
-            <option value="honey">Honey</option>
-            <option value="candles">Candles</option>
-            <option value="gifts">Gifts</option>
-          </AdminSelect>
-        </label>
-        <label>
-          <span>Max discount cap (cents, optional)</span>
-          <input
-            type="number"
+          <Field id="promo-category" label="Eligible category">
+            <AdminSelect id="promo-category" name="eligibleCategory">
+              <option value="soap">Soap</option>
+              <option value="">All categories</option>
+              <option value="honey">Honey</option>
+              <option value="candles">Candles</option>
+              <option value="gifts">Gifts</option>
+            </AdminSelect>
+          </Field>
+          <MoneyField
             name="maxDiscountMinor"
-            min="1"
-            max="99999999"
-            step="1"
-            placeholder="Optional"
+            label="Largest discount (optional)"
+            help="Caps the discount per order, in dollars."
+            min={1}
+            placeholder="No limit"
           />
-        </label>
-        <label>
-          <span>Max redemptions (optional)</span>
-          <input
-            type="number"
+          <Field
+            id="promo-max-redemptions"
             name="maxRedemptions"
-            min="1"
-            max="2147483647"
-            step="1"
+            label="Max redemptions (optional)"
+            type="number"
+            min={1}
+            max={2147483647}
+            step={1}
             placeholder="Unlimited"
           />
-        </label>
+        </div>
+        <details
+          class="inventory-disclosure inventory-promotion-key"
+          open
+          data-promo-key-details
+        >
+          <summary>Promotion key (made from the title)</summary>
+          <Field
+            id="promo-key"
+            name="promoKey"
+            label="Lowercase letters, digits and hyphens"
+            required
+            maxlength={80}
+            pattern="[a-z0-9][a-z0-9-]{0,79}"
+            placeholder="e.g. bundle-3-for-25"
+          />
+        </details>
+        <div class="inventory-promotions-checks">
+          <label class="admin-check">
+            <input type="checkbox" name="firstOrderOnly" /> First order only
+          </label>
+          <label class="admin-check">
+            <input type="checkbox" name="active" /> Make it live now
+          </label>
+        </div>
+        <p class="inventory-promotions-note">
+          Unchecked, the promotion is saved paused. Turn it on from the list
+          when you're ready.
+        </p>
+      </fieldset>
+      <div class="inventory-form-actions">
+        <Button variant="primary" type="submit" data-promotions-submit>
+          Create promotion
+        </Button>
       </div>
-      <div class="inventory-promotions-checks">
-        <label class="admin-check">
-          <input type="checkbox" name="firstOrderOnly" /> First order only
-        </label>
-        <label class="admin-check">
-          <input type="checkbox" name="active" checked /> Active immediately
-        </label>
-      </div>
-    </fieldset>
-    <div class="inventory-form-actions">
-      <button type="submit" data-promotions-submit>
-        Create promotion
-      </button>
-    </div>
-  </form>
+    </form>
+  </details>
+  <ConfirmDialog />
 </section>
 
 <script>
   import "../../client/promotions-admin.ts";
 </script>
-
-<style is:global>
-  .inventory-promotions-card {
-    margin-top: 1.25rem;
-    box-shadow:
-      0 1px 2px rgba(35, 59, 48, 0.05),
-      0 6px 18px rgba(35, 59, 48, 0.04);
-  }
-  .inventory-promotions-intro {
-    margin: 0 0 1.1rem;
-    color: var(--inventory-page-muted);
-    font-size: 0.9rem;
-    line-height: 1.5;
-    max-width: 70ch;
-  }
-  .inventory-promotions-card [data-promotions-status]:empty {
-    display: none;
-  }
-  .inventory-promotions-card [data-promotions-status] {
-    margin: 0 0 1rem;
-    padding: 0.8rem 1rem;
-    border: 1px solid #c5d3b7;
-    border-left: 4px solid var(--forest, #233b30);
-    border-radius: 0.7rem;
-    background: #eef4e9;
-    color: var(--forest, #233b30);
-    font-size: 0.86rem;
-    font-weight: 650;
-  }
-  .inventory-promotions-empty {
-    margin: 0 0 1.1rem;
-    padding: 1rem 1.15rem;
-    border: 1px dashed #c4ccb6;
-    border-radius: 0.85rem;
-    background: #fafbf6;
-    color: var(--inventory-page-muted);
-    font-size: 0.88rem;
-  }
-  .inventory-promotions-items {
-    display: grid;
-    gap: 0.85rem;
-    margin: 0 0 1.25rem;
-    padding: 0;
-    list-style: none;
-  }
-  .inventory-promotion-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.85rem 1.15rem;
-    padding: 1rem 1.15rem;
-    border: 1px solid var(--inventory-page-line);
-    border-radius: 0.85rem;
-    background: #fffefb;
-    box-shadow: 0 1px 3px rgba(35, 59, 48, 0.04);
-    transition:
-      border-color 140ms ease,
-      box-shadow 140ms ease;
-  }
-  .inventory-promotion-row:hover {
-    border-color: #aebda0;
-    box-shadow: 0 3px 10px rgba(35, 59, 48, 0.06);
-  }
-  .inventory-promotion-meta {
-    min-width: 0;
-    flex: 1 1 16rem;
-    display: grid;
-    gap: 0.45rem;
-  }
-  .inventory-promotion-meta > strong {
-    font-size: 1rem;
-    color: var(--forest, #233b30);
-  }
-  .inventory-promotion-badges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.42rem;
-  }
-  .inventory-promotion-badges .inventory-state {
-    padding: 0.24rem 0.65rem;
-    border-radius: 999px;
-    font-size: var(--inventory-micro-size, 0.75rem);
-    line-height: 1.3;
-  }
-  .inventory-promotion-badges [data-promo-state-badge] {
-    border-color: #c2cfb2;
-    background: #eef3e8;
-    color: #233b30;
-  }
-  .inventory-promotion-details {
-    margin: 0;
-    color: var(--inventory-page-muted);
-    font-size: 0.8rem;
-  }
-  .inventory-promotion-actions button[data-promo-toggle] {
-    min-height: 2.75rem;
-    padding: 0.5rem 1rem;
-    border: 1.5px solid #96a883;
-    border-radius: 0.65rem;
-    background: #fffdf7;
-    color: var(--forest, #233b30);
-    font-size: 0.84rem;
-    font-weight: 700;
-    transition:
-      background-color 140ms ease,
-      border-color 140ms ease;
-  }
-  .inventory-promotion-actions button[data-promo-toggle]:hover:not(:disabled) {
-    border-color: var(--forest, #233b30);
-    background: #eef3e6;
-  }
-  .inventory-promotions-presets {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.55rem 0.7rem;
-    margin: 1.1rem 0 1.25rem;
-    padding: 0.75rem 0.95rem;
-    border: 1px solid #e4dcc3;
-    border-radius: 0.85rem;
-    background: #fbf8ef;
-  }
-  .inventory-promotions-presets-label {
-    color: #5b4818;
-    font-size: var(--inventory-micro-size, 0.75rem);
-    font-weight: 750;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    margin-right: 0.2rem;
-  }
-  .inventory-promotions-presets button[data-promo-preset] {
-    min-height: 2.75rem;
-    padding: 0.45rem 0.95rem;
-    border: 1.5px solid #cbb87e;
-    border-radius: 999px;
-    background: #faf3df;
-    color: #473308;
-    font-size: 0.82rem;
-    font-weight: 700;
-    transition:
-      background-color 140ms ease,
-      border-color 140ms ease,
-      transform 140ms ease;
-  }
-  .inventory-promotions-presets button[data-promo-preset]:hover:not(:disabled) {
-    border-color: #a48129;
-    background: #f4e6bf;
-    transform: translateY(-1px);
-  }
-  .inventory-promotions-form {
-    max-width: none;
-    margin: 0;
-  }
-  .inventory-promotions-form fieldset {
-    padding: 1.15rem 1.2rem;
-    border: 1px solid var(--inventory-page-line);
-    border-radius: 0.9rem;
-    background: #fafbf6;
-    margin: 0 0 1rem;
-  }
-  .inventory-promotions-form legend {
-    padding-inline: 0.45rem;
-    color: var(--forest, #233b30);
-    font:
-      700 1.05rem / 1.2 Georgia,
-      "Times New Roman",
-      serif;
-  }
-  .inventory-promotions-fields {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.95rem 1.1rem;
-    margin-top: 0.35rem;
-  }
-  .inventory-promotions-form .inventory-promotions-fields label {
-    display: flex;
-    flex-direction: column;
-    gap: 0.32rem;
-    min-width: 0;
-    margin-bottom: 0;
-    font-size: 0.84rem;
-    font-weight: 650;
-    color: var(--forest, #233b30);
-  }
-  .inventory-promotions-form .inventory-promotions-fields input {
-    width: 100%;
-    min-width: 0;
-    margin-top: 0;
-    padding: 0.65rem 0.85rem;
-    border: 1px solid var(--input-line, #b7c3a5);
-    border-radius: var(--radius-control, 0.65rem);
-    background: var(--surface, #fffdf7);
-    box-shadow: inset 0 1px 2px rgb(35 59 48 / 4%);
-    transition:
-      border-color 140ms ease,
-      box-shadow 140ms ease,
-      background-color 140ms ease;
-  }
-  .inventory-promotions-form
-    .inventory-promotions-fields
-    input:hover:not(:disabled) {
-    border-color: var(--input-line-hover, #728563);
-    background: #fffefb;
-  }
-  .inventory-promotions-form .inventory-promotions-fields input:focus-visible {
-    outline: 2px solid transparent;
-    outline-offset: 2px;
-    border-color: var(--forest, #233b30);
-    background: #fffefb;
-    box-shadow: var(
-      --focus-halo,
-      0 0 0 1px var(--forest, #233b30),
-      0 0 0 4px rgb(184 74 39 / 22%)
-    );
-  }
-  .inventory-promotions-form
-    .inventory-promotions-fields
-    label
-    > .admin-select {
-    margin-top: 0;
-  }
-  .inventory-promotions-checks {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem 1.1rem;
-    margin-top: 1.05rem;
-    padding-top: 0.95rem;
-    border-top: 1px solid #e4e8dc;
-  }
-  .inventory-promotions-form .inventory-promotions-checks .admin-check {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    min-height: 2.75rem;
-    margin-bottom: 0;
-    padding: 0.55rem 0.85rem;
-    border: 1px solid var(--inventory-page-line);
-    border-radius: 0.65rem;
-    background: #fffefb;
-    font-size: 0.85rem;
-    font-weight: 650;
-    cursor: pointer;
-    transition:
-      border-color 140ms ease,
-      background-color 140ms ease;
-  }
-  .inventory-promotions-form .inventory-promotions-checks .admin-check:hover {
-    border-color: #8fa37d;
-    background: #f4f7ee;
-  }
-  .inventory-promotions-form
-    .inventory-promotions-checks
-    .admin-check:has(input:checked) {
-    border-color: #6b855b;
-    background: #edf4e7;
-  }
-  .inventory-promotions-form
-    .inventory-promotions-checks
-    input[type="checkbox"] {
-    width: 1.25rem;
-    height: 1.25rem;
-    accent-color: var(--forest, #233b30);
-  }
-  .inventory-promotions-form button[data-promotions-submit] {
-    border-radius: 0.65rem;
-    padding: 0.6rem 1.25rem;
-    font-weight: 700;
-  }
-  @media (max-width: 640px) {
-    .inventory-promotions-fields,
-    .inventory-promotions-checks {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .inventory-promotion-actions {
-      width: 100%;
-    }
-    .inventory-promotion-actions button[data-promo-toggle] {
-      width: 100%;
-    }
-    .inventory-promotions-presets button[data-promo-preset] {
-      width: 100%;
-      justify-content: center;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .inventory-promotion-row,
-    .inventory-promotion-actions button[data-promo-toggle],
-    .inventory-promotions-presets button[data-promo-preset],
-    .inventory-promotions-form .inventory-promotions-fields input,
-    .inventory-promotions-form .inventory-promotions-checks .admin-check {
-      transition: none;
-    }
-    .inventory-promotions-presets
-      button[data-promo-preset]:hover:not(:disabled) {
-      transform: none;
-    }
-  }
-</style>

@@ -1,0 +1,17 @@
+---
+import WorkspaceTabs from "./WorkspaceTabs.astro";
+import { HISTORY_TABS } from "./workspace-links.ts";
+interface Props {
+  current: "products" | "supplies";
+}
+const { current } = Astro.props;
+---
+
+<WorkspaceTabs
+  label="History ledgers"
+  items={HISTORY_TABS.map((tab) => ({
+    href: tab.href,
+    label: tab.label,
+    current: tab.key === current,
+  }))}
+/>

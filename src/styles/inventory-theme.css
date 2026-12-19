@@ -1,7 +1,10 @@
+/*
+ * Inventory theme layer: page chrome and the bridge from the shared tokens
+ * (inventory-tokens.css, loaded first) to legacy surfaces. It defines no
+ * colours; use the --inv-* tokens.
+ */
 .inventory-themed {
   --inventory-font: var(--hive-font-interface, system-ui, sans-serif);
-  --inventory-title-size: clamp(1.875rem, 3.5vw, 2.75rem);
-  --inventory-section-size: clamp(1.25rem, 2vw, 1.625rem);
   --inventory-gutter: clamp(1rem, 3vw, 2rem);
   --inventory-shell-width: min(
     100% - var(--inventory-gutter) - var(--inventory-gutter),
@@ -9,23 +12,28 @@
   );
   --inventory-header-start: clamp(1rem, 3vw, 1.5rem);
   --inventory-header-end: 1.25rem;
-  --inventory-flow-gap: 1rem;
-  --inventory-inline-gap: 0.75rem;
-  --inventory-card-inset: clamp(1rem, 2.5vw, 1.5rem);
-  --inventory-card-surface: var(--surface);
-  --inventory-card-line: var(--line);
-  --inventory-card-radius: var(--radius-card);
-  --inventory-status-surface: #f7f2e4;
-  --inventory-status-ink: #4e573d;
-  --inventory-status-line: #e6dec6;
-  --inventory-focus: #a63226;
+  --inventory-flow-gap: var(--inv-space-4);
+  --inventory-inline-gap: var(--inv-space-3);
+  --inventory-card-inset: clamp(var(--inv-space-4), 2.5vw, var(--inv-space-5));
+  --inventory-card-surface: var(--inv-surface);
+  --inventory-card-radius: var(--inv-radius-card);
 
   font-family: var(--inventory-font);
 }
 
-.inventory-themed :is(input, select, textarea, button, a):focus-visible {
-  outline: 2px solid var(--inventory-focus);
-  outline-offset: 3px;
+/* The one focus ring; component files do not declare their own */
+.inventory-themed
+  :is(
+    input,
+    select,
+    textarea,
+    button,
+    a,
+    summary,
+    [tabindex]:not([tabindex="-1"])
+  ):focus-visible {
+  outline: var(--inv-focus-ring);
+  outline-offset: var(--inv-focus-offset);
 }
 
 .inventory-themed main {
@@ -36,11 +44,24 @@
   min-inline-size: 0;
 }
 
+/* One body size (16px); dense data cells opt in to 14px with .inventory-dense */
+.inventory-themed .inventory-workspace {
+  --inventory-muted: var(--inv-text-muted);
+  --inventory-line: var(--inv-line);
+  font-size: var(--inv-text-base);
+}
+
+.inventory-themed .inventory-dense,
+.inventory-themed .inventory-workspace :is(table) :is(td, th) {
+  font-size: var(--inv-text-md);
+}
+
+/* Sanctioned bridge: the pickup app keeps its own CSS but reads the tokens */
 .inventory-themed .pickup-app {
-  --pickup-ink: var(--forest);
-  --pickup-muted: var(--muted);
-  --pickup-line: var(--inventory-card-line);
-  --pickup-paper: var(--inventory-card-surface);
+  --pickup-ink: var(--inv-text);
+  --pickup-muted: var(--inv-text-muted);
+  --pickup-line: var(--inv-line);
+  --pickup-paper: var(--inv-surface);
   max-width: none;
 }
 
@@ -48,9 +69,5 @@
   :is(.inventory-workspace, .maker-workspace, .pickup-app)
   :is(h2, h3) {
   font-family: var(--inventory-font);
-  font-weight: 700;
-}
-
-.inventory-themed :is(.inventory-workspace, .maker-workspace, .pickup-app) h2 {
-  font-size: var(--inventory-section-size);
+  font-weight: var(--inv-weight-bold);
 }

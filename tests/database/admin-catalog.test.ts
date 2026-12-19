@@ -460,7 +460,7 @@ test("publish validates the complete active USD product and public reads use the
       .rows[0].n,
     2,
   );
-  assert.equal((await listAdminHistory(pool)).length, 1);
+  assert.equal((await listAdminHistory(pool)).movements.length, 1);
 });
 
 test("revision and canonical intent conflicts preserve original receipts even after later edits", async () => {
@@ -701,10 +701,25 @@ test("stock requires a reviewed revision, trusts only the server actor, protects
     locationKey: "test-room",
     limit: 1,
   });
-  assert.equal(history.length, 1);
-  const movement = history[0];
+  assert.equal(history.total, 2);
+  assert.equal(history.movements.length, 1);
+  const movement = history.movements[0];
   assert(movement);
   assert.equal(movement.actorId, actor);
+  assert.equal(movement.actorLabel, "Catalog Test");
+  assert.equal(movement.orderId, null);
+  assert.equal(
+    (await listAdminHistory(pool, { movementType: "adjustment" })).total,
+    2,
+  );
+  assert.equal(
+    (await listAdminHistory(pool, { movementType: "order_pickup" })).total,
+    0,
+  );
+  assert.equal(
+    (await listAdminHistory(pool, { orderId: randomUUID() })).total,
+    0,
+  );
   assert.equal(movement.onHand, 7);
   assert.equal(typeof movement.createdAt, "string");
   assert.equal(

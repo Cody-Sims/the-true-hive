@@ -689,7 +689,7 @@ test("pickup consumes every commitment and physical count with line-unique audit
   ]);
   const movements = (
     await pool.query(
-      "SELECT operation_id,actor_id,delta,before_on_hand,after_on_hand,before_revision,after_revision FROM inventory_movements ORDER BY variant_key",
+      "SELECT operation_id,actor_id,delta,before_on_hand,after_on_hand,before_revision,after_revision,order_key FROM inventory_movements ORDER BY variant_key",
     )
   ).rows;
   assert.equal(
@@ -697,6 +697,7 @@ test("pickup consumes every commitment and physical count with line-unique audit
     2,
   );
   for (const movement of movements) {
+    assert.equal(movement.order_key, row.id);
     assert.equal(movement.actor_id, "operator:test");
     assert.equal(movement.delta, -2);
     assert.equal(movement.before_on_hand, 5);
@@ -926,6 +927,10 @@ test("admin and reconciliation lists are bounded safe DTOs with null lifecycle f
       "pickedUpAt",
       "reconciliationReason",
       "lines",
+      "locationName",
+      "pickup",
+      "discountReason",
+      "events",
     ].sort(),
   );
   assert.equal("customerEmailHash" in adminOrder, false);

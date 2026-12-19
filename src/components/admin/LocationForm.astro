@@ -1,6 +1,8 @@
 ---
 import type { AdminLocation } from "../../domain/admin.ts";
 import FormFeedback from "./FormFeedback.astro";
+import Button from "./Button.astro";
+import "../../styles/disclosure.css";
 interface Props {
   location?: AdminLocation;
 }
@@ -23,32 +25,17 @@ const endpoint = location
     value={location?.revision ?? ""}
   />
   <fieldset data-intent-fields class="location-fieldset">
-    <legend>
-      {location
-        ? `Edit location · revision ${location.revision}`
-        : "Establish inventory storage"}
-    </legend>
+    <legend>{location ? "Inventory record" : "New inventory location"}</legend>
     <div class="admin-grid location-identity-grid">
       <label>
-        Stable location key{" "}
-        <input
-          name="key"
-          required
-          readonly={!!location}
-          value={location?.key ?? ""}
-          pattern="[a-z0-9][a-z0-9-]{0,79}"
-          maxlength="80"
-          placeholder={location ? undefined : "e.g. main-studio-storage"}
-        />
-      </label>
-      <label>
-        Internal name{" "}
+        Name{" "}
         <input
           name="name"
           required
           maxlength="160"
           value={location?.name ?? ""}
           placeholder={location ? undefined : "e.g. Main studio storage"}
+          data-location-name
         />
       </label>
       <label class="location-public-label">
@@ -60,6 +47,39 @@ const endpoint = location
           placeholder="e.g. Local pickup area"
         />
       </label>
+      {location ? (
+        <label>
+          Location key (cannot be changed){" "}
+          <input
+            name="key"
+            required
+            readonly
+            value={location.key}
+            pattern="[a-z0-9][a-z0-9-]{0,79}"
+            maxlength="80"
+          />
+        </label>
+      ) : (
+        <details
+          class="inventory-disclosure location-key-details"
+          open
+          data-location-key-details
+        >
+          <summary>Location key (made from the name)</summary>
+          <label>
+            Lowercase letters, digits and hyphens{" "}
+            <input
+              name="key"
+              required
+              value=""
+              pattern="[a-z0-9][a-z0-9-]{0,79}"
+              maxlength="80"
+              placeholder="e.g. main-studio-storage"
+              data-location-key-input
+            />
+          </label>
+        </details>
+      )}
     </div>
     <div class="location-toggles-grid">
       <label class="admin-check">
@@ -80,61 +100,66 @@ const endpoint = location
       </label>
     </div>
     <p class="admin-muted location-form-note">
-      New locations are inactive and non-pickup unless explicitly selected. No
-      stock or address is assumed. This record tracks stored goods, not a
-      customer meetup address. One inventory location can supply multiple pickup
-      points, managed separately.
+      {location
+        ? `Revision ${location.revision}. Changes save only after the server verifies them.`
+        : "New locations start inactive and unavailable for pickup orders until you turn those on. No stock or address is assumed."}
     </p>
   </fieldset>
+  <p class="location-created" data-location-created role="status" hidden></p>
   <div class="location-form-actions">
-    <button type="submit">
+    <Button variant="primary" type="submit">
       {location ? "Save location" : "Create location"}
-    </button>
+    </Button>
   </div>
   <FormFeedback />
 </form>
 
 <style>
   .location-record-form > .location-fieldset {
-    padding: clamp(1rem, 2.4vw, 1.4rem);
-    border: 1px solid var(--line, #d9dece);
-    border-radius: var(--radius-fieldset, 0.9rem);
-    background: var(--surface-tint, #fcfdf8);
-    box-shadow: 0 2px 10px rgb(35 59 48 / 4%);
+    padding: var(--inv-space-4);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-card);
+    background: var(--inv-surface-tint);
+    box-shadow: var(--inv-shadow-0);
   }
   .location-identity-grid {
-    gap: 0.15rem 1rem;
+    gap: var(--inv-space-1) var(--inv-space-4);
   }
-  .location-public-label {
+  .location-public-label,
+  .location-key-details {
     grid-column: 1 / -1;
   }
   .location-toggles-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
-    margin-bottom: 1rem;
+    gap: var(--inv-space-3);
+    margin-bottom: var(--inv-space-4);
   }
   .location-toggles-grid .admin-check {
     margin-bottom: 0;
   }
   .location-form-note {
     margin: 0;
-    padding-top: 0.85rem;
-    border-top: 1px solid var(--line, #d9dece);
-    line-height: 1.55;
+    padding-top: var(--inv-space-3);
+    border-top: 1px solid var(--inv-line);
+    line-height: var(--inv-leading);
   }
   .location-form-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
+    gap: var(--inv-space-3);
   }
-  @media (max-width: 650px) {
+  @media (max-width: 40rem) {
     .location-toggles-grid {
       grid-template-columns: minmax(0, 1fr);
     }
-    .location-form-actions button {
+    .location-form-actions .inventory-btn {
       width: 100%;
     }
   }
 </style>
+
+<script>
+  import "../../client/location-create.ts";
+</script>

@@ -1,0 +1,478 @@
+/*
+ * Inventory primitives: one badge, one notice, one button, one field.
+ *   .inventory-badge[data-tone]      status or count chip (StatusBadge.astro)
+ *   .inventory-notice[data-tone]     inline message / empty state (Notice.astro, ReadState.astro)
+ *   .inventory-btn[data-variant]     the only button style (Button.astro)
+ *   .inventory-field                 label + help + control + error (Field.astro)
+ * Tones are ok | info | warn | bad | neutral. Fill and ink are pairs with at
+ * least 4.5:1 contrast (asserted by tests/site/ui-kit.test.ts); meaning never
+ * rests on colour alone because every badge and notice carries an icon or text.
+ * Badge sizes (exactly two): status badge 13px (--inv-text-sm), count/meta
+ * chip 12px (--inv-text-xs, data-compact). Shape: pill (--inv-radius-pill).
+ * Breakpoints: phone <= 40rem, tablet <= 64rem (literals; custom properties do
+ * not work in @media).
+ */
+
+/* Tone mapping: one place that turns data-tone into the shared tone tokens. */
+:is(.inventory-badge, .inventory-delta, .inventory-notice) {
+  --tone-bg: var(--inv-tone-neutral-bg);
+  --tone-line: var(--inv-tone-neutral-line);
+  --tone-ink: var(--inv-tone-neutral-ink);
+  --tone-strong: var(--inv-tone-neutral-strong);
+}
+
+:is(.inventory-badge, .inventory-delta, .inventory-notice)[data-tone="ok"] {
+  --tone-bg: var(--inv-tone-ok-bg);
+  --tone-line: var(--inv-tone-ok-line);
+  --tone-ink: var(--inv-tone-ok-ink);
+  --tone-strong: var(--inv-tone-ok-strong);
+}
+
+:is(.inventory-badge, .inventory-delta, .inventory-notice)[data-tone="info"] {
+  --tone-bg: var(--inv-tone-info-bg);
+  --tone-line: var(--inv-tone-info-line);
+  --tone-ink: var(--inv-tone-info-ink);
+  --tone-strong: var(--inv-tone-info-strong);
+}
+
+:is(.inventory-badge, .inventory-delta, .inventory-notice)[data-tone="warn"] {
+  --tone-bg: var(--inv-tone-warn-bg);
+  --tone-line: var(--inv-tone-warn-line);
+  --tone-ink: var(--inv-tone-warn-ink);
+  --tone-strong: var(--inv-tone-warn-strong);
+}
+
+:is(.inventory-badge, .inventory-delta, .inventory-notice)[data-tone="bad"] {
+  --tone-bg: var(--inv-tone-bad-bg);
+  --tone-line: var(--inv-tone-bad-line);
+  --tone-ink: var(--inv-tone-bad-ink);
+  --tone-strong: var(--inv-tone-bad-strong);
+}
+
+/* Badges and delta chips */
+.inventory-badge,
+.inventory-delta {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.24rem 0.6rem;
+  border: 1px solid var(--tone-line);
+  border-radius: var(--inv-radius-pill);
+  background: var(--tone-bg);
+  color: var(--tone-ink);
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-bold);
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: manual;
+}
+
+.inventory-badge[data-compact] {
+  padding: 0.12rem 0.5rem;
+  font-size: var(--inv-text-xs);
+}
+
+/* Count and meta chips ("12 orders", "Rev 3"): neutral, compact, no icon. */
+.inventory-badge[data-variant="count"] {
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--inv-weight-medium);
+}
+
+.inventory-badge-icon,
+.inventory-notice-icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.1rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.inventory-status-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.3rem 0.4rem;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.inventory-delta {
+  align-items: center;
+  font-size: var(--inv-text-base);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.inventory-delta .inventory-badge-icon {
+  margin-top: 0;
+}
+
+/*
+ * Bridge skin for the chips that src/client/maker.ts still builds as HTML
+ * strings (.pill, .pill-warn); removed when that client renders StatusBadge.
+ */
+.inventory-themed :is(.pill) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0.12rem 0.5rem;
+  border: 1px solid var(--tone-line);
+  border-radius: var(--inv-radius-pill);
+  background: var(--tone-bg);
+  color: var(--tone-ink);
+  font-size: var(--inv-text-xs);
+  font-weight: var(--inv-weight-bold);
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.inventory-themed :is(.pill) {
+  --tone-bg: var(--inv-tone-neutral-bg);
+  --tone-line: var(--inv-tone-neutral-line);
+  --tone-ink: var(--inv-tone-neutral-ink);
+  --tone-strong: var(--inv-tone-neutral-strong);
+}
+
+.inventory-themed :is(.pill-warn) {
+  --tone-bg: var(--inv-tone-warn-bg);
+  --tone-line: var(--inv-tone-warn-line);
+  --tone-ink: var(--inv-tone-warn-ink);
+  --tone-strong: var(--inv-tone-warn-strong);
+}
+
+/* Notices and empty states */
+.inventory-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  box-sizing: border-box;
+  min-width: 0;
+  margin-block: var(--inv-space-4);
+  padding: var(--inv-space-3) var(--inv-space-4);
+  border: 1px solid var(--tone-line);
+  border-left-color: var(--tone-strong);
+  border-left-width: 4px;
+  border-radius: var(--inv-radius-control);
+  background: var(--tone-bg);
+  color: var(--tone-ink);
+  font-size: var(--inv-text-md);
+  line-height: 1.45;
+}
+
+.inventory-notice:empty,
+.inventory-notice[hidden] {
+  display: none;
+}
+
+.inventory-notice-icon {
+  margin-top: 0.15rem;
+}
+
+.inventory-notice-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.inventory-notice-body > :first-child {
+  margin-top: 0;
+}
+
+.inventory-notice-body > :last-child {
+  margin-bottom: 0;
+}
+
+.inventory-notice-title {
+  display: block;
+  font-weight: var(--inv-weight-bold);
+}
+
+.inventory-notice a:not(.inventory-btn) {
+  color: inherit;
+  font-weight: var(--inv-weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Empty state: neutral when nothing is wrong, warn when a read failed, bad when a record is missing. */
+.inventory-notice.inventory-empty-state h2 {
+  margin: 0 0 0.25rem;
+  font-size: var(--inv-text-base);
+  font-weight: var(--inv-weight-bold);
+}
+
+.inventory-empty-state p {
+  margin: 0.25rem 0 0;
+}
+
+.inventory-empty-state .inventory-btn {
+  margin-top: 0.4rem;
+}
+
+/*
+ * Bridge skin for FormFeedback's client-filled live regions and the product
+ * forms' error list (.admin-feedback, .admin-errors); tone follows data-state
+ * (ok | error), default info. Removed when those move to Notice.astro.
+ */
+.inventory-themed :is(.admin-feedback, .admin-errors) {
+  --tone-bg: var(--inv-tone-info-bg);
+  --tone-line: var(--inv-tone-info-line);
+  --tone-ink: var(--inv-tone-info-ink);
+  --tone-strong: var(--inv-tone-info-strong);
+  box-sizing: border-box;
+  padding: var(--inv-space-3) var(--inv-space-4);
+  border: 1px solid var(--tone-line);
+  border-left-color: var(--tone-strong);
+  border-left-width: 4px;
+  border-radius: var(--inv-radius-control);
+  background: var(--tone-bg);
+  color: var(--tone-ink);
+  font-size: var(--inv-text-md);
+  font-weight: var(--inv-weight-medium);
+  line-height: 1.45;
+  box-shadow: none;
+}
+
+.inventory-themed .admin-feedback[data-state="ok"] {
+  --tone-bg: var(--inv-tone-ok-bg);
+  --tone-line: var(--inv-tone-ok-line);
+  --tone-ink: var(--inv-tone-ok-ink);
+  --tone-strong: var(--inv-tone-ok-strong);
+}
+
+.inventory-themed .admin-feedback[data-state="error"],
+.inventory-themed .admin-errors {
+  --tone-bg: var(--inv-tone-bad-bg);
+  --tone-line: var(--inv-tone-bad-line);
+  --tone-ink: var(--inv-tone-bad-ink);
+  --tone-strong: var(--inv-tone-bad-strong);
+}
+
+.inventory-themed .admin-feedback:empty {
+  display: none;
+}
+
+/* Buttons: header actions are skinned here too so <a>, <button> and forms match. */
+.inventory-btn,
+.admin-page-actions
+  :is(a, button, input[type="submit"]):not(.inventory-btn, .segmented-nav > *) {
+  --btn-bg: var(--inv-surface-soft);
+  --btn-line: var(--inv-line-control);
+  --btn-ink: var(--inv-text);
+  --btn-hover-bg: var(--inv-tray);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  box-sizing: border-box;
+  min-width: var(--inv-control-min);
+  min-height: var(--inv-control-min);
+  max-inline-size: 100%;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--btn-line);
+  border-radius: var(--inv-radius-control);
+  background: var(--btn-bg);
+  color: var(--btn-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--inv-text-md);
+  font-weight: var(--inv-weight-medium);
+  letter-spacing: normal;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+  transition:
+    background-color var(--inv-dur) var(--inv-ease),
+    border-color var(--inv-dur) var(--inv-ease),
+    color var(--inv-dur) var(--inv-ease);
+}
+
+.inventory-btn[data-variant="primary"],
+.admin-page-actions
+  :is(
+    a.admin-action-primary,
+    button.admin-action-primary,
+    [data-variant="primary"]
+  ):not(.inventory-btn, .segmented-nav > *) {
+  --btn-bg: var(--inv-accent);
+  --btn-line: var(--inv-accent);
+  --btn-ink: var(--inv-text-on-accent);
+  --btn-hover-bg: var(--inv-accent-hover);
+}
+
+.inventory-btn[data-variant="danger"] {
+  --btn-bg: var(--inv-danger);
+  --btn-line: var(--inv-danger);
+  --btn-ink: var(--inv-text-on-accent);
+  --btn-hover-bg: var(--inv-danger-hover);
+}
+
+.inventory-btn[data-variant="ghost"] {
+  --btn-bg: transparent;
+  --btn-line: transparent;
+  --btn-hover-bg: var(--inv-tray);
+}
+
+.inventory-btn[data-size="compact"] {
+  padding: 0.35rem 0.75rem;
+  font-size: var(--inv-text-sm);
+}
+
+.inventory-btn[hidden] {
+  display: none;
+}
+
+.inventory-btn[data-block] {
+  width: 100%;
+}
+
+.inventory-btn:hover:not(:disabled, [aria-disabled="true"]),
+.admin-page-actions
+  :is(a, button, input[type="submit"]):not(
+    .inventory-btn,
+    .segmented-nav > *
+  ):hover {
+  border-color: var(--btn-hover-bg);
+  background: var(--btn-hover-bg);
+}
+
+.inventory-btn[data-variant="secondary"]:hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  border-color: var(--btn-line);
+}
+
+.inventory-btn:disabled,
+.inventory-btn[aria-disabled="true"] {
+  border-color: var(--btn-line);
+  background: var(--btn-bg);
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.inventory-btn[aria-busy="true"] {
+  cursor: progress;
+}
+
+/*
+ * One focus ring for every primitive: 2px --inventory-focus, 2px offset.
+ * Selectors are doubled/themed to outrank the legacy per-file rings in
+ * admin.css and inventory-theme.css until those are removed.
+ */
+.inventory-btn.inventory-btn:focus-visible,
+.inventory-copy-button.inventory-copy-button:focus-visible,
+.inventory-themed
+  .inventory-field.inventory-field
+  :is(input, select, textarea):focus-visible,
+.inventory-themed .admin-select.admin-select > select:focus-visible {
+  outline: var(--inv-focus-ring);
+  outline-offset: var(--inv-focus-offset);
+  box-shadow: none;
+}
+
+/* Admin forms style bare submit buttons; keep the primitive authoritative inside them. */
+.inventory-themed .admin-form :is(button, a).inventory-btn {
+  min-height: var(--inv-control-min);
+  padding: 0.5rem 1rem;
+  font-weight: var(--inv-weight-medium);
+  letter-spacing: normal;
+  box-shadow: none;
+  transform: none;
+}
+
+.inventory-themed .admin-form .inventory-btn[data-size="compact"] {
+  padding: 0.35rem 0.75rem;
+}
+
+.inventory-themed .admin-form .inventory-btn[data-variant="primary"] {
+  background: var(--btn-bg);
+  border-color: var(--btn-line);
+  color: var(--btn-ink);
+}
+
+.inventory-themed
+  .admin-form
+  .inventory-btn[data-variant="primary"]:hover:not(:disabled) {
+  background: var(--btn-hover-bg);
+  border-color: var(--btn-hover-bg);
+}
+
+@media (max-width: 40rem) {
+  .admin-page-actions form > :is(button, input[type="submit"]) {
+    width: 100%;
+  }
+}
+
+/* Field: label, help, control, error */
+.inventory-field {
+  display: grid;
+  align-content: start;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.inventory-field > :is(input, select, textarea, .admin-select) {
+  margin: 0;
+}
+
+.inventory-field-label {
+  display: block;
+  margin: 0;
+  color: var(--inv-text);
+  font-size: var(--inv-text-md);
+  font-weight: var(--inv-weight-medium);
+  line-height: 1.3;
+}
+
+.inventory-field-required {
+  margin-left: 0.2rem;
+  color: var(--inv-tone-bad-ink);
+}
+
+.inventory-field-optional {
+  margin-left: 0.35rem;
+  color: var(--inv-text-muted);
+  font-weight: 500;
+}
+
+.inventory-field-help {
+  margin: 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+  line-height: 1.4;
+}
+
+.inventory-field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  margin: 0;
+  color: var(--inv-tone-bad-ink);
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-medium);
+  line-height: 1.4;
+}
+
+.inventory-field[data-invalid="true"] :is(input, select, textarea) {
+  border-color: var(--inv-tone-bad-ink);
+}
+
+/* Forced colors: the token layer maps the focus ring and badge/notice borders; buttons need a border too. */
+@media (forced-colors: active) {
+  .inventory-btn {
+    border-color: ButtonBorder;
+  }
+}

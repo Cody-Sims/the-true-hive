@@ -1,0 +1,524 @@
+/*
+ * Pickups desk and the pickup editor embedded in Locations, on the shared
+ * inventory vocabulary: tokens, cards, chips, StatusBadge, Notice and the
+ * .inventory-btn buttons (inventory-primitives.css). Loaded after pickup.css,
+ * whose own button and card look is kept for the customer-facing pickup page.
+ */
+.inventory-themed .pickup-app {
+  padding-block: 0 var(--inv-space-5);
+  color: var(--inv-text);
+  line-height: var(--inv-leading);
+}
+
+.inventory-themed .pickup-app h3 {
+  margin: 0 0 var(--inv-space-2);
+  font-size: var(--inv-text-lg);
+  line-height: var(--inv-leading-tight);
+}
+
+.inventory-themed .pickup-app h4 {
+  margin-block: var(--inv-space-4) var(--inv-space-2);
+  font-size: var(--inv-text-base);
+}
+
+.inventory-themed .pickup-app p {
+  margin-block: var(--inv-space-1) var(--inv-space-3);
+}
+
+.inventory-themed .pickup-app a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+.inventory-themed .pickup-app ul {
+  padding-left: var(--inv-space-5);
+}
+
+.inventory-themed .pickup-muted {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+}
+
+.inventory-themed .pickup-toolbar,
+.inventory-themed .pickup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--inv-space-3);
+  align-items: center;
+  margin-block: var(--inv-space-3) 0;
+}
+
+.inventory-themed .pickup-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--inv-control-min);
+}
+
+/* Forms inside the point editor and the row panels */
+.inventory-themed .pickup-app fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.inventory-themed .pickup-app legend {
+  margin-bottom: var(--inv-space-3);
+  font-weight: var(--inv-weight-bold);
+}
+
+.inventory-themed .pickup-app label {
+  display: grid;
+  gap: var(--inv-space-1);
+  min-width: 0;
+  font-weight: var(--inv-weight-medium);
+}
+
+.inventory-themed .pickup-app .pickup-check {
+  display: flex;
+  align-items: start;
+  gap: var(--inv-space-3);
+  font-weight: 400;
+}
+
+.inventory-themed .pickup-app :is(input[type="checkbox"], input[type="radio"]) {
+  flex-shrink: 0;
+  width: 1.2rem;
+  min-height: 1.2rem;
+  accent-color: var(--inv-accent);
+}
+
+.inventory-themed .pickup-card form {
+  margin-block: var(--inv-space-4);
+}
+
+.inventory-themed .pickup-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--inv-space-4);
+}
+
+.inventory-themed .pickup-grid > .pickup-wide {
+  grid-column: 1 / -1;
+}
+
+.inventory-themed .pickup-day {
+  padding-block: var(--inv-space-3);
+  border-top: 1px solid var(--inv-line);
+}
+
+.inventory-themed .pickup-window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--inv-space-3);
+  align-items: end;
+  margin-block: var(--inv-space-3);
+}
+
+.inventory-themed .pickup-window button {
+  margin: 0;
+}
+
+.inventory-themed .pickup-app details {
+  padding-block: var(--inv-space-3);
+  border-top: 1px solid var(--inv-line);
+}
+
+.inventory-themed .pickup-app summary {
+  padding-block: var(--inv-space-2);
+  font-weight: var(--inv-weight-bold);
+  cursor: pointer;
+}
+
+/* Toolbar: search and refresh share one quiet row. */
+.inventory-themed .pickup-toolbar {
+  flex-wrap: nowrap;
+  margin-block: 0 var(--inv-space-2);
+}
+
+.pickup-search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.inventory-themed .pickup-toolbar button {
+  flex: 0 0 auto;
+}
+
+.pickup-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Status line: shown only after a change, boxed only when something went wrong. */
+.inventory-themed .pickup-feedback {
+  margin: 0 0 var(--inv-space-3);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+}
+
+.inventory-themed .pickup-feedback:empty {
+  display: none;
+}
+
+.inventory-themed .pickup-feedback[data-tone="error"]:not(:empty) {
+  padding: var(--inv-space-3) var(--inv-space-4);
+  border: 1px solid var(--inv-tone-bad-line);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-tone-bad-bg);
+  color: var(--inv-tone-bad-ink);
+}
+
+.pickup-footnote {
+  margin-block: var(--inv-space-4) 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-xs);
+}
+
+.inventory-themed .pickup-card {
+  margin-block: var(--inv-space-4);
+  padding: var(--inventory-card-inset);
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface);
+  overflow-wrap: anywhere;
+}
+
+.inventory-themed
+  .pickup-app
+  :is([data-pickup-content], .pickup-row-panel)
+  > .inventory-notice {
+  margin-bottom: var(--inv-space-4);
+}
+
+/* Status card at the top of the desk */
+.pickup-status-card {
+  margin-bottom: var(--inv-space-4);
+}
+
+.pickup-status-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-2) var(--inv-space-3);
+}
+
+.inventory-themed .pickup-status-heading h2 {
+  margin: 0;
+}
+
+.pickup-status-card .pickup-muted {
+  margin-block: var(--inv-space-1) 0;
+}
+
+/* Filter chips */
+.inventory-themed .pickup-chips {
+  margin-bottom: var(--inv-space-4);
+  scroll-margin-top: var(--inv-space-4);
+}
+
+/* Status groups */
+.inventory-themed .pickup-desk-group {
+  margin-block: 0 var(--inv-space-4);
+}
+
+.pickup-desk-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--inv-space-1) var(--inv-space-3);
+  margin-bottom: var(--inv-space-2);
+}
+
+.inventory-themed .pickup-desk-heading h3 {
+  margin: 0;
+}
+
+.pickup-count {
+  min-width: 1.75rem;
+  padding: 0 var(--inv-space-2);
+  border-radius: var(--inv-radius-pill);
+  background: var(--inv-tray);
+  color: var(--inv-text);
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-bold);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-themed .pickup-desk-heading p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.pickup-no-match {
+  margin-top: 0;
+}
+
+/* Compact record rows: time first, then who and what. */
+.pickup-rows {
+  border-top: 1px solid var(--inv-line);
+  container: pickup-rows / inline-size;
+}
+
+.pickup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--inv-space-2);
+  border-bottom: 1px solid var(--inv-line);
+  scroll-margin-block: 5rem;
+}
+
+.pickup-row:target {
+  background: var(--inv-tone-neutral-bg);
+  box-shadow: inset 4px 0 0 var(--inv-tone-ok-strong);
+}
+
+.inventory-themed .pickup-row-link {
+  /* A fixed share, so the columns do not jump when a row's disclosure opens. */
+  flex: 0 1 calc(100% - 13.25rem);
+  display: grid;
+  grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr) 10.5rem 6.5rem;
+  align-items: center;
+  gap: var(--inv-space-1) var(--inv-space-3);
+  min-height: var(--inv-control-min);
+  padding: var(--inv-space-2);
+  border-radius: var(--inv-radius-control);
+  color: var(--inv-text);
+  text-decoration: none;
+}
+
+.inventory-themed .pickup-row-link:hover {
+  background: var(--inv-surface-soft);
+}
+
+.pickup-row-when {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-weight: var(--inv-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.pickup-row-site,
+.pickup-row-items,
+.pickup-row-id,
+.pickup-row-time-empty {
+  color: var(--inv-text-muted);
+  font-weight: 400;
+}
+
+.pickup-row-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--inv-space-2);
+  min-width: 0;
+}
+
+.pickup-row-id {
+  font-size: var(--inv-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.pickup-row-link .inventory-badge {
+  justify-self: start;
+  white-space: nowrap;
+}
+
+.pickup-row-open {
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-medium);
+  white-space: nowrap;
+}
+
+.pickup-row-open-label {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.pickup-row-chevron {
+  margin-left: var(--inv-space-1);
+  font-size: var(--inv-text-lg);
+  line-height: 1;
+}
+
+.inventory-themed .pickup-app .pickup-row-more {
+  flex: 0 0 12.5rem;
+  border-top: 0;
+  padding-block: 0;
+}
+
+.inventory-themed .pickup-app .pickup-row-more[open] {
+  flex-basis: 100%;
+}
+
+.pickup-row-more > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--inv-control-min);
+  padding: var(--inv-space-1) var(--inv-space-3);
+  border-radius: var(--inv-radius-control);
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.pickup-row-panel {
+  margin: 0 0 var(--inv-space-3) var(--inv-space-2);
+  padding: var(--inv-space-1) 0 var(--inv-space-1) var(--inv-space-4);
+  border-left: 3px solid var(--inv-line-control);
+}
+
+.pickup-row-panel .pickup-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 22rem));
+}
+
+.pickup-row-panel label {
+  max-width: 26rem;
+}
+
+.pickup-row-panel .pickup-actions {
+  margin-block: var(--inv-space-2);
+}
+
+.inventory-themed .pickup-row-panel fieldset legend {
+  font-size: var(--inv-text-base);
+}
+
+/* Revoking access is set apart from the booking controls above it. */
+.pickup-access {
+  margin-top: var(--inv-space-4);
+  padding-top: var(--inv-space-3);
+  border-top: 1px dashed var(--inv-line);
+}
+
+.inventory-themed .pickup-access h4 {
+  margin-top: 0;
+}
+
+/* Rows switch to a two-line layout whenever the list itself is narrow, not just on phones. */
+@container pickup-rows (max-width: 50rem) {
+  .inventory-themed .pickup-row-link {
+    grid-template-columns: minmax(0, 1fr) auto var(--inv-space-5);
+    flex-basis: 100%;
+  }
+
+  .pickup-row-when {
+    grid-column: 1 / 3;
+    flex-flow: row wrap;
+    column-gap: var(--inv-space-2);
+  }
+
+  .pickup-row-who {
+    grid-row: 2;
+  }
+
+  .pickup-row-link .inventory-badge {
+    grid-row: 2;
+    align-self: start;
+  }
+
+  .pickup-row-open {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    align-self: center;
+    justify-self: end;
+  }
+
+  .pickup-row-open-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .pickup-row-chevron {
+    margin-left: 0;
+    color: var(--inv-text-muted);
+  }
+
+  .inventory-themed .pickup-app .pickup-row-more {
+    flex-basis: 100%;
+  }
+
+  .pickup-row-panel {
+    margin-left: 0;
+    padding-left: var(--inv-space-3);
+  }
+}
+
+/* Pickup point list inside Locations */
+.inventory-themed .pickup-card > label {
+  max-width: 26rem;
+}
+
+.inventory-themed .pickup-card > label + h3 {
+  margin-top: var(--inv-space-5);
+}
+
+.inventory-themed .pickup-app details:not(.pickup-row-more) {
+  border-top: 1px solid var(--inv-line);
+  padding-block: 0;
+}
+
+.inventory-themed .pickup-app details:not(.pickup-row-more) > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--inv-control-min);
+  padding-block: var(--inv-space-2);
+}
+
+.inventory-themed .pickup-app details:not(.pickup-row-more) > :not(summary) {
+  margin-inline: var(--inv-space-1);
+}
+
+.inventory-themed .pickup-app details:not(.pickup-row-more) > button {
+  margin-block: var(--inv-space-1) var(--inv-space-3);
+}
+
+.inventory-themed .pickup-card > button {
+  margin-top: var(--inv-space-4);
+}
+
+/* phone (<= 40rem) */
+@media (max-width: 40rem) {
+  .inventory-themed .pickup-desk-heading p {
+    display: none;
+  }
+
+  .pickup-status-card .pickup-actions > :is(button, a) {
+    flex: 1 1 0;
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+/* Chips scroll on one line instead of leaving an orphan chip on tablet. */
+@media (max-width: 64rem) {
+  .inventory-themed .pickup-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .inventory-themed .pickup-chips > a {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
+/* A clear step below the section heading on the Locations editor. */
+.inventory-themed .pickup-app[data-pickup-view="locations"] h3 {
+  font-size: var(--inv-text-base);
+}

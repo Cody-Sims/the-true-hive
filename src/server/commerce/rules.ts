@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
-import type { AdminOrderState, OrderDisputeState } from "../../domain/admin.ts";
+import {
+  ADMIN_ORDER_STATES,
+  type AdminOrderStateFilter,
+  type OrderDisputeState,
+} from "../../domain/admin.ts";
 import type {
   CheckoutExpiry,
   OrderDisputeReceipt,
@@ -347,36 +351,85 @@ function paginationInteger(
   return parsed;
 }
 
-export function orderQuery(input?: unknown): {
-  limit: number;
-  offset: number;
-  state: AdminOrderState | null;
+export interface OrderFilters {
+  state: AdminOrderStateFilter | null;
   locationKey: string | null;
-} {
+  idRange: { from: string; to: string } | null;
+  from: string | null;
+  to: string | null;
+}
+
+function blank(value: unknown): boolean {
+  return value === undefined || value === null || value === "";
+}
+
+function dayFilter(value: unknown, name: string): string | null {
+  if (blank(value)) return null;
+  const match =
+    typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  const [year, month, day] = match ? match.slice(1).map(Number) : [];
+  const date = match ? new Date(Date.UTC(year!, month! - 1, day!)) : null;
+  if (
+    !match ||
+    year! < 2000 ||
+    year! > 2100 ||
+    date!.getUTCFullYear() !== year ||
+    date!.getUTCMonth() !== month! - 1 ||
+    date!.getUTCDate() !== day
+  )
+    throw new OrderInputError(`Enter ${name} as a real YYYY-MM-DD date.`);
+  return value as string;
+}
+
+function orderIdRange(value: unknown): OrderFilters["idRange"] {
+  if (blank(value)) return null;
+  const hex =
+    typeof value === "string" && value.length <= 40
+      ? value.trim().replace(/^#/, "").replaceAll("-", "").toLowerCase()
+      : "";
+  if (!/^[0-9a-f]{4,32}$/.test(hex))
+    throw new OrderInputError(
+      "Enter 4 or more characters of an order ID (0-9 and a-f).",
+    );
+  const format = (fill: string) => {
+    const full = hex.padEnd(32, fill);
+    return `${full.slice(0, 8)}-${full.slice(8, 12)}-${full.slice(12, 16)}-${full.slice(16, 20)}-${full.slice(20)}`;
+  };
+  return { from: format("0"), to: format("f") };
+}
+
+export function orderFilters(input?: unknown): OrderFilters {
   const value = input === undefined ? {} : record(input);
-  const states = [
-    "creating",
-    "open",
-    "paid",
-    "expired",
-    "picked_up",
-    "partially_refunded",
-    "refunded",
-    "cancelled",
-    "reconciliation_required",
-  ];
   const state = value["state"];
   if (
-    state !== undefined &&
-    (typeof state !== "string" || !states.includes(state))
+    !blank(state) &&
+    (typeof state !== "string" ||
+      (state !== "attention" &&
+        !(ADMIN_ORDER_STATES as readonly string[]).includes(state)))
   )
     throw new OrderInputError("A valid order state is required.");
+  const from = dayFilter(value["from"], "the start date");
+  const to = dayFilter(value["to"], "the end date");
+  if (from && to && from > to)
+    throw new OrderInputError("The start date must not be after the end date.");
   return {
+    state: blank(state) ? null : (state as AdminOrderStateFilter),
+    locationKey: blank(value["locationKey"]) ? null : key(value["locationKey"]),
+    idRange: orderIdRange(value["q"]),
+    from,
+    to,
+  };
+}
+
+export function orderQuery(input?: unknown): OrderFilters & {
+  limit: number;
+  offset: number;
+} {
+  const value = input === undefined ? {} : record(input);
+  return {
+    ...orderFilters(value),
     limit: paginationInteger(value["limit"], 20, 1, 100),
     offset: paginationInteger(value["offset"], 0, 0, 10000),
-    state: (state as AdminOrderState | undefined) ?? null,
-    locationKey:
-      value["locationKey"] === undefined ? null : key(value["locationKey"]),
   };
 }
 

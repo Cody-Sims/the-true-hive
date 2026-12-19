@@ -848,13 +848,19 @@ export async function getAdminPickupDashboard(
         );
       const rows = (
         await client.query<
-          BuyerOrder & { helpRequested: boolean; buyerAccessRevoked: boolean }
+          BuyerOrder & {
+            helpRequested: boolean;
+            buyerAccessRevoked: boolean;
+            customerFirstName: string | null;
+          }
         >(
           `SELECT o.order_key AS id,o.state,o.location_key AS "locationKey",o.revision,o.created_at AS "createdAt",
        o.reconciliation_reason AS "reconciliationReason",
+       NULLIF(btrim(ca.display_first_name),'') AS "customerFirstName",
        (h.order_key IS NOT NULL AND h.resolved_at IS NULL) AS "helpRequested",
        EXISTS(SELECT 1 FROM admin_operations a WHERE a.action='revoke_pickup_access' AND a.resource_key=o.order_key::text) AS "buyerAccessRevoked"
        FROM orders o LEFT JOIN pickup_bookings b USING(order_key) LEFT JOIN pickup_help_requests h USING(order_key)
+       LEFT JOIN customer_accounts ca ON ca.customer_id=o.customer_id
        WHERE o.state IN ('paid','partially_refunded') OR b.order_key IS NOT NULL
        ORDER BY CASE WHEN h.order_key IS NOT NULL AND h.resolved_at IS NULL THEN 0 WHEN b.status='needs_review' AND o.state<>'picked_up' THEN 1 WHEN b.order_key IS NULL THEN 2 ELSE 3 END,
        b.starts_at NULLS FIRST,o.created_at,o.order_key LIMIT 201`,
@@ -871,6 +877,26 @@ export async function getAdminPickupDashboard(
       const byOrder = new Map(
         bookings.map((booking) => [booking.orderId, booking]),
       );
+      // Titles and quantities only: no prices, emails or payment references reach the desk.
+      const linesByOrder = new Map<
+        string,
+        { title: string; quantity: number }[]
+      >();
+      if (rows.length)
+        for (const line of (
+          await client.query<{
+            orderId: string;
+            title: string;
+            quantity: number;
+          }>(
+            `SELECT order_key AS "orderId",title,quantity FROM order_lines WHERE order_key=ANY($1::uuid[]) ORDER BY order_key,variant_key COLLATE "C" LIMIT 2000`,
+            [rows.slice(0, 200).map((row) => row.id)],
+          )
+        ).rows) {
+          const lines = linesByOrder.get(line.orderId) ?? [];
+          lines.push({ title: line.title, quantity: line.quantity });
+          linesByOrder.set(line.orderId, lines);
+        }
       return {
         settings,
         sites,
@@ -886,6 +912,8 @@ export async function getAdminPickupDashboard(
           stockLocationKey: row.locationKey,
           helpRequested: row.helpRequested,
           buyerAccessRevoked: row.buyerAccessRevoked,
+          customerFirstName: row.customerFirstName,
+          lines: linesByOrder.get(row.id) ?? [],
           booking: byOrder.get(row.id) ?? null,
           sites: isPickupEligibleOrder(row.state, row.reconciliationReason)
             ? sites

@@ -1,5 +1,24 @@
 ---
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import OperatorHome from "../../components/admin/OperatorHome.astro";
+import { getAdminPool } from "../../server/admin/pool.ts";
+import {
+  getOperatorHome,
+  homeIsUnavailable,
+} from "../../server/inventory/home.ts";
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
-return Astro.redirect("/inventory/products", 302);
+let home = null;
+try {
+  home = await getOperatorHome(getAdminPool());
+} catch {
+  home = null;
+}
+// Nothing could be read at all: Products is the page that explains the outage.
+if (!home || homeIsUnavailable(home))
+  return Astro.redirect("/inventory/products", 302);
 ---
+
+<AdminLayout title="Workspace home" crumbs={[]} compact>
+  <OperatorHome home={home} />
+</AdminLayout>

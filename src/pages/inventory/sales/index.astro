@@ -7,74 +7,56 @@ import {
   getMakerWorkspace,
   type MakerWorkspace,
 } from "../../../server/inventory/maker.ts";
+import { getStandSaleStock } from "../../../server/inventory/stand-sale-stock.ts";
+import type { SaleStock } from "../../../domain/stand-sales.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
 import "../../../styles/inventory-pages.css";
-import "../../../styles/feedback.css";
+import "../../../styles/inventory-sales.css";
 
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
 
 let state: MakerWorkspace | null = null;
+let saleStock: SaleStock | null = null;
 try {
   state = await getMakerWorkspace(getAdminPool());
 } catch {
   Astro.response.status = 503;
 }
+if (state) {
+  // Stock is a convenience for the entry list; the server still checks every sale.
+  saleStock = await getStandSaleStock(getAdminPool()).catch(() => null);
+}
+
+const historyHref = "/inventory/history?movementType=stand_sale";
 ---
 
-<AdminLayout title="Stand Sales" compact>
+<AdminLayout
+  title="Stand sales"
+  compact
+  crumbs={[
+    { label: "Orders", href: "/inventory/orders" },
+    { label: "Stand sales" },
+  ]}
+>
   <Fragment slot="page-actions">
-    <a class="btn btn-secondary" href="/inventory/products">
-      Products
-    </a>
-    <a class="btn btn-soft" href="/inventory/sales/samples">
-      Samples &amp; testers
-    </a>
-    <a class="btn btn-soft" href="/inventory/history">
-      Stock history
-    </a>
+    <a href={historyHref}>Stock history</a>
   </Fragment>
   <div class="inventory-pages">
-    <OrderWorkspaceNav current="stand" />
+    <OrderWorkspaceNav current="sales" />
+    <p class="admin-page-intro">
+      Record offline sales from a farm stand or market. Confirming a tally
+      deducts sellable stock, while online holds, paid orders, and curing
+      batches stay protected.
+    </p>
     {state ? (
       <div class="sales-maker-host">
         <MakerPanel
           state={state}
           view="sales"
           aiEnabled={process.env["AI_WORKFLOWS_ENABLED"] === "true"}
+          saleStock={saleStock}
         />
-        <section
-          class="inventory-page-card"
-          aria-labelledby="stand-sale-loyalty-heading"
-          data-stand-sale-loyalty-box
-        >
-          <div class="inventory-card-heading">
-            <div>
-              <p class="admin-eyebrow">Optional Hive Points earn</p>
-              <h2 id="stand-sale-loyalty-heading">Customer Loyalty Credit</h2>
-            </div>
-          </div>
-          <label
-            class="f"
-            for="stand-sale-customer-email"
-            data-stand-sale-customer-email-field
-          >
-            <span>Customer email (for Hive Points)</span>
-            <input
-              id="stand-sale-customer-email"
-              name="customerEmail"
-              type="email"
-              maxlength="320"
-              autocomplete="off"
-              placeholder="optional — neighbor@example.com"
-              data-stand-sale-customer-email
-            />
-          </label>
-          <p class="muted">
-            Leave blank for anonymous stand sales. When entered while Hive
-            Points is enabled, points are credited in the same transaction.
-          </p>
-        </section>
       </div>
     ) : (
       <ReadState unavailable />

@@ -9,61 +9,81 @@ import {
 } from "../../server/inventory/maker.ts";
 import { getAdminPool } from "../../server/admin/pool.ts";
 interface Props {
-  view: "supplies" | "batches" | "sales" | "assistant" | "history";
+  view: "supplies" | "supply-new" | "batches" | "sales" | "assistant";
 }
-const { view } = Astro.props;
+// /inventory/supplies/new renders the supplies view; it is the focused create page.
+const view =
+  Astro.props.view === "supplies" &&
+  Astro.url.pathname.replace(/\/+$/, "").endsWith("/supplies/new")
+    ? "supply-new"
+    : Astro.props.view;
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
-let state: MakerWorkspace | null = null;
-try {
-  state = await getMakerWorkspace(getAdminPool());
-} catch {
-  Astro.response.status = 503;
+// The create page is a bare form: it needs no stored data, so it cannot 503.
+const emptyWorkspace: MakerWorkspace = {
+  supplies: [],
+  variants: [],
+  products: [],
+  recipes: [],
+  locations: [],
+  batches: [],
+  sales: [],
+};
+let state: MakerWorkspace | null =
+  view === "supply-new" ? emptyWorkspace : null;
+if (!state) {
+  try {
+    state = await getMakerWorkspace(
+      getAdminPool(),
+      view === "supplies" ? "supplies" : "all",
+    );
+  } catch {
+    Astro.response.status = 503;
+  }
 }
+const newCrumbs =
+  view === "supply-new"
+    ? {
+        crumbs: [
+          { label: "Supplies", href: "/inventory/supplies" },
+          { label: "New supply" },
+        ],
+      }
+    : {};
 const titles = {
   supplies: "Supplies",
-  batches: "Batches & Curing",
+  "supply-new": "New supply",
+  batches: "Batches",
   sales: "Stand Sales",
-  assistant: "AI Quick Entry",
-  history: "Supply History",
+  assistant: "AI entry",
 };
 ---
 
-<AdminLayout title={titles[view]} compact>
+<AdminLayout title={titles[view]} compact {...newCrumbs}>
   <Fragment slot="page-actions">
     {view === "supplies" ? (
       <>
-        <a class="btn" href="/inventory/supplies/new">
-          + New supply
+        <a class="admin-action-primary" href="/inventory/supplies/new">
+          New supply
         </a>
-        <a class="btn btn-soft" href="/inventory/batches">
-          Log soap batch
-        </a>
+        <a href="/inventory/supplies/history">Supply history</a>
       </>
-    ) : (
-      <>
-        <a class="btn btn-secondary" href="/inventory/products">
-          Products
-        </a>
-        <a
-          class="btn btn-soft"
-          href={
-            view === "sales" ? "/inventory/history" : "/inventory/assistant"
-          }
-        >
-          {view === "sales" ? "Stock history" : "AI quick entry"}
-        </a>
-      </>
-    )}
+    ) : view === "sales" ? (
+      <a href="/inventory/history">Stock history</a>
+    ) : view === "batches" ? (
+      <a href="/inventory/supplies/history">Supply history</a>
+    ) : view === "assistant" ? (
+      <a href="/inventory/batches">Log a batch manually</a>
+    ) : null}
   </Fragment>
   {state ? (
     <>
-      {view === "supplies" && <SuppliesOnboardingChecklist state={state} />}
       <MakerPanel
         state={state}
         view={view}
         aiEnabled={process.env["AI_WORKFLOWS_ENABLED"] === "true"}
       />
+      {view === "supplies" && <SuppliesOnboardingChecklist state={state} />}
     </>
   ) : (
     <ReadState unavailable />

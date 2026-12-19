@@ -454,6 +454,7 @@ test("submitSampleFeedback enforces unique verified sample bonus, zero review-ga
   assert.equal(workspace.longevity.totalSamplesDistributed, 2);
   assert.equal(workspace.longevity.totalBarsDistributed, 2);
   assert.equal(workspace.longevity.sampleResponseRate, 100);
+  assert.equal(workspace.longevity.respondedSamples, 2);
 
   const directSkin = workspace.longevity.byWashMethod.find(
     (b) => b.groupKey === "direct_skin",

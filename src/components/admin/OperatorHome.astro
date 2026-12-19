@@ -1,0 +1,239 @@
+---
+import type { OperatorHome } from "../../server/inventory/home.ts";
+import { formatDualMass } from "../../domain/mass.ts";
+import { resolveMovementType, deltaView } from "../../domain/movement-types.ts";
+import HomeTile from "./HomeTile.astro";
+import type { HomeRow } from "./HomeTile.astro";
+import Notice from "./Notice.astro";
+import { formatCureDate } from "./batches.ts";
+import { formatStamp, pluralize } from "./presentation.ts";
+import "../../styles/inventory-home.css";
+
+interface Props {
+  home: OperatorHome;
+}
+const { home } = Astro.props;
+const now = new Date(home.generatedAt);
+
+const attention = (n: number, label: string) =>
+  n > 0
+    ? { label, tone: "warn" as const }
+    : { label: "All clear", tone: "ok" as const };
+
+const orders = home.orders.status === "ready" ? home.orders.data : null;
+const supplies = home.supplies.status === "ready" ? home.supplies.data : null;
+const curing = home.curing.status === "ready" ? home.curing.data : null;
+const pickups = home.pickups.status === "ready" ? home.pickups.data : null;
+const activity = home.activity.status === "ready" ? home.activity.data : null;
+
+const unavailableBadge = { label: "Unavailable", tone: "warn" as const };
+
+const ordersRows: HomeRow[] = orders
+  ? [
+      {
+        label: "Orders needing attention",
+        value: orders.needsAttention,
+        href: "/inventory/orders?state=attention",
+        hint: "Disputes, payment problems and orders held for review",
+      },
+    ]
+  : [];
+const supplyRows: HomeRow[] = supplies
+  ? [
+      {
+        label: "Out of stock",
+        value: supplies.out,
+        href: "/inventory/supplies?status=out",
+      },
+      {
+        label: "Running low",
+        value: supplies.low,
+        href: "/inventory/supplies?status=low",
+        hint: `of ${pluralize(supplies.active, "active supply", "active supplies")}`,
+      },
+    ]
+  : [];
+const waiting = curing ? curing.batches - curing.ready - curing.undated : 0;
+const curingRows: HomeRow[] = curing
+  ? [
+      {
+        label: "Ready to release",
+        value: curing.ready,
+        href: "/inventory/batches#curing-queue",
+        hint: "Ready date is today or earlier",
+      },
+      {
+        label: "Still curing",
+        value: waiting,
+        href: "/inventory/batches#curing-queue",
+        ...(curing.nextReadyDate
+          ? {
+              hint: `Next ready ${formatCureDate(curing.nextReadyDate, home.today)}`,
+            }
+          : {}),
+      },
+      {
+        label: "No ready date set",
+        value: curing.undated,
+        href: "/inventory/batches#curing-queue",
+        hint: "Check these by hand",
+      },
+    ]
+  : [];
+const pickupRows: HomeRow[] = pickups
+  ? [
+      {
+        label: "Pickup needs attention",
+        value: pickups.needsAttention,
+        href: "/inventory/pickups?status=attention",
+      },
+      {
+        label: "Needs an appointment",
+        value: pickups.needsAppointment,
+        href: "/inventory/pickups?status=needs-appointment",
+      },
+      {
+        label: "Scheduled",
+        value: pickups.scheduled,
+        href: "/inventory/pickups?status=scheduled",
+        ...(pickups.nextAppointmentAt
+          ? {
+              hint: `Next ${formatStamp(pickups.nextAppointmentAt, undefined, now)}`,
+            }
+          : {}),
+      },
+    ]
+  : [];
+
+const SUPPLY_LABELS: Record<string, string> = {
+  initial_stock: "Initial stock",
+  restock: "Restock",
+  batch_consumption: "Batch use",
+  correction: "Correction",
+  waste: "Waste",
+};
+const activityRows = (activity ?? []).map((item) => {
+  const supply = item.kind === "supply";
+  const label = supply
+    ? (SUPPLY_LABELS[item.type] ?? "Supply change")
+    : resolveMovementType(item.type).label;
+  const change = supply
+    ? `${item.delta < 0 ? "\u2212" : "+"}${formatDualMass(Math.abs(item.delta)).main}`
+    : deltaView(item.delta).text;
+  return {
+    key: `${item.kind}-${item.id}`,
+    label,
+    subject: item.detail ? `${item.subject}, ${item.detail}` : item.subject,
+    change,
+    at: item.at,
+    sign: item.delta < 0 ? "out" : "in",
+  };
+});
+---
+
+<div class="operator-home" data-operator-home>
+  <p class="admin-page-intro">
+    What needs a look in the workshop right now. Each number opens the page that
+    shows those records.
+  </p>
+  <div class="inventory-home-grid">
+    <HomeTile
+      id="orders"
+      title="Online orders"
+      available={orders !== null}
+      badge={
+        orders
+          ? attention(orders.needsAttention, "Needs attention")
+          : unavailableBadge
+      }
+      rows={ordersRows}
+      fallbackHref="/inventory/orders"
+      fallbackLabel="open Online orders"
+    />
+    <HomeTile
+      id="supplies"
+      title="Supplies"
+      available={supplies !== null}
+      badge={
+        supplies
+          ? attention(supplies.out + supplies.low, "Restock soon")
+          : unavailableBadge
+      }
+      rows={supplyRows}
+      fallbackHref="/inventory/supplies"
+      fallbackLabel="open Supplies"
+    />
+    <HomeTile
+      id="curing"
+      title="Curing batches"
+      available={curing !== null}
+      badge={
+        curing
+          ? curing.ready > 0
+            ? { label: "Ready to release", tone: "warn" }
+            : curing.batches === 0
+              ? { label: "Nothing curing", tone: "ok" }
+              : { label: "Curing", tone: "info" }
+          : unavailableBadge
+      }
+      rows={curingRows}
+      fallbackHref="/inventory/batches"
+      fallbackLabel="open Batches"
+    />
+    <HomeTile
+      id="pickups"
+      title="Pickups"
+      available={pickups !== null}
+      badge={
+        pickups
+          ? attention(
+              pickups.needsAttention + pickups.needsAppointment,
+              "Needs action",
+            )
+          : unavailableBadge
+      }
+      rows={pickupRows}
+      fallbackHref="/inventory/pickups"
+      fallbackLabel="open Pickups"
+    />
+  </div>
+
+  <section
+    class="inventory-home-activity"
+    aria-labelledby="home-activity-title"
+    data-home-activity
+  >
+    <div class="inventory-home-activity-head">
+      <h2 id="home-activity-title">Recent activity</h2>
+      <p>
+        <a href="/inventory/history">Product history</a>
+        <a href="/inventory/supplies/history">Supply history</a>
+      </p>
+    </div>
+    {activity === null ? (
+      <Notice
+        tone="warn"
+        title="Recent activity is unavailable"
+        data-home-state="unavailable"
+      >
+        The history could not be read just now.{" "}
+        <a href={Astro.url.pathname}>Try again</a>.
+      </Notice>
+    ) : activityRows.length === 0 ? (
+      <p class="inventory-home-empty">No stock changes recorded yet.</p>
+    ) : (
+      <ol class="inventory-home-activity-list">
+        {activityRows.map((row) => (
+          <li data-sign={row.sign}>
+            <time datetime={row.at}>{formatStamp(row.at, undefined, now)}</time>
+            <span class="inventory-home-activity-text">
+              <strong>{row.label}</strong>
+              <span>{row.subject}</span>
+            </span>
+            <span class="inventory-home-activity-change">{row.change}</span>
+          </li>
+        ))}
+      </ol>
+    )}
+  </section>
+</div>

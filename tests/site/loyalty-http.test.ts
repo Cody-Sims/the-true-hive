@@ -1584,7 +1584,7 @@ test("/inventory/sales renders optional Customer email (for Hive Points) input a
       overrides,
     })
   ).text();
-  assert.match(salesHtml, /Customer email \(for Hive Points\)/i);
+  assert.match(salesHtml, /Customer email for Hive Points/i);
   assert.match(salesHtml, /<input[^>]*name="customerEmail"[^>]*type="email"/i);
 
   // Anonymous stand sale (omitting customerEmail) continues to work identically

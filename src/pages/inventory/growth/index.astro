@@ -1,13 +1,30 @@
 ---
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import OrderWorkspaceNav from "../../../components/admin/OrderWorkspaceNav.astro";
+import WorkspaceTabs from "../../../components/admin/WorkspaceTabs.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
-import { money } from "../../../components/admin/presentation.ts";
+import Button from "../../../components/admin/Button.astro";
+import Field from "../../../components/admin/Field.astro";
+import FieldHelp from "../../../components/admin/FieldHelp.astro";
+import MoneyField from "../../../components/admin/MoneyField.astro";
+import Notice from "../../../components/admin/Notice.astro";
+import StatusBadge from "../../../components/admin/StatusBadge.astro";
+import { money, pluralize } from "../../../components/admin/presentation.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
 import {
   getGrowthAnalytics,
   type GrowthAnalytics,
 } from "../../../server/growth/analytics.ts";
+import {
+  CURE_LABELS,
+  GROWTH_RULE_LIMITS,
+  GROWTH_SECTION_TABS,
+  WASH_LABELS,
+  formatCac,
+  formatPercentRate,
+  formatPoints,
+  formatScore,
+} from "../../../components/admin/growth-presentation.ts";
 import "../../../styles/inventory-pages.css";
 import "../../../styles/growth-analytics.css";
 
@@ -35,619 +52,618 @@ try {
   Astro.response.status = 503;
 }
 
-const WASH_LABELS: Record<string, string> = {
-  direct_skin: "Direct on skin",
-  washcloth_rag: "Washcloth / rag",
-  loofah_sponge: "Loofah / sponge",
-  hand_wash: "Hand wash",
-  mixed: "Mixed",
-};
-
-const CURE_LABELS: Record<string, string> = {
-  "0-3w": "0–3 weeks",
-  "4-5w": "4–5 weeks",
-  "6-7w": "6–7 weeks",
-  "8+w": "8+ weeks",
-  unknown: "Unlinked / unknown",
-};
-
 const formatWash = (key: string) => WASH_LABELS[key] ?? key;
 const formatCure = (key: string) => CURE_LABELS[key] ?? key;
-const formatPercent = (rate: number | null) =>
-  rate === null ? "—" : `${(rate * 100).toFixed(1)}%`;
-const formatScore = (score: number | null) =>
-  score === null ? "—" : `${score.toFixed(1)}/10`;
-const formatPoints = (value: number | null) =>
-  value === null ? "—" : `${value.toLocaleString("en-US")} pts`;
-const formatSignedCac = (minor: number | null) => {
-  if (minor === null) return "—";
-  if (minor < 0) return `Self-liquidating (+${money(Math.abs(minor))})`;
-  return money(minor);
-};
-const formatBps = (bps: number) => {
-  const pct = bps / 100;
-  return Number.isInteger(pct) ? `${pct}%` : `${pct.toFixed(2)}%`;
-};
+
+const longevityTables = analytics
+  ? [
+      {
+        id: "growth-longevity-wash-heading",
+        label: "Bar longevity by wash method",
+        heading: "By wash method",
+        firstColumn: "Wash method",
+        rows: analytics.sampling.longevity.byWashMethod,
+        format: formatWash,
+        emptyTitle: "No longevity feedback yet.",
+      },
+      {
+        id: "growth-longevity-cure-heading",
+        label: "Bar longevity by batch cure age",
+        heading: "By how long the batch cured",
+        firstColumn: "Cure time",
+        rows: analytics.sampling.longevity.byCureAge,
+        format: formatCure,
+        emptyTitle: "No batch-linked feedback yet.",
+      },
+      {
+        id: "growth-longevity-product-heading",
+        label: "Bar longevity by product and scent",
+        heading: "By product and scent",
+        firstColumn: "Product and scent",
+        rows: analytics.sampling.longevity.byProduct,
+        format: (key: string) => key,
+        emptyTitle: "No product-level feedback yet.",
+      },
+    ]
+  : [];
 ---
 
-<AdminLayout title="Growth & loyalty" compact>
+<AdminLayout
+  title="Growth & loyalty"
+  crumbs={[{ label: "Orders", href: "/inventory/orders" }, { label: "Growth" }]}
+  compact
+>
   <Fragment slot="page-actions">
-    <a class="growth-secondary-btn" href="/inventory/growth/cards">
-      Printable QR Cards
-    </a>
-    <a class="growth-secondary-btn" href="/inventory/store">
-      Store Promos
-    </a>
-    <a class="growth-secondary-btn" href="/inventory/sales/samples">
-      Samples &amp; testers
-    </a>
+    <a href="/inventory/growth/cards">QR cards</a>
   </Fragment>
 
   <div class="inventory-pages">
     <OrderWorkspaceNav current="growth" />
 
     <p class="admin-page-intro">
-      Zero-tracker PostgreSQL cohort analytics covering 30-day and 60-day
-      customer retention (repeat paid buyers and referral generators), gifted
-      sample bar longevity, ambassador referral economics, live loyalty rules,
-      and masked operator customer lookup.
+      See how customers come back and what ambassadors earn, then change the
+      loyalty and referral rules.
     </p>
 
     {!analytics ? (
       <ReadState unavailable />
     ) : (
       <div class="growth-workspace" data-growth-workspace>
-        <dl class="growth-kpi-grid" aria-label="Growth and retention KPIs">
-          <div class="growth-kpi-card">
-            <dt>30d / 60d Retention</dt>
-            <dd class="growth-kpi-value" data-kpi-retention>
-              {`${formatPercent(analytics.retention.retention30Rate)} / ${formatPercent(analytics.retention.retention60Rate)}`}
-            </dd>
-            <dd class="growth-kpi-meta">
-              {`${analytics.retention.cohort30Retained}/${analytics.retention.cohort30Eligible} buyers (30d) · ${analytics.retention.cohort60Retained}/${analytics.retention.cohort60Eligible} buyers (60d)`}
-            </dd>
-          </div>
-
-          <div class="growth-kpi-card">
-            <dt>Sample-to-Feedback Rate</dt>
-            <dd class="growth-kpi-value" data-kpi-sample-rate>
-              {formatPercent(analytics.sampling.sampleFeedbackConversionRate)}
-            </dd>
-            <dd class="growth-kpi-meta">
-              {analytics.sampling.verifiedSampleFeedbackCount} verified of{" "}
-              {analytics.sampling.sampleDistributionsCount} drops (
-              {analytics.sampling.samplesDistributedBars} bars &middot;{" "}
-              {money(analytics.sampling.totalEstimatedSampleCogsMinor)} COGS)
-            </dd>
-          </div>
-
-          <div class="growth-kpi-card">
-            <dt>Referral Net COGS CAC</dt>
-            <dd class="growth-kpi-value" data-kpi-referral-cac>
-              {formatSignedCac(analytics.referrals.estimatedNetCogsCacMinor)}
-            </dd>
-            <dd class="growth-kpi-meta">
-              {analytics.referrals.qualifiedReferralsCount} qualified &middot;{" "}
-              {analytics.referrals.rewardsIssuedCount} issued &middot;{" "}
-              {analytics.referrals.redeemedReferralBarsCount} redeemed &middot;{" "}
-              {money(analytics.referrals.referredFirstOrderRevenueMinor)} rev
-            </dd>
-          </div>
-
-          <div class="growth-kpi-card">
-            <dt>Active Hive Points Liability</dt>
-            <dd class="growth-kpi-value" data-kpi-points-liability>
-              {formatPoints(analytics.loyalty.activePointsLiability)}
-            </dd>
-            <dd class="growth-kpi-meta">
-              {analytics.loyalty.enrolledCustomersCount} enrolled &middot;{" "}
-              {analytics.loyalty.activeFreeBarVouchersCount} active vouchers
-              &middot; avg{" "}
-              {formatPoints(analytics.loyalty.averagePointsBalance)}
-            </dd>
-          </div>
-        </dl>
+        <p class="growth-jump-label">On this page</p>
+        <div class="growth-section-tabs">
+          <WorkspaceTabs
+            label="Growth sections"
+            items={GROWTH_SECTION_TABS}
+            attrs={{ "data-growth-section-tabs": "" }}
+          />
+        </div>
 
         <section
-          class="growth-split-grid"
-          aria-label="Retention and loyalty breakdown"
+          id="performance"
+          class="growth-section"
+          aria-labelledby="performance-heading"
         >
-          <article
-            class="inventory-page-card"
-            aria-labelledby="retention-cohorts-heading"
+          <h2 id="performance-heading" tabindex="-1">
+            Performance
+          </h2>
+
+          <dl class="growth-kpi-grid">
+            <div class="growth-kpi-card">
+              <dt>
+                <span>Customers who came back</span>
+                <FieldHelp label="Customers who came back">
+                  Of the customers whose first paid order is at least 30 (or 60)
+                  days old, the share who ordered again or whose referred friend
+                  qualified. A dash means nobody is old enough to count yet.
+                </FieldHelp>
+              </dt>
+              <dd class="growth-kpi-value" data-kpi-retention>
+                {`${formatPercentRate(analytics.retention.retention30Rate)} / ${formatPercentRate(analytics.retention.retention60Rate)}`}
+              </dd>
+              <dd class="growth-kpi-unit">after 30 days / after 60 days</dd>
+              <dd>
+                <ul class="growth-kpi-facts">
+                  <li>
+                    {analytics.retention.cohort30Retained} of{" "}
+                    {analytics.retention.cohort30Eligible} customers (30 days)
+                  </li>
+                  <li>
+                    {analytics.retention.cohort60Retained} of{" "}
+                    {analytics.retention.cohort60Eligible} customers (60 days)
+                  </li>
+                </ul>
+              </dd>
+            </div>
+
+            <div class="growth-kpi-card">
+              <dt>
+                <span>Samples that got feedback</span>
+                <FieldHelp label="Samples that got feedback">
+                  Share of gifted sample drops that led to a verified feedback
+                  form.
+                </FieldHelp>
+              </dt>
+              <dd class="growth-kpi-value" data-kpi-sample-rate>
+                {formatPercentRate(
+                  analytics.sampling.sampleFeedbackConversionRate,
+                )}
+              </dd>
+              <dd class="growth-kpi-unit">of sample drops</dd>
+              <dd>
+                <ul class="growth-kpi-facts">
+                  <li>
+                    {analytics.sampling.verifiedSampleFeedbackCount} of{" "}
+                    {pluralize(
+                      analytics.sampling.sampleDistributionsCount,
+                      "drop",
+                    )}{" "}
+                    got verified feedback
+                  </li>
+                  <li>
+                    {pluralize(
+                      analytics.sampling.samplesDistributedBars,
+                      "bar",
+                    )}{" "}
+                    given away
+                  </li>
+                  <li>
+                    {money(analytics.sampling.totalEstimatedSampleCogsMinor)}{" "}
+                    estimated soap cost
+                  </li>
+                </ul>
+              </dd>
+            </div>
+
+            <div class="growth-kpi-card">
+              <dt>
+                <span>Cost to win a referred customer</span>
+                <FieldHelp label="Cost to win a referred customer">
+                  Soap cost of the referred customer's first bars plus the free
+                  bar we give, minus what they paid before tax, divided by
+                  qualified referrals. Lower is better. A "paid for itself"
+                  amount means the first order covered everything.
+                </FieldHelp>
+              </dt>
+              <dd class="growth-kpi-value" data-kpi-referral-cac>
+                {formatCac(analytics.referrals.estimatedNetCogsCacMinor)}
+              </dd>
+              <dd class="growth-kpi-unit">per qualified referral</dd>
+              <dd>
+                <ul class="growth-kpi-facts">
+                  <li>
+                    {pluralize(
+                      analytics.referrals.qualifiedReferralsCount,
+                      "qualified referral",
+                    )}
+                  </li>
+                  <li>
+                    {pluralize(
+                      analytics.referrals.rewardsIssuedCount,
+                      "free bar",
+                    )}{" "}
+                    issued
+                  </li>
+                  <li>
+                    {pluralize(
+                      analytics.referrals.redeemedReferralBarsCount,
+                      "free bar",
+                    )}{" "}
+                    redeemed
+                  </li>
+                  <li>
+                    {money(analytics.referrals.referredFirstOrderRevenueMinor)}{" "}
+                    first-order sales
+                  </li>
+                </ul>
+              </dd>
+            </div>
+
+            <div class="growth-kpi-card">
+              <dt>
+                <span>Points owed to customers</span>
+                <FieldHelp label="Points owed to customers">
+                  Hive Points customers have earned and not yet spent. Each 500
+                  points can become a free bar, so this is a future cost.
+                </FieldHelp>
+              </dt>
+              <dd class="growth-kpi-value" data-kpi-points-liability>
+                {formatPoints(analytics.loyalty.activePointsLiability)}
+              </dd>
+              <dd class="growth-kpi-unit">not yet spent</dd>
+              <dd>
+                <ul class="growth-kpi-facts">
+                  <li>
+                    {pluralize(
+                      analytics.loyalty.enrolledCustomersCount,
+                      "customer",
+                    )}{" "}
+                    enrolled
+                  </li>
+                  <li>
+                    {pluralize(
+                      analytics.loyalty.activeFreeBarVouchersCount,
+                      "active voucher",
+                    )}
+                  </li>
+                  <li>
+                    Average balance{" "}
+                    {formatPoints(analytics.loyalty.averagePointsBalance)}
+                  </li>
+                </ul>
+              </dd>
+            </div>
+          </dl>
+
+          <div class="growth-split-grid">
+            <article
+              class="inventory-page-card"
+              aria-labelledby="retention-cohorts-heading"
+            >
+              <header class="inventory-card-heading">
+                <h3 id="retention-cohorts-heading">Customers who came back</h3>
+                <StatusBadge variant="count" label="Reordered or referred" />
+              </header>
+
+              <dl class="growth-metric-list">
+                <div class="growth-metric-item">
+                  <dt>Customers counted (30 days)</dt>
+                  <dd>{analytics.retention.cohort30Eligible}</dd>
+                </div>
+                <div class="growth-metric-item">
+                  <dt>Came back within 30 days</dt>
+                  <dd>
+                    {`${analytics.retention.cohort30Retained} (${formatPercentRate(analytics.retention.retention30Rate)})`}
+                  </dd>
+                </div>
+                <div class="growth-metric-item">
+                  <dt>How they came back (30 days)</dt>
+                  <dd>
+                    {`${analytics.retention.cohort30RepeatBuyers} reordered · ${analytics.retention.cohort30ReferralGenerators} referred a friend`}
+                  </dd>
+                </div>
+                <div class="growth-metric-item">
+                  <dt>Customers counted (60 days)</dt>
+                  <dd>{analytics.retention.cohort60Eligible}</dd>
+                </div>
+                <div class="growth-metric-item">
+                  <dt>Came back within 60 days</dt>
+                  <dd>
+                    {`${analytics.retention.cohort60Retained} (${formatPercentRate(analytics.retention.retention60Rate)})`}
+                  </dd>
+                </div>
+                <div class="growth-metric-item">
+                  <dt>How they came back (60 days)</dt>
+                  <dd>
+                    {`${analytics.retention.cohort60RepeatBuyers} reordered · ${analytics.retention.cohort60ReferralGenerators} referred a friend`}
+                  </dd>
+                </div>
+              </dl>
+              <p class="growth-note">
+                A customer counts once their first paid order is at least 30 or
+                60 days old. They came back if they placed a second paid order
+                or a friend they referred qualified within that time. Groups
+                with nobody to count show a dash, not 0%.
+              </p>
+            </article>
+
+            <article
+              class="inventory-page-card"
+              aria-labelledby="loyalty-funnel-heading"
+            >
+              <header class="inventory-card-heading">
+                <h3 id="loyalty-funnel-heading">Points and referral costs</h3>
+                <StatusBadge
+                  variant="count"
+                  label={`Soap cost per bar ${money(analytics.referrals.assumedBarCogsMinor)} (${
+                    analytics.referrals.barCogsSource === "sample_distributions"
+                      ? "from samples"
+                      : "estimate"
+                  })`}
+                />
+              </header>
+
+              <dl class="growth-metric-list">
+                <div class="growth-metric-item">
+                  <dt>Points earned / spent</dt>
+                  <dd>
+                    {analytics.loyalty.totalPointsIssued.toLocaleString(
+                      "en-US",
+                    )}{" "}
+                    /{" "}
+                    {analytics.loyalty.totalPointsRedeemed.toLocaleString(
+                      "en-US",
+                    )}
+                  </dd>
+                </div>
+                <div class="growth-metric-item">
+                  <dt>Free-bar vouchers</dt>
+                  <dd>
+                    {analytics.loyalty.activeFreeBarVouchersCount} active ·{" "}
+                    {analytics.loyalty.redeemedFreeBarVouchersCount} used
+                  </dd>
+                </div>
+                <div class="growth-metric-item">
+                  <dt>Soap cost of points owed</dt>
+                  <dd>
+                    {money(analytics.loyalty.estimatedPointsLiabilityCogsMinor)}{" "}
+                    ({analytics.loyalty.estimatedPointsLiabilityBars} bars)
+                  </dd>
+                </div>
+                <div class="growth-metric-item">
+                  <dt>Referrals stopped</dt>
+                  <dd>
+                    {analytics.referrals.voidedRefundCount} refunded ·{" "}
+                    {analytics.referrals.rejectedFraudCount} blocked as fraud
+                  </dd>
+                </div>
+                <div class="growth-metric-item">
+                  <dt>First-order sales from referrals</dt>
+                  <dd>
+                    {money(analytics.referrals.referredFirstOrderRevenueMinor)}
+                  </dd>
+                </div>
+                <div class="growth-metric-item">
+                  <dt>Discount and free-bar cost per referred customer</dt>
+                  <dd>
+                    {analytics.referrals.estimatedPromoCacMinor === null
+                      ? "—"
+                      : money(analytics.referrals.estimatedPromoCacMinor)}
+                  </dd>
+                </div>
+              </dl>
+              <p class="growth-note">
+                The cost to win a referred customer is the soap cost of their
+                first bars plus the free bar we give, minus what they paid
+                before tax, divided by qualified referrals. Feedback forms
+                received in total: {analytics.sampling.feedbackSubmissionsCount}
+                .
+              </p>
+            </article>
+          </div>
+
+          <details
+            id="longevity"
+            class="growth-collapsible"
+            data-growth-collapsible
+            open
           >
-            <header class="inventory-card-heading">
-              <div>
-                <p class="admin-eyebrow">Zero-tracker PostgreSQL cohorts</p>
-                <h2 id="retention-cohorts-heading">
-                  30-Day &amp; 60-Day Retention
-                </h2>
-              </div>
-              <span class="inventory-state">
-                Repeat order OR qualified referral
-              </span>
-            </header>
+            <summary>
+              <h3>How long bars last</h3>
+              <span>From feedback on gifted samples</span>
+            </summary>
 
-            <dl class="growth-metric-list">
-              <div class="growth-metric-item">
-                <dt>30-Day Eligible Buyers</dt>
-                <dd>{analytics.retention.cohort30Eligible}</dd>
-              </div>
-              <div class="growth-metric-item">
-                <dt>30-Day Retained</dt>
-                <dd>
-                  {`${analytics.retention.cohort30Retained} (${formatPercent(analytics.retention.retention30Rate)})`}
-                </dd>
-              </div>
-              <div class="growth-metric-item">
-                <dt>30d Repeat / Referral Split</dt>
-                <dd>
-                  {`${analytics.retention.cohort30RepeatBuyers} repeat · ${analytics.retention.cohort30ReferralGenerators} referred`}
-                </dd>
-              </div>
-              <div class="growth-metric-item">
-                <dt>60-Day Eligible Buyers</dt>
-                <dd>{analytics.retention.cohort60Eligible}</dd>
-              </div>
-              <div class="growth-metric-item">
-                <dt>60-Day Retained</dt>
-                <dd>
-                  {`${analytics.retention.cohort60Retained} (${formatPercent(analytics.retention.retention60Rate)})`}
-                </dd>
-              </div>
-              <div class="growth-metric-item">
-                <dt>60d Repeat / Referral Split</dt>
-                <dd>
-                  {`${analytics.retention.cohort60RepeatBuyers} repeat · ${analytics.retention.cohort60ReferralGenerators} referred`}
-                </dd>
-              </div>
-            </dl>
-            <p class="growth-note">
-              Counts customers whose first paid Stripe order is at least 30 or
-              60 days old relative to the snapshot timestamp and who either
-              placed a second paid order or generated a qualified /
-              reward-issued referral within that window. Empty cohorts report
-              &ldquo;&mdash;&rdquo; rather than 0%.
-            </p>
-          </article>
-
-          <article
-            class="inventory-page-card"
-            aria-labelledby="loyalty-funnel-heading"
-          >
-            <header class="inventory-card-heading">
-              <div>
-                <p class="admin-eyebrow">Unit economics &amp; ledger health</p>
-                <h2 id="loyalty-funnel-heading">
-                  Loyalty Velocity &amp; Referral Funnel
-                </h2>
-              </div>
-              <span class="inventory-state">
-                {`Bar COGS: ${money(analytics.referrals.assumedBarCogsMinor)} (${
-                  analytics.referrals.barCogsSource === "sample_distributions"
-                    ? "from samples"
-                    : "default est."
-                })`}
-              </span>
-            </header>
-
-            <dl class="growth-metric-list">
-              <div class="growth-metric-item">
-                <dt>Points Issued / Redeemed</dt>
-                <dd>
-                  {analytics.loyalty.totalPointsIssued.toLocaleString("en-US")}{" "}
-                  /{" "}
-                  {analytics.loyalty.totalPointsRedeemed.toLocaleString(
-                    "en-US",
+            <div class="growth-collapsible-body">
+              {longevityTables.map((table) => (
+                <article class="inventory-page-card" aria-labelledby={table.id}>
+                  <header class="inventory-card-heading">
+                    <h4 id={table.id}>{table.heading}</h4>
+                  </header>
+                  {table.rows.length === 0 ? (
+                    <ReadState
+                      empty={table.emptyTitle}
+                      emptyDetail="It appears here once customers return the feedback form."
+                    />
+                  ) : (
+                    <div
+                      class="table-scroll"
+                      tabindex="0"
+                      role="region"
+                      aria-label={table.label}
+                    >
+                      <table class="growth-data-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">{table.firstColumn}</th>
+                            <th scope="col" class="num">
+                              Responses
+                            </th>
+                            <th scope="col" class="num">
+                              Median days
+                            </th>
+                            <th scope="col" class="num">
+                              Average days
+                            </th>
+                            <th scope="col" class="num">
+                              Median washes
+                            </th>
+                            <th scope="col" class="num">
+                              Average washes
+                            </th>
+                            <th scope="col" class="num">
+                              Score
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {table.rows.map((bucket) => (
+                            <tr>
+                              <th scope="row" data-label={table.firstColumn}>
+                                {table.format(bucket.groupKey)}
+                              </th>
+                              <td class="num" data-label="Responses">
+                                {bucket.count}
+                              </td>
+                              <td class="num" data-label="Median days">
+                                {bucket.medianDaysLasted}
+                              </td>
+                              <td class="num" data-label="Average days">
+                                {bucket.meanDaysLasted}
+                              </td>
+                              <td class="num" data-label="Median washes">
+                                {bucket.medianWashesLasted}
+                              </td>
+                              <td class="num" data-label="Average washes">
+                                {bucket.meanWashesLasted}
+                              </td>
+                              <td class="num" data-label="Score">
+                                {formatScore(bucket.meanOverallScore)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
-                </dd>
-              </div>
-              <div class="growth-metric-item">
-                <dt>Free Bar Vouchers</dt>
-                <dd>
-                  {analytics.loyalty.activeFreeBarVouchersCount} active &middot;{" "}
-                  {analytics.loyalty.redeemedFreeBarVouchersCount} redeemed
-                </dd>
-              </div>
-              <div class="growth-metric-item">
-                <dt>Est. Points COGS Liability</dt>
-                <dd>
-                  {money(analytics.loyalty.estimatedPointsLiabilityCogsMinor)} (
-                  {analytics.loyalty.estimatedPointsLiabilityBars} bars)
-                </dd>
-              </div>
-              <div class="growth-metric-item">
-                <dt>Referral Protection</dt>
-                <dd>
-                  {analytics.referrals.voidedRefundCount} voided &middot;{" "}
-                  {analytics.referrals.rejectedFraudCount} fraud blocked
-                </dd>
-              </div>
-              <div class="growth-metric-item">
-                <dt>Referred First-Order Revenue</dt>
-                <dd>
-                  {money(analytics.referrals.referredFirstOrderRevenueMinor)}
-                </dd>
-              </div>
-              <div class="growth-metric-item">
-                <dt>Gross Promo CAC / Acquired</dt>
-                <dd>
-                  {analytics.referrals.estimatedPromoCacMinor === null
-                    ? "—"
-                    : money(analytics.referrals.estimatedPromoCacMinor)}
-                </dd>
-              </div>
-            </dl>
-            <p class="growth-note">
-              Net COGS CAC equals (Order-1 bar COGS + issued free-bar COGS
-              &minus; net ex-tax Order-1 revenue) &divide; qualified referrals.
-              Total feedback recorded:{" "}
-              {analytics.sampling.feedbackSubmissionsCount}.
-            </p>
-          </article>
+                </article>
+              ))}
+            </div>
+          </details>
         </section>
 
         <section
-          class="growth-split-grid"
-          aria-label="Soap bar longevity by wash method and batch cure age"
+          id="ambassadors"
+          class="growth-section"
+          aria-labelledby="ambassadors-section-heading"
         >
-          <article
-            class="inventory-page-card"
-            aria-labelledby="growth-longevity-wash-heading"
-          >
-            <header class="inventory-card-heading">
-              <div>
-                <p class="admin-eyebrow">Longevity Telemetry</p>
-                <h2 id="growth-longevity-wash-heading">By Wash Method</h2>
-              </div>
-            </header>
-            <div
-              class="table-scroll"
-              tabindex="0"
-              role="region"
-              aria-label="Bar longevity by wash method"
-            >
-              <table class="growth-data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Wash method</th>
-                    <th scope="col" class="num">
-                      n
-                    </th>
-                    <th scope="col" class="num">
-                      Median d
-                    </th>
-                    <th scope="col" class="num">
-                      Mean d
-                    </th>
-                    <th scope="col" class="num">
-                      Median w
-                    </th>
-                    <th scope="col" class="num">
-                      Mean w
-                    </th>
-                    <th scope="col" class="num">
-                      Score
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {analytics.sampling.longevity.byWashMethod.length === 0 ? (
-                    <tr>
-                      <td colspan="7" class="growth-muted">
-                        No longevity feedback submitted yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    analytics.sampling.longevity.byWashMethod.map((bucket) => (
-                      <tr>
-                        <td>{formatWash(bucket.groupKey)}</td>
-                        <td class="num">{bucket.count}</td>
-                        <td class="num">{bucket.medianDaysLasted}</td>
-                        <td class="num">{bucket.meanDaysLasted}</td>
-                        <td class="num">{bucket.medianWashesLasted}</td>
-                        <td class="num">{bucket.meanWashesLasted}</td>
-                        <td class="num">
-                          {formatScore(bucket.meanOverallScore)}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </article>
+          <h2 id="ambassadors-section-heading" tabindex="-1">
+            Ambassadors
+          </h2>
 
-          <article
-            class="inventory-page-card"
-            aria-labelledby="growth-longevity-cure-heading"
-          >
-            <header class="inventory-card-heading">
-              <div>
-                <p class="admin-eyebrow">Production Batch Cure Impact</p>
-                <h2 id="growth-longevity-cure-heading">
-                  By Batch Cure Age (Weeks)
-                </h2>
-              </div>
-            </header>
-            <div
-              class="table-scroll"
-              tabindex="0"
-              role="region"
-              aria-label="Bar longevity by batch cure age"
-            >
-              <table class="growth-data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Cure age</th>
-                    <th scope="col" class="num">
-                      n
-                    </th>
-                    <th scope="col" class="num">
-                      Median d
-                    </th>
-                    <th scope="col" class="num">
-                      Mean d
-                    </th>
-                    <th scope="col" class="num">
-                      Median w
-                    </th>
-                    <th scope="col" class="num">
-                      Mean w
-                    </th>
-                    <th scope="col" class="num">
-                      Score
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {analytics.sampling.longevity.byCureAge.length === 0 ? (
-                    <tr>
-                      <td colspan="7" class="growth-muted">
-                        No batch-linked feedback submitted yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    analytics.sampling.longevity.byCureAge.map((bucket) => (
-                      <tr>
-                        <td>{formatCure(bucket.groupKey)}</td>
-                        <td class="num">{bucket.count}</td>
-                        <td class="num">{bucket.medianDaysLasted}</td>
-                        <td class="num">{bucket.meanDaysLasted}</td>
-                        <td class="num">{bucket.medianWashesLasted}</td>
-                        <td class="num">{bucket.meanWashesLasted}</td>
-                        <td class="num">
-                          {formatScore(bucket.meanOverallScore)}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </article>
-        </section>
-
-        <section aria-label="Soap bar longevity by product">
-          <article
-            class="inventory-page-card"
-            aria-labelledby="growth-longevity-product-heading"
-          >
-            <header class="inventory-card-heading">
-              <div>
-                <p class="admin-eyebrow">Product Performance</p>
-                <h2 id="growth-longevity-product-heading">
-                  By Product &amp; Scent
-                </h2>
-              </div>
-            </header>
-            <div
-              class="table-scroll"
-              tabindex="0"
-              role="region"
-              aria-label="Bar longevity by product and scent"
-            >
-              <table class="growth-data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Product / scent</th>
-                    <th scope="col" class="num">
-                      n
-                    </th>
-                    <th scope="col" class="num">
-                      Median d
-                    </th>
-                    <th scope="col" class="num">
-                      Mean d
-                    </th>
-                    <th scope="col" class="num">
-                      Median w
-                    </th>
-                    <th scope="col" class="num">
-                      Mean w
-                    </th>
-                    <th scope="col" class="num">
-                      Score
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {analytics.sampling.longevity.byProduct.length === 0 ? (
-                    <tr>
-                      <td colspan="7" class="growth-muted">
-                        No product-level longevity feedback yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    analytics.sampling.longevity.byProduct.map((bucket) => (
-                      <tr>
-                        <td>{bucket.groupKey}</td>
-                        <td class="num">{bucket.count}</td>
-                        <td class="num">{bucket.medianDaysLasted}</td>
-                        <td class="num">{bucket.meanDaysLasted}</td>
-                        <td class="num">{bucket.medianWashesLasted}</td>
-                        <td class="num">{bucket.meanWashesLasted}</td>
-                        <td class="num">
-                          {formatScore(bucket.meanOverallScore)}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </article>
-        </section>
-
-        <section
-          class="growth-split-grid"
-          aria-label="Ambassador management and loyalty policy controls"
-        >
           <article
             class="inventory-page-card"
             aria-labelledby="ambassadors-heading"
           >
             <header class="inventory-card-heading">
               <div>
-                <p class="admin-eyebrow">Friends, family &amp; testers</p>
-                <h2 id="ambassadors-heading">Ambassador Program</h2>
+                <h3 id="ambassadors-heading">Friends, family and testers</h3>
+                <p class="growth-card-sub">
+                  Ambassadors get their own referral code and QR cards.
+                </p>
               </div>
-              <span class="inventory-state" data-ambassadors-count>
-                {analytics.referrals.activeAmbassadorsCount} active
-              </span>
+              <StatusBadge variant="count">
+                <span data-ambassadors-count>
+                  {analytics.referrals.activeAmbassadorsCount} active
+                </span>
+              </StatusBadge>
             </header>
 
             <form class="growth-form growth-form-surface" data-ambassador-form>
               <div class="growth-form-grid">
-                <label class="growth-field growth-field-wide">
-                  <span>Email address</span>
-                  <input
-                    type="email"
+                <div class="growth-field-wide">
+                  <Field
+                    id="ambassador-email"
                     name="email"
+                    type="email"
+                    label="Email address"
+                    help="Creates a new ambassador or promotes an existing customer."
                     required
-                    maxlength="320"
+                    maxlength={320}
                     autocomplete="off"
                     placeholder="friend@example.com"
                   />
-                  <small>
-                    Creates a new Ambassador or promotes an existing customer
-                    account.
-                  </small>
-                </label>
-
-                <label class="growth-field">
-                  <span>Display first name (optional)</span>
-                  <input
-                    type="text"
-                    name="displayFirstName"
-                    maxlength="60"
-                    placeholder="e.g. Sarah"
-                  />
-                </label>
-
-                <label class="growth-field">
-                  <span>Custom referral code (optional)</span>
-                  <input
-                    type="text"
-                    name="referralCode"
-                    maxlength="32"
-                    pattern="[A-Za-z0-9][A-Za-z0-9-]{3,31}"
-                    placeholder="Auto: HIVE-XXXX"
-                  />
-                </label>
+                </div>
+                <Field
+                  id="ambassador-first-name"
+                  name="displayFirstName"
+                  label="First name to show"
+                  optional
+                  maxlength={60}
+                  placeholder="e.g. Sarah"
+                />
+                <Field
+                  id="ambassador-code"
+                  name="referralCode"
+                  label="Referral code"
+                  optional
+                  help="Leave blank to generate one like HIVE-7K4M."
+                  maxlength={32}
+                  pattern="[A-Za-z0-9][A-Za-z0-9\-]{3,31}"
+                  placeholder="HIVE-XXXX"
+                />
               </div>
 
               <div class="growth-form-actions">
-                <button type="submit" data-ambassador-submit>
-                  Create or Promote Ambassador
-                </button>
+                <Button type="submit" variant="primary" data-ambassador-submit>
+                  Add ambassador
+                </Button>
               </div>
 
-              <p
-                class="growth-status"
-                role="status"
-                aria-live="polite"
-                tabindex="-1"
-                data-ambassador-status
-                hidden
-              ></p>
+              <Notice tone="ok" tabindex="-1" data-ambassador-status hidden>
+                <span data-status-text></span>
+              </Notice>
 
-              <div class="growth-receipt" data-ambassador-receipt hidden>
+              <Notice tone="ok" role="none" data-ambassador-receipt hidden>
                 <p>
                   <strong>Ambassador ready:</strong>{" "}
                   <code data-ambassador-receipt-code></code>
                 </p>
-                <a
-                  class="growth-print-link"
+                <Button
                   href="/inventory/growth/cards?template=ambassador"
+                  size="compact"
                   data-ambassador-receipt-print
                 >
-                  Print QR Cards
-                </a>
-              </div>
+                  Print QR cards
+                </Button>
+              </Notice>
             </form>
 
-            <h3 class="growth-subheading">Top Ambassadors</h3>
-            <div
-              class="table-scroll"
-              tabindex="0"
-              role="region"
-              aria-label="Top ambassadors"
-            >
-              <table class="growth-data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Ambassador</th>
-                    <th scope="col">Code</th>
-                    <th scope="col" class="num">
-                      Free bars
-                    </th>
-                    <th scope="col" class="num">
-                      Rewards
-                    </th>
-                    <th scope="col">QR Cards</th>
-                  </tr>
-                </thead>
-                <tbody data-ambassadors-body>
-                  {analytics.referrals.topAmbassadors.length === 0 ? (
-                    <tr>
-                      <td colspan="5" class="growth-muted">
-                        No active ambassadors yet. Promote a trusted friend or
-                        family member above.
-                      </td>
-                    </tr>
-                  ) : (
-                    analytics.referrals.topAmbassadors.map((amb) => (
+            <h4 class="growth-subheading">Top ambassadors</h4>
+            <div data-ambassadors-list>
+              {analytics.referrals.topAmbassadors.length === 0 ? (
+                <div>
+                  <ReadState
+                    empty="No active ambassadors yet."
+                    emptyDetail="Add a trusted friend or family member above."
+                  />
+                </div>
+              ) : (
+                <div
+                  class="table-scroll"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Top ambassadors"
+                >
+                  <table class="growth-data-table">
+                    <thead>
                       <tr>
-                        <td>
-                          <strong>{amb.displayName}</strong>
-                          {amb.displayFirstName && (
-                            <div class="growth-muted">{amb.maskedEmail}</div>
-                          )}
-                        </td>
-                        <td>
-                          <code>{amb.referralCode}</code>
-                        </td>
-                        <td class="num">
-                          {amb.issuedFreeBarsCount} (
-                          {amb.qualifiedReferralsCount} qual.)
-                        </td>
-                        <td class="num">
-                          {amb.activeFreeBarVouchersCount} active &middot;{" "}
-                          {amb.pointsBalance} pts
-                        </td>
-                        <td>
-                          <a class="growth-print-link" href={amb.cardPrintUrl}>
-                            Print QR Cards
-                          </a>
-                        </td>
+                        <th scope="col">Ambassador</th>
+                        <th scope="col">Code</th>
+                        <th scope="col" class="num">
+                          Qualified referrals
+                        </th>
+                        <th scope="col" class="num">
+                          Free bars issued
+                        </th>
+                        <th scope="col" class="num">
+                          Active vouchers
+                        </th>
+                        <th scope="col" class="num">
+                          Points
+                        </th>
+                        <th scope="col">Actions</th>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    </thead>
+                    <tbody>
+                      {analytics.referrals.topAmbassadors.map((amb) => (
+                        <tr>
+                          <th scope="row" data-label="Ambassador">
+                            <strong>{amb.displayName}</strong>
+                            {amb.displayFirstName && (
+                              <div class="growth-muted">{amb.maskedEmail}</div>
+                            )}
+                          </th>
+                          <td data-label="Code">
+                            <code>{amb.referralCode}</code>
+                          </td>
+                          <td class="num" data-label="Qualified referrals">
+                            {amb.qualifiedReferralsCount}
+                          </td>
+                          <td class="num" data-label="Free bars issued">
+                            {amb.issuedFreeBarsCount}
+                          </td>
+                          <td class="num" data-label="Active vouchers">
+                            {amb.activeFreeBarVouchersCount}
+                          </td>
+                          <td class="num" data-label="Points">
+                            {amb.pointsBalance}
+                          </td>
+                          <td class="growth-action-cell">
+                            <Button href={amb.cardPrintUrl} size="compact">
+                              Print QR cards
+                              <span class="inventory-sr-only">
+                                {" "}
+                                for {amb.displayName}
+                              </span>
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </article>
+        </section>
+
+        <section
+          id="rules"
+          class="growth-section"
+          aria-labelledby="rules-section-heading"
+        >
+          <h2 id="rules-section-heading" tabindex="-1">
+            Rules and lookup
+          </h2>
 
           <article
             class="inventory-page-card"
@@ -655,14 +671,19 @@ const formatBps = (bps: number) => {
           >
             <header class="inventory-card-heading">
               <div>
-                <p class="admin-eyebrow">Live growth_settings policy</p>
-                <h2 id="growth-settings-heading">
-                  Loyalty &amp; Referral Rules
-                </h2>
+                <h3 id="growth-settings-heading" tabindex="-1">
+                  Loyalty and referral rules
+                </h3>
+                <p class="growth-card-sub">
+                  Changes apply to new orders straight away. Checkout promotions
+                  are managed in <a href="/inventory/store">Store settings</a>.
+                </p>
               </div>
-              <span class="inventory-state" data-settings-revision>
-                Revision {analytics.settings.revision}
-              </span>
+              <StatusBadge variant="count">
+                <span data-settings-revision>
+                  Revision {analytics.settings.revision}
+                </span>
+              </StatusBadge>
             </header>
 
             <form class="growth-form" data-growth-settings-form>
@@ -679,7 +700,7 @@ const formatBps = (bps: number) => {
                     name="loyaltyEnabled"
                     checked={analytics.settings.loyaltyEnabled}
                   />
-                  <span>Hive Points loyalty enabled</span>
+                  <span>Hive Points loyalty is on</span>
                 </label>
 
                 <label class="growth-toggle">
@@ -688,307 +709,279 @@ const formatBps = (bps: number) => {
                     name="referralsEnabled"
                     checked={analytics.settings.referralsEnabled}
                   />
-                  <span>Referral program enabled</span>
+                  <span>Referral program is on</span>
                 </label>
               </div>
 
               <fieldset class="growth-fieldset">
-                <legend>Hive Points earn &amp; bonuses</legend>
+                <legend>Hive Points</legend>
                 <div class="growth-form-grid">
-                  <label class="growth-field">
-                    <span>Points per paid bar</span>
-                    <input
-                      type="number"
-                      inputmode="numeric"
-                      name="pointsPerBar"
-                      min="1"
-                      max="10000"
-                      step="1"
-                      required
-                      value={String(analytics.settings.pointsPerBar)}
-                    />
-                    <small>Default: 100 pts per 4 oz bar.</small>
-                  </label>
-
-                  <label class="growth-field">
-                    <span>Points for free bar</span>
-                    <input
-                      type="number"
-                      inputmode="numeric"
-                      name="pointsForFreeBar"
-                      min="1"
-                      max="100000"
-                      step="1"
-                      required
-                      value={String(analytics.settings.pointsForFreeBar)}
-                    />
-                    <small>Default: 500 pts (5 honeycomb cells).</small>
-                  </label>
-
-                  <label class="growth-field">
-                    <span>Signup bonus points</span>
-                    <input
-                      type="number"
-                      inputmode="numeric"
-                      name="signupBonusPoints"
-                      min="0"
-                      max="10000"
-                      step="1"
-                      required
-                      value={String(analytics.settings.signupBonusPoints ?? 50)}
-                    />
-                    <small>
-                      One-time welcome bonus for creating a verified account.
-                    </small>
-                  </label>
-
-                  <label class="growth-field">
-                    <span>Feedback bonus points</span>
-                    <input
-                      type="number"
-                      inputmode="numeric"
-                      name="feedbackBonusPoints"
-                      min="0"
-                      max="10000"
-                      step="1"
-                      required
-                      value={String(analytics.settings.feedbackBonusPoints)}
-                    />
-                    <small>
-                      Endowed progress for verified sample feedback.
-                    </small>
-                  </label>
+                  <Field
+                    id="growth-points-per-bar"
+                    name="pointsPerBar"
+                    type="number"
+                    inputmode="numeric"
+                    label="Points per paid bar"
+                    help="Typically 100 points per 4 oz bar."
+                    min={GROWTH_RULE_LIMITS.pointsPerBar.min}
+                    max={GROWTH_RULE_LIMITS.pointsPerBar.max}
+                    step={1}
+                    required
+                    value={analytics.settings.pointsPerBar}
+                  />
+                  <Field
+                    id="growth-points-free-bar"
+                    name="pointsForFreeBar"
+                    type="number"
+                    inputmode="numeric"
+                    label="Points for a free bar"
+                    help="Typically 500 points."
+                    min={GROWTH_RULE_LIMITS.pointsForFreeBar.min}
+                    max={GROWTH_RULE_LIMITS.pointsForFreeBar.max}
+                    step={1}
+                    required
+                    value={analytics.settings.pointsForFreeBar}
+                  />
+                  <Field
+                    id="growth-signup-bonus"
+                    name="signupBonusPoints"
+                    type="number"
+                    inputmode="numeric"
+                    label="Sign-up bonus points"
+                    help="One-time welcome bonus for a verified account."
+                    min={GROWTH_RULE_LIMITS.signupBonusPoints.min}
+                    max={GROWTH_RULE_LIMITS.signupBonusPoints.max}
+                    step={1}
+                    required
+                    value={analytics.settings.signupBonusPoints ?? 50}
+                  />
+                  <Field
+                    id="growth-feedback-bonus"
+                    name="feedbackBonusPoints"
+                    type="number"
+                    inputmode="numeric"
+                    label="Feedback bonus points"
+                    help="Given for verified sample feedback."
+                    min={GROWTH_RULE_LIMITS.feedbackBonusPoints.min}
+                    max={GROWTH_RULE_LIMITS.feedbackBonusPoints.max}
+                    step={1}
+                    required
+                    value={analytics.settings.feedbackBonusPoints}
+                  />
                 </div>
               </fieldset>
 
               <fieldset class="growth-fieldset">
-                <legend>Referral discount &amp; safeguards</legend>
+                <legend>Referral discount and limits</legend>
                 <div class="growth-form-grid">
-                  <label class="growth-field">
-                    <span>Referred friend discount (bps)</span>
-                    <input
-                      type="number"
-                      inputmode="numeric"
-                      name="referredDiscountBps"
-                      min="100"
-                      max="5000"
-                      step="50"
-                      required
-                      value={String(analytics.settings.referredDiscountBps)}
-                    />
-                    <small data-bps-hint>
-                      Currently{" "}
-                      {formatBps(analytics.settings.referredDiscountBps)} off
-                      referred first bar (100–5000 bps).
-                    </small>
-                  </label>
-
-                  <label class="growth-field">
-                    <span>Min qualifying spend (cents)</span>
-                    <input
-                      type="number"
-                      inputmode="numeric"
-                      name="minQualifyingReferralMinor"
-                      min="0"
-                      max="99999999"
-                      step="50"
-                      required
-                      value={String(
-                        analytics.settings.minQualifyingReferralMinor,
-                      )}
-                    />
-                    <small data-min-spend-hint>
-                      Currently{" "}
-                      {money(analytics.settings.minQualifyingReferralMinor)}{" "}
-                      minimum qualifying subtotal ($0.00 = any paid bar).
-                    </small>
-                  </label>
-
-                  <label class="growth-field">
-                    <span>Monthly referral cap / referrer</span>
-                    <input
-                      type="number"
-                      inputmode="numeric"
-                      name="maxReferralRewardsPerMonth"
-                      min="1"
-                      max="1000"
-                      step="1"
-                      required
-                      value={String(
-                        analytics.settings.maxReferralRewardsPerMonth,
-                      )}
-                    />
-                    <small>
-                      Anti-abuse cap per referrer per calendar month.
-                    </small>
-                  </label>
-
-                  <label class="growth-field">
-                    <span>Free bar voucher max value (cents)</span>
-                    <input
-                      type="number"
-                      inputmode="numeric"
-                      name="freeBarMaxValueMinor"
-                      min="100"
-                      max="10000"
-                      step="50"
-                      required
-                      value={String(analytics.settings.freeBarMaxValueMinor)}
-                    />
-                    <small data-free-bar-hint>
-                      Currently {money(analytics.settings.freeBarMaxValueMinor)}{" "}
-                      max voucher value (100–10000 cents).
-                    </small>
-                  </label>
+                  <MoneyField
+                    name="referredDiscountBps"
+                    kind="percent"
+                    label="Referred friend discount"
+                    help="Percent off a referred friend's first bar, from 1% to 50%."
+                    value={analytics.settings.referredDiscountBps}
+                    min={GROWTH_RULE_LIMITS.referredDiscountBps.min}
+                    max={GROWTH_RULE_LIMITS.referredDiscountBps.max}
+                    required
+                  />
+                  <MoneyField
+                    name="minQualifyingReferralMinor"
+                    kind="usd"
+                    label="Minimum first-order spend"
+                    help="The first order must be at least this much to qualify. $0.00 counts any paid bar."
+                    value={analytics.settings.minQualifyingReferralMinor}
+                    min={GROWTH_RULE_LIMITS.minQualifyingReferralMinor.min}
+                    max={GROWTH_RULE_LIMITS.minQualifyingReferralMinor.max}
+                    required
+                  />
+                  <Field
+                    id="growth-monthly-cap"
+                    name="maxReferralRewardsPerMonth"
+                    type="number"
+                    inputmode="numeric"
+                    label="Free bars per referrer each month"
+                    help="Stops one person from earning unlimited rewards."
+                    min={GROWTH_RULE_LIMITS.maxReferralRewardsPerMonth.min}
+                    max={GROWTH_RULE_LIMITS.maxReferralRewardsPerMonth.max}
+                    step={1}
+                    required
+                    value={analytics.settings.maxReferralRewardsPerMonth}
+                  />
+                  <MoneyField
+                    name="freeBarMaxValueMinor"
+                    kind="usd"
+                    label="Free bar voucher limit"
+                    help="The most a free-bar voucher can be worth, from $1.00 to $100.00."
+                    value={analytics.settings.freeBarMaxValueMinor}
+                    min={GROWTH_RULE_LIMITS.freeBarMaxValueMinor.min}
+                    max={GROWTH_RULE_LIMITS.freeBarMaxValueMinor.max}
+                    required
+                  />
                 </div>
               </fieldset>
 
               <div class="growth-form-actions">
-                <button type="submit" data-settings-submit>
-                  Save Loyalty &amp; Referral Policy
-                </button>
+                <Button type="submit" variant="primary" data-settings-submit>
+                  Save rules
+                </Button>
               </div>
 
-              <p
-                class="growth-status"
-                role="status"
-                aria-live="polite"
-                tabindex="-1"
-                data-settings-status
-                hidden
-              ></p>
+              <Notice tone="ok" tabindex="-1" data-settings-status hidden>
+                <span data-status-text></span>
+              </Notice>
             </form>
           </article>
-        </section>
 
-        <section
-          id="customer-lookup"
-          class="inventory-page-card"
-          aria-labelledby="customer-lookup-heading"
-        >
-          <header class="inventory-card-heading">
-            <div>
-              <p class="admin-eyebrow">
-                Cross-device support &middot; masked PII
-              </p>
-              <h2 id="customer-lookup-heading">Operator Customer Lookup</h2>
-            </div>
-            {analytics.customerLookup.query && (
-              <span class="inventory-result-count">
-                {analytics.customerLookup.results.length}{" "}
-                {analytics.customerLookup.results.length === 1
-                  ? "match"
-                  : "matches"}
-              </span>
-            )}
-          </header>
-
-          <form
-            method="get"
-            action="/inventory/growth#customer-lookup"
-            class="growth-lookup-bar"
-            data-customer-lookup-form
+          <article
+            id="customer-lookup"
+            class="inventory-page-card"
+            aria-labelledby="customer-lookup-heading"
           >
-            <label class="growth-field">
-              <span>Search by referral code, email prefix, or email hash</span>
-              <input
-                type="search"
+            <header class="inventory-card-heading">
+              <div>
+                <h3 id="customer-lookup-heading" tabindex="-1">
+                  Find a customer
+                </h3>
+                <p class="growth-card-sub">
+                  Check someone's points, vouchers and paid orders. Email
+                  addresses stay masked.
+                </p>
+              </div>
+              {analytics.customerLookup.query && (
+                <StatusBadge
+                  variant="count"
+                  label={pluralize(
+                    analytics.customerLookup.results.length,
+                    "match",
+                    "matches",
+                  )}
+                />
+              )}
+            </header>
+
+            <form
+              method="get"
+              action="/inventory/growth#customer-lookup"
+              class="growth-lookup-bar"
+              data-customer-lookup-form
+            >
+              <Field
+                id="customer-lookup-query"
                 name="q"
-                maxlength="120"
+                type="search"
+                label="Referral code or email start"
+                maxlength={120}
                 value={analytics.customerLookup.query ?? ""}
                 placeholder="e.g. HIVE-7K4M or alice@"
               />
-            </label>
-            <div class="growth-lookup-actions">
-              <button type="submit">Look Up Customer</button>
-              {analytics.customerLookup.query && (
-                <a
-                  class="growth-secondary-btn"
-                  href="/inventory/growth#customer-lookup"
-                  data-customer-lookup-clear
-                >
-                  Clear
-                </a>
-              )}
-            </div>
-          </form>
+              <div class="growth-lookup-actions">
+                <Button type="submit" variant="primary">
+                  Find customer
+                </Button>
+                {analytics.customerLookup.query && (
+                  <Button
+                    href="/inventory/growth#customer-lookup"
+                    data-customer-lookup-clear
+                  >
+                    Clear
+                  </Button>
+                )}
+              </div>
+            </form>
 
-          {analytics.customerLookup.truncated && (
-            <p class="growth-note" role="status">
-              Query exceeded 120 characters and was safely truncated.
-            </p>
-          )}
+            {analytics.customerLookup.truncated && (
+              <Notice tone="info">
+                Search text was shortened to 120 characters.
+              </Notice>
+            )}
 
-          {!analytics.customerLookup.query ? (
-            <p class="growth-muted">
-              Enter a referral code, email prefix, or SHA-256 email hash to
-              inspect Hive Points, active free-bar vouchers, and paid order
-              counts without exposing raw email addresses.
-            </p>
-          ) : analytics.customerLookup.results.length === 0 ? (
-            <p class="growth-muted" data-customer-lookup-empty>
-              No customer accounts matched &ldquo;
-              {analytics.customerLookup.query}&rdquo;.
-            </p>
-          ) : (
-            <div
-              class="table-scroll"
-              tabindex="0"
-              role="region"
-              aria-label="Customer lookup results"
-            >
-              <table class="growth-data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Customer</th>
-                    <th scope="col">Referral code</th>
-                    <th scope="col" class="num">
-                      Hive Points
-                    </th>
-                    <th scope="col" class="num">
-                      Active vouchers
-                    </th>
-                    <th scope="col" class="num">
-                      Paid orders
-                    </th>
-                    <th scope="col">Cards</th>
-                  </tr>
-                </thead>
-                <tbody data-customer-lookup-body>
-                  {analytics.customerLookup.results.map((cust) => (
+            {!analytics.customerLookup.query ? (
+              <p class="growth-muted" data-customer-lookup-hint>
+                Type a referral code or the start of an email, such as
+                &ldquo;alice@&rdquo;, to see a customer.
+              </p>
+            ) : analytics.customerLookup.results.length === 0 ? (
+              <div data-customer-lookup-empty>
+                <ReadState
+                  empty={`No customers match “${analytics.customerLookup.query}”.`}
+                  emptyDetail="Check the spelling or try fewer characters."
+                  clearHref="/inventory/growth#customer-lookup"
+                  clearLabel="Clear search"
+                />
+              </div>
+            ) : (
+              <div
+                class="table-scroll"
+                tabindex="0"
+                role="region"
+                aria-label="Customer lookup results"
+              >
+                <table class="growth-data-table">
+                  <thead>
                     <tr>
-                      <td>
-                        <strong>
-                          {cust.displayFirstName || cust.maskedEmail}
-                        </strong>
-                        {cust.displayFirstName && (
-                          <div class="growth-muted">{cust.maskedEmail}</div>
-                        )}
-                      </td>
-                      <td>
-                        <div class="growth-code-cell">
-                          <code>{cust.referralCode}</code>
-                          {cust.isAmbassador && (
-                            <span class="growth-badge growth-badge-gold">
-                              Ambassador
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td class="num">{cust.pointsBalance}</td>
-                      <td class="num">{cust.activeVouchersCount}</td>
-                      <td class="num">{cust.paidOrdersCount}</td>
-                      <td>
-                        <a class="growth-print-link" href={cust.cardPrintUrl}>
-                          Print QR Cards
-                        </a>
-                      </td>
+                      <th scope="col">Customer</th>
+                      <th scope="col">Referral code</th>
+                      <th scope="col" class="num">
+                        Hive Points
+                      </th>
+                      <th scope="col" class="num">
+                        Active vouchers
+                      </th>
+                      <th scope="col" class="num">
+                        Paid orders
+                      </th>
+                      <th scope="col">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                  </thead>
+                  <tbody data-customer-lookup-body>
+                    {analytics.customerLookup.results.map((cust) => (
+                      <tr>
+                        <th scope="row" data-label="Customer">
+                          <strong>
+                            {cust.displayFirstName || cust.maskedEmail}
+                          </strong>
+                          {cust.displayFirstName && (
+                            <div class="growth-muted">{cust.maskedEmail}</div>
+                          )}
+                        </th>
+                        <td data-label="Referral code">
+                          <div class="growth-code-cell">
+                            <code>{cust.referralCode}</code>
+                            {cust.isAmbassador && (
+                              <StatusBadge
+                                tone="info"
+                                icon="flag"
+                                label="Ambassador"
+                                compact
+                              />
+                            )}
+                          </div>
+                        </td>
+                        <td class="num" data-label="Hive Points">
+                          {cust.pointsBalance}
+                        </td>
+                        <td class="num" data-label="Active vouchers">
+                          {cust.activeVouchersCount}
+                        </td>
+                        <td class="num" data-label="Paid orders">
+                          {cust.paidOrdersCount}
+                        </td>
+                        <td class="growth-action-cell">
+                          <Button href={cust.cardPrintUrl} size="compact">
+                            Print QR cards
+                            <span class="inventory-sr-only">
+                              {" "}
+                              for {cust.displayFirstName || cust.maskedEmail}
+                            </span>
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </article>
         </section>
       </div>
     )}
@@ -996,5 +989,6 @@ const formatBps = (bps: number) => {
 
   <script>
     import "../../../client/growth-admin.ts";
+    import "../../../client/growth-sections.ts";
   </script>
 </AdminLayout>

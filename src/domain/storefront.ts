@@ -100,16 +100,24 @@ export function checkoutCancelCopy(mode: CheckoutMode) {
 }
 
 export function adminCheckoutCopy(mode: CheckoutMode) {
+  // Order-page copy is the same in every mode; the mode only changes modeBadge.
+  const orders = {
+    ordersTitle: "Online orders",
+    ordersIntro: "Online checkouts and their pickup status.",
+    ordersEyebrow: "Order ledger",
+    ordersCaption: "Online orders",
+    ordersEmpty: "No orders yet. They appear here when a customer checks out.",
+    ordersEmptyFiltered: "No orders match this filter.",
+    ordersNotFound: "We couldn't find that order.",
+    orderDetailTitle: "Order detail",
+  };
   if (mode === "stripe-live") {
     return {
       storeBadge: "Live checkout active",
       storeNotice:
         "Live Stripe checkout is configured. Real card payments are accepted when new checkouts are allowed. Applicable tax and receipt details are confirmed during Stripe checkout.",
-      ordersTitle: "Online orders",
-      ordersEyebrow: "Order ledger",
-      ordersCaption: "Private online orders",
-      ordersEmpty: "No online orders yet.",
-      orderDetailTitle: "Order detail",
+      modeBadge: { label: "Live checkout", tone: "ok" as const },
+      ...orders,
     };
   }
   if (mode === "stripe-test") {
@@ -117,21 +125,15 @@ export function adminCheckoutCopy(mode: CheckoutMode) {
       storeBadge: "Test checkout only",
       storeNotice:
         "The configured payment flow is Stripe TEST MODE only. No real charges are accepted. Sales tax is not calculated by the current test-only integration. Live sales require separate payment and tax setup.",
-      ordersTitle: "Test orders",
-      ordersEyebrow: "Test checkout ledger",
-      ordersCaption: "Private test checkout orders",
-      ordersEmpty: "No test orders yet.",
-      orderDetailTitle: "Test order detail",
+      modeBadge: { label: "Test checkout", tone: "info" as const },
+      ...orders,
     };
   }
   return {
     storeBadge: "Checkout disabled",
     storeNotice:
       "Checkout is disabled by the runtime configuration. This switch cannot enable payments by itself. Sales tax is not calculated while checkout is disabled. Live sales require separate payment and tax setup.",
-    ordersTitle: "Online orders",
-    ordersEyebrow: "Order ledger",
-    ordersCaption: "Private online orders",
-    ordersEmpty: "No orders yet.",
-    orderDetailTitle: "Order detail",
+    modeBadge: { label: "Checkout off", tone: "neutral" as const },
+    ...orders,
   };
 }

@@ -2,16 +2,41 @@
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import OrderWorkspaceNav from "../../components/admin/OrderWorkspaceNav.astro";
 import AdminPickup from "../../components/pickup/AdminPickup.astro";
+import { getAdminPickupDashboard } from "../../server/pickup/service.ts";
+import { getAdminPool } from "../../server/admin/pool.ts";
+import type { AdminPickupDashboard } from "../../domain/pickup.ts";
+import "../../styles/inventory-pages.css";
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
+// The desk is rendered here too so it reads without script and without a loading flash.
+let initial: AdminPickupDashboard | null = null;
+let unavailable = false;
+try {
+  initial = await getAdminPickupDashboard(getAdminPool());
+} catch {
+  unavailable = true;
+}
 ---
 
-<AdminLayout title="Pickup appointments">
-  <a slot="page-actions" href="/inventory/orders">
-    Orders &amp; physical pickup
-  </a>
-  <OrderWorkspaceNav current="pickups" />
-  <AdminPickup view="appointments" />
+<AdminLayout
+  title="Pickups"
+  crumbs={[
+    { label: "Orders", href: "/inventory/orders" },
+    { label: "Pickups" },
+  ]}
+>
+  <div class="inventory-pages inventory-pickups">
+    <OrderWorkspaceNav current="pickups" />
+    <p class="admin-page-intro">
+      Appointments and pickup help requests. Record physical pickup from the
+      order itself.
+    </p>
+    <AdminPickup
+      view="appointments"
+      initial={initial}
+      unavailable={unavailable}
+    />
+  </div>
 </AdminLayout>
 <script>
   import "../../client/pickup.ts";

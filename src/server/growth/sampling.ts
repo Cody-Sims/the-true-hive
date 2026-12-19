@@ -120,6 +120,8 @@ export interface SamplesWorkspace {
     totalSamplesDistributed: number;
     totalBarsDistributed: number;
     sampleResponseRate: number;
+    /** Samples that received at least one feedback response (the rate numerator). */
+    respondedSamples: number;
   };
   variants: {
     variantKey: string;
@@ -1371,6 +1373,7 @@ export async function getSamplesWorkspace(
           totalSamplesDistributed: statsRow.totalSamplesDistributed,
           totalBarsDistributed: statsRow.totalBarsDistributed,
           sampleResponseRate,
+          respondedSamples: statsRow.respondedSamples,
         },
         variants: [...variantMap.values()],
         locations,

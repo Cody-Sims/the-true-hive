@@ -43,6 +43,15 @@ const movement: AdminMovement = {
   beforeOnHand: 12,
   onHand: 10,
   createdAt: "2026-11-18T10:00:00Z",
+  orderId: null,
+  batchId: null,
+  saleId: null,
+  sampleId: null,
+  voucherId: null,
+  variantLabel: null,
+  productTitle: null,
+  locationName: null,
+  actorLabel: "Administrator",
 };
 const task: TeamTask = {
   id: "FIXTURE-1",
@@ -91,11 +100,23 @@ async function moduleUrl(
     if (file.pathname.endsWith("/server/commerce/orders.ts"))
       return inline(
         `export async function listAdminOrders(){${result({ orders: fixture.orders ?? [order], total: fixture.total ?? fixture.orders?.length ?? 1 })}}
+         export async function countOrdersByState(){${result({ total: fixture.total ?? fixture.orders?.length ?? 1, attention: 0, byState: {} })}}
          export async function getAdminOrder(){${result(fixture.orders?.[0] ?? order)}}`,
       );
     if (file.pathname.endsWith("/server/admin/catalog.ts"))
       return inline(
-        `export async function listAdminHistory(){${result(fixture.movements ?? [movement])}}
+        `export async function listAdminHistory(){${result({ movements: fixture.movements ?? [movement], total: fixture.total ?? fixture.movements?.length ?? 1 })}}
+         export async function countOrderMovements(){${result(2)}}
+         export async function listHistoryFilterOptions(){${result({
+           locations: [{ key: "fixture-stock", name: "Synthetic stock room" }],
+           variants: [
+             {
+               key: "fixture-variant",
+               label: "Fixture size",
+               productTitle: "Synthetic merchandise",
+             },
+           ],
+         })}}
          export async function listAdminLocations(){${result([
            {
              key: "fixture-stock",
@@ -182,12 +203,12 @@ async function render(
   });
 }
 
-test("order workspaces separate immutable merchandise from paid-only physical collection", async () => {
+test("order workspaces separate the ready-for-pickup action from state-specific notices", async () => {
   const paid = await (
     await render("components/admin/OrderView", { order })
   ).text();
-  assert.match(paid, /aria-label="Physical collection"/);
-  assert.match(paid, /Immutable merchandise snapshots/);
+  assert.match(paid, /data-order-action="pickup"/);
+  assert.match(paid, /Items on this order/);
   assert.match(paid, /name="confirmedPickup"[^>]*required/);
   assert.doesNotMatch(paid, /name="confirmedPickup"[^>]*checked/);
   assert.match(
@@ -196,38 +217,55 @@ test("order workspaces separate immutable merchandise from paid-only physical co
   );
   assert.match(paid, /name="expectedRevision"[^>]*value="4"/);
   assert.match(paid, /data-admin-retry/);
-  assert.match(paid, /href="\/inventory\/pickups"/);
-  for (const state of [
-    "open",
-    "picked_up",
-    "reconciliation_required",
-  ] as const) {
+  assert.match(
+    paid,
+    /href="\/inventory\/pickups#order-33333333-3333-4333-8333-333333333333"/,
+  );
+  assert.doesNotMatch(paid, /only after the server confirms payment/);
+  for (const state of ["open", "reconciliation_required"] as const) {
     const html = await (
       await render("components/admin/OrderView", {
         order: { ...order, state },
       })
     ).text();
     assert.doesNotMatch(html, /data-admin-form="pickup"/);
-    assert.match(html, /only after the server confirms payment/);
+    assert.match(html, /data-order-notice/);
   }
+  const open = await (
+    await render("components/admin/OrderView", {
+      order: { ...order, state: "open" },
+    })
+  ).text();
+  assert.match(open, /only after the server confirms payment/);
+  const pickedUp = await (
+    await render("components/admin/OrderView", {
+      order: { ...order, state: "picked_up" },
+    })
+  ).text();
+  assert.doesNotMatch(pickedUp, /data-admin-form="pickup"/);
+  assert.doesNotMatch(pickedUp, /only after the server confirms payment/);
 });
 
 test("orders and history show page-bounded records, retain filters and distinguish unavailable from empty", async () => {
   const orders = await (
     await render("pages/inventory/orders/index", {}, { total: 41 })
   ).text();
-  assert.match(orders, /1\s+order on this page/);
+  assert.match(orders, /<h2[^>]*>\s*Orders · 41\s*<\/h2>/);
+  assert.doesNotMatch(orders, /order on this page/);
   assert.match(orders, /1–20 of 41/);
   assert.match(orders, /href="\/inventory\/orders\/33333333/);
   const history = await (
     await render(
       "pages/inventory/history/index",
       {},
-      { movements: Array.from({ length: 20 }, () => movement) },
+      {
+        movements: Array.from({ length: 20 }, () => movement),
+        total: 63,
+      },
       "/inventory/history?variantKey=fixture-variant&locationKey=fixture-stock&offset=20",
     )
   ).text();
-  assert.match(history, /20\s+movements on this page/);
+  assert.match(history, /Showing\s+21–40\s+of\s+63/);
   assert.equal(
     history.match(/href="[^"]*offset=40[^"]*"/)?.[0],
     'href="/inventory/history?offset=40&amp;variantKey=fixture-variant&amp;locationKey=fixture-stock"',
@@ -254,9 +292,26 @@ test("orders and history show page-bounded records, retain filters and distingui
   assert.match(empty, /No orders yet/);
   assert.doesNotMatch(empty, /temporarily unavailable/);
   const emptyHistory = await (
-    await render("pages/inventory/history/index", {}, { movements: [] })
+    await render(
+      "pages/inventory/history/index",
+      {},
+      { movements: [], total: 0 },
+    )
   ).text();
-  assert.match(emptyHistory, /No movements match this view/);
+  assert.match(emptyHistory, /No stock changes recorded yet/);
+  const filteredEmpty = await (
+    await render(
+      "pages/inventory/history/index",
+      {},
+      { movements: [], total: 0 },
+      "/inventory/history?movementType=stand_sale",
+    )
+  ).text();
+  assert.match(filteredEmpty, /No movements for these filters/);
+  assert.match(
+    filteredEmpty,
+    /href="\/inventory\/history"[^>]*>\s*Clear filters/,
+  );
 });
 
 test("store and order admin pages reflect stripe-live, stripe-test, and disabled checkout modes", async () => {
@@ -319,9 +374,12 @@ test("store and order admin pages reflect stripe-live, stripe-test, and disabled
     liveOrders,
     /<title>Online orders \| True Hive inventory<\/title>/,
   );
-  assert.match(liveOrders, /Order ledger/);
-  assert.match(liveOrders, /Live checkout active/);
-  assert.match(liveOrders, /No online orders yet\./);
+  assert.match(liveOrders, /data-store-mode[\s\S]*?Live checkout/);
+  assert.doesNotMatch(liveOrders, /Order ledger/);
+  assert.match(
+    liveOrders,
+    /No orders yet\. They appear here when a customer checks out\./,
+  );
   assert.doesNotMatch(
     liveOrders,
     /Test orders|Test checkout ledger|No test orders yet/,
@@ -337,11 +395,14 @@ test("store and order admin pages reflect stripe-live, stripe-test, and disabled
   ).text();
   assert.match(
     testOrders,
-    /<title>Test orders \| True Hive inventory<\/title>/,
+    /<title>Online orders \| True Hive inventory<\/title>/,
   );
-  assert.match(testOrders, /Test checkout ledger/);
-  assert.match(testOrders, /Test checkout only/);
-  assert.match(testOrders, /No test orders yet\./);
+  assert.match(testOrders, /data-store-mode[\s\S]*?Test checkout/);
+  assert.doesNotMatch(testOrders, /Order ledger/);
+  assert.match(
+    testOrders,
+    /No orders yet\. They appear here when a customer checks out\./,
+  );
 
   const liveDetail = await (
     await render(
@@ -355,10 +416,10 @@ test("store and order admin pages reflect stripe-live, stripe-test, and disabled
   ).text();
   assert.match(
     liveDetail,
-    /<title>Order detail \| True Hive inventory<\/title>/,
+    /<title>Order #33333333 \| True Hive inventory<\/title>/,
   );
-  assert.match(liveDetail, /Live checkout active/);
-  assert.doesNotMatch(liveDetail, /Test order detail|Test checkout only/);
+  assert.match(liveDetail, /Live checkout/);
+  assert.doesNotMatch(liveDetail, /Test order detail|Test checkout/);
 
   const testDetail = await (
     await render(
@@ -372,9 +433,9 @@ test("store and order admin pages reflect stripe-live, stripe-test, and disabled
   ).text();
   assert.match(
     testDetail,
-    /<title>Test order detail \| True Hive inventory<\/title>/,
+    /<title>Order #33333333 \| True Hive inventory<\/title>/,
   );
-  assert.match(testDetail, /Test checkout only/);
+  assert.match(testDetail, /Test checkout/);
 });
 
 test("orders pages expose accessible reconcile controls and navbar alert badge without crashing when DB is unavailable", async () => {
@@ -388,7 +449,7 @@ test("orders pages expose accessible reconcile controls and navbar alert badge w
   ).text();
   assert.match(
     ordersHtml,
-    /<button[^>]*data-admin-reconcile[^>]*>[\s\S]*?Reconcile pending checkouts[\s\S]*?<\/button>/,
+    /<button[^>]*data-admin-reconcile[^>]*>[\s\S]*?Check pending payments[\s\S]*?<\/button>/,
   );
   assert.match(
     ordersHtml,
@@ -405,7 +466,7 @@ test("orders pages expose accessible reconcile controls and navbar alert badge w
   assert.equal((navMatch[1]!.match(/<a\b/g) ?? []).length, 6);
   assert.match(
     ordersHtml,
-    /<nav[^>]*aria-label="Order workspaces"[^>]*>[\s\S]*?<a href="\/inventory\/pickups">\s*Pickup appointments\s*<\/a>/,
+    /<nav[^>]*aria-label="Order workspaces"[^>]*>[\s\S]*?<a href="\/inventory\/pickups">\s*Pickups\s*<\/a>/,
   );
 
   const unavailableOrders = await render(
@@ -468,22 +529,32 @@ test("store controls expose saved state separately and route hours setup to Loca
   assert.match(html, /name="purchasesEnabled"/);
   assert.match(html, /name="expectedRevision"[^>]*value="7"/);
   assert.match(html, /cannot enable payments by itself/);
-  assert.match(html, /Existing orders, stock holds and payment processing/);
-  assert.match(html, /href="\/inventory\/locations"/);
-  assert.match(html, /href="\/inventory\/pickups"/);
+  assert.match(
+    html,
+    /Existing orders,\s+stock\s+holds\s+and\s+payment\s+processing/,
+  );
+  const main = html.slice(html.indexOf('<main id="main"'));
+  assert.equal(
+    main.match(/href="\/inventory\/locations"/g)?.length,
+    1,
+    "Locations is linked once, by the tab",
+  );
+  assert.equal(main.match(/href="\/inventory\/growth\/cards"/g)?.length, 1);
+  assert.doesNotMatch(main, /href="\/inventory\/pickups"/);
+  assert.match(main, /href="\/inventory\/growth#growth-settings-heading"/);
   assert.doesNotMatch(html, /data-admin-form="pickup"/);
 });
 
 test("Store workspaces expose one shared set of tabs and preserve location detail links", async () => {
   const views = [
-    ["store", "/inventory/store", "Checkout &amp; promos"],
+    ["store", "/inventory/store", "Checkout"],
     ["locations/index", "/inventory/locations", "Locations &amp; pickup"],
     [
       "locations/[key]",
       "/inventory/locations/fixture-stock",
       "Locations &amp; pickup",
     ],
-    ["growth/cards", "/inventory/growth/cards", "Printable QR cards"],
+    ["growth/cards", "/inventory/growth/cards", "QR cards"],
   ] as const;
   for (const [page, url, current] of views) {
     const response = await render(
@@ -573,9 +644,14 @@ async function open(page: Page, html: string, handler?: Handler) {
       [
         "admin.css",
         "inventory-pages.css",
+        "inventory-orders.css",
         "hive-type.css",
+        "inventory-tokens.css",
         "inventory-theme.css",
         "inventory-controls.css",
+        "inventory-primitives.css",
+        "inventory-order-detail.css",
+        "inventory-shell.css",
       ].map((file) => readFile(new URL(`src/styles/${file}`, root), "utf8")),
     )
   ).join("\n");
@@ -815,9 +891,20 @@ domTest(
         /picked_up/,
       );
       assert.equal(
-        await page.locator("[data-order-state]").innerText(),
+        await page
+          .locator("[data-order-state]")
+          .getAttribute("data-order-state"),
         "picked_up",
       );
+      assert.match(
+        await page.locator("[data-order-state]").innerText(),
+        /Picked up/,
+      );
+      assert.equal(
+        await page.getByRole("button", { name: "Record pickup" }).count(),
+        0,
+      );
+      await page.getByRole("button", { name: "Show updated order" }).waitFor();
       await page.unrouteAll();
       let updates = 0;
       const team = await (await render("pages/team-sprint")).text();

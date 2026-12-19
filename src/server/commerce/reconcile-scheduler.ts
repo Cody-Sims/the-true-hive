@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import { ConfigurationError } from "../config.ts";
+import { ORDER_ATTENTION_SQL } from "./order-attention.ts";
 
 export const CHECKOUT_RECONCILE_LOCK_KEY = "true-hive:checkout-reconcile";
 export const DEFAULT_RECONCILE_BATCH_LIMIT = 25;
@@ -84,7 +85,7 @@ export async function countOrderAlerts(
   pool: Pick<Pool, "query">,
 ): Promise<number> {
   const result = await pool.query<{ total: number }>(
-    "SELECT count(*)::int AS total FROM orders WHERE state = 'reconciliation_required' OR dispute_state = 'needs_response' OR reconciliation_reason IS NOT NULL",
+    `SELECT count(*)::int AS total FROM orders WHERE ${ORDER_ATTENTION_SQL}`,
   );
   const total = Number(result.rows[0]?.total ?? 0);
   return Number.isSafeInteger(total) && total > 0 ? total : 0;

@@ -1,0 +1,201 @@
+---
+import AdminSelect from "./AdminSelect.astro";
+import Button from "./Button.astro";
+import "../../styles/inventory-controls.css";
+
+export interface FilterField {
+  name: string;
+  label: string;
+  kind?: "select" | "date" | "search" | "text";
+  value?: string | undefined;
+  /** select only. */
+  options?: { value: string; label: string }[] | undefined;
+  /** select only: text of the "all" option (default "All"). */
+  allLabel?: string | undefined;
+  /** select only: value of the "all" option (default ""; products use "all"). */
+  allValue?: string | undefined;
+  /** select only: no "all" option and the control is `required` (e.g. a mandatory location). */
+  required?: boolean | undefined;
+  placeholder?: string | undefined;
+  maxlength?: number | undefined;
+}
+export interface FilterChip {
+  label: string;
+  href: string;
+  current?: boolean | undefined;
+  count?: number | undefined;
+}
+export interface ActiveFilter {
+  label: string;
+  /** The current URL without this filter. */
+  removeHref: string;
+}
+
+interface Props {
+  /** GET target of the filter form, e.g. "/inventory/history". */
+  action: string;
+  /** Accessible name of the whole bar. */
+  label?: string;
+  fields?: FilterField[];
+  /** Query parameters to keep when the form is submitted (chip state, other filters). */
+  hidden?: Record<string, string | undefined>;
+  chips?: FilterChip[];
+  chipsLabel?: string;
+  active?: ActiveFilter[];
+  /** URL with every filter removed; shown as "Clear filters" when something is active. */
+  clearHref?: string | undefined;
+  clearLabel?: string;
+  /** Visible, announced result count, e.g. "Showing 1-20 of 87". */
+  resultText?: string | undefined;
+  submitLabel?: string;
+  /** Prefix for generated control ids; keep unique per page. */
+  idPrefix?: string;
+  /** Collapse the fields behind the "Filters" summary on phones (default true). */
+  collapseOnPhone?: boolean;
+}
+
+const {
+  action,
+  label = "Filters",
+  fields = [],
+  hidden = {},
+  chips = [],
+  chipsLabel = "Quick filters",
+  active = [],
+  clearHref,
+  clearLabel = "Clear filters",
+  resultText,
+  submitLabel = "Apply filters",
+  idPrefix = "filter",
+  collapseOnPhone = true,
+} = Astro.props;
+const hiddenEntries = Object.entries(hidden).filter(
+  (entry): entry is [string, string] => Boolean(entry[1]),
+);
+const fieldNames = new Set(fields.map((field) => field.name));
+---
+
+<section
+  class="inventory-filterbar"
+  aria-label={label}
+  data-filter-bar
+  data-filter-active={active.length ? "true" : undefined}
+  data-collapse-phone={collapseOnPhone ? "true" : undefined}
+>
+  {fields.length > 0 && (
+    <details class="inventory-filterbar-panel" open>
+      <summary class="inventory-filterbar-summary">
+        <span>
+          {label}
+          {active.length ? ` (${active.length})` : ""}
+        </span>
+      </summary>
+      <form method="get" action={action} class="inventory-filterbar-form">
+        <div class="inventory-filterbar-fields">
+          {fields.map((field) => {
+            const id = `${idPrefix}-${field.name}`;
+            return (
+              <div class="inventory-field">
+                <label class="inventory-field-label" for={id}>
+                  {field.label}
+                </label>
+                {field.kind === "select" ? (
+                  <AdminSelect
+                    id={id}
+                    name={field.name}
+                    required={field.required}
+                  >
+                    {!field.required && (
+                      <option
+                        value={field.allValue ?? ""}
+                        selected={
+                          !field.value || field.value === field.allValue
+                        }
+                      >
+                        {field.allLabel ?? "All"}
+                      </option>
+                    )}
+                    {(field.options ?? []).map((option) => (
+                      <option
+                        value={option.value}
+                        selected={option.value === field.value}
+                      >
+                        {option.label}
+                      </option>
+                    ))}
+                  </AdminSelect>
+                ) : (
+                  <input
+                    id={id}
+                    name={field.name}
+                    type={field.kind ?? "text"}
+                    value={field.value ?? ""}
+                    maxlength={field.maxlength}
+                    placeholder={field.placeholder}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {hiddenEntries
+          .filter(([name]) => !fieldNames.has(name))
+          .map(([name, value]) => (
+            <input type="hidden" name={name} value={value} />
+          ))}
+        <div class="inventory-filterbar-actions">
+          <Button variant="primary" size="compact" type="submit">
+            {submitLabel}
+          </Button>
+        </div>
+      </form>
+    </details>
+  )}
+  {chips.length > 0 && (
+    <nav class="inventory-chips is-scrollable" aria-label={chipsLabel}>
+      {chips.map((chip) => (
+        <a href={chip.href} aria-current={chip.current ? "page" : undefined}>
+          {chip.label}
+          {chip.count !== undefined && (
+            <span class="inventory-chip-count">{chip.count}</span>
+          )}
+        </a>
+      ))}
+    </nav>
+  )}
+  {active.length > 0 && (
+    <ul class="inventory-filterbar-active" aria-label="Active filters">
+      {active.map((filter) => (
+        <li>
+          <a
+            href={filter.removeHref}
+            aria-label={`Remove filter ${filter.label}`}
+          >
+            {filter.label}
+            <span aria-hidden="true">×</span>
+          </a>
+        </li>
+      ))}
+      {clearHref && (
+        <li>
+          <a class="inventory-filterbar-clear" href={clearHref}>
+            {clearLabel}
+          </a>
+        </li>
+      )}
+    </ul>
+  )}
+  {resultText && (
+    <p
+      class="inventory-filterbar-count"
+      role="status"
+      aria-live="polite"
+      data-filter-count
+    >
+      {resultText}
+    </p>
+  )}
+</section>
+<script>
+  import "../../client/filter-bar.ts";
+</script>

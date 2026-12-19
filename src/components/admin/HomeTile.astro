@@ -1,0 +1,59 @@
+---
+import StatusBadge from "./StatusBadge.astro";
+import type { StatusTone } from "../../domain/order-states.ts";
+
+export interface HomeRow {
+  label: string;
+  /** Null means unknown; it is never shown as zero. */
+  value: number | null;
+  href: string;
+  hint?: string | undefined;
+}
+interface Props {
+  id: string;
+  title: string;
+  available: boolean;
+  badge: { label: string; tone: StatusTone };
+  rows: HomeRow[];
+  /** Where the tile's page lives; offered when the numbers could not be read. */
+  fallbackHref: string;
+  fallbackLabel: string;
+  note?: string | undefined;
+}
+const { id, title, available, badge, rows, fallbackHref, fallbackLabel, note } =
+  Astro.props;
+---
+
+<section
+  class="inventory-home-tile"
+  aria-labelledby={`home-${id}-title`}
+  data-home-tile={id}
+  data-home-state={available ? "ready" : "unavailable"}
+>
+  <header class="inventory-home-tile-head">
+    <h2 id={`home-${id}-title`}>{title}</h2>
+    <StatusBadge tone={badge.tone} label={badge.label} compact />
+  </header>
+  {available ? (
+    <ul class="inventory-home-rows">
+      {rows.map((row) => (
+        <li>
+          <a class="inventory-home-row" href={row.href} data-home-row>
+            <span class="inventory-home-row-label">
+              {row.label}
+              {row.hint && <small>{row.hint}</small>}
+            </span>
+            <strong class="inventory-home-row-value">{row.value}</strong>
+          </a>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p class="inventory-home-unavailable">
+      These numbers could not be read just now. That is unknown, not zero.
+      <a href={Astro.url.pathname}>Try again</a> or{" "}
+      <a href={fallbackHref}>{fallbackLabel}</a>.
+    </p>
+  )}
+  {available && note && <p class="inventory-home-note">{note}</p>}
+</section>

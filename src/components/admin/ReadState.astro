@@ -1,29 +1,103 @@
 ---
+import { STATUS_ICON_PATHS, TONE_ICONS } from "./presentation.ts";
+import "../../styles/inventory-primitives.css";
+
 interface Props {
   unavailable?: boolean;
   missing?: boolean;
+  /** Heading for the empty state. */
   empty?: string;
+  /** Overrides the heading in any state. */
+  title?: string | undefined;
+  /** Overrides the supporting sentence in any state. */
+  body?: string | undefined;
+  /** Supporting sentence for the empty state only. Without it the empty state has none. */
+  emptyDetail?: string | undefined;
+  /** Removes the active filters; the next action for a filtered empty state. */
+  clearHref?: string | undefined;
+  clearLabel?: string | undefined;
+  /** Any other next action for the empty state, e.g. "Add a product". */
+  actionHref?: string | undefined;
+  actionLabel?: string | undefined;
+  /** Reload target for the unavailable state; defaults to the current page. */
+  retryHref?: string | undefined;
+  retryLabel?: string | undefined;
+  /** Parent list for the not-found state; defaults to the inventory home. */
+  backHref?: string | undefined;
+  backLabel?: string | undefined;
 }
 const {
   unavailable = false,
   missing = false,
   empty = "No records yet.",
+  title,
+  body,
+  emptyDetail,
+  clearHref,
+  clearLabel = "Clear filters",
+  actionHref,
+  actionLabel,
+  retryHref = Astro.url.pathname + Astro.url.search,
+  retryLabel = "Try again",
+  backHref = "/inventory/",
+  backLabel = "Back to inventory",
 } = Astro.props;
+const state = unavailable ? "unavailable" : missing ? "missing" : "empty";
+const tone = unavailable ? "warn" : missing ? "bad" : "neutral";
+const heading =
+  title ??
+  (unavailable
+    ? "Records temporarily unavailable"
+    : missing
+      ? "Record not found"
+      : empty);
+const detail =
+  body ??
+  (unavailable
+    ? "The server could not verify these records. Unknown stock is not zero."
+    : missing
+      ? "This key does not identify a current record."
+      : emptyDetail);
+const action = unavailable
+  ? { href: retryHref, label: retryLabel }
+  : missing
+    ? { href: backHref, label: backLabel }
+    : clearHref
+      ? { href: clearHref, label: clearLabel }
+      : actionHref && actionLabel
+        ? { href: actionHref, label: actionLabel }
+        : null;
 ---
 
-<section class="admin-notice" role="status">
-  <h2>
-    {unavailable
-      ? "Records temporarily unavailable"
-      : missing
-        ? "Record not found"
-        : empty}
-  </h2>
-  <p>
-    {unavailable
-      ? "The server could not verify these records. Unknown stock is not zero. Try refreshing later."
-      : missing
-        ? "This key does not identify a current record."
-        : "No substitute products, prices, locations or quantities have been supplied."}
-  </p>
+<section
+  class="inventory-notice inventory-empty-state"
+  data-tone={tone}
+  data-read-state={state}
+  role={unavailable ? "alert" : "status"}
+>
+  <svg
+    class="inventory-notice-icon"
+    viewBox="0 0 16 16"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <path d={STATUS_ICON_PATHS[TONE_ICONS[tone]]}></path>
+  </svg>
+  <div class="inventory-notice-body">
+    <h2>{heading}</h2>
+    {detail && <p>{detail}</p>}
+    {action && (
+      <p>
+        <a
+          class="inventory-btn"
+          data-variant="secondary"
+          data-size="compact"
+          data-read-state-action={state}
+          href={action.href}
+        >
+          {action.label}
+        </a>
+      </p>
+    )}
+  </div>
 </section>

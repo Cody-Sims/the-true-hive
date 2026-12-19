@@ -118,6 +118,9 @@ export interface OperatorPickupOrder {
   booking: PickupBooking | null;
   helpRequested: boolean;
   buyerAccessRevoked: boolean;
+  /** The member's chosen display first name; guest orders have none. Never an email or hash. */
+  customerFirstName: string | null;
+  lines: { title: string; quantity: number }[];
   sites: PublicPickupSite[];
 }
 

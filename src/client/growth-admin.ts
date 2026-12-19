@@ -1,9 +1,10 @@
 import type {
-  AdminAmbassadorRecord,
-  AdminAmbassadorsWorkspace,
   CreateAdminAmbassadorResult,
   UpdateGrowthSettingsResult,
 } from "../server/growth/referrals.ts";
+import { STATUS_ICON_PATHS } from "../components/admin/presentation.ts";
+import { GROWTH_RULE_LIMITS } from "../components/admin/growth-presentation.ts";
+import { formatPercent, formatUsd } from "../domain/money-input.ts";
 
 export interface AmbassadorFormFields {
   email: string;
@@ -39,34 +40,22 @@ export function maskEmailForDisplay(email: string): string {
   return `${first ?? "*"}***@${domain}`;
 }
 
-export function formatBpsPercent(bps: number): string {
-  if (!Number.isFinite(bps)) return "—";
-  const pct = bps / 100;
-  return Number.isInteger(pct) ? `${pct}%` : `${Number(pct.toFixed(2))}%`;
-}
-
-export function formatMinorUsd(minor: number): string {
-  if (!Number.isFinite(minor)) return "—";
-  return `$${(minor / 100).toFixed(2)}`;
-}
-
 function parseBoundedInt(
   raw: string,
   min: number,
   max: number,
   label: string,
+  /** Friendly bounds for fields the operator edits as percent or dollars. */
+  range?: string,
 ): number {
+  const message = range
+    ? `${label} must be between ${range}.`
+    : `${label} must be a whole number between ${min} and ${max}.`;
   const trimmed = String(raw ?? "").trim();
-  if (!/^\d+$/.test(trimmed)) {
-    throw new Error(
-      `${label} must be a whole number between ${min} and ${max}.`,
-    );
-  }
+  if (!/^\d+$/.test(trimmed)) throw new Error(message);
   const value = Number.parseInt(trimmed, 10);
   if (!Number.isSafeInteger(value) || value < min || value > max) {
-    throw new Error(
-      `${label} must be a whole number between ${min} and ${max}.`,
-    );
+    throw new Error(message);
   }
   return value;
 }
@@ -106,62 +95,66 @@ export function buildGrowthSettingsPayload(
     2_147_483_647,
     "Settings revision",
   );
+  const L = GROWTH_RULE_LIMITS;
   return {
     operationId,
     expectedRevision,
     loyaltyEnabled: Boolean(fields.loyaltyEnabled),
     pointsPerBar: parseBoundedInt(
       fields.pointsPerBar,
-      1,
-      10_000,
+      L.pointsPerBar.min,
+      L.pointsPerBar.max,
       "Points per bar",
     ),
     pointsForFreeBar: parseBoundedInt(
       fields.pointsForFreeBar,
-      1,
-      100_000,
+      L.pointsForFreeBar.min,
+      L.pointsForFreeBar.max,
       "Points for free bar",
     ),
     ...(fields.signupBonusPoints !== undefined
       ? {
           signupBonusPoints: parseBoundedInt(
             fields.signupBonusPoints,
-            0,
-            10_000,
+            L.signupBonusPoints.min,
+            L.signupBonusPoints.max,
             "Signup bonus points",
           ),
         }
       : {}),
     feedbackBonusPoints: parseBoundedInt(
       fields.feedbackBonusPoints,
-      0,
-      10_000,
+      L.feedbackBonusPoints.min,
+      L.feedbackBonusPoints.max,
       "Feedback bonus points",
     ),
     referralsEnabled: Boolean(fields.referralsEnabled),
     referredDiscountBps: parseBoundedInt(
       fields.referredDiscountBps,
-      100,
-      5_000,
-      "Referred discount basis points",
+      L.referredDiscountBps.min,
+      L.referredDiscountBps.max,
+      "Referred friend discount",
+      `${formatPercent(L.referredDiscountBps.min)} and ${formatPercent(L.referredDiscountBps.max)}`,
     ),
     minQualifyingReferralMinor: parseBoundedInt(
       fields.minQualifyingReferralMinor,
-      0,
-      99_999_999,
-      "Minimum qualifying referral spend (cents)",
+      L.minQualifyingReferralMinor.min,
+      L.minQualifyingReferralMinor.max,
+      "Minimum first-order spend",
+      `${formatUsd(L.minQualifyingReferralMinor.min)} and ${formatUsd(L.minQualifyingReferralMinor.max)}`,
     ),
     maxReferralRewardsPerMonth: parseBoundedInt(
       fields.maxReferralRewardsPerMonth,
-      1,
-      1_000,
+      L.maxReferralRewardsPerMonth.min,
+      L.maxReferralRewardsPerMonth.max,
       "Monthly referral reward cap",
     ),
     freeBarMaxValueMinor: parseBoundedInt(
       fields.freeBarMaxValueMinor,
-      100,
-      10_000,
-      "Free bar max value (cents)",
+      L.freeBarMaxValueMinor.min,
+      L.freeBarMaxValueMinor.max,
+      "Free bar voucher limit",
+      `${formatUsd(L.freeBarMaxValueMinor.min)} and ${formatUsd(L.freeBarMaxValueMinor.max)}`,
     ),
   };
 }
@@ -180,94 +173,38 @@ function showStatus(
   isError = false,
 ): void {
   if (!el) return;
-  el.textContent = message;
-  el.dataset.state = isError ? "error" : "ok";
+  const text = el.querySelector<HTMLElement>("[data-status-text]") ?? el;
+  text.textContent = message;
+  el.dataset["tone"] = isError ? "bad" : "ok";
+  el.setAttribute("role", isError ? "alert" : "status");
+  el.querySelector("path")?.setAttribute(
+    "d",
+    STATUS_ICON_PATHS[isError ? "alert" : "check"],
+  );
   el.hidden = false;
   el.focus();
 }
 
-function makeCell(text: string, className?: string): HTMLTableCellElement {
-  const td = document.createElement("td");
-  if (className) td.className = className;
-  td.textContent = text;
-  return td;
-}
-
-function renderAmbassadorsTable(
-  tbody: HTMLTableSectionElement | null,
-  countEl: HTMLElement | null,
-  ambassadors: AdminAmbassadorRecord[],
-  total: number,
-): void {
-  if (countEl) {
-    countEl.textContent = `${total} active`;
-  }
-  if (!tbody) return;
-  tbody.replaceChildren();
-  if (!ambassadors.length) {
-    const tr = document.createElement("tr");
-    const td = makeCell(
-      "No active ambassadors yet. Promote a trusted friend or family member above.",
-      "growth-muted",
-    );
-    td.colSpan = 5;
-    tr.appendChild(td);
-    tbody.appendChild(tr);
-    return;
-  }
-
-  const sorted = [...ambassadors].sort((a, b) => {
-    if (b.issuedFreeBars !== a.issuedFreeBars) {
-      return b.issuedFreeBars - a.issuedFreeBars;
-    }
-    if (b.referralCount !== a.referralCount) {
-      return b.referralCount - a.referralCount;
-    }
-    return a.createdAt < b.createdAt ? 1 : -1;
+/** Swaps the server-rendered ambassador list and count for the latest ones. */
+async function refreshAmbassadorList(host: HTMLElement): Promise<void> {
+  const response = await fetch(window.location.pathname, {
+    mode: "same-origin",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { Accept: "text/html" },
   });
-
-  for (const amb of sorted) {
-    const tr = document.createElement("tr");
-
-    const tdName = document.createElement("td");
-    const masked = maskEmailForDisplay(amb.email);
-    const strong = document.createElement("strong");
-    strong.textContent = amb.displayFirstName?.trim() || masked;
-    tdName.appendChild(strong);
-    if (amb.displayFirstName?.trim()) {
-      const sub = document.createElement("div");
-      sub.className = "growth-muted";
-      sub.textContent = masked;
-      tdName.appendChild(sub);
-    }
-    tr.appendChild(tdName);
-
-    const tdCode = document.createElement("td");
-    const codeEl = document.createElement("code");
-    codeEl.textContent = amb.referralCode;
-    tdCode.appendChild(codeEl);
-    tr.appendChild(tdCode);
-
-    tr.appendChild(
-      makeCell(`${amb.issuedFreeBars} (${amb.referralCount} qual.)`, "num"),
-    );
-    tr.appendChild(
-      makeCell(
-        `${amb.activeFreeBarVouchers} active · ${amb.pointsBalance} pts`,
-        "num",
-      ),
-    );
-
-    const tdAction = document.createElement("td");
-    const printLink = document.createElement("a");
-    printLink.className = "growth-print-link";
-    printLink.href = amb.cardPrintUrl;
-    printLink.textContent = "Print QR Cards";
-    tdAction.appendChild(printLink);
-    tr.appendChild(tdAction);
-
-    tbody.appendChild(tr);
-  }
+  if (!response.ok) return;
+  const fresh = new DOMParser().parseFromString(
+    await response.text(),
+    "text/html",
+  );
+  const list = host.querySelector("[data-ambassadors-list]");
+  const freshList = fresh.querySelector("[data-ambassadors-list]");
+  if (list && freshList) list.replaceWith(document.importNode(freshList, true));
+  const count = host.querySelector("[data-ambassadors-count]");
+  const freshCount = fresh.querySelector("[data-ambassadors-count]");
+  if (count && freshCount)
+    count.textContent = (freshCount.textContent ?? "").trim();
 }
 
 function initAmbassadorForm(host: HTMLElement): void {
@@ -297,12 +234,6 @@ function initAmbassadorForm(host: HTMLElement): void {
   );
   const receiptPrintEl = form.querySelector<HTMLAnchorElement>(
     "[data-ambassador-receipt-print]",
-  );
-  const tableBody = host.querySelector<HTMLTableSectionElement>(
-    "[data-ambassadors-body]",
-  );
-  const countBadge = host.querySelector<HTMLElement>(
-    "[data-ambassadors-count]",
   );
 
   let pendingOperationId: string | null = null;
@@ -393,21 +324,7 @@ function initAmbassadorForm(host: HTMLElement): void {
         `${actionVerb} ambassador ${body.ambassador.referralCode} (${maskEmailForDisplay(body.ambassador.email)}).`,
       );
 
-      const refresh = await fetch("/api/admin/ambassadors?limit=25&offset=0", {
-        mode: "same-origin",
-        credentials: "same-origin",
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-      });
-      if (refresh.ok) {
-        const workspace = (await refresh.json()) as AdminAmbassadorsWorkspace;
-        renderAmbassadorsTable(
-          tableBody,
-          countBadge,
-          workspace.ambassadors,
-          workspace.total,
-        );
-      }
+      await refreshAmbassadorList(host).catch(() => undefined);
     } catch {
       showStatus(
         statusEl,
@@ -437,9 +354,6 @@ function initGrowthSettingsForm(host: HTMLElement): void {
     "[data-settings-submit]",
   );
   const statusEl = form.querySelector<HTMLElement>("[data-settings-status]");
-  const bpsHint = form.querySelector<HTMLElement>("[data-bps-hint]");
-  const minSpendHint = form.querySelector<HTMLElement>("[data-min-spend-hint]");
-  const freeBarHint = form.querySelector<HTMLElement>("[data-free-bar-hint]");
 
   const loyaltyCheck = form.querySelector<HTMLInputElement>(
     'input[name="loyaltyEnabled"]',
@@ -477,38 +391,10 @@ function initGrowthSettingsForm(host: HTMLElement): void {
     pendingOperationId = null;
   };
 
-  const syncHints = () => {
-    if (bpsHint && referredDiscountBps) {
-      const val = Number.parseInt(referredDiscountBps.value, 10);
-      bpsHint.textContent = Number.isFinite(val)
-        ? `Currently ${formatBpsPercent(val)} off referred first bar (100–5000 bps).`
-        : "Enter 100–5000 basis points (2500 = 25%).";
-    }
-    if (minSpendHint && minQualifyingReferralMinor) {
-      const val = Number.parseInt(minQualifyingReferralMinor.value, 10);
-      minSpendHint.textContent = Number.isFinite(val)
-        ? `Currently ${formatMinorUsd(val)} minimum qualifying subtotal ($0.00 = any paid bar).`
-        : "Enter cents (0 = any paid bar, 1500 = $15.00).";
-    }
-    if (freeBarHint && freeBarMaxValueMinor) {
-      const val = Number.parseInt(freeBarMaxValueMinor.value, 10);
-      freeBarHint.textContent = Number.isFinite(val)
-        ? `Currently ${formatMinorUsd(val)} max voucher value (100–10000 cents).`
-        : "Enter cents (1200 = $12.00).";
-    }
-  };
-
   for (const el of form.querySelectorAll<HTMLInputElement>("input")) {
-    el.addEventListener("input", () => {
-      resetOp();
-      syncHints();
-    });
-    el.addEventListener("change", () => {
-      resetOp();
-      syncHints();
-    });
+    el.addEventListener("input", resetOp);
+    el.addEventListener("change", resetOp);
   }
-  syncHints();
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();

@@ -114,6 +114,7 @@ test("002 preserves applied 001 checksums, stable keys and append-only legacy re
       "011_fractional_batch_loaves.sql",
       "012_order_totals_tax_refunds.sql",
       "013_soap_lines_growth_loyalty.sql",
+      "014_movement_order_key.sql",
     ]);
     assert.deepEqual(await migrateDatabase(pool), []);
     assert.equal(
@@ -141,6 +142,7 @@ test("002 preserves applied 001 checksums, stable keys and append-only legacy re
           movement_type: "adjustment",
           sample_id: null,
           voucher_id: null,
+          order_key: null,
         },
       ],
     );
@@ -205,6 +207,7 @@ test("new allocation and archive constraints reject invalid counts with overflow
     "011_fractional_batch_loaves.sql",
     "012_order_totals_tax_refunds.sql",
     "013_soap_lines_growth_loyalty.sql",
+    "014_movement_order_key.sql",
   ]);
   await fixture();
   for (const sql of [
@@ -486,6 +489,7 @@ test("012 backfills itemized order totals, enforces tax/refund/channel/product c
     assert.deepEqual(await migrateDatabase(pool), [
       "012_order_totals_tax_refunds.sql",
       "013_soap_lines_growth_loyalty.sql",
+      "014_movement_order_key.sql",
     ]);
     assert.deepEqual(await migrateDatabase(pool), []);
 

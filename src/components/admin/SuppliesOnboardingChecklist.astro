@@ -1,5 +1,6 @@
 ---
 import type { MakerWorkspace } from "../../server/inventory/maker.ts";
+import StatusBadge from "./StatusBadge.astro";
 import { getCheckoutPresentation } from "../../server/commerce/config.ts";
 
 interface Props {
@@ -13,7 +14,7 @@ const missingThresholds = activeSupplies.filter(
   (item) => item.reorderThresholdMg <= 0,
 );
 const recipeProductKeys = new Set(
-  state.recipes.map((recipe) => recipe.productKey),
+  state.recipeProductKeys ?? state.recipes.map((recipe) => recipe.productKey),
 );
 const unmappedProducts = state.products.filter(
   (product) => !recipeProductKeys.has(product.key),
@@ -81,7 +82,7 @@ const steps = [
       checkout.mode === "stripe-live"
         ? `Live Stripe checkout active (${checkout.locationKey}).`
         : checkout.mode === "stripe-test"
-          ? `Stripe test mode active (${checkout.locationKey}). Complete #98 sandbox rehearsal & TN tax check before live cutover.`
+          ? `Stripe test mode active (${checkout.locationKey}). Run a test checkout and check sales tax before going live.`
           : "Checkout is safely disabled. Configure soap lines, promotions, and sandbox rehearsal when ready.",
     href: "/inventory/store",
     cta: "Store settings",
@@ -92,58 +93,60 @@ const completedCount = steps.filter((step) => step.done).length;
 const allCoreMakerReady = steps.slice(0, 4).every((step) => step.done);
 ---
 
-<details
-  class="inventory-page-card onboarding-checklist"
-  data-supplies-onboarding
-  data-collapse-on-phone
-  open={!allCoreMakerReady}
->
-  <summary class="onboarding-summary">
-    <div>
-      <p class="admin-eyebrow">
-        Operational readiness &middot; {completedCount} of {steps.length}{" "}
-        complete
-      </p>
-      <h2>Initial Setup &amp; Restock Discipline</h2>
-    </div>
-    <span class="inventory-state">
-      {allCoreMakerReady ? "Maker workflow ready" : "Setup in progress"}
-    </span>
-  </summary>
-  <ol class="onboarding-steps">
-    {steps.map((step) => (
-      <li class:list={["onboarding-step", { "is-done": step.done }]}>
-        <span class="onboarding-badge" aria-hidden="true">
-          {step.done ? "✓" : "○"}
-        </span>
-        <div class="onboarding-copy">
-          <strong>{step.title}</strong>
-          <p>{step.detail}</p>
-        </div>
-        <a class="onboarding-link" href={step.href}>
-          {step.cta}
-        </a>
-      </li>
-    ))}
-  </ol>
-  <p class="onboarding-note">
-    <strong>Restock discipline:</strong> Log raw supply deliveries as soon as
-    jugs or bags arrive so strict zero-floor automated batch deductions stay
-    accurate and never block a scheduled soap pour.
-  </p>
-</details>
+{!allCoreMakerReady && (
+  <details
+    class="inventory-page-card onboarding-checklist"
+    data-supplies-onboarding
+  >
+    <summary class="onboarding-summary">
+      <div>
+        <p class="admin-eyebrow">
+          Setup &middot; {completedCount} of {steps.length} done
+        </p>
+        <h2>Setup checklist</h2>
+      </div>
+      <StatusBadge tone="info" label="Setup in progress" />
+    </summary>
+    <ol class="onboarding-steps">
+      {steps.map((step) => (
+        <li class:list={["onboarding-step", { "is-done": step.done }]}>
+          <span class="onboarding-badge" aria-hidden="true">
+            {step.done ? "✓" : "○"}
+          </span>
+          <div class="onboarding-copy">
+            <strong>{step.title}</strong>
+            <p>{step.detail}</p>
+          </div>
+          <a class="onboarding-link" href={step.href}>
+            {step.cta}
+          </a>
+        </li>
+      ))}
+    </ol>
+    <p class="onboarding-note">
+      <strong>Restock discipline:</strong> Log raw supply deliveries as soon as
+      jugs or bags arrive so strict zero-floor automated batch deductions stay
+      accurate and never block a scheduled soap pour.
+    </p>
+  </details>
+)}
 
 <style>
   .onboarding-checklist {
-    margin-bottom: 1.25rem;
+    margin-bottom: var(--inv-space-4);
+    padding: var(--inv-space-4);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-card);
+    background: var(--inv-surface);
+    box-shadow: var(--inv-shadow-1);
   }
   .onboarding-summary {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
-    min-height: 2.75rem;
+    gap: var(--inv-space-3);
+    min-height: var(--inv-control-min);
     cursor: pointer;
     list-style: none;
   }
@@ -155,97 +158,93 @@ const allCoreMakerReady = steps.slice(0, 4).every((step) => step.done);
     flex: none;
     width: 0.55rem;
     height: 0.55rem;
-    margin-inline: 0.25rem;
+    margin-inline: var(--inv-space-1);
     border: solid currentColor;
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
-    transition: transform 140ms ease;
+    transition: transform var(--inv-dur) var(--inv-ease);
   }
   .onboarding-checklist[open] > .onboarding-summary::after {
     transform: rotate(-135deg);
   }
-  @media (prefers-reduced-motion: reduce) {
-    .onboarding-summary::after {
-      transition: none;
-    }
-  }
   .onboarding-summary h2 {
-    margin: 0.15rem 0 0;
-    font-size: 1.05rem;
+    margin: var(--inv-space-1) 0 0;
+    font-size: var(--inv-text-base);
   }
   .onboarding-steps {
     list-style: none;
     padding: 0;
-    margin: 1rem 0 0.75rem;
+    margin: var(--inv-space-4) 0 var(--inv-space-3);
     display: grid;
-    gap: 0.65rem;
+    gap: var(--inv-space-3);
   }
   .onboarding-step {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.7rem 0.85rem;
-    border: 1px solid #d7decb;
-    border-radius: 0.45rem;
-    background: #fbfcf8;
+    gap: var(--inv-space-3);
+    padding: var(--inv-space-3);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface-tint);
   }
   .onboarding-step.is-done {
-    background: #eef5e7;
-    border-color: #bfd4ad;
+    background: var(--inv-tone-ok-bg);
+    border-color: var(--inv-tone-ok-line);
   }
   .onboarding-badge {
     display: inline-grid;
     place-items: center;
     width: 1.5rem;
     height: 1.5rem;
-    border-radius: 999px;
-    border: 1px solid #8a9b78;
-    font-size: 0.8rem;
-    font-weight: 700;
-    color: var(--forest);
+    border-radius: var(--inv-radius-pill);
+    border: 1px solid var(--inv-line-control);
+    font-size: var(--inv-text-sm);
+    font-weight: var(--inv-weight-bold);
+    color: var(--inv-text);
   }
   .onboarding-step.is-done .onboarding-badge {
-    background: var(--forest);
-    border-color: var(--forest);
-    color: #fffdf7;
+    background: var(--inv-accent);
+    border-color: var(--inv-accent);
+    color: var(--inv-text-on-accent);
   }
   .onboarding-copy p {
-    margin: 0.2rem 0 0;
-    font-size: 0.82rem;
-    color: #4f5f49;
+    margin: var(--inv-space-1) 0 0;
+    font-size: var(--inv-text-md);
+    color: var(--inv-text-muted);
   }
   .onboarding-link {
     display: inline-flex;
     align-items: center;
-    min-height: 2.5rem;
-    padding: 0.35rem 0.75rem;
-    border: 1px solid #c3ceb3;
-    border-radius: 0.4rem;
-    background: #ffffff;
-    color: var(--forest);
-    font-size: 0.78rem;
-    font-weight: 600;
+    justify-content: center;
+    min-height: var(--inv-control-min);
+    min-width: var(--inv-control-min);
+    padding: var(--inv-space-2) var(--inv-space-3);
+    border: 1px solid var(--inv-line-control);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface);
+    color: var(--inv-text);
+    font-size: var(--inv-text-md);
+    font-weight: var(--inv-weight-medium);
     text-decoration: none;
     white-space: nowrap;
   }
   .onboarding-link:hover {
-    background: #eaf0df;
+    background: var(--inv-tray);
   }
   .onboarding-note {
     margin: 0;
-    padding: 0.65rem 0.85rem;
-    border-left: 3px solid var(--forest);
-    background: #edf1e4;
-    font-size: 0.8rem;
+    padding: var(--inv-space-2) var(--inv-space-3);
+    border-left: 3px solid var(--inv-accent);
+    background: var(--inv-surface-soft);
+    font-size: var(--inv-text-md);
   }
-  @media (max-width: 640px) {
+  @media (max-width: 40rem) {
     .onboarding-step {
       grid-template-columns: auto minmax(0, 1fr);
     }
     .onboarding-link {
       grid-column: 1 / -1;
-      justify-content: center;
     }
   }
 </style>

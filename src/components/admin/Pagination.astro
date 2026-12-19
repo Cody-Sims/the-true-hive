@@ -3,25 +3,114 @@ import { pageHref } from "./presentation.ts";
 interface Props {
   path: string;
   offset: number;
-  total: number;
+  total?: number;
+  hasNext?: boolean;
+  rowCount?: number;
+  limit?: number;
   search?: string;
   filters?: Record<string, string>;
+  showRange?: boolean;
+  placement?: "top" | "bottom";
 }
-const { path, offset, total, search = "", filters = {} } = Astro.props;
+const MAX_OFFSET = 10000;
+const {
+  path,
+  offset: rawOffset,
+  total,
+  hasNext = false,
+  rowCount,
+  limit = 20,
+  search = "",
+  filters = {},
+  showRange = true,
+  placement = "bottom",
+} = Astro.props;
+const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? rawOffset : 0;
+const known = typeof total === "number";
+const outOfRange = known
+  ? total > 0 && offset >= total
+  : rowCount === 0 && offset > 0;
+const page = Math.floor(offset / limit) + 1;
+const lastPage = known
+  ? Math.min(
+      Math.max(Math.ceil(total / limit), 1),
+      Math.floor(MAX_OFFSET / limit) + 1,
+    )
+  : undefined;
+const more =
+  !outOfRange &&
+  offset + limit <= MAX_OFFSET &&
+  (known ? offset + limit < total : hasNext);
+const previous = offset > 0 && !outOfRange;
+const single = !outOfRange && offset === 0 && !more;
+const range = !showRange
+  ? ""
+  : known
+    ? total > 0 && !outOfRange
+      ? `${offset + 1}–${Math.min(offset + limit, total)} of ${total}`
+      : ""
+    : rowCount
+      ? `${offset + 1}–${offset + rowCount}`
+      : "";
+const hidden = placement === "top" && (single || (known && total === 0));
+const href = (target: number) => pageHref(path, target, search, filters);
 ---
 
-<nav class="admin-pagination" aria-label="Result pages">
-  <p>
-    {total === 0
-      ? "No results"
-      : offset >= total
-        ? "No results on this page"
-        : `${offset + 1}–${Math.min(offset + 20, total)} of ${total}`}
-  </p>
-  {offset > 0 && (
-    <a href={pageHref(path, offset - 20, search, filters)}>Previous page</a>
-  )}
-  {offset + 20 < total && offset + 20 <= 10000 && (
-    <a href={pageHref(path, offset + 20, search, filters)}>Next page</a>
-  )}
-</nav>
+{!hidden && (
+  <nav
+    class="admin-pagination"
+    aria-label={placement === "top" ? "Result pages, top" : "Result pages"}
+    data-pagination
+    data-placement={placement}
+  >
+    <p class="admin-pagination-summary">
+      {known && total === 0 ? (
+        "No results"
+      ) : outOfRange ? (
+        "No results on this page"
+      ) : (
+        <>
+          {!single && (
+            <strong>
+              {lastPage ? `Page ${page} of ${lastPage}` : `Page ${page}`}
+            </strong>
+          )}
+          {range && <span>{range}</span>}
+        </>
+      )}
+    </p>
+    {(previous || more || outOfRange) && (
+      <div class="admin-pagination-links">
+        {outOfRange && (
+          <a
+            href={href(0)}
+            class="inventory-btn admin-pagination-link"
+            data-variant="secondary"
+          >
+            First page
+          </a>
+        )}
+        {previous && (
+          <a
+            href={href(offset - limit)}
+            rel="prev"
+            class="inventory-btn admin-pagination-link"
+            data-variant="secondary"
+          >
+            Previous page
+          </a>
+        )}
+        {more && (
+          <a
+            href={href(offset + limit)}
+            rel="next"
+            class="inventory-btn admin-pagination-link"
+            data-variant="secondary"
+          >
+            Next page
+          </a>
+        )}
+      </div>
+    )}
+  </nav>
+)}

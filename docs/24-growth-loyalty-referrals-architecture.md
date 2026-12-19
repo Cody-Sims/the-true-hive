@@ -213,7 +213,7 @@ Verified against `origin/main`:
 2. **Automatic Frictionless Enrollment at Checkout**:
    - Stripe Hosted Checkout already collects `session.customer_details.email` on every paid order.
    - Inside `applyCheckoutPayment` (within the exact same PostgreSQL transaction as `held -> committed`!), the server upserts `customer_accounts`, binds `orders.customer_id`, awards `+100 Hive Points` per eligible paid bar into append-only `loyalty_ledger` (idempotent on `order_key`), and evaluates referral qualification!
-   - Optional email input on `/inventory/sales` (Stand Sales) lets in-person market/farm-stand buyers earn points on the exact same account!
+   - Optional email input on `/inventory/sales` (Stand sales) lets in-person market/farm-stand buyers earn points on the exact same account!
 3. **Customer Portal Access (`/rewards` & `/checkout/return`) — Zero Email Dependency in Phase 1**:
    - **Phase 1 (Immediate, $0 email cost)**: `/checkout/return` already verifies `__Host-hive-buyer`, so paid buyers immediately see their live **5-Cell Honeycomb Card**, **Hive Points balance**, **Free Bar Voucher codes**, and **Personal Referral Link + Copy/Share buttons**—and `/rewards` reads the same host-only buyer cookie (`__Host-hive-buyer`) for recent-order browsers! Admin lookup at `/inventory/growth` handles cross-device customer assistance.
    - **Phase 2 (Automatic upgrade once owner approves outbound email under `D15`)**: Enable optional **passwordless magic-link sign-in** (`POST /api/rewards/magic-link` -> single-use 15-minute SHA-256-hashed token -> sets host-only `HttpOnly; SameSite=Lax; Secure` `__Host-hive-customer` cookie, 30-day TTL, zero passwords to store or breach!).

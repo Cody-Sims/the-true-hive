@@ -148,7 +148,7 @@ test("paths whitelist public /feedback and /api/feedback while keeping sample ad
   assert.equal(adminReturnTo("/feedback"), "/inventory/products");
 });
 
-test("MovementHistory displays structured movement_type badges and falls back to Adjustment for legacy records", async () => {
+test("MovementHistory shows structured movement_type badges and falls back to Adjustment for records without a type", async () => {
   const base: AdminMovement = {
     operationId: "11111111-1111-4111-8111-111111111111",
     variantKey: "the-true-soap-4oz-bar",
@@ -159,6 +159,15 @@ test("MovementHistory displays structured movement_type badges and falls back to
     beforeOnHand: 20,
     onHand: 19,
     createdAt: "2026-12-15T12:00:00.000Z",
+    orderId: null,
+    batchId: null,
+    saleId: null,
+    sampleId: null,
+    voucherId: null,
+    variantLabel: null,
+    productTitle: null,
+    locationName: null,
+    actorLabel: "Maker",
   };
   const typedCases = [
     ["gifted_sample", "Gifted sample"],
@@ -178,11 +187,6 @@ test("MovementHistory displays structured movement_type badges and falls back to
       operationId: `22222222-2222-4222-8222-22222222220${index}`,
       movementType,
     })),
-    {
-      ...base,
-      operationId: "33333333-3333-4333-8333-333333333333",
-      movement_type: "gifted_sample",
-    },
   ];
 
   const response = await renderAstro(
@@ -198,12 +202,9 @@ test("MovementHistory displays structured movement_type badges and falls back to
       `expected badge for ${typeKey} -> ${label}`,
     );
   }
-  // Legacy row without movementType/movement_type falls back to Adjustment
+  // A row without a movement type falls back to Adjustment
   const adjustmentMatches = html.match(/data-movement-type="adjustment"/g);
   assert.equal(adjustmentMatches?.length, 2);
-  // snake_case movement_type also renders Gifted sample
-  const giftedMatches = html.match(/data-movement-type="gifted_sample"/g);
-  assert.equal(giftedMatches?.length, 2);
   // XSS safety preserved
   assert.match(html, /&lt;img/);
   assert.doesNotMatch(html, /<img/);
@@ -247,7 +248,7 @@ test("/inventory/sales renders Samples & testers sub-tab link inside the shared 
   const html = await allowed.text();
   assert.match(
     html,
-    /<nav[^>]*class="segmented-nav"[^>]*>[\s\S]*?href="\/inventory\/sales\/samples"[^>]*>[\s\S]*?Samples &amp; testers[\s\S]*?<\/nav>/,
+    /<nav[^>]*class="segmented-nav"[^>]*>[\s\S]*?href="\/inventory\/sales\/samples"[^>]*>[\s\S]*?Samples[\s\S]*?<\/nav>/,
   );
   assert.match(html, /href="\/inventory\/sales"[^>]*aria-current="page"/);
 });
@@ -980,7 +981,7 @@ test("/feedback renders ?s= prefilled sample pill, FTC unchecked quote consent, 
   assert.match(unknownHtml, /sample/i);
 });
 
-test("/inventory/sales/samples requires admin auth, renders log form, Print QR Tester Insert links, longevity tables, and 503 fallback", async () => {
+test("/inventory/sales/samples requires admin auth, renders log form, Print QR tester insert links, longevity tables, and 503 fallback", async () => {
   const workspaceFixture: SamplesWorkspace = {
     distributions: [
       {
@@ -1066,6 +1067,7 @@ test("/inventory/sales/samples requires admin auth, renders log form, Print QR T
       totalSamplesDistributed: 1,
       totalBarsDistributed: 1,
       sampleResponseRate: 100,
+      respondedSamples: 1,
     },
     variants: [
       {
@@ -1130,7 +1132,7 @@ test("/inventory/sales/samples requires admin auth, renders log form, Print QR T
   assert.match(html, /data-sample-form/);
   assert.match(
     html,
-    /href="\/inventory\/growth\/cards\?template=tester&amp;code=SMP-4K9R"[^>]*>[\s\S]*?Print QR Tester Insert/,
+    /href="\/inventory\/growth\/cards\?template=tester&amp;code=SMP-4K9R"[^>]*>[\s\S]*?Print QR tester insert/,
   );
   assert.match(html, /By Wash Method/i);
   assert.match(html, /By Soap Product/i);
@@ -1153,5 +1155,10 @@ test("/inventory/sales/samples requires admin auth, renders log form, Print QR T
     },
   });
   assert.equal(outage.status, 503);
-  assert.match(await outage.text(), /temporarily unavailable/i);
+  const outageHtml = await outage.text();
+  assert.match(outageHtml, /temporarily unavailable/i);
+  assert.match(
+    outageHtml,
+    /<a[^>]*href="\/inventory\/sales\/samples"[^>]*>[\s\S]*?Try again/,
+  );
 });

@@ -1,0 +1,185 @@
+/* Promotions & bundles panel (PromotionsPanel.astro and src/client/promotions-admin.ts, which renders the same rows). Tokens only. */
+.inventory-promotions-card {
+  margin-top: var(--inv-space-4);
+  box-shadow: var(--inv-shadow-1);
+}
+.inventory-promotions-intro {
+  max-width: 70ch;
+  margin: 0 0 var(--inv-space-4);
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+  line-height: var(--inv-leading);
+}
+.inventory-promotions-card [data-promotions-status] {
+  margin: 0 0 var(--inv-space-4);
+}
+.inventory-promotions-card [data-promotions-status] .inventory-btn {
+  margin-inline-start: var(--inv-space-3);
+}
+.inventory-promotions-empty {
+  margin: 0 0 var(--inv-space-4);
+  padding: var(--inv-space-4);
+  border: 1px dashed var(--inv-line-control);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface-soft);
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+}
+.inventory-promotions-items {
+  display: grid;
+  gap: var(--inv-space-3);
+  margin: 0 0 var(--inv-space-4);
+  padding: 0;
+  list-style: none;
+}
+.inventory-promotion-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--inv-space-3) var(--inv-space-4);
+  padding: var(--inv-space-4);
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface);
+}
+.inventory-promotion-meta {
+  display: grid;
+  flex: 1 1 16rem;
+  gap: var(--inv-space-2);
+  min-width: 0;
+}
+.inventory-promotion-meta > strong {
+  color: var(--inv-text);
+  font-size: var(--inv-text-base);
+}
+.inventory-promotion-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--inv-space-2);
+}
+.inventory-promotion-details,
+.inventory-promotion-tech p {
+  margin: 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+}
+.inventory-promotion-tech > summary {
+  width: fit-content;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-medium);
+}
+.inventory-promotions-create {
+  margin-top: var(--inv-space-2);
+}
+.inventory-promotions-create > summary {
+  padding-inline: var(--inv-space-4);
+  border: 1px solid var(--inv-line-control);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface);
+  color: var(--inv-text);
+}
+.inventory-promotions-create[open] > summary {
+  margin-bottom: var(--inv-space-4);
+}
+.inventory-promotions-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-2) var(--inv-space-3);
+  margin: 0 0 var(--inv-space-4);
+  padding: var(--inv-space-3);
+  border: 1px solid var(--inv-tone-warn-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-tone-warn-bg);
+}
+.inventory-promotions-presets-label {
+  color: var(--inv-tone-warn-ink);
+  font-size: var(--inv-text-xs);
+  font-weight: var(--inv-weight-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.inventory-promotions-form {
+  max-width: none;
+  margin: 0;
+}
+.inventory-promotions-form fieldset {
+  margin: 0 0 var(--inv-space-4);
+  padding: var(--inv-space-4);
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface-soft);
+}
+.inventory-promotions-form legend {
+  padding-inline: var(--inv-space-2);
+  color: var(--inv-text);
+  font-size: var(--inv-text-base);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
+}
+.inventory-promotions-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--inv-space-4);
+  margin-top: var(--inv-space-2);
+}
+.inventory-promotions-fields .inventory-field > .admin-select {
+  margin-top: 0;
+}
+.inventory-promotions-fields .inventory-field[hidden] {
+  display: none;
+}
+.inventory-promotion-key {
+  margin-top: var(--inv-space-4);
+}
+.inventory-promotions-checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--inv-space-3);
+  margin-top: var(--inv-space-4);
+  padding-top: var(--inv-space-4);
+  border-top: 1px solid var(--inv-line);
+}
+.inventory-promotions-form .inventory-promotions-checks .admin-check {
+  display: flex;
+  align-items: center;
+  gap: var(--inv-space-3);
+  min-height: var(--inv-control-min);
+  margin-bottom: 0;
+  padding: var(--inv-space-2) var(--inv-space-3);
+  border: 1px solid var(--inv-line-control);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface);
+  font-size: var(--inv-text-md);
+  font-weight: var(--inv-weight-medium);
+  cursor: pointer;
+}
+.inventory-promotions-form
+  .inventory-promotions-checks
+  .admin-check:has(input:checked) {
+  background: var(--inv-tone-ok-bg);
+  border-color: var(--inv-tone-ok-strong);
+}
+.inventory-promotions-form .inventory-promotions-checks input[type="checkbox"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--inv-accent);
+}
+.inventory-promotions-note {
+  margin: var(--inv-space-3) 0 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+}
+@media (max-width: 40rem) {
+  .inventory-promotions-fields,
+  .inventory-promotions-checks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inventory-promotion-actions,
+  .inventory-promotion-actions .inventory-btn,
+  .inventory-promotions-presets .inventory-btn {
+    width: 100%;
+  }
+}

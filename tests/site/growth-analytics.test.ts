@@ -18,10 +18,9 @@ import {
 import {
   buildAmbassadorPayload,
   buildGrowthSettingsPayload,
-  formatBpsPercent,
-  formatMinorUsd,
   maskEmailForDisplay,
 } from "../../src/client/growth-admin.ts";
+import { formatPercent, formatUsd } from "../../src/domain/money-input.ts";
 
 const root = new URL("../../", import.meta.url);
 const origin = "https://thetruehive.com";
@@ -442,9 +441,9 @@ test("computeRate and computeEstimatedNetCogsCacMinor return truthful nulls on z
 });
 
 test("growth-admin client payload builders validate ambassador and growth_settings requests", () => {
-  assert.equal(formatBpsPercent(2500), "25%");
-  assert.equal(formatBpsPercent(1250), "12.5%");
-  assert.equal(formatMinorUsd(1200), "$12.00");
+  assert.equal(formatPercent(2500), "25%");
+  assert.equal(formatPercent(1250), "12.5%");
+  assert.equal(formatUsd(1200), "$12.00");
 
   const opId = "11111111-1111-4111-8111-111111111111";
   const ambPayload = buildAmbassadorPayload(
@@ -556,18 +555,15 @@ test("/inventory/growth renders truthful null empty-DB state without NaN or fake
     html,
     /href="\/inventory\/orders"[^>]*>\s*Online orders\s*<\/a>/,
   );
-  assert.match(
-    html,
-    /href="\/inventory\/pickups"[^>]*>\s*Pickup appointments\s*<\/a>/,
-  );
+  assert.match(html, /href="\/inventory\/pickups"[^>]*>\s*Pickups\s*<\/a>/);
   assert.match(html, /href="\/inventory\/sales"[^>]*>\s*Stand sales\s*<\/a>/);
   assert.match(
     html,
-    /href="\/inventory\/sales\/samples"[^>]*>\s*Samples &amp; testers\s*<\/a>/,
+    /href="\/inventory\/sales\/samples"[^>]*>\s*Samples\s*<\/a>/,
   );
   assert.match(
     html,
-    /href="\/inventory\/growth"[^>]*aria-current="page"[^>]*>\s*Growth &amp; loyalty\s*<\/a>/,
+    /href="\/inventory\/growth"[^>]*aria-current="page"[^>]*>\s*Growth\s*<\/a>/,
   );
 
   // Quick links to Printable QR Cards & Store Promos
@@ -583,15 +579,10 @@ test("/inventory/growth renders truthful null empty-DB state without NaN or fake
   // Zero third-party scripts
   assert.doesNotMatch(html, /<script[^>]+src="https?:\/\//i);
 
-  // Keyboard-scrollable .table-scroll regions
-  const scrollRegions =
-    html.match(
-      /<div[^>]*class="table-scroll"[^>]*tabindex="0"[^>]*role="region"[^>]*aria-label="[^"]+"/g,
-    ) ?? [];
-  assert.ok(
-    scrollRegions.length >= 4,
-    "expected keyboard-accessible .table-scroll regions for longevity and ambassador tables",
-  );
+  // Empty tables are replaced by an explained empty state, not a header-only table
+  assert.doesNotMatch(html, /<table\b/);
+  assert.match(html, /No longevity feedback yet\./);
+  assert.match(html, /No active ambassadors yet\./);
 });
 
 test("/inventory/growth renders populated metrics, masked emails, print-card links, policy form, and XSS-safe customer lookup", async () => {
@@ -613,6 +604,13 @@ test("/inventory/growth renders populated metrics, masked emails, print-card lin
   assert.match(html, /66\.7%/);
   assert.match(html, /\$1\.00/);
   assert.match(html, /1,250 pts/);
+
+  // Keyboard-scrollable .table-scroll regions: three longevity tables, ambassadors, lookup
+  const scrollRegions =
+    html.match(
+      /<div[^>]*class="table-scroll"[^>]*tabindex="0"[^>]*role="region"[^>]*aria-label="[^"]+"/g,
+    ) ?? [];
+  assert.equal(scrollRegions.length, 5);
 
   // Longevity dimensions rendered
   assert.match(html, /Direct on skin/);

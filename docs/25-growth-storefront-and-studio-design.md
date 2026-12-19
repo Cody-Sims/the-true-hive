@@ -5,6 +5,7 @@ Baseline: Golden Apothecary (`src/styles/golden.css`, `origin/main` `81d83d3`) &
 Status: **implemented (Soap Lines `#86` retired per owner decision — existing Golden Apothecary storefront UI preserved with an icon-only OS-default theme toggle, responsive viewport-fitting product cards, full-bleed hero glow, and cart promotions/payments enabled)**
 
 Related planning documents:
+
 - [Growth Engine Architecture & Data Model](24-growth-loyalty-referrals-architecture.md)
 - [Live Stripe Payments Readiness & Audit](26-live-payments-readiness-and-roadmap.md)
 - [Customer Website Redesign & Golden Apothecary Plan](22-customer-website-redesign-plan.md)
@@ -20,7 +21,7 @@ Every customer and operator screen extends the approved **Golden Apothecary** pa
 - **Mobile-first for real-world touchpoints**: Most tester feedback questionnaires and ambassador referrals start from a **physical soap bar or business card QR code scanned on a phone** in a bathroom, kitchen, or farmers market! Every public flow must feel effortless in under 60 seconds on a `390px` viewport.
 - **Zero navigation bloat**:
   - Public header preserves the owner-approved compact **Store / Services / About us** structure (`AP-21`), adding a single subtle **Rewards** link inside the Store section / footer rather than crowding the top header!
-  - Private Studio preserves the **8-link `InventoryNavbar.astro` desktop budget** (`1180px` breakpoint) by nesting new operator tools under existing `.segmented-nav` sub-tabs!
+  - Private Studio keeps the **six-link `InventoryNavbar.astro`** (hamburger below `900px`) by nesting new operator tools under existing `.segmented-nav` sub-tabs!
 
 ---
 
@@ -28,21 +29,21 @@ Every customer and operator screen extends the approved **Golden Apothecary** pa
 
 ### 2.1 `/goods` — Collection Shelf with Soap Line Discovery
 
-Today `/goods` (`src/pages/goods/index.astro`) lists all active soap products in one flat grid plus a lower *Seasonal & Next-Batch Radar* section. With multiple scents across six base formulas, `/goods` upgrades to a clean two-tier discovery experience:
+Today `/goods` (`src/pages/goods/index.astro`) lists all active soap products in one flat grid plus a lower _Seasonal & Next-Batch Radar_ section. With multiple scents across six base formulas, `/goods` upgrades to a clean two-tier discovery experience:
 
 1. **"Explore by Soap Line" Strip (above the shelf, rendered only when >= 1 published `product_lines` exists)**:
    - Compact tactile cards for each published base line:
-     - **The True Soap** — *Distilled water & local beeswax base* (`N scents in stock`)
-     - **Coconut Milk Soap** — *Creamy coconut milk, shea & mango butter* (`N scents in stock`)
-     - **Goat Milk Soap** — *Gentle goat milk base* (`Coming soon` / `N scents`)
-     - **Tallow Soap** — *Traditional tallow bar*
-     - **Design Soaps** — *Artisan swirl & sculpted pours*
-     - **Raging Alcoholic** — *Craft beer, wine & spirit infusions*
+     - **The True Soap** — _Distilled water & local beeswax base_ (`N scents in stock`)
+     - **Coconut Milk Soap** — _Creamy coconut milk, shea & mango butter_ (`N scents in stock`)
+     - **Goat Milk Soap** — _Gentle goat milk base_ (`Coming soon` / `N scents`)
+     - **Tallow Soap** — _Traditional tallow bar_
+     - **Design Soaps** — _Artisan swirl & sculpted pours_
+     - **Raging Alcoholic** — _Craft beer, wine & spirit infusions_
    - Clicking a line card opens `/goods/lines/[slug]` (a clean crawlable SEO page!) or filters the shelf inline with `?line=<slug>` (working cleanly even with JavaScript disabled!).
    - Each card surfaces **direct scent pill shortcuts** (e.g., `Vanilla & Tonka`, `Peppermint`, `Cinnamon`) so repeat shoppers jump straight to their favorite bar in one tap.
 2. **Upgraded Search & Bundle Callout**:
    - Search (`?q=`) indexes `line.title`, `product.title`, `scent_label`, `summary`, `ingredients`, and `variant.label` (closing the current gap at `src/pages/goods/index.astro:84-93`).
-   - Subtle, honest merchandising callout above the soap grid when a bundle promotion is active: *"Mix & match any 3 full-size 4 oz bars for $25 — applied automatically in your cart."*
+   - Subtle, honest merchandising callout above the soap grid when a bundle promotion is active: _"Mix & match any 3 full-size 4 oz bars for $25 — applied automatically in your cart."_
 
 ### 2.2 `/goods/lines/[slug]` — Dedicated Soap Line Page
 
@@ -53,7 +54,8 @@ Today `/goods` (`src/pages/goods/index.astro`) lists all active soap products in
 ### 2.3 `/goods/[slug]` — Scent Detail Page with Sibling Scent Switcher
 
 Preserves `ProductGallery.astro`, `AddToCart.astro`, `ProductProfile.astro`, and `ProductIngredients.astro`, adding one high-conversion improvement:
-- **Same-Line Scent Switcher**: Right above *"Choose your format"*, when a product belongs to a `product_lines` group with `>= 2` published scents, display compact accessible link pills:
+
+- **Same-Line Scent Switcher**: Right above _"Choose your format"_, when a product belongs to a `product_lines` group with `>= 2` published scents, display compact accessible link pills:
   - `Base: The True Soap` -> `[Vanilla & Tonka (current)] [Peppermint] [Cinnamon]`
   - Clicking another scent navigates cleanly to `/goods/the-true-peppermint-soap` while keeping each scent's unique photo, ingredient label, recipe, and URL intact!
 
@@ -92,6 +94,7 @@ Preserves `ProductGallery.astro`, `AddToCart.astro`, `ProductProfile.astro`, and
 ```
 
 ### UX & Accessibility Details
+
 - All numeric inputs use `inputmode="numeric"` for effortless phone entry.
 - 1–10 ratings use accessible segmented radio controls (keyboard arrow navigable, visible focus ring) rather than fussy tiny mobile sliders.
 - Honest FTC copy: submitting a 2/10 rating gives the exact same thank-you bonus as a 10/10 rating — zero review-gating!
@@ -123,19 +126,20 @@ Rendered with crisp inline SVG (zero external icon fonts) on `/checkout/return` 
 
 - Visiting `https://thetruehive.com/r/HIVE-7K4M`:
   - Server validates code exists and is active, sets signed 30-day `HttpOnly; SameSite=Lax` cookie `hive_ref`, and `302` redirects to `/goods?ref=applied` (stripping the raw code from browser history/referer cleanly!).
-  - `/goods` displays a warm, dismissible Golden Apothecary welcome ribbon: *"Welcome from a True Hive friend! 25% off your first bar is ready in your cart (your friend earns a free bar when you order)."*
+  - `/goods` displays a warm, dismissible Golden Apothecary welcome ribbon: _"Welcome from a True Hive friend! 25% off your first bar is ready in your cart (your friend earns a free bar when you order)."_
   - If an invalid or expired code is visited, redirects cleanly to `/goods` with a polite neutral message (no 500 error, no enumeration oracle!).
 
 ### 4.3 Cart Quote, Bundles & Voucher UX (`/cart`)
 
 Upgrades `src/pages/cart.astro` cleanly without clutter:
-1. **Automatic Bundle Nudge**: If cart holds 2 eligible 4 oz bars while a `3 for $25` bundle is active, show a calm inline helper: *"Add 1 more 4 oz bar to unlock the 3-for-$25 bundle!"*
+
+1. **Automatic Bundle Nudge**: If cart holds 2 eligible 4 oz bars while a `3 for $25` bundle is active, show a calm inline helper: _"Add 1 more 4 oz bar to unlock the 3-for-$25 bundle!"_
 2. **Collapsible "Promo, Referral, or Free Bar Code" Input**:
    - Pre-populates automatically when `hive_ref` cookie is active or a reward voucher was clicked from `/rewards`.
    - Calls `POST /api/cart/quote` so **server-authoritative** line breakdown displays clearly before Stripe redirect:
      - Merchandise Subtotal: `$36.00`
      - Discount (`3-for-$25 Soap Bundle`): `−$11.00`
-     - Estimated Tax: *"Calculated at checkout"* (or itemized once Stripe Tax is active)
+     - Estimated Tax: _"Calculated at checkout"_ (or itemized once Stripe Tax is active)
      - **Total**: **`$25.00`**
 3. **Standalone `$0` Free Bar Checkout Path**:
    - When cart contains 1 eligible bar + active Free Bar Voucher resulting in `$0.00` total (and Owner Decision `G-DEC-03` selects Option A), the button switches cleanly to **"Confirm Free Reward Pickup ($0.00)"** -> reserves & commits stock atomically -> redirects straight to `/checkout/return` for standard **Local Pickup Scheduling**!
@@ -151,12 +155,12 @@ Team board`). Operator workspaces use the shared `.segmented-nav` sub-tab
 pattern (styled once in `src/styles/inventory-controls.css`) established in
 `docs/23-two-tier-inventory-plan.md`:
 
-| Existing Top Nav | New / Extended Sub-Tabs & Routes | Operator Capabilities |
-|---|---|---|
-| **Products** (`/inventory/products`) | Sub-tabs: `All products` \| **`Soap lines`** (`/inventory/products/lines`) | Create/edit Soap Lines (*The True Soap*, *Coconut Milk*, etc.), base story, display order, and optional `base_recipe_template`; assign `line_key`, `scent_label`, and `merchandising` inside `/inventory/products/[key]`. |
-| **Orders** (`/inventory/orders`) | Sub-tabs: `Online orders` \| `Stand sales` \| **`Samples & testers`** (`/inventory/sales?tab=samples`) \| **`Growth & loyalty`** (`/inventory/growth`) | Log gifted sample bars (deducting real stock + linking `production_batches.id`), inspect longevity feedback table by wash method & cure age, view 30/60-day retention & referral cohorts, manage Ambassadors, and lookup customer Hive Points. |
-| **Store settings** (`/inventory/store`) | Cards: `Checkout availability` \| **`Promotions & bundles`** \| **`Loyalty & referral rules`** \| **`Printable QR cards`** (`/inventory/growth/cards`) | Toggle `FIRST25` / `3 for $25`, tune `growth_settings` knobs (`min_qualifying_referral_minor`, monthly cap, feedback bonus), and print 10-up 3.5"×2" business / QR insert cards! |
-| **History** (`/inventory/history`) | Filter pills on `MovementHistory.astro`: `All` \| `Orders` \| `Stand sales` \| `Batches` \| **`Samples & rewards`** | Filter append-only stock audit log cleanly by `movement_type` (`gifted_sample`, `referral_redemption`, `loyalty_redemption`). |
+| Existing Top Nav                        | New / Extended Sub-Tabs & Routes                                                                                                                                                                                                                     | Operator Capabilities                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Products** (`/inventory/products`)    | Product list and `/inventory/products/[key]` (no separate Soap lines page is implemented; planned)                                                                                                                                                   | Create/edit Soap Lines (_The True Soap_, _Coconut Milk_, etc.), base story, display order, and optional `base_recipe_template`; assign `line_key`, `scent_label`, and `merchandising` inside `/inventory/products/[key]`.                                                                                                                                                                                                                                                                                                                                 |
+| **Orders** (`/inventory/orders`)        | Tabs: `Online orders` \| `Pickups` \| `Stand sales` \| **`Samples`** (`/inventory/sales/samples`) \| **`Growth`** (`/inventory/growth`, which also hosts the loyalty and referral rules)                                                             | Log gifted sample bars (deducting real stock + linking `production_batches.id`), inspect longevity feedback table by wash method & cure age, view 30/60-day retention & referral cohorts, manage Ambassadors, and lookup customer Hive Points. The Growth page has three in-page sections (Performance, Ambassadors, Rules and lookup); rules are entered as percent and dollars and still stored as basis points and cents, and the lookup takes a referral code or the start of an email (an email hash is still accepted but not mentioned in the UI). |
+| **Store settings** (`/inventory/store`) | Tabs: `Checkout` \| `Locations & pickup` \| **`QR cards`** (`/inventory/growth/cards`)                                                                                                                                                               | Toggle `FIRST25` / `3 for $25` under Checkout and print 10-up 3.5"×2" business / QR insert cards!                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **History** (`/inventory/history`)      | Tabs `Products` \| `Supplies`, then filter pills on `MovementHistory.astro`: `All types` \| `Order pickups` \| `Stand sales` \| `Batch pours` \| `Curing discards` \| `Gifted samples` \| `Loyalty rewards` \| `Referral rewards` \| `Manual counts` | Filter append-only stock audit log cleanly by `movement_type` (`gifted_sample`, `referral_redemption`, `loyalty_redemption`).                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 ---
 
@@ -165,21 +169,23 @@ pattern (styled once in `src/styles/inventory-controls.css`) established in
 Reusing the zero-dependency print workflow proven in `src/server/barcodes.ts` and `src/pages/inventory/products/[key]/labels.astro` (`@media print` CSS grid + local server-side SVG QR generation — zero remote QR APIs!):
 
 ### Standard Format
+
 - **Card size**: Standard US **3.5" × 2.0"** (matches Avery 8871 / 5371 10-up US Letter sheets AND Vistaprint/Moo print specs).
 - **Three Selectable Back-Side Templates** (generated in `/inventory/growth/cards`):
-  1. **General Brand & First-Bar Card** *(hand out at markets or include in bags)*:
-     - Front: The True Hive honeycomb mark, *"Small-Batch Soaps & Local Apiary · Madisonville, TN"*, `thetruehive.com`, confirmed phone & social handles.
-     - Back: Crisp SVG QR -> `https://thetruehive.com/goods` + *"25% off your first bar — use code FIRST25 at checkout · Earn a free bar every 5 bars!"*
-  2. **Tester Evaluation Insert Card** *(tucked right inside each gifted sample bar)*:
-     - Back: Pre-coded SVG QR -> `https://thetruehive.com/feedback?s=<SAMPLE_CODE>` + *"Thanks for testing this small-batch bar! Scan when finished (60 sec) to tell us how it held up and unlock +50 Hive Points + your friend referral link."*
-  3. **Ambassador Referral Card** *(give 3–5 cards to each close friend/family ambassador to hand out)*:
-     - Back: Pre-coded SVG QR -> `https://thetruehive.com/r/<AMBASSADOR_CODE>` + *"Gifted by a friend! Scan for 25% off your first True Hive soap bar (your friend earns a free bar when you order)."*
+  1. **General Brand & First-Bar Card** _(hand out at markets or include in bags)_:
+     - Front: The True Hive honeycomb mark, _"Small-Batch Soaps & Local Apiary · Madisonville, TN"_, `thetruehive.com`, confirmed phone & social handles.
+     - Back: Crisp SVG QR -> `https://thetruehive.com/goods` + _"25% off your first bar — use code FIRST25 at checkout · Earn a free bar every 5 bars!"_
+  2. **Tester Evaluation Insert Card** _(tucked right inside each gifted sample bar)_:
+     - Back: Pre-coded SVG QR -> `https://thetruehive.com/feedback?s=<SAMPLE_CODE>` + _"Thanks for testing this small-batch bar! Scan when finished (60 sec) to tell us how it held up and unlock +50 Hive Points + your friend referral link."_
+  3. **Ambassador Referral Card** _(give 3–5 cards to each close friend/family ambassador to hand out)_:
+     - Back: Pre-coded SVG QR -> `https://thetruehive.com/r/<AMBASSADOR_CODE>` + _"Gifted by a friend! Scan for 25% off your first True Hive soap bar (your friend earns a free bar when you order)."_
 
 ---
 
 ## 7. Prototype-First Verification Gate (`G1`)
 
 Before wiring production migrations or Astro pages, story `G1` ships a self-contained, fictional, memory-only Private Studio prototype at `prototypes/growth-engine/` (registered in `scripts/private-studio.mjs` and `publishing.json` with Playwright visual & axe verification at `390×844` and `1440×900`):
+
 1. Storefront Soap Line shelf -> Line detail -> Scent switcher mockup.
 2. Mobile-first QR Tester Feedback form + Thank-You Ambassador card.
 3. 5-Cell Honeycomb Loyalty Card (demonstrating `0 pts` vs `50 pts` endowed progress vs `500 pts` ready-to-redeem states).

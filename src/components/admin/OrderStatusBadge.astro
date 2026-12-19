@@ -1,0 +1,52 @@
+---
+import {
+  disputeStateView,
+  orderStateView,
+  reconciliationView,
+} from "../../domain/order-states.ts";
+import type { StatusView } from "../../domain/order-states.ts";
+import StatusBadge from "./StatusBadge.astro";
+
+interface Props {
+  state: string;
+  dispute?: string | null | undefined;
+  /** True when the order carries a reconciliation reason; hidden when `state` already says so. */
+  reconciliation?: boolean | undefined;
+  compact?: boolean | undefined;
+}
+
+const { state, dispute, reconciliation = false, compact = false } = Astro.props;
+const stateView = orderStateView(state);
+const flags: { view: StatusView; attrs: Record<string, string | true> }[] = [];
+if (reconciliation && state !== "reconciliation_required")
+  flags.push({
+    view: reconciliationView(),
+    attrs: { "data-order-list-reconciliation": true },
+  });
+if (dispute)
+  flags.push({
+    view: disputeStateView(dispute),
+    attrs: { "data-order-list-dispute": dispute },
+  });
+---
+
+<span class="inventory-status-group" data-order-status>
+  {flags.map(({ view, attrs }) => (
+    <StatusBadge
+      tone={view.tone}
+      icon={view.icon}
+      label={view.label}
+      compact={compact}
+      title={view.summary}
+      {...attrs}
+    />
+  ))}
+  <StatusBadge
+    tone={stateView.tone}
+    icon={stateView.icon}
+    label={stateView.label}
+    compact={compact}
+    title={stateView.summary}
+    data-order-state={state}
+  />
+</span>
