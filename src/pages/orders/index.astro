@@ -1,0 +1,35 @@
+---
+import SiteLayout from "../../layouts/SiteLayout.astro";
+import OrderLookup from "../../components/pickup/OrderLookup.astro";
+import { readConfig } from "../../server/config.ts";
+import { getAdminPool } from "../../server/admin/pool.ts";
+import { readMemberSession } from "../../server/auth/member.ts";
+
+Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+
+let member: { name: string | null } | null = null;
+try {
+  const session = await readMemberSession(
+    getAdminPool(),
+    Astro.request,
+    readConfig().siteOrigin,
+  );
+  if (session) member = { name: session.displayFirstName };
+} catch {
+  // Members are an optional convenience; the guest lookup always works.
+  member = null;
+}
+---
+
+<SiteLayout
+  title="Find your order"
+  description="Look up your True Hive order to check pickup status and choose a pickup time."
+  path="/orders"
+  noIndex
+>
+  <div class="wrap order-lookup-page">
+    <OrderLookup member={member} />
+  </div>
+</SiteLayout>

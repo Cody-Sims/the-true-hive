@@ -252,6 +252,7 @@ type Handler = (
   path: string,
   method: string,
   body: string | null,
+  search: string,
 ) => Promise<{ status?: number; body?: unknown; abort?: boolean }>;
 // A lone pickup point is shown open; several start collapsed.
 async function openPoint(page: Page, label: string) {
@@ -270,6 +271,7 @@ async function open(
   handler: Handler,
   view: "locations" | "appointments" = "locations",
   workspace = false,
+  source = "",
 ) {
   page.setDefaultTimeout(5000);
   await page.clock.setFixedTime(new Date("2026-11-18T12:00:00Z"));
@@ -278,11 +280,17 @@ async function open(
     mode === "admin",
     { view },
   );
+  if (source)
+    html = html.replace(
+      'data-pickup-mode="customer"',
+      `data-pickup-mode="customer" data-pickup-source="${source}"`,
+    );
   // The operator desk must not rely on the public pickup stylesheet.
   let css =
     mode === "admin"
       ? ""
-      : await readFile(new URL("src/styles/pickup.css", root), "utf8");
+      : (await readFile(new URL("src/styles/pickup.css", root), "utf8")) +
+        (await readFile(new URL("src/styles/slot-picker.css", root), "utf8"));
   if (mode === "admin")
     css =
       (await readFile(new URL("src/styles/admin.css", root), "utf8")) +
@@ -362,6 +370,7 @@ async function open(
         path,
         request.method(),
         request.postData(),
+        new URL(request.url()).search,
       );
       if (response.abort) return route.abort("connectionfailed");
       return route.fulfill({
@@ -441,7 +450,7 @@ domTest(
     await page
       .getByText("Synthetic in-progress arrival directions", { exact: true })
       .waitFor();
-    assert.equal(await page.getByLabel("Pickup location").count(), 0);
+    assert.equal(await page.locator(".sp-picker, .slot-picker").count(), 0);
     assert.equal(
       await page.getByText("Pickup complete", { exact: true }).count(),
       0,
@@ -702,6 +711,14 @@ domTest(
   },
 );
 
+const weekOf = (slots: unknown[], site: unknown = publicSite) => ({
+  site,
+  settingsRevision: 2,
+  orderRevision: 4,
+  bookingRevision: null,
+  slots,
+});
+
 domTest(
   "stale customer booking never auto-rebooks and discards stale choices",
   async () => {
@@ -709,7 +726,8 @@ domTest(
       viewport: { width: 1440, height: 1000 },
     });
     let writes = 0;
-    await open(page, "customer", async (path, method) => {
+    const reads: string[] = [];
+    await open(page, "customer", async (path, method, _body, search) => {
       if (method !== "GET") {
         writes++;
         return {
@@ -722,36 +740,312 @@ domTest(
           },
         };
       }
-      if (path.endsWith("/availability"))
-        return {
-          body: {
-            site: publicSite,
-            settingsRevision: 2,
-            orderRevision: 4,
-            bookingRevision: null,
-            slots: [slot],
-          },
-        };
+      if (path.endsWith("/availability")) {
+        reads.push(search);
+        return { body: weekOf([slot]) };
+      }
       return { body: context };
     });
-    await page.getByLabel("Pickup location").selectOption(publicSite.key);
-    await page.getByLabel("Pickup date (location timezone)").fill(slot.date);
-    await page.getByRole("button", { name: "Find available times" }).click();
-    await page.getByLabel("Available time").selectOption(slot.id);
-    await page.getByLabel("I confirm this pickup time").check();
+    await page.locator(".sp-time").first().click();
+    assert.match(reads[0]!, /days=7/);
+    assert.match(reads[0]!, /from=2026-11-18/);
+    assert.equal(
+      await page.getByLabel("I confirm this pickup time").count(),
+      0,
+    );
     if (screenshots)
       await page.screenshot({
-        path: `${screenshots}/native-pickup-customer-desktop.png`,
+        path: `${screenshots}/native-pickup-customer-picker-${Date.now()}.png`,
         fullPage: true,
       });
     await page
-      .getByRole("button", { name: "Confirm pickup", exact: true })
+      .getByRole("button", { name: "Confirm pickup time", exact: true })
       .click();
     await page
       .getByText("That time was just taken.", { exact: false })
       .waitFor();
     assert.equal(writes, 1);
-    assert.equal(await page.getByLabel("Available time").count(), 0);
+    // The choice is discarded: the picker is rebuilt from fresh records with nothing selected.
+    await page.locator(".sp-time").first().waitFor();
+    assert.equal(await page.locator(".sp-time input:checked").count(), 0);
+    assert.equal(await page.locator(".sp-summary:visible").count(), 0);
+    await page.close();
+  },
+);
+
+domTest(
+  "a customer booking sends the availability revisions, one idempotent request, and the credential source",
+  async () => {
+    const page = await browser.newPage();
+    const seen: {
+      method: string;
+      path: string;
+      search: string;
+      body: string;
+    }[] = [];
+    let booked = false;
+    await open(
+      page,
+      "customer",
+      async (path, method, body, search) => {
+        seen.push({ method, path, search, body: body ?? "" });
+        if (method === "POST") {
+          booked = true;
+          const sent = JSON.parse(body!);
+          return {
+            body: {
+              operationId: sent.operationId,
+              resourceKey: paidOrder.id,
+              revision: 1,
+              replayed: false,
+              booking: {
+                id: "synthetic-booking",
+                orderId: paidOrder.id,
+                siteKey: publicSite.key,
+                status: "scheduled",
+                revision: 1,
+                startsAt: slot.startsAt,
+                endsAt: slot.endsAt,
+              },
+            },
+          };
+        }
+        if (path.endsWith("/availability")) return { body: weekOf([slot]) };
+        return {
+          body: {
+            ...context,
+            orders: [
+              booked
+                ? {
+                    ...paidOrder,
+                    booking: {
+                      id: "synthetic-booking",
+                      orderId: paidOrder.id,
+                      siteKey: publicSite.key,
+                      siteLabel: publicSite.label,
+                      timezone: publicSite.timezone,
+                      startsAt: slot.startsAt,
+                      endsAt: slot.endsAt,
+                      revision: 1,
+                      status: "scheduled",
+                      rescheduleCutoffHours: 1,
+                    },
+                  }
+                : paidOrder,
+            ],
+          },
+        };
+      },
+      "locations",
+      false,
+      "lookup",
+    );
+    await page.locator(".sp-time").first().click();
+    await page
+      .getByRole("button", { name: "Confirm pickup time", exact: true })
+      .click();
+    await page.getByText("Current appointment", { exact: true }).waitFor();
+    const writes = seen.filter((call) => call.method === "POST");
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0]!.path, "/api/pickup/booking");
+    assert.equal(writes[0]!.search, "?source=lookup");
+    assert.deepEqual(
+      {
+        ...JSON.parse(writes[0]!.body),
+        operationId: "x",
+      },
+      {
+        operationId: "x",
+        orderId: paidOrder.id,
+        siteKey: publicSite.key,
+        date: slot.date,
+        slotId: slot.id,
+        expectedOrderRevision: 4,
+        expectedSiteRevision: 3,
+        expectedSettingsRevision: 2,
+        expectedBookingRevision: null,
+      },
+    );
+    for (const call of seen)
+      assert.match(call.search, /source=lookup/, `${call.method} ${call.path}`);
+    assert.equal((await page.locator(".sp-time input").count()) > 0, true);
+    await page.close();
+  },
+);
+
+domTest(
+  "an unknown booking outcome pauses the picker and only the exact request is retried",
+  async () => {
+    const page = await browser.newPage();
+    const writes: string[] = [];
+    let booked = false;
+    await open(page, "customer", async (path, method, body) => {
+      if (method === "POST") {
+        writes.push(body!);
+        if (writes.length === 1) return { abort: true };
+        booked = true;
+        const sent = JSON.parse(body!);
+        return {
+          body: {
+            operationId: sent.operationId,
+            resourceKey: paidOrder.id,
+            revision: 1,
+            replayed: true,
+            booking: {
+              id: "synthetic-booking",
+              orderId: paidOrder.id,
+              siteKey: publicSite.key,
+              status: "scheduled",
+              revision: 1,
+              startsAt: slot.startsAt,
+              endsAt: slot.endsAt,
+            },
+          },
+        };
+      }
+      if (path.endsWith("/availability")) return { body: weekOf([slot]) };
+      return { body: context };
+    });
+    await page.locator(".sp-time").first().click();
+    await page
+      .getByRole("button", { name: "Confirm pickup time", exact: true })
+      .click();
+    await page.getByText("The outcome is unknown.", { exact: false }).waitFor();
+    assert.equal(await page.locator(".sp-time").count(), 0);
+    await page
+      .getByText("Choosing a time is paused", { exact: false })
+      .waitFor();
+    await page.getByRole("button", { name: "Refresh status" }).click();
+    await page.getByText("still unknown", { exact: false }).waitFor();
+    assert.equal(await page.locator(".sp-time").count(), 0);
+    await page.getByRole("button", { name: "Retry exact request" }).click();
+    await page
+      .getByText("Saved. Current server records reloaded.", { exact: false })
+      .waitFor();
+    assert.equal(writes.length, 2);
+    assert.equal(writes[0], writes[1]);
+    assert.equal(booked, true);
+    await page.close();
+  },
+);
+
+domTest(
+  "without a credential source the customer requests carry no source field",
+  async () => {
+    const page = await browser.newPage();
+    const searches: string[] = [];
+    await open(page, "customer", async (path, _method, _body, search) => {
+      searches.push(search);
+      return {
+        body: path.endsWith("/availability") ? weekOf([slot]) : context,
+      };
+    });
+    await page.locator(".sp-time").first().waitFor();
+    assert.equal(
+      searches.some((search) => search.includes("source=")),
+      false,
+    );
+    await page.close();
+  },
+);
+
+domTest(
+  "the customer card shows the short order number, never the raw order id",
+  async () => {
+    const page = await browser.newPage();
+    await open(page, "customer", async (path) => ({
+      body: path.endsWith("/availability")
+        ? weekOf([])
+        : {
+            ...context,
+            orders: [{ ...paidOrder, reference: "33333333" }],
+          },
+    }));
+    await page.getByText("Order 33333333", { exact: true }).waitFor();
+    assert.equal(
+      await page.getByText(paidOrder.id, { exact: false }).count(),
+      0,
+    );
+    await page.close();
+  },
+);
+
+domTest(
+  "withheld arrival directions are explained without revealing them",
+  async () => {
+    const page = await browser.newPage();
+    await open(page, "customer", async () => ({
+      body: {
+        ...context,
+        enabled: false,
+        orders: [
+          {
+            ...paidOrder,
+            canSchedule: false,
+            instructions: null,
+            instructionsWithheld: true,
+            booking: {
+              id: "synthetic-booking",
+              orderId: paidOrder.id,
+              siteKey: site.key,
+              siteLabel: site.label,
+              timezone: site.timezone,
+              startsAt: slot.startsAt,
+              endsAt: slot.endsAt,
+              revision: 2,
+              status: "scheduled",
+              rescheduleCutoffHours: 1,
+            },
+          },
+        ],
+      },
+    }));
+    await page
+      .getByText(
+        "Arrival directions are shown when you sign in or use the browser you checked out with. Contact the shop if you need them.",
+        { exact: true },
+      )
+      .waitFor();
+    await page.close();
+  },
+);
+
+domTest(
+  "customer times are shown without any UTC, GMT, offset or zone id text",
+  async () => {
+    const page = await browser.newPage({ timezoneId: "Asia/Tokyo" });
+    await open(page, "customer", async (path) => ({
+      body: path.endsWith("/availability")
+        ? weekOf([slot])
+        : {
+            ...context,
+            orders: [
+              {
+                ...paidOrder,
+                booking: {
+                  id: "synthetic-booking",
+                  orderId: paidOrder.id,
+                  siteKey: site.key,
+                  siteLabel: site.label,
+                  timezone: site.timezone,
+                  startsAt: slot.startsAt,
+                  endsAt: slot.endsAt,
+                  revision: 2,
+                  status: "scheduled",
+                  rescheduleCutoffHours: 1,
+                },
+              },
+            ],
+          },
+    }));
+    await page.locator(".sp-time").first().click();
+    await page.locator(".sp-summary").waitFor();
+    const text = await page.locator("body").innerText();
+    assert.doesNotMatch(
+      text,
+      /UTC|GMT|\b[ECMP][SD]T\b|America\/|Asia\/|[+-]\d{2}:?\d{2}/,
+    );
+    assert.match(text, /at the pickup point/);
     await page.close();
   },
 );
@@ -762,22 +1056,17 @@ domTest(
     const page = await browser.newPage();
     await open(page, "customer", async (path) => ({
       body: path.endsWith("/availability")
-        ? {
-            site: { ...publicSite, timezone: "America/Chicago", revision: 4 },
-            settingsRevision: 2,
-            orderRevision: 4,
-            bookingRevision: null,
-            slots: [{ ...slot, timezone: "America/Chicago", siteRevision: 4 }],
-          }
+        ? weekOf([{ ...slot, timezone: "America/Chicago", siteRevision: 4 }], {
+            ...publicSite,
+            timezone: "America/Chicago",
+            revision: 4,
+          })
         : context,
     }));
-    await page.getByLabel("Pickup location").selectOption(publicSite.key);
-    await page.getByLabel("Pickup date (location timezone)").fill(slot.date);
-    await page.getByRole("button", { name: "Find available times" }).click();
     await page
       .getByText("The pickup point's timezone changed.", { exact: false })
       .waitFor();
-    assert.equal(await page.getByLabel("Available time").count(), 0);
+    assert.equal(await page.locator(".sp-time").count(), 0);
     await page.close();
   },
 );
@@ -813,7 +1102,7 @@ domTest(
     await open(page, "customer", async () => ({ body: current }));
     await page.getByText("Appointment needs operator review").waitFor();
     assert.equal(await page.getByText("PRIVATE ARRIVAL FIXTURE").count(), 0);
-    assert.equal(await page.getByLabel("Pickup location").count(), 0);
+    assert.equal(await page.locator(".sp-picker, .slot-picker").count(), 0);
     assert.equal(
       await page
         .getByRole("button", { name: "Request pickup help", exact: true })
@@ -925,7 +1214,7 @@ domTest(
       assert.equal(await scheduled.locator("[data-pickup-order]").count(), 1);
       assert.match(
         await scheduled.locator("time").innerText(),
-        /Fri, Nov 20, 10:00–10:30 AM EST/,
+        /^\w{3}, Nov (?:19|20|21) · \d{1,2}:\d{2}(?: [AP]M)?–\d{1,2}:\d{2} [AP]M(?!.*(?:GMT|UTC|[ECMP][SD]T\b))/s,
       );
       const scheduledLink = scheduled.getByRole("link", {
         name: /Open order/,
@@ -992,187 +1281,93 @@ domTest(
 );
 
 domTest(
-  "operators can revoke browser access for collected orders without changing pickup or payment",
+  "desk rows link schedulable orders to the order page and carry no inline scheduling or revoke UI",
   async () => {
-    const page = await browser.newPage();
-    let revoked = false;
-    const writes: unknown[] = [];
-    await open(
-      page,
-      "admin",
-      async (path, method, body) => {
-        if (method === "GET")
-          return {
-            body: {
-              settings: { enabled: false, revision: 2 },
-              sites: [],
-              stockLocations: [],
-              truncated: false,
-              orders: [
-                {
-                  ...paidOrder,
-                  state: "picked_up",
-                  sites: [],
-                  stockLocationKey: "synthetic-stock",
-                  buyerAccessRevoked: revoked,
-                },
-              ],
-            },
-          };
-        assert.equal(path, "/api/admin/pickup/access");
-        const payload = JSON.parse(body!);
-        writes.push(payload);
-        revoked = true;
-        return {
-          body: {
-            operationId: payload.operationId,
-            resourceKey: paidOrder.id,
-            revision: 4,
-            replayed: false,
-          },
-        };
-      },
-      "appointments",
-    );
-    await page.locator("summary", { hasText: "Buyer access" }).click();
-    await page.getByRole("button", { name: "Revoke buyer access" }).click();
-    assert.equal(
-      await page
-        .getByRole("button", { name: "Add pickup point", exact: true })
-        .count(),
-      0,
-    );
-    assert.equal(
-      await page
-        .getByRole("link", { name: "Locations & pickup", exact: true })
-        .getAttribute("href"),
-      "/inventory/locations",
-    );
-    assert.equal(writes.length, 0);
-    await page
-      .getByRole("button", { name: "Confirm access revocation" })
-      .click();
-    await page.locator("summary", { hasText: "Buyer access" }).click();
-    await page
-      .getByText("Buyer browser access was revoked.", { exact: false })
-      .waitFor();
-    assert.equal(writes.length, 1);
-    assert.equal(await page.getByText("Picked up", { exact: true }).count(), 2);
-    await page.close();
-  },
-);
-
-domTest(
-  "operator assistance uses latest availability revisions while disabled and reloads truth after an old replay",
-  async () => {
-    const page = await browser.newPage();
-    const booking = {
-      id: "synthetic-booking",
-      orderId: paidOrder.id,
-      siteKey: site.key,
-      siteLabel: site.label,
-      timezone: site.timezone,
-      startsAt: "2026-11-20T15:00:00Z",
-      endsAt: "2026-11-20T15:30:00Z",
-      revision: 2,
-      status: "scheduled",
-      rescheduleCutoffHours: 1,
-      travelBufferMinutes: 0,
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    const desk = {
+      ...paidOrder,
+      stockLocationKey: "synthetic-stock",
+      buyerAccessRevoked: false,
+      customerFirstName: null,
+      lines: [],
     };
-    let saved = false;
-    let requested!: () => void;
-    const requestStarted = new Promise<void>(
-      (resolve) => (requested = resolve),
-    );
-    let release!: () => void;
-    const saveResponse = new Promise<void>((resolve) => (release = resolve));
-    const writes: Record<string, unknown>[] = [];
+    const booked = {
+      ...desk,
+      id: "7b0f3f0e-0000-4000-8000-000000000002",
+      booking: {
+        id: "synthetic-booking",
+        orderId: "7b0f3f0e-0000-4000-8000-000000000002",
+        siteKey: site.key,
+        siteLabel: site.label,
+        timezone: site.timezone,
+        startsAt: "2026-11-20T15:00:00Z",
+        endsAt: "2026-11-20T15:30:00Z",
+        revision: 2,
+        status: "scheduled",
+        rescheduleCutoffHours: 1,
+        travelBufferMinutes: 0,
+      },
+    };
+    const collected = {
+      ...desk,
+      id: "7b0f3f0e-0000-4000-8000-000000000003",
+      state: "picked_up",
+    };
+    let writes = 0;
     await open(
       page,
       "admin",
-      async (path, method, body) => {
-        if (method === "GET" && path.endsWith("/availability"))
-          return {
-            body: {
-              site: { ...publicSite, revision: 7 },
-              settingsRevision: 5,
-              orderRevision: 6,
-              bookingRevision: 2,
-              slots: [{ ...slot, siteRevision: 7 }],
-            },
-          };
-        if (method === "GET")
-          return {
-            body: {
-              settings: { enabled: false, revision: 5 },
-              sites: [site],
-              stockLocations: [
-                { key: "synthetic-stock", label: "Synthetic stock location" },
-              ],
-              truncated: false,
-              orders: [
-                {
-                  ...paidOrder,
-                  state: saved ? "picked_up" : "paid",
-                  booking: {
-                    ...booking,
-                    status: saved ? "completed" : "scheduled",
-                  },
-                  stockLocationKey: "synthetic-stock",
-                  buyerAccessRevoked: true,
-                },
-              ],
-            },
-          };
-        const payload = JSON.parse(body!) as Record<string, unknown>;
-        writes.push(payload);
-        requested();
-        await saveResponse;
-        saved = true;
+      async (_path, method) => {
+        if (method !== "GET") writes++;
         return {
           body: {
-            operationId: payload["operationId"],
-            resourceKey: paidOrder.id,
-            revision: 3,
-            replayed: true,
-            booking: {
-              ...booking,
-              startsAt: slot.startsAt,
-              endsAt: slot.endsAt,
-              revision: 3,
-            },
+            settings: { enabled: true, revision: 2 },
+            sites: [site],
+            stockLocations: [],
+            truncated: false,
+            orders: [desk, booked, collected],
           },
         };
       },
       "appointments",
     );
-    assert.equal(await page.getByLabel("Pickup location").count(), 0);
-    await page.getByText("Reschedule", { exact: true }).click();
-    await page.getByLabel("Pickup location").selectOption(site.key);
-    await page.getByLabel("Pickup date (location timezone)").fill(slot.date);
-    await page.getByRole("button", { name: "Find available times" }).click();
-    await page.getByLabel("Available time").selectOption(slot.id);
-    await page.getByLabel("I confirm this pickup time").check();
-    await page.getByRole("button", { name: "Confirm reschedule" }).click();
-    await requestStarted;
-    assert.equal(await page.locator("time").count(), 1);
-    assert.equal(await page.getByLabel("Pickup location").isDisabled(), true);
-    assert.deepEqual(
-      {
-        order: writes[0]!["expectedOrderRevision"],
-        site: writes[0]!["expectedSiteRevision"],
-        settings: writes[0]!["expectedSettingsRevision"],
-        booking: writes[0]!["expectedBookingRevision"],
-      },
-      { order: 6, site: 7, settings: 5, booking: 2 },
-    );
-    release();
-    await page.locator(".inventory-badge", { hasText: "Picked up" }).waitFor();
-    assert.equal(writes.length, 1);
+    await page.locator("[data-pickup-order]").first().waitFor();
+    const hrefs = await page
+      .locator("a.pickup-row-set")
+      .evaluateAll((links) =>
+        links.map((link) => [link.textContent, link.getAttribute("href")]),
+      );
+    assert.deepEqual(hrefs.sort(), [
+      ["Change time", `/inventory/orders/${booked.id}#pickup`],
+      ["Set time", `/inventory/orders/${paidOrder.id}#pickup`],
+    ]);
     assert.equal(
-      await page.getByRole("button", { name: "Confirm reschedule" }).count(),
+      await page.locator(`#order-${collected.id} a.pickup-row-set`).count(),
       0,
     );
+    assert.equal(await page.locator("details, form").count(), 0);
+    const text = await page.locator("[data-pickup-content]").innerText();
+    assert.doesNotMatch(
+      text,
+      /Reschedule|Arrange a time|Buyer access|Find available times|GMT|UTC/,
+    );
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+    );
+    const small = await page
+      .locator("a.pickup-row-set, a.pickup-row-link")
+      .evaluateAll(
+        (links) =>
+          links.filter((link) => link.getBoundingClientRect().height < 43.5)
+            .length,
+      );
+    assert.equal(small, 0, "row links keep 44px targets");
+    assert.equal(writes, 0);
     await page.close();
   },
 );

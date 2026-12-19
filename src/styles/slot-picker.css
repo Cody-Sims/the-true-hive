@@ -1,0 +1,347 @@
+/*
+ * Slot picker (src/client/slot-picker.ts). Uses the inventory design tokens
+ * (--inv-*) on /inventory pages. On the public site, where those tokens are not
+ * loaded, each --sp-* value falls back to the pickup.css palette, so one
+ * stylesheet serves both. Hex values appear only on custom-property lines.
+ */
+.slot-picker {
+  --sp-ink: var(--inv-text, var(--pickup-ink, #263d35));
+  --sp-muted: var(--inv-text-muted, var(--pickup-muted, #52635a));
+  --sp-surface: var(--inv-surface, var(--pickup-paper, #fffdf6));
+  --sp-soft: var(--inv-surface-soft, #f5f4e8);
+  --sp-line: var(--inv-line, var(--pickup-line, #c9cbb9));
+  --sp-control-line: var(--inv-line-control, #738474);
+  --sp-accent: var(--inv-accent, var(--pickup-ink, #263d35));
+  --sp-on-accent: var(--inv-text-on-accent, #fffdf6);
+  --sp-focus: var(--inv-focus, #aa631e);
+  --sp-bad-bg: var(--inv-tone-bad-bg, #fff1e9);
+  --sp-bad-line: var(--inv-tone-bad-line, #9c3e24);
+  --sp-bad-ink: var(--inv-tone-bad-ink, #7a2216);
+  --sp-ok-bg: var(--inv-tone-ok-bg, #eef0df);
+  --sp-ok-line: var(--inv-tone-ok-line, #526c50);
+  --sp-radius: var(--inv-radius-control, 0.4rem);
+  --sp-card-radius: var(--inv-radius-card, 0.75rem);
+  --sp-target: var(--inv-control-min, 2.75rem);
+  --sp-gap: var(--inv-space-3, 0.75rem);
+  --sp-gap-small: var(--inv-space-2, 0.5rem);
+  --sp-dur: var(--inv-dur, 140ms);
+  container-type: inline-size;
+  display: grid;
+  gap: var(--sp-gap);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--sp-ink);
+  line-height: 1.35;
+}
+.slot-picker *,
+.slot-picker *::before,
+.slot-picker *::after {
+  box-sizing: border-box;
+}
+.slot-picker [hidden] {
+  display: none !important;
+}
+.slot-picker p {
+  margin: 0;
+}
+.slot-picker :is(fieldset) {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.slot-picker .sp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.slot-picker .sp-note {
+  padding: var(--sp-gap);
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-radius);
+  background: var(--sp-soft);
+  overflow-wrap: anywhere;
+}
+.slot-picker .sp-field {
+  display: grid;
+  gap: 0.3rem;
+}
+.slot-picker .sp-label,
+.slot-picker .sp-legend,
+.slot-picker .sp-eyebrow {
+  padding: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--sp-muted);
+  letter-spacing: 0.02em;
+}
+.slot-picker .sp-legend {
+  margin-bottom: var(--sp-gap-small);
+}
+.slot-picker select.sp-select {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--sp-target);
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--sp-control-line);
+  border-radius: var(--sp-radius);
+  background: var(--sp-surface);
+  color: var(--sp-ink);
+  font: inherit;
+}
+.slot-picker .sp-weekbar {
+  display: grid;
+  grid-template-columns: var(--sp-target) minmax(0, 1fr) var(--sp-target);
+  gap: var(--sp-gap-small);
+  align-items: center;
+}
+.slot-picker .sp-weekhead {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  min-width: 0;
+}
+.slot-picker .sp-range {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.slot-picker button.sp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--sp-target);
+  min-height: var(--sp-target);
+  max-width: 100%;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--sp-accent);
+  border-radius: var(--sp-radius);
+  background: var(--sp-accent);
+  color: var(--sp-on-accent);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.slot-picker button.sp-btn.sp-nav {
+  padding: 0;
+  font-size: 1.5rem;
+  line-height: 1;
+  background: var(--sp-surface);
+  color: var(--sp-ink);
+  border-color: var(--sp-control-line);
+}
+.slot-picker button.sp-btn.sp-secondary {
+  background: transparent;
+  color: var(--sp-ink);
+  border-color: var(--sp-control-line);
+}
+.slot-picker button.sp-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.slot-picker button.sp-btn.sp-primary {
+  width: 100%;
+}
+
+.slot-picker .sp-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-gap-small);
+}
+.slot-picker .sp-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+  gap: var(--sp-gap-small);
+}
+.slot-picker :is(.sp-day, .sp-time) {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  min-width: 0;
+  min-height: var(--sp-target);
+  padding: 0.5rem 0.4rem;
+  border: 1px solid var(--sp-control-line);
+  border-radius: var(--sp-radius);
+  background: var(--sp-surface);
+  color: var(--sp-ink);
+  font-weight: 400;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition:
+    background-color var(--sp-dur) ease,
+    border-color var(--sp-dur) ease;
+}
+.slot-picker .sp-day {
+  min-height: 4.75rem;
+}
+.slot-picker .sp-time {
+  min-height: 3.25rem;
+}
+.slot-picker input.sp-input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.slot-picker .sp-day-week {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.slot-picker .sp-day-num {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.slot-picker :is(.sp-day-month, .sp-day-count, .sp-time-day, .sp-time-note) {
+  font-size: 0.8125rem;
+  line-height: 1.25;
+}
+.slot-picker .sp-day-month {
+  color: var(--sp-muted);
+}
+.slot-picker .sp-time-clock {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.slot-picker .sp-time-day {
+  font-weight: 700;
+}
+.slot-picker :is(.sp-time-note, .sp-time-day) {
+  color: var(--sp-muted);
+}
+.slot-picker :is(.sp-day, .sp-time):has(input:checked) {
+  background: var(--sp-accent);
+  border-color: var(--sp-accent);
+  color: var(--sp-on-accent);
+}
+.slot-picker
+  :is(.sp-day, .sp-time):has(input:checked)
+  :is(.sp-day-month, .sp-time-note, .sp-time-day) {
+  color: inherit;
+}
+.slot-picker :is(.sp-day, .sp-time):has(input:disabled) {
+  border-style: dashed;
+  color: var(--sp-muted);
+  cursor: not-allowed;
+}
+.slot-picker .sp-day:has(input:disabled) {
+  opacity: 0.6;
+}
+.slot-picker :is(.sp-day, .sp-time):has(input:focus-visible),
+.slot-picker button.sp-btn:focus-visible,
+.slot-picker select.sp-select:focus-visible {
+  outline: 3px solid var(--sp-focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .slot-picker
+    :is(.sp-day, .sp-time):not(:has(input:disabled, input:checked)):hover {
+    background: var(--sp-soft);
+    border-color: var(--sp-accent);
+  }
+}
+
+.slot-picker .sp-group {
+  display: grid;
+}
+.slot-picker .sp-times {
+  display: grid;
+  gap: var(--sp-gap);
+}
+.slot-picker .sp-state {
+  display: grid;
+  gap: var(--sp-gap);
+  padding: var(--sp-gap);
+  border: 1px dashed var(--sp-control-line);
+  border-radius: var(--sp-radius);
+  background: var(--sp-soft);
+  overflow-wrap: anywhere;
+}
+.slot-picker .sp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-gap-small);
+}
+.slot-picker .sp-summary {
+  display: grid;
+  gap: 0.25rem;
+  padding: var(--sp-gap);
+  border: 1px solid var(--sp-ok-line);
+  border-radius: var(--sp-card-radius);
+  background: var(--sp-ok-bg);
+  overflow-wrap: anywhere;
+}
+.slot-picker .sp-summary-label {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--sp-muted);
+}
+.slot-picker .sp-summary-time {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.slot-picker .sp-summary-note,
+.slot-picker .sp-summary-point {
+  font-size: 0.9375rem;
+  color: var(--sp-muted);
+}
+.slot-picker .sp-summary .sp-actions {
+  margin-top: var(--sp-gap-small);
+}
+.slot-picker .sp-error {
+  margin-top: var(--sp-gap-small);
+  padding: 0.6rem var(--sp-gap);
+  border: 1px solid var(--sp-bad-line);
+  border-radius: var(--sp-radius);
+  background: var(--sp-bad-bg);
+  color: var(--sp-bad-ink);
+  font-weight: 600;
+}
+.slot-picker[data-busy] .sp-summary {
+  opacity: 0.85;
+}
+
+/* Wide containers: the whole week fits one row of day chips. */
+@container (min-width: 34rem) {
+  .slot-picker .sp-strip {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .slot-picker button.sp-btn.sp-primary {
+    width: auto;
+    min-width: 14rem;
+  }
+}
+
+.pickup-time-secondary {
+  display: block;
+  font-size: 0.875em;
+  opacity: 0.85;
+}
+
+@media (forced-colors: active) {
+  .slot-picker :is(.sp-day, .sp-time):has(input:checked) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slot-picker :is(.sp-day, .sp-time) {
+    transition: none;
+  }
+}

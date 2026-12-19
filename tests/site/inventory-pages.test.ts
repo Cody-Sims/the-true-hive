@@ -217,10 +217,10 @@ test("order workspaces separate the ready-for-pickup action from state-specific 
   );
   assert.match(paid, /name="expectedRevision"[^>]*value="4"/);
   assert.match(paid, /data-admin-retry/);
-  assert.match(
-    paid,
-    /href="\/inventory\/pickups#order-33333333-3333-4333-8333-333333333333"/,
-  );
+  assert.match(paid, /id="pickup"/);
+  assert.match(paid, /data-order-pickup/);
+  assert.match(paid, /href="\/inventory\/pickups"[^>]*>\s*See all pickups/);
+  assert.doesNotMatch(paid, /\/inventory\/pickups#order-/);
   assert.doesNotMatch(paid, /only after the server confirms payment/);
   for (const state of ["open", "reconciliation_required"] as const) {
     const html = await (

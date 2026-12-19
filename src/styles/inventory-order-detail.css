@@ -516,3 +516,132 @@
     max-width: none;
   }
 }
+
+/* Pickup: the booking, the inline time picker and customer access live in one card. */
+.inventory-order-detail .order-pickup {
+  display: grid;
+  gap: var(--inv-space-3);
+  scroll-margin-block: var(--inv-space-4) 6rem;
+}
+
+.inventory-order-detail .order-pickup > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.inventory-order-detail .order-pickup-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-2) var(--inv-space-3);
+}
+
+.inventory-order-detail .order-pickup-head h2 {
+  margin: 0;
+  font-size: var(--inv-text-base);
+  line-height: var(--inv-leading-tight);
+}
+
+.inventory-order-detail .order-pickup-current {
+  display: grid;
+  gap: var(--inv-space-1);
+}
+
+.inventory-order-detail .order-pickup-when {
+  font-size: var(--inv-text-lg);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-order-detail .order-pickup-when .pickup-time-secondary {
+  margin-top: var(--inv-space-1);
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+  font-weight: 400;
+}
+
+.inventory-order-detail :is(.order-pickup-site, .order-pickup-empty) {
+  color: var(--inv-text-muted);
+}
+
+.inventory-order-detail .order-pickup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-2) var(--inv-space-3);
+}
+
+.inventory-order-detail .order-pickup-actions:empty,
+.inventory-order-detail .order-pickup-status:empty {
+  display: none;
+}
+
+.inventory-order-detail .order-pickup-actions > p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.inventory-order-detail .order-pickup-picker {
+  padding: var(--inv-space-3);
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface-soft);
+  scroll-margin-block: var(--inv-space-4) 6rem;
+}
+
+.inventory-order-detail .order-pickup-picker[hidden] {
+  display: none;
+}
+
+.inventory-order-detail .order-pickup-status[data-tone="error"] {
+  color: var(--inv-tone-bad-ink);
+  font-weight: var(--inv-weight-medium);
+}
+
+.inventory-order-detail .order-pickup-access {
+  display: grid;
+  gap: var(--inv-space-2);
+  justify-items: start;
+  padding-top: var(--inv-space-3);
+  border-top: 1px dashed var(--inv-line);
+}
+
+.inventory-order-detail .order-pickup-access[hidden] {
+  display: none;
+}
+
+.inventory-order-detail .order-pickup-access h3 {
+  margin: 0;
+  font-size: var(--inv-text-base);
+}
+
+.inventory-order-detail .order-pickup-access p {
+  margin: 0;
+}
+
+/* The fixed action bar steps aside while the picker is open, so it can never cover a time or the confirm button. */
+html:has(.inventory-order-detail[data-sticky-bar]) {
+  scroll-padding-bottom: 6rem;
+}
+
+@media (max-width: 40rem) {
+  .inventory-order-detail[data-pickup-editing]
+    .order-form-actions[data-order-sticky-bar] {
+    position: static;
+    padding: 0;
+    border-top: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  body:has(.inventory-order-detail[data-sticky-bar][data-pickup-editing]) {
+    padding-bottom: 0;
+  }
+
+  .inventory-order-detail
+    :is(.order-pickup-actions, .order-pickup-access)
+    .inventory-btn {
+    width: 100%;
+  }
+}

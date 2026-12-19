@@ -37,6 +37,7 @@ export function isPublicPath(path: string) {
       "/favicon.svg",
       "/_image",
       "/checkout/return",
+      "/orders",
       "/checkout/cancel",
       "/api/catalog",
       "/api/availability",
@@ -54,6 +55,8 @@ export function isPublicPath(path: string) {
       "/api/pickup/availability",
       "/api/pickup/booking",
       "/api/pickup/help",
+      "/api/pickup/lookup",
+      "/api/pickup/lookup/clear",
       "/api/webhooks/stripe",
       "/api/health/live",
     ].includes(path.replace(/\/$/, "") || "/") ||

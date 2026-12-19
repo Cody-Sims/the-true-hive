@@ -1,0 +1,179 @@
+---
+import FormField from "../forms/FormField.astro";
+import FormSubmit from "../forms/FormSubmit.astro";
+import "../../styles/pickup.css";
+import "../../styles/slot-picker.css";
+import "../../styles/order-lookup.css";
+
+interface Props {
+  member?: { name: string | null } | null;
+}
+const { member = null } = Astro.props;
+---
+
+<div
+  class="order-lookup"
+  data-order-lookup
+  data-order-lookup-member={member ? "true" : undefined}
+>
+  <header class="order-lookup-intro">
+    <p class="order-lookup-eyebrow">Local pickup</p>
+    <h1 id="order-lookup-title">Find your order</h1>
+    <p>
+      Check where your order stands and choose or change a pickup time. You can
+      do it from any device.
+    </p>
+  </header>
+
+  <noscript>
+    <p class="order-lookup-noscript">
+      JavaScript is required to look up an order, because your private order
+      details are only loaded after you check them. Turn it on and reload this
+      page, or <a href="/contact">contact the shop</a> and we will help.
+    </p>
+  </noscript>
+
+  {member && (
+    <section
+      class="order-lookup-panel"
+      aria-labelledby="order-lookup-member-title"
+      data-lookup-member-panel
+      hidden
+    >
+      <h2 id="order-lookup-member-title">Your orders</h2>
+      <p class="order-lookup-lead">
+        Signed in as <strong>{member.name ?? "your Hive account"}</strong>.
+        Orders placed while signed in to your Hive account are listed here.
+      </p>
+      <div data-lookup-member-host></div>
+    </section>
+  )}
+
+  <section
+    class="order-lookup-panel"
+    aria-labelledby="order-lookup-form-title"
+    data-lookup-form-panel
+    hidden
+  >
+    <h2 id="order-lookup-form-title">
+      {member ? "Ordered as a guest?" : "Look up an order"}
+    </h2>
+    <p class="order-lookup-lead">
+      Enter the order number from your receipt or pickup page, and the email you
+      used at checkout. An order number alone cannot restore access, so the
+      email is checked too.
+    </p>
+    <form
+      class="order-lookup-form"
+      method="post"
+      action="/orders"
+      novalidate
+      data-lookup-form
+    >
+      <FormField
+        id="order-lookup-reference"
+        name="reference"
+        type="text"
+        label="Order number"
+        help="8 letters and numbers, like A6F95E95."
+        helpId="order-lookup-reference-help"
+        errorId="order-lookup-reference-error"
+        errorKey="reference"
+        inputmode="text"
+        autocomplete="off"
+        autocapitalize="characters"
+        autocorrect="off"
+        spellcheck={false}
+        maxlength="36"
+        required
+        aria-describedby="order-lookup-reference-help order-lookup-reference-error"
+      />
+      <FormField
+        id="order-lookup-email"
+        name="email"
+        type="email"
+        label="Email used at checkout"
+        errorId="order-lookup-email-error"
+        errorKey="email"
+        inputmode="email"
+        autocomplete="email"
+        autocapitalize="none"
+        autocorrect="off"
+        spellcheck={false}
+        maxlength="254"
+        required
+        aria-describedby="order-lookup-email-error"
+      />
+      <div
+        class="order-lookup-error"
+        data-lookup-error
+        tabindex="-1"
+        hidden
+      ></div>
+      <FormSubmit class="order-lookup-submit" data-lookup-submit>
+        Find my order
+      </FormSubmit>
+    </form>
+    <p class="order-lookup-note">
+      We only use these details to find your order. Can't find it?{" "}
+      <a href="/contact">Contact the shop</a>.
+      {!member && (
+        <>
+          {" "}
+          Have a Hive account? <a href="/rewards">Sign in on Hive Rewards</a> to
+          see your orders without an order number.
+        </>
+      )}
+    </p>
+  </section>
+
+  <section
+    class="order-lookup-panel"
+    aria-labelledby="order-lookup-result-title"
+    data-lookup-result-panel
+    hidden
+  >
+    <div class="order-lookup-result-bar">
+      <h2 id="order-lookup-result-title" tabindex="-1">
+        Your order
+      </h2>
+      <button type="button" class="order-lookup-reset" data-lookup-reset>
+        Look up a different order
+      </button>
+    </div>
+    <div data-lookup-result-host></div>
+  </section>
+
+  <p
+    class="order-lookup-sr"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+    data-lookup-status
+  ></p>
+
+  <template data-lookup-app-template>
+    <section
+      class="pickup-app pickup-customer"
+      data-pickup-mode="customer"
+      aria-label="Order pickup"
+    >
+      <div class="pickup-toolbar">
+        <button type="button" data-pickup-refresh>
+          Refresh status
+        </button>
+        <button type="button" data-pickup-retry hidden>
+          Retry exact request
+        </button>
+      </div>
+      <p class="pickup-feedback" data-pickup-status role="status" tabindex="-1">
+        Loading your order…
+      </p>
+      <div data-pickup-content></div>
+    </section>
+  </template>
+</div>
+
+<script>
+  import "../../client/order-lookup.ts";
+</script>

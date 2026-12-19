@@ -1,0 +1,266 @@
+.order-lookup-page {
+  position: relative;
+  isolation: isolate;
+  padding-bottom: clamp(3rem, 6vw, 4.75rem);
+}
+
+.order-lookup {
+  --pickup-ink: var(--forest);
+  --pickup-muted: var(--muted);
+  --pickup-line: var(--line);
+  --pickup-paper: var(--white);
+  box-sizing: border-box;
+  max-width: 62rem;
+  margin-inline: auto;
+  padding-block: clamp(1.75rem, 4.5vw, 3rem) 1.5rem;
+  color: var(--forest);
+  line-height: 1.6;
+}
+
+.order-lookup *,
+.order-lookup *::before,
+.order-lookup *::after {
+  box-sizing: border-box;
+}
+
+.order-lookup [hidden] {
+  display: none !important;
+}
+
+.order-lookup-intro {
+  max-width: 40rem;
+  margin-bottom: 1.35rem;
+}
+
+.order-lookup-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 0.45rem;
+  padding: 0.28rem 0.78rem;
+  border: 1px solid color-mix(in srgb, var(--tomato) 28%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ochre) 38%, var(--white));
+  color: var(--eyebrow-ink, var(--tomato));
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.order-lookup-intro h1 {
+  margin: 0.45rem 0 0.85rem;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4.5vw, 3.1rem);
+  font-weight: 700;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.order-lookup-intro p:not(.order-lookup-eyebrow) {
+  margin: 0;
+  color: var(--muted);
+}
+
+.order-lookup-noscript {
+  margin: 0 0 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+  max-width: 40rem;
+}
+
+.order-lookup-panel {
+  margin-block: 1rem;
+  padding: clamp(1rem, 3vw, 1.8rem);
+  border: 1px solid var(--line);
+  border-radius: 1.1rem;
+  background: var(--white);
+  box-shadow: var(--golden-shadow, none);
+  overflow-wrap: anywhere;
+}
+
+.order-lookup-panel > h2,
+.order-lookup-result-bar h2 {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 3.5vw, 1.75rem);
+  line-height: 1.2;
+}
+
+.order-lookup-panel > h2:focus,
+.order-lookup-result-bar h2:focus {
+  outline: none;
+}
+
+.order-lookup-lead,
+.order-lookup-note {
+  margin: 0 0 1rem;
+  color: var(--muted);
+}
+
+.order-lookup-note {
+  margin: 1.1rem 0 0;
+  font-size: 0.92rem;
+}
+
+.order-lookup-panel a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+.order-lookup-form {
+  display: grid;
+  gap: 1rem;
+  max-width: 28rem;
+  margin: 0;
+}
+
+.order-lookup-form .hive-field {
+  gap: 0.4rem;
+}
+
+.order-lookup-form .hive-field-label {
+  font-size: 1rem;
+}
+
+.order-lookup-form .hive-input {
+  min-height: 3rem;
+  font-size: 1rem;
+}
+
+.order-lookup-form .hive-field-help,
+.order-lookup-form .hive-field-error {
+  font-size: 0.9rem;
+}
+
+.order-lookup-error {
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--form-error);
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--form-error) 10%, var(--white));
+  color: var(--forest);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.order-lookup-submit {
+  justify-self: start;
+  min-height: 3rem;
+}
+
+.order-lookup-result-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.order-lookup-result-bar h2 {
+  margin: 0;
+  min-width: 0;
+}
+
+.order-lookup-reset {
+  min-height: 44px;
+  max-inline-size: 100%;
+  padding: 0.6rem 1rem;
+  border: 1.5px solid var(--hive-input-border, var(--line));
+  border-radius: 0.75rem;
+  background: var(--white);
+  color: var(--forest);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.order-lookup-reset:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.order-lookup :is(a, button):focus-visible {
+  outline: 3px solid var(--forest);
+  outline-offset: 3px;
+}
+
+.order-lookup-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The shared pickup card, restyled with public-site tokens (same remap as the checkout return page). */
+.order-lookup .pickup-customer {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.order-lookup .pickup-card,
+.order-lookup .pickup-feedback:not(:empty) {
+  border: 1px solid var(--line);
+  border-radius: 1.1rem;
+  background: var(--white);
+  color: var(--forest);
+}
+
+.order-lookup .pickup-feedback[data-tone="error"] {
+  border-color: var(--form-error);
+  background: color-mix(in srgb, var(--form-error) 10%, var(--white));
+}
+
+.order-lookup .pickup-receipt {
+  border-left: 4px solid var(--stock-badge-ink);
+  border-radius: 0.75rem;
+  background: var(--stock-badge-surface);
+  color: var(--forest);
+}
+
+.order-lookup .pickup-badge {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--forest);
+}
+
+.order-lookup .pickup-app button {
+  border: 1px solid var(--tomato);
+  border-radius: 0.75rem;
+  background: var(--tomato);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.order-lookup .pickup-app button.pickup-secondary {
+  border: 1.5px solid var(--hive-input-border, var(--line));
+  background: var(--white);
+  color: var(--forest);
+}
+
+.order-lookup .pickup-app :is(input, select, textarea) {
+  border: 1.5px solid var(--hive-input-border, var(--line));
+  border-radius: 0.75rem;
+  background: var(--paper);
+  color: var(--forest);
+  font-size: 1rem;
+}
+
+@media (max-width: 520px) {
+  .order-lookup-panel {
+    padding: 1rem;
+    border-radius: 0.9rem;
+  }
+
+  .order-lookup-submit,
+  .order-lookup-reset {
+    width: 100%;
+    justify-self: stretch;
+  }
+}

@@ -191,10 +191,7 @@
   overflow-wrap: anywhere;
 }
 
-.inventory-themed
-  .pickup-app
-  :is([data-pickup-content], .pickup-row-panel)
-  > .inventory-notice {
+.inventory-themed .pickup-app [data-pickup-content] > .inventory-notice {
   margin-bottom: var(--inv-space-4);
 }
 
@@ -283,8 +280,8 @@
 }
 
 .inventory-themed .pickup-row-link {
-  /* A fixed share, so the columns do not jump when a row's disclosure opens. */
-  flex: 0 1 calc(100% - 13.25rem);
+  /* A fixed share, so the columns stay aligned beside the set-time link. */
+  flex: 0 1 calc(100% - 8.75rem);
   display: grid;
   grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr) 10.5rem 6.5rem;
   align-items: center;
@@ -294,6 +291,10 @@
   border-radius: var(--inv-radius-control);
   color: var(--inv-text);
   text-decoration: none;
+}
+
+.inventory-themed .pickup-row-link:only-child {
+  flex-basis: 100%;
 }
 
 .inventory-themed .pickup-row-link:hover {
@@ -351,59 +352,23 @@
   line-height: 1;
 }
 
-.inventory-themed .pickup-app .pickup-row-more {
-  flex: 0 0 12.5rem;
-  border-top: 0;
-  padding-block: 0;
-}
-
-.inventory-themed .pickup-app .pickup-row-more[open] {
-  flex-basis: 100%;
-}
-
-.pickup-row-more > summary {
+/* Setting a time happens on the order page; the row only links there. */
+.inventory-themed .pickup-row-set {
   display: flex;
+  flex: 0 0 8rem;
   align-items: center;
   min-height: var(--inv-control-min);
   padding: var(--inv-space-1) var(--inv-space-3);
   border-radius: var(--inv-radius-control);
+  color: var(--inv-text);
   font-size: var(--inv-text-sm);
   font-weight: var(--inv-weight-medium);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 
-.pickup-row-panel {
-  margin: 0 0 var(--inv-space-3) var(--inv-space-2);
-  padding: var(--inv-space-1) 0 var(--inv-space-1) var(--inv-space-4);
-  border-left: 3px solid var(--inv-line-control);
-}
-
-.pickup-row-panel .pickup-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 22rem));
-}
-
-.pickup-row-panel label {
-  max-width: 26rem;
-}
-
-.pickup-row-panel .pickup-actions {
-  margin-block: var(--inv-space-2);
-}
-
-.inventory-themed .pickup-row-panel fieldset legend {
-  font-size: var(--inv-text-base);
-}
-
-/* Revoking access is set apart from the booking controls above it. */
-.pickup-access {
-  margin-top: var(--inv-space-4);
-  padding-top: var(--inv-space-3);
-  border-top: 1px dashed var(--inv-line);
-}
-
-.inventory-themed .pickup-access h4 {
-  margin-top: 0;
+.inventory-themed .pickup-row-set:hover {
+  background: var(--inv-surface-soft);
 }
 
 /* Rows switch to a two-line layout whenever the list itself is narrow, not just on phones. */
@@ -448,13 +413,9 @@
     color: var(--inv-text-muted);
   }
 
-  .inventory-themed .pickup-app .pickup-row-more {
+  .inventory-themed .pickup-row-set {
     flex-basis: 100%;
-  }
-
-  .pickup-row-panel {
-    margin-left: 0;
-    padding-left: var(--inv-space-3);
+    padding-left: var(--inv-space-2);
   }
 }
 

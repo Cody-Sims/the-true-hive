@@ -27,14 +27,15 @@ import {
   itemsSummary,
   shortOrderId,
 } from "../components/admin/presentation.ts";
+import { orderReference } from "../domain/order-reference.ts";
 import { confirmDialog } from "./confirm-dialog.ts";
+import { hydrateLocalTimes } from "./local-time.ts";
 import { describePolicy, summarizeWeek, windowsLabel } from "./pickup-hours.ts";
 import type { StatusIcon } from "../components/admin/presentation.ts";
 import type { DeskGroupKey, DeskStatus } from "./pickup-desk.ts";
 import {
   PickupWriter,
   pickupRead,
-  pickupTime,
   record,
   revision,
   shiftDate,
@@ -42,6 +43,7 @@ import {
 } from "./pickup-state.ts";
 import type { WriteResult } from "./pickup-state.ts";
 import { NO_BUYER_SESSION_MESSAGE } from "./pickup-state.ts";
+import { mountSlotPicker } from "./slot-picker.ts";
 
 type Order = CustomerPickupOrder | OperatorPickupOrder;
 const weekdays = [
@@ -313,6 +315,20 @@ export function initPickup(root: HTMLElement) {
   }
   const writer = new PickupWriter();
   const base = admin ? "/api/admin/pickup" : "/api/pickup";
+  // Which customer credential the page holds: the checkout browser, a lookup, or a member sign-in.
+  const source = ["buyer", "lookup", "member"].includes(
+    root.dataset["pickupSource"] ?? "",
+  )
+    ? root.dataset["pickupSource"]!
+    : "";
+  const withSource = (path: string) =>
+    admin || !source
+      ? path
+      : `${path}${path.includes("?") ? "&" : "?"}source=${source}`;
+  const pickers: { destroy(): void }[] = [];
+  function destroyPickers() {
+    for (const picker of pickers.splice(0)) picker.destroy();
+  }
   let dashboard: AdminPickupDashboard | null = null;
   let pending = false;
   let reading = false;
@@ -375,7 +391,9 @@ export function initPickup(root: HTMLElement) {
     reading = true;
     refresh.disabled = true;
     try {
-      const value = await pickupRead(admin ? base : `${base}/context`);
+      const value = await pickupRead(
+        admin ? base : withSource(`${base}/context`),
+      );
       if (
         !record(value) ||
         !Array.isArray(value["orders"]) ||
@@ -423,6 +441,7 @@ export function initPickup(root: HTMLElement) {
         resetEditor();
         content.replaceChildren();
         renderDashboard(dashboard);
+        hydrateLocalTimes(content);
       } else {
         if (
           typeof value["csrfToken"] !== "string" ||
@@ -443,8 +462,10 @@ export function initPickup(root: HTMLElement) {
               : "Test checkout status could not be verified. Refresh status.",
           );
         csrf = value["csrfToken"];
+        destroyPickers();
         content.replaceChildren();
         renderCustomer(value as unknown as CustomerPickupContext);
+        hydrateLocalTimes(content);
       }
       if (writer.frozen) {
         lock();
@@ -490,13 +511,28 @@ export function initPickup(root: HTMLElement) {
       refresh.disabled = false;
     }
   }
+  type MutateOutcome = "saved" | "rejected" | "unknown" | "failed" | "busy";
+  // After an unknown outcome only the exact retry may run: no new booking can be started.
+  function pauseSchedulers() {
+    destroyPickers();
+    for (const host of content.querySelectorAll<HTMLElement>(
+      "[data-pickup-picker-host]",
+    ))
+      host.replaceChildren(
+        el(
+          "p",
+          "Choosing a time is paused until the earlier request is resolved. Use Retry exact request.",
+          "pickup-muted",
+        ),
+      );
+  }
   async function mutate(
     path: string,
     payload: Record<string, unknown>,
     resourceKey: string,
     exactRetry = false,
-  ) {
-    if (pending || reading) return;
+  ): Promise<MutateOutcome> {
+    if (pending || reading) return "busy";
     const frozen = exactRetry ? writer.frozen : null;
     if (frozen) {
       path = frozen.path;
@@ -528,18 +564,19 @@ export function initPickup(root: HTMLElement) {
           : "The request could not be prepared.",
         true,
       );
-      return;
+      return "failed";
     }
     pending = false;
     refresh.disabled = false;
     retry.disabled = false;
     if (result.kind === "uncertain" || result.kind === "blocked") {
+      pauseSchedulers();
       retry.hidden = !writer.frozen;
       feedback(
         "The outcome is unknown. The server may have saved this request. Edits are locked; use Retry exact request to send the same operation and bytes. Refresh records to inspect current truth. Reloading this page loses this in-memory retry, not the server's records.",
         true,
       );
-      return;
+      return "unknown";
     }
     retry.hidden = true;
     if (result.kind === "rejected") {
@@ -552,10 +589,11 @@ export function initPickup(root: HTMLElement) {
           "Nothing was written. Review every affected appointment before explicitly acknowledging this exact site change.",
           true,
         );
-        return;
+        return "rejected";
       }
       clearReview();
       unlock();
+      destroyPickers();
       if (siteEditorForm && path.includes("/sites")) {
         feedback(
           `${result.error.message} Nothing was written. Your site form is retained. Refresh records before retrying stale revisions.`,
@@ -572,12 +610,14 @@ export function initPickup(root: HTMLElement) {
           true,
         );
       }
-      return;
+      return "rejected";
     }
     // A replay can predate later edits: never replace authoritative UI with its receipt.
     clearReview();
     unlock();
+    destroyPickers();
     await load("Saved. Current server records reloaded.");
+    return "saved";
   }
   retry.addEventListener("click", () => {
     void mutate("", {}, "", true);
@@ -697,7 +737,11 @@ export function initPickup(root: HTMLElement) {
               ? "Order status"
               : "Test checkout status",
       ),
-      el("p", `Order ${order.id}`, "pickup-order-id"),
+      el(
+        "p",
+        `Order ${order.reference || orderReference(order.id)}`,
+        "pickup-order-id",
+      ),
     );
     const booking = order.booking;
     if (booking) {
@@ -712,11 +756,7 @@ export function initPickup(root: HTMLElement) {
               : "Current appointment",
         ),
         el("p", booking.siteLabel),
-        el(
-          "p",
-          `${pickupTime(booking.startsAt, booking.timezone)} – ${pickupTime(booking.endsAt, booking.timezone)}`,
-        ),
-        el("p", `Timezone: ${booking.timezone}`, "pickup-muted"),
+        customerTime(booking),
       );
       if (booking.status === "needs_review")
         receipt.append(
@@ -734,6 +774,14 @@ export function initPickup(root: HTMLElement) {
         );
         if (order.instructions)
           receipt.append(el("p", order.instructions, "pickup-instructions"));
+        else if (order.instructionsWithheld === true)
+          receipt.append(
+            el(
+              "p",
+              "Arrival directions are shown when you sign in or use the browser you checked out with. Contact the shop if you need them.",
+              "pickup-muted",
+            ),
+          );
       }
       card.append(receipt);
     }
@@ -761,7 +809,7 @@ export function initPickup(root: HTMLElement) {
       );
     if (order.state === "paid") {
       if (enabled && order.canSchedule && order.sites.length)
-        card.append(bookingForm(order));
+        card.append(scheduler(order, card));
       else
         card.append(
           el(
@@ -771,42 +819,149 @@ export function initPickup(root: HTMLElement) {
               : "No pickup location is currently configured for this order. Your paid order remains. Request help to arrange collection.",
           ),
         );
-      if (!order.helpRequested) {
+      if (!order.helpRequested)
         card.append(
-          button(
-            "Request pickup help",
-            () =>
-              confirmAction(
-                card,
-                "Ask the pickup desk for help",
-                "This records a durable pickup help request for this paid order. It does not book, cancel, refund or send a message.",
-                "Confirm help request",
-                () => {
-                  void mutate(
-                    `${base}/help`,
-                    {
-                      operationId: crypto.randomUUID(),
-                      orderId: order.id,
-                      expectedOrderRevision: order.revision,
-                      expectedBookingRevision: order.booking?.revision ?? null,
-                    },
-                    order.id,
-                  );
-                },
-              ),
-            true,
-          ),
+          button("Request pickup help", () => askForHelp(card, order), true),
         );
-      }
     }
     return card;
   }
 
-  function stockName(key: string) {
-    return (
-      dashboard?.stockLocations.find((location) => location.key === key)
-        ?.label ?? key
+  function askForHelp(card: HTMLElement, order: CustomerPickupOrder) {
+    confirmAction(
+      card,
+      "Ask the pickup desk for help",
+      "This records a durable pickup help request for this paid order. It does not book, cancel, refund or send a message.",
+      "Confirm help request",
+      () => {
+        void mutate(
+          withSource(`${base}/help`),
+          {
+            operationId: crypto.randomUUID(),
+            orderId: order.id,
+            expectedOrderRevision: order.revision,
+            expectedBookingRevision: order.booking?.revision ?? null,
+          },
+          order.id,
+        );
+      },
     );
+  }
+
+  // Rendered with a plain fallback; hydrateLocalTimes() rewrites it into the viewer's own time.
+  function customerTime(booking: NonNullable<CustomerPickupOrder["booking"]>) {
+    const time = el("time", appointmentWindow(booking), "pickup-time");
+    time.dateTime = booking.startsAt;
+    time.dataset["pickupStart"] = booking.startsAt;
+    time.dataset["pickupEnd"] = booking.endsAt;
+    time.dataset["siteZone"] = booking.timezone;
+    return time;
+  }
+
+  function weekAvailability(
+    value: unknown,
+    site: PublicPickupSite,
+    from: string,
+  ): PickupAvailability {
+    if (
+      !isAvailability(value, site.key) ||
+      value.slots.some(
+        (slot) => slot.date < from || slot.date > shiftDate(from, 6),
+      )
+    )
+      throw new Error("Availability could not be verified. Refresh choices.");
+    if (value.site.timezone !== site.timezone)
+      throw new Error(
+        "The pickup point's timezone changed. Refresh records before choosing a time.",
+      );
+    return value;
+  }
+
+  function scheduler(order: CustomerPickupOrder, card: HTMLElement) {
+    const section = el("section", "", "pickup-scheduler");
+    section.dataset["pickupScheduler"] = "true";
+    const host = el("div", "", "pickup-picker-host");
+    host.dataset["pickupPickerHost"] = "true";
+    section.append(
+      el(
+        "h4",
+        order.booking ? "Choose a different time" : "Choose a pickup time",
+      ),
+      el(
+        "p",
+        order.booking
+          ? "Your current appointment remains until a new booking succeeds. Availability is not a reservation; only confirming a time books it."
+          : "Availability is not a reservation; only confirming a time books it.",
+        "pickup-muted",
+      ),
+      host,
+    );
+    if (writer.frozen) {
+      host.append(
+        el(
+          "p",
+          "Choosing a time is paused until the earlier request is resolved. Use Retry exact request.",
+          "pickup-muted",
+        ),
+      );
+      return section;
+    }
+    const booking = order.booking;
+    pickers.push(
+      mountSlotPicker(host, {
+        mode: "customer",
+        sites: order.sites,
+        current: booking
+          ? {
+              siteKey: booking.siteKey,
+              startsAt: booking.startsAt,
+              endsAt: booking.endsAt,
+            }
+          : null,
+        ...(order.helpRequested
+          ? {}
+          : { requestHelp: () => askForHelp(card, order) }),
+        loadWeek: async (siteKey, from) => {
+          const chosen = order.sites.find((item) => item.key === siteKey);
+          if (!chosen) throw new Error("Choose a listed pickup point.");
+          const query = new URLSearchParams({
+            orderId: order.id,
+            siteKey,
+            from,
+            days: "7",
+          });
+          return weekAvailability(
+            await pickupRead(withSource(`${base}/availability?${query}`)),
+            chosen,
+            from,
+          );
+        },
+        confirm: async (slot, availability) => {
+          if (pending || reading || writer.frozen)
+            throw new Error("Another pickup change is in progress.");
+          const outcome = await mutate(
+            withSource(`${base}/booking`),
+            {
+              operationId: crypto.randomUUID(),
+              orderId: order.id,
+              siteKey: availability.site.key,
+              date: slot.date,
+              slotId: slot.id,
+              expectedOrderRevision: availability.orderRevision,
+              expectedSiteRevision: availability.site.revision,
+              expectedSettingsRevision: availability.settingsRevision,
+              expectedBookingRevision: availability.bookingRevision,
+            },
+            order.id,
+          );
+          if (outcome === "failed" || outcome === "busy")
+            throw new Error(
+              status.textContent || "That time could not be saved. Try again.",
+            );
+        },
+      }),
+    );
+    return section;
   }
 
   function renderDeskRow(order: OperatorPickupOrder, status: DeskStatus) {
@@ -823,6 +978,9 @@ export function initPickup(root: HTMLElement) {
     if (order.booking) {
       const time = el("time", appointmentWindow(order.booking));
       time.dateTime = order.booking.startsAt;
+      time.dataset["pickupStart"] = order.booking.startsAt;
+      time.dataset["pickupEnd"] = order.booking.endsAt;
+      time.dataset["siteZone"] = order.booking.timezone;
       when.append(time, el("span", order.booking.siteLabel, "pickup-row-site"));
     } else when.append(el("span", "No time booked", "pickup-row-time-empty"));
     const who = el("span", "", "pickup-row-who");
@@ -837,337 +995,21 @@ export function initPickup(root: HTMLElement) {
     chevron.setAttribute("aria-hidden", "true");
     go.append(el("span", "Open order", "pickup-row-open-label"), chevron);
     open.append(when, who, badge, go);
-    const more = el("details", "", "pickup-row-more");
-    more.dataset["pickupManage"] = "true";
-    more.append(
-      el(
-        "summary",
-        order.state === "paid"
-          ? order.booking
-            ? "Reschedule"
-            : "Arrange a time"
-          : "Buyer access",
-      ),
-    );
-    const panel = el("div", "", "pickup-row-panel");
-    more.append(panel);
-    let built = false;
-    more.addEventListener("toggle", () => {
-      if (!more.open || built) return;
-      built = true;
-      buildDeskPanel(panel, order);
-      if (writer.frozen || pending || reading) lock();
-    });
-    row.append(open, more);
+    row.append(open);
+    // Collected or refunded orders have nothing left to schedule.
+    if (order.state === "paid" || order.state === "partially_refunded") {
+      const set = link(
+        order.booking ? "Change time" : "Set time",
+        `/inventory/orders/${encodeURIComponent(order.id)}#pickup`,
+      );
+      set.className = "pickup-row-set";
+      set.setAttribute(
+        "aria-label",
+        `${order.booking ? "Change time" : "Set time"} for order ${shortId}`,
+      );
+      row.append(set);
+    }
     return row;
-  }
-
-  function buildDeskPanel(panel: HTMLElement, order: OperatorPickupOrder) {
-    const booking = order.booking;
-    if (booking?.status === "needs_review")
-      panel.append(
-        notice(
-          "This time needs review. The customer has not been told it may change.",
-          "warn",
-        ),
-      );
-    else if (order.helpRequested)
-      panel.append(
-        el(
-          "p",
-          "The customer asked for help with pickup. Nothing has been promised.",
-          "pickup-muted",
-        ),
-      );
-    if (order.state === "paid") {
-      panel.append(
-        el(
-          "p",
-          `Stock comes from ${stockName(order.stockLocationKey)}.`,
-          "pickup-muted",
-        ),
-      );
-      if (order.sites.length) panel.append(bookingForm(order));
-      else
-        panel.append(
-          el(
-            "p",
-            "No pickup point serves this order yet. Add one in Locations & pickup.",
-          ),
-        );
-    }
-    const danger = el("section", "", "pickup-access");
-    danger.append(el("h4", "Buyer access"));
-    if (order.buyerAccessRevoked)
-      danger.append(
-        el(
-          "p",
-          "Buyer browser access was revoked. Payment and booking are unchanged.",
-        ),
-      );
-    else
-      danger.append(
-        el(
-          "p",
-          "Revoking stops the buyer's original browser from opening this order. Payment and booking are unchanged. This cannot be undone here.",
-          "pickup-muted",
-        ),
-        button(
-          "Revoke buyer access",
-          () =>
-            confirmOperator(
-              "Revoke buyer access?",
-              "This order will no longer open in the buyer's original browser. It cannot be undone here. Payment and appointments are not cancelled.",
-              "Confirm access revocation",
-              () => {
-                void mutate(
-                  `${base}/access`,
-                  {
-                    operationId: crypto.randomUUID(),
-                    orderId: order.id,
-                    expectedOrderRevision: order.revision,
-                  },
-                  order.id,
-                );
-              },
-              true,
-            ),
-          "danger",
-        ),
-      );
-    panel.append(danger);
-  }
-
-  function bookingForm(order: Order) {
-    const form = el("form");
-    const group = el("fieldset");
-    group.append(
-      el(
-        "legend",
-        order.booking
-          ? "Arrange a replacement appointment"
-          : "Choose a pickup time",
-      ),
-    );
-    if (order.booking)
-      group.append(
-        el(
-          "p",
-          admin
-            ? "The current time stays until a new one is booked. Availability is not a reservation."
-            : "Your current appointment remains until a new booking succeeds. Availability is not a reservation.",
-          "pickup-muted",
-        ),
-      );
-    if (admin)
-      group.append(
-        el(
-          "p",
-          "You can book paid orders even when customer scheduling is off. Only times the server returns are offered.",
-          "pickup-muted",
-        ),
-      );
-    const site = el("select");
-    site.required = true;
-    site.append(option("", "Choose a pickup point"));
-    for (const item of order.sites)
-      site.append(
-        option(
-          item.key,
-          `${item.label}${item.area ? ` · ${item.area}` : ""} (${item.timezone})`,
-        ),
-      );
-    const date = textInput("date");
-    date.required = true;
-    date.disabled = true;
-    const grid = el("div", "", "pickup-grid");
-    grid.append(
-      field("Pickup location", site),
-      field("Pickup date (location timezone)", date),
-    );
-    const navigation = el("div", "", "pickup-actions");
-    const results = el("div");
-    const zoneNote = el("p", "", "pickup-muted");
-    let available: PickupAvailability | null = null;
-    let requestId = 0;
-    let finding = false;
-    const navButtons: HTMLButtonElement[] = [];
-    function invalidate() {
-      requestId++;
-      available = null;
-      results.replaceChildren();
-      finding = false;
-      find.disabled = !site.value;
-      updateNavigation();
-    }
-    function selectedSite() {
-      return order.sites.find((item) => item.key === site.value);
-    }
-    function updateNavigation() {
-      const chosen = selectedSite();
-      for (let index = 0; index < navButtons.length; index++) {
-        const delta = [-7, -1, 1, 7][index]!;
-        const next = date.value ? shiftDate(date.value, delta) : "";
-        navButtons[index]!.disabled =
-          !chosen || !next || next < date.min || next > date.max;
-      }
-    }
-    for (const [label, delta] of [
-      ["Previous week", -7],
-      ["Previous day", -1],
-      ["Next day", 1],
-      ["Next week", 7],
-    ] as const) {
-      const node = button(
-        label,
-        () => {
-          date.value = shiftDate(date.value, delta);
-          invalidate();
-        },
-        true,
-      );
-      node.disabled = true;
-      navButtons.push(node);
-      navigation.append(node);
-    }
-    site.addEventListener("change", () => {
-      const chosen = selectedSite();
-      date.disabled = !chosen;
-      date.min = chosen ? siteDate(chosen.timezone) : "";
-      date.max = chosen ? shiftDate(date.min, 27) : "";
-      date.value = date.min;
-      zoneNote.textContent = chosen
-        ? `Pickup dates and times use ${chosen.timezone}, not your device timezone.`
-        : "";
-      invalidate();
-    });
-    date.addEventListener("change", invalidate);
-    const find = button(
-      "Find available times",
-      () => {
-        void findTimes();
-      },
-      true,
-    );
-    find.disabled = true;
-    async function findTimes() {
-      if (
-        finding ||
-        pending ||
-        reading ||
-        writer.frozen ||
-        !site.reportValidity() ||
-        !date.reportValidity()
-      )
-        return;
-      const chosen = selectedSite();
-      if (!chosen || date.value < date.min || date.value > date.max) return;
-      finding = true;
-      const id = ++requestId;
-      const requestedDate = date.value;
-      available = null;
-      results.replaceChildren(el("p", "Loading real server availability…"));
-      find.disabled = true;
-      try {
-        const query = new URLSearchParams({
-          orderId: order.id,
-          siteKey: chosen.key,
-          from: requestedDate,
-          days: "1",
-        });
-        const value = await pickupRead(`${base}/availability?${query}`);
-        if (id !== requestId || writer.frozen || pending || !form.isConnected)
-          return;
-        if (
-          !isAvailability(value, chosen.key) ||
-          value.slots.some((slot) => slot.date !== requestedDate)
-        )
-          throw new Error(
-            "Availability could not be verified. Refresh choices.",
-          );
-        if (value.site.timezone !== chosen.timezone)
-          throw new Error(
-            "The pickup point's timezone changed. Refresh records before choosing a date.",
-          );
-        available = value;
-        results.replaceChildren();
-        if (!value.slots.length) {
-          results.append(
-            el(
-              "p",
-              "No times were returned for this date. Try another date or request pickup help. Your paid order and any existing appointment remain.",
-            ),
-          );
-          return;
-        }
-        const times = el("select");
-        times.required = true;
-        times.append(option("", "Choose a returned time"));
-        for (const slot of value.slots)
-          times.append(
-            option(
-              slot.id,
-              `${pickupTime(slot.startsAt, value.site.timezone)} – ${pickupTime(slot.endsAt, value.site.timezone)}`,
-            ),
-          );
-        const confirm = checkbox("I confirm this pickup time");
-        confirm.input.required = true;
-        const submit = el(
-          "button",
-          order.booking ? "Confirm reschedule" : "Confirm pickup",
-        );
-        submit.type = "submit";
-        results.append(
-          field("Available time", times),
-          confirm.wrapper,
-          el(
-            "p",
-            `All times use ${value.site.timezone}, with UTC offsets shown to distinguish daylight-saving times. Only confirmation reserves a slot.`,
-            "pickup-muted",
-          ),
-          submit,
-        );
-        form.onsubmit = (event) => {
-          event.preventDefault();
-          if (!available || available !== value || !form.reportValidity())
-            return;
-          const slot = available.slots.find((item) => item.id === times.value);
-          if (!slot) return;
-          void mutate(
-            `${base}/booking`,
-            {
-              operationId: crypto.randomUUID(),
-              orderId: order.id,
-              siteKey: available.site.key,
-              date: slot.date,
-              slotId: slot.id,
-              expectedOrderRevision: available.orderRevision,
-              expectedSiteRevision: available.site.revision,
-              expectedSettingsRevision: available.settingsRevision,
-              expectedBookingRevision: available.bookingRevision,
-            },
-            order.id,
-          );
-        };
-      } catch (error) {
-        if (id === requestId)
-          results.replaceChildren(
-            el(
-              "p",
-              `${error instanceof Error ? error.message : "Availability is unavailable."} No appointment was changed. Refresh records before choosing again.`,
-            ),
-          );
-      } finally {
-        if (id === requestId) {
-          finding = false;
-          find.disabled = pending || Boolean(writer.frozen) || !site.value;
-        }
-      }
-    }
-    form.addEventListener("submit", (event) => event.preventDefault());
-    group.append(grid, zoneNote, navigation, find, results);
-    form.append(group);
-    return form;
   }
 
   function deskUrlSearch(filter: string) {

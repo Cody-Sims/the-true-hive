@@ -1,3 +1,4 @@
+import { formatPickupInstant } from "../domain/pickup-display.ts";
 import type {
   PickupMutationReceipt,
   PickupSiteImpact,
@@ -195,7 +196,8 @@ function validReceipt(
     value["revision"] !== payload["expectedRevision"] + 1
   )
     return false;
-  if (intent.path.endsWith("/booking")) {
+  // The customer credential source rides in the query string (?source=…).
+  if (intent.path.split("?")[0]!.endsWith("/booking")) {
     const booking = value["booking"];
     if (
       !record(booking) ||
@@ -235,19 +237,11 @@ export function shiftDate(date: string, days: number): string {
   return value.toISOString().slice(0, 10);
 }
 
-export function pickupTime(instant: string, timezone: string): string {
-  return (
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: timezone,
-      dateStyle: "medium",
-      timeStyle: "long",
-    }).format(new Date(instant)) +
-    " · " +
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: timezone,
-      timeZoneName: "longOffset",
-    })
-      .formatToParts(new Date(instant))
-      .find((part) => part.type === "timeZoneName")!.value
-  );
+/** One instant in the viewer's own zone; the point's clock is not repeated here. */
+export function pickupTime(
+  instant: string,
+  timezone: string,
+  viewer?: string,
+): string {
+  return formatPickupInstant(instant, timezone, viewer).primary;
 }
