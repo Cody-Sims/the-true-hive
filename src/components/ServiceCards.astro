@@ -51,7 +51,7 @@ const { contact } = readConfig();
         </a>
       ) : (
         <a class="button service-secondary" href="/services#bee-helper">
-          Bee vs. Wasp Helper
+          Bee or Wasp?
         </a>
       )}
     </div>
@@ -97,12 +97,16 @@ const { contact } = readConfig();
       </div>
     )}
     <div class="service-actions action-row">
-      <a class="button service-farm-action" href={contact.phoneHref}>
-        Call for Pollination
+      <a
+        class="button service-farm-action"
+        href={contact.phoneHref}
+        aria-label="Call the Apiary about pollination"
+      >
+        Call the Apiary
       </a>
       {detailed ? (
         <a class="button service-secondary" href="/contact#inquiry">
-          Send Farm Details
+          Send Details
         </a>
       ) : (
         <a class="button service-secondary" href="/services#farm-pollination">

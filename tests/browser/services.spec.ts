@@ -31,7 +31,7 @@ test("homepage service copy agrees with the published rescue and pollination off
   await expect(call).toHaveAttribute("href", "tel:+14233682262");
   await expect(
     services.getByRole("link", {
-      name: "Call for Pollination",
+      name: "Call the Apiary about pollination",
       exact: true,
     }),
   ).toHaveAttribute("href", "tel:+14233682262");
@@ -49,7 +49,7 @@ test("homepage service copy agrees with the published rescue and pollination off
   ).not.toBe(
     await farm.evaluate((node) => getComputedStyle(node).borderTopColor),
   );
-  await services.getByRole("link", { name: /Bee vs. Wasp Helper/ }).click();
+  await services.getByRole("link", { name: "Bee or Wasp?" }).click();
   await expect(page).toHaveURL(/\/services#bee-helper$/);
   await expect(page.locator("[data-bee-helper]")).toBeInViewport();
 });
