@@ -11,6 +11,26 @@ import type {
   PublicPickupSite,
 } from "../domain/pickup.ts";
 import {
+  appointmentWindow,
+  classifyOrder,
+  customerLabel,
+  deskFilterHref,
+  deskGroups,
+  isToday,
+  parseDeskFilter,
+  searchText,
+  sortDeskOrders,
+} from "./pickup-desk.ts";
+import {
+  STATUS_ICON_PATHS,
+  TONE_ICONS,
+  itemsSummary,
+  shortOrderId,
+} from "../components/admin/presentation.ts";
+import { confirmDialog } from "./confirm-dialog.ts";
+import type { StatusIcon } from "../components/admin/presentation.ts";
+import type { DeskGroupKey, DeskStatus } from "./pickup-desk.ts";
+import {
   PickupWriter,
   pickupRead,
   pickupTime,
@@ -40,18 +60,58 @@ function el<K extends keyof HTMLElementTagNameMap>(
   const node = document.createElement(tag);
   if (text) node.textContent = text;
   if (className) node.className = className;
+  if (tag === "button") {
+    node.classList.add("inventory-btn");
+    node.dataset["variant"] ||= "primary";
+  }
   return node;
 }
-function button(text: string, action: () => void, secondary = false) {
-  const node = el("button", text, secondary ? "pickup-secondary" : "");
+type ButtonVariant = "primary" | "secondary" | "danger";
+function button(
+  text: string,
+  action: () => void,
+  variant: boolean | ButtonVariant = false,
+) {
+  const kind: ButtonVariant =
+    variant === true ? "secondary" : variant === false ? "primary" : variant;
+  const node = el("button", text);
+  node.dataset["variant"] = kind;
+  if (kind === "secondary") node.classList.add("pickup-secondary");
   node.type = "button";
   node.addEventListener("click", action);
+  return node;
+}
+function svgIcon(icon: StatusIcon, className: string) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", className);
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", STATUS_ICON_PATHS[icon]);
+  svg.append(path);
+  return svg;
+}
+function notice(text: string, tone: "info" | "warn" | "bad" = "info") {
+  const node = el("div", "", "inventory-notice");
+  node.dataset["tone"] = tone;
+  node.setAttribute("role", tone === "bad" ? "alert" : "status");
+  node.append(
+    svgIcon(TONE_ICONS[tone], "inventory-notice-icon"),
+    el("div", text, "inventory-notice-body"),
+  );
   return node;
 }
 function link(text: string, href: string) {
   const node = el("a", text);
   node.href = href;
   return node;
+}
+function statusBadge(label: string, tone: string, icon: StatusIcon) {
+  const badge = el("span", "", "inventory-badge");
+  badge.dataset["tone"] = tone;
+  badge.append(svgIcon(icon, "inventory-badge-icon"), label);
+  return badge;
 }
 function field(label: string, control: HTMLElement) {
   const node = el("label", label);
@@ -254,6 +314,17 @@ export function initPickup(root: HTMLElement) {
   let dashboard: AdminPickupDashboard | null = null;
   let pending = false;
   let reading = false;
+  let deskFilter = admin
+    ? parseDeskFilter(location.search, [
+        "today",
+        ...deskGroups.map((group) => group.key),
+      ])
+    : "all";
+  // The search term rides along in ?q= so a reload or back keeps it.
+  let deskQuery = admin
+    ? (new URLSearchParams(location.search).get("q") ?? "").slice(0, 80)
+    : "";
+  let deskRefilter: (() => void) | null = null;
   let reviewPanel: HTMLElement | null = null;
   let siteEditor: HTMLElement | null = null;
   let siteEditorForm: HTMLFormElement | null = null;
@@ -340,6 +411,13 @@ export function initPickup(root: HTMLElement) {
         )
           throw new Error("Pickup dashboard is unreadable. Refresh records.");
         dashboard = value as unknown as AdminPickupDashboard;
+        for (const order of dashboard.orders) {
+          order.lines = Array.isArray(order.lines) ? order.lines : [];
+          order.customerFirstName =
+            typeof order.customerFirstName === "string"
+              ? order.customerFirstName
+              : null;
+        }
         resetEditor();
         content.replaceChildren();
         renderDashboard(dashboard);
@@ -375,7 +453,9 @@ export function initPickup(root: HTMLElement) {
       } else
         feedback(
           after ||
-            "Current server records loaded. Availability is not a reservation.",
+            (admin
+              ? ""
+              : "Current server records loaded. Availability is not a reservation."),
         );
       return true;
     } catch (error) {
@@ -385,6 +465,23 @@ export function initPickup(root: HTMLElement) {
         `${error instanceof Error ? error.message : "Pickup records are unavailable."} Existing bookings have not been assumed changed.`,
         true,
       );
+      if (admin && !content.children.length) {
+        const unavailable = notice(
+          "Pickup records could not be verified, so nothing is shown. Unknown is not empty.",
+          "warn",
+        );
+        unavailable.dataset["pickupUnavailable"] = "true";
+        unavailable.append(
+          button(
+            "Retry",
+            () => {
+              void load();
+            },
+            true,
+          ),
+        );
+        content.append(unavailable);
+      }
       return false;
     } finally {
       reading = false;
@@ -484,8 +581,37 @@ export function initPickup(root: HTMLElement) {
     void mutate("", {}, "", true);
   });
   refresh.addEventListener("click", () => {
-    void load();
+    void load(admin ? "Records refreshed." : "");
   });
+  const search = root.querySelector<HTMLInputElement>("[data-pickup-search]");
+  if (search) search.value = deskQuery;
+  search?.addEventListener("input", () => {
+    deskQuery = search.value;
+    const params = new URLSearchParams(location.search);
+    if (deskQuery.trim()) params.set("q", deskQuery.trim());
+    else params.delete("q");
+    const next = params.toString();
+    history.replaceState(
+      history.state,
+      "",
+      `${location.pathname}${next ? `?${next}` : ""}${location.hash}`,
+    );
+    deskRefilter?.();
+  });
+  // Chip clicks push history entries; the back button restores the matching filter.
+  if (admin && !locationsView)
+    window.addEventListener("popstate", () => {
+      deskQuery = (new URLSearchParams(location.search).get("q") ?? "").slice(
+        0,
+        80,
+      );
+      if (search) search.value = deskQuery;
+      deskFilter = parseDeskFilter(location.search, [
+        "today",
+        ...deskGroups.map((group) => group.key),
+      ]);
+      deskRefilter?.();
+    });
 
   function confirmAction(
     parent: HTMLElement,
@@ -512,6 +638,27 @@ export function initPickup(root: HTMLElement) {
     actions.querySelector("button")?.focus();
   }
 
+  // Operator actions use the shared modal confirmation; the buyer page keeps its inline one.
+  function confirmOperator(
+    title: string,
+    message: string,
+    confirmLabel: string,
+    action: () => void,
+    danger = false,
+  ) {
+    if (writer.frozen || pending || reading || reviewPanel) return;
+    void confirmDialog({
+      title,
+      message,
+      confirmLabel,
+      tone: danger ? "danger" : "default",
+      returnFocus: document.activeElement as HTMLElement | null,
+    }).then((approved) => {
+      if (approved && !writer.frozen && !pending && !reading && !reviewPanel)
+        action();
+    });
+  }
+
   function renderCustomer(context: CustomerPickupContext) {
     if (!context.enabled)
       content.append(
@@ -534,17 +681,14 @@ export function initPickup(root: HTMLElement) {
     for (const order of context.orders)
       content.append(renderOrder(order, context.enabled));
   }
-  function renderOrder(order: Order, enabled: boolean, deskStatus?: string) {
+  function renderOrder(order: CustomerPickupOrder, enabled: boolean) {
     const card = el("article", "", "pickup-card");
-    const header = admin ? el("header", "", "pickup-desk-order-header") : card;
-    header.append(
+    card.append(
       el("p", order.state.replaceAll("_", " "), "pickup-badge"),
       el(
-        admin ? "h4" : "h3",
+        "h3",
         order.state === "paid"
-          ? admin
-            ? "Pickup order"
-            : "Your pickup"
+          ? "Your pickup"
           : order.state === "picked_up"
             ? "Pickup complete"
             : liveCheckout
@@ -553,42 +697,12 @@ export function initPickup(root: HTMLElement) {
       ),
       el("p", `Order ${order.id}`, "pickup-order-id"),
     );
-    if (admin) {
-      if (deskStatus)
-        header.prepend(el("p", deskStatus, "pickup-badge pickup-desk-status"));
-      card.append(
-        header,
-        link(
-          order.state === "paid" ||
-            (order.state === "partially_refunded" &&
-              order.booking?.status !== "completed")
-            ? "Open order & record physical pickup"
-            : "Open order",
-          `/inventory/orders/${encodeURIComponent(order.id)}`,
-        ),
-      );
-      const operator = order as OperatorPickupOrder;
-      card.append(
-        el(
-          "p",
-          `Fulfillment stock: ${operator.stockLocationKey}. Scheduling does not change this location.`,
-          "pickup-muted",
-        ),
-      );
-      if (operator.buyerAccessRevoked)
-        card.append(
-          el(
-            "p",
-            "Buyer browser access revoked. Existing booking and payment are unchanged.",
-          ),
-        );
-    }
     const booking = order.booking;
     if (booking) {
       const receipt = el("section", "", "pickup-receipt");
       receipt.append(
         el(
-          admin ? "h5" : "h4",
+          "h4",
           booking.status === "needs_review"
             ? "Appointment needs operator review"
             : order.state === "picked_up"
@@ -616,9 +730,8 @@ export function initPickup(root: HTMLElement) {
             "This appointment does not mean your order has been collected.",
           ),
         );
-        const customer = order as CustomerPickupOrder;
-        if (!admin && customer.instructions)
-          receipt.append(el("p", customer.instructions, "pickup-instructions"));
+        if (order.instructions)
+          receipt.append(el("p", order.instructions, "pickup-instructions"));
       }
       card.append(receipt);
     }
@@ -645,9 +758,8 @@ export function initPickup(root: HTMLElement) {
         ),
       );
     if (order.state === "paid") {
-      const canSchedule =
-        admin || (enabled && (order as CustomerPickupOrder).canSchedule);
-      if (canSchedule && order.sites.length) card.append(bookingForm(order));
+      if (enabled && order.canSchedule && order.sites.length)
+        card.append(bookingForm(order));
       else
         card.append(
           el(
@@ -657,7 +769,7 @@ export function initPickup(root: HTMLElement) {
               : "No pickup location is currently configured for this order. Your paid order remains. Request help to arrange collection.",
           ),
         );
-      if (!admin && !order.helpRequested) {
+      if (!order.helpRequested) {
         card.append(
           button(
             "Request pickup help",
@@ -685,15 +797,125 @@ export function initPickup(root: HTMLElement) {
         );
       }
     }
-    if (admin && !(order as OperatorPickupOrder).buyerAccessRevoked) {
-      card.append(
+    return card;
+  }
+
+  function stockName(key: string) {
+    return (
+      dashboard?.stockLocations.find((location) => location.key === key)
+        ?.label ?? key
+    );
+  }
+
+  function renderDeskRow(order: OperatorPickupOrder, status: DeskStatus) {
+    const row = el("article", "", "pickup-row");
+    row.id = `order-${order.id}`;
+    row.dataset["pickupOrder"] = order.id;
+    row.dataset["pickupGroup"] = status.group;
+    const shortId = shortOrderId(order.id);
+    row.dataset["pickupSearch"] = searchText(order, shortId);
+    if (isToday(order)) row.dataset["pickupToday"] = "true";
+    const open = el("a", "", "pickup-row-link");
+    open.href = `/inventory/orders/${encodeURIComponent(order.id)}`;
+    const when = el("span", "", "pickup-row-when");
+    if (order.booking) {
+      const time = el("time", appointmentWindow(order.booking));
+      time.dateTime = order.booking.startsAt;
+      when.append(time, el("span", order.booking.siteLabel, "pickup-row-site"));
+    } else when.append(el("span", "No time booked", "pickup-row-time-empty"));
+    const who = el("span", "", "pickup-row-who");
+    who.append(
+      el("strong", customerLabel(order)),
+      el("span", itemsSummary(order.lines), "pickup-row-items"),
+      el("span", shortId, "pickup-row-id"),
+    );
+    const badge = statusBadge(status.label, status.tone, status.icon);
+    const go = el("span", "", "pickup-row-open");
+    const chevron = el("span", "›", "pickup-row-chevron");
+    chevron.setAttribute("aria-hidden", "true");
+    go.append(el("span", "Open order", "pickup-row-open-label"), chevron);
+    open.append(when, who, badge, go);
+    const more = el("details", "", "pickup-row-more");
+    more.dataset["pickupManage"] = "true";
+    more.append(
+      el(
+        "summary",
+        order.state === "paid"
+          ? order.booking
+            ? "Reschedule"
+            : "Arrange a time"
+          : "Buyer access",
+      ),
+    );
+    const panel = el("div", "", "pickup-row-panel");
+    more.append(panel);
+    let built = false;
+    more.addEventListener("toggle", () => {
+      if (!more.open || built) return;
+      built = true;
+      buildDeskPanel(panel, order);
+      if (writer.frozen || pending || reading) lock();
+    });
+    row.append(open, more);
+    return row;
+  }
+
+  function buildDeskPanel(panel: HTMLElement, order: OperatorPickupOrder) {
+    const booking = order.booking;
+    if (booking?.status === "needs_review")
+      panel.append(
+        notice(
+          "This time needs review. The customer has not been told it may change.",
+          "warn",
+        ),
+      );
+    else if (order.helpRequested)
+      panel.append(
+        el(
+          "p",
+          "The customer asked for help with pickup. Nothing has been promised.",
+          "pickup-muted",
+        ),
+      );
+    if (order.state === "paid") {
+      panel.append(
+        el(
+          "p",
+          `Stock comes from ${stockName(order.stockLocationKey)}.`,
+          "pickup-muted",
+        ),
+      );
+      if (order.sites.length) panel.append(bookingForm(order));
+      else
+        panel.append(
+          el(
+            "p",
+            "No pickup point serves this order yet. Add one in Locations & pickup.",
+          ),
+        );
+    }
+    const danger = el("section", "", "pickup-access");
+    danger.append(el("h4", "Buyer access"));
+    if (order.buyerAccessRevoked)
+      danger.append(
+        el(
+          "p",
+          "Buyer browser access was revoked. Payment and booking are unchanged.",
+        ),
+      );
+    else
+      danger.append(
+        el(
+          "p",
+          "Revoking stops the buyer's original browser from opening this order. Payment and booking are unchanged. This cannot be undone here.",
+          "pickup-muted",
+        ),
         button(
-          "Revoke buyer browser access",
+          "Revoke buyer access",
           () =>
-            confirmAction(
-              card,
-              "Permanently revoke browser access?",
-              "This order will no longer be accessible using its original buyer browser credential. It cannot be undone here. Payment and appointments are not cancelled.",
+            confirmOperator(
+              "Revoke buyer access?",
+              "This order will no longer open in the buyer's original browser. It cannot be undone here. Payment and appointments are not cancelled.",
               "Confirm access revocation",
               () => {
                 void mutate(
@@ -706,12 +928,12 @@ export function initPickup(root: HTMLElement) {
                   order.id,
                 );
               },
+              true,
             ),
-          true,
+          "danger",
         ),
       );
-    }
-    return card;
+    panel.append(danger);
   }
 
   function bookingForm(order: Order) {
@@ -729,7 +951,9 @@ export function initPickup(root: HTMLElement) {
       group.append(
         el(
           "p",
-          "Your current appointment remains until a new booking succeeds. Availability is not a reservation.",
+          admin
+            ? "The current time stays until a new one is booked. Availability is not a reservation."
+            : "Your current appointment remains until a new booking succeeds. Availability is not a reservation.",
           "pickup-muted",
         ),
       );
@@ -737,7 +961,7 @@ export function initPickup(root: HTMLElement) {
       group.append(
         el(
           "p",
-          "Operator assistance can arrange paid orders while customer scheduling is disabled or after a customer cutoff. Only current server slots are offered.",
+          "You can book paid orders even when customer scheduling is off. Only times the server returns are offered.",
           "pickup-muted",
         ),
       );
@@ -944,121 +1168,215 @@ export function initPickup(root: HTMLElement) {
     return form;
   }
 
+  function deskUrlSearch(filter: string) {
+    const params = new URLSearchParams(
+      filter === "all" ? "" : deskFilterHref(filter).slice(1),
+    );
+    if (deskQuery.trim()) params.set("q", deskQuery.trim());
+    const text = params.toString();
+    return text ? `?${text}` : "";
+  }
   function renderDashboard(value: AdminPickupDashboard) {
     if (locationsView) {
       renderLocationDetails(value);
       return;
     }
-    const toolbar = el("div", "", "pickup-toolbar pickup-desk-toolbar");
-    toolbar.append(
-      el(
-        "span",
-        value.settings.enabled
-          ? "Online scheduling on"
-          : "Online scheduling off",
-        "pickup-badge",
-      ),
-      link("Scheduling settings", "#pickup-scheduling-settings"),
-    );
-    content.append(toolbar);
+    content.append(renderSchedulingStatus(value));
     if (value.truncated)
+      content.append(
+        notice(
+          `Showing the first ${value.orders.length} pickup records, most urgent first. More exist than this page lists. Use the filters to focus, or find a specific order in Online orders.`,
+          "warn",
+        ),
+      );
+    if (!value.orders.length) {
       content.append(
         el(
           "p",
-          "Showing at most 200 priority records. Use Online orders for the complete order history.",
-          "pickup-notice",
+          "No pickup orders in this queue. Paid orders appear here until their pickup is recorded.",
+          "pickup-card",
         ),
       );
-    if (value.orders.length) {
-      const groups = [
-        [
-          "attention",
-          "Needs attention",
-          "Pickup help, appointment review, or no time booked.",
-        ],
-        [
-          "scheduled",
-          "Scheduled appointments",
-          "A time is booked. Physical pickup is not yet recorded.",
-        ],
-        [
-          "other",
-          "Other pickup records",
-          "Completed pickups and other order records.",
-        ],
-      ] as const;
-      const cards = { attention: [], scheduled: [], other: [] } as Record<
-        (typeof groups)[number][0],
-        HTMLElement[]
-      >;
-      for (const order of value.orders) {
-        const status = order.helpRequested
-          ? "Help requested"
-          : order.booking?.status === "needs_review" &&
-              order.state !== "picked_up"
-            ? "Appointment needs review"
-            : order.state === "paid" && !order.booking
-              ? "Needs appointment"
-              : null;
-        const scheduled =
-          order.booking?.status === "scheduled" &&
-          (order.state === "paid" || order.state === "partially_refunded");
-        const group = status ? "attention" : scheduled ? "scheduled" : "other";
-        cards[group].push(
-          renderOrder(order, value.settings.enabled, status ?? undefined),
-        );
-      }
-      for (const [group, title, description] of groups) {
-        const records = cards[group];
-        if (group === "other" && !records.length) continue;
-        const section = el("section", "", "pickup-desk-group");
-        section.setAttribute("aria-label", title);
-        section.append(
-          el("h3", title),
-          el("p", description, "pickup-muted"),
-          ...(records.length
-            ? records
-            : [el("p", "No records in this group.", "pickup-desk-empty")]),
-        );
-        content.append(section);
-      }
-    } else {
-      content.append(el("p", "No pickup orders in this queue.", "pickup-card"));
+      return;
     }
-
-    const settings = el("section", "", "pickup-card");
+    const buckets = new Map<DeskGroupKey, OperatorPickupOrder[]>(
+      deskGroups.map((group) => [group.key, []]),
+    );
+    const statuses = new Map<string, DeskStatus>();
+    for (const order of value.orders) {
+      const status = classifyOrder(order);
+      statuses.set(order.id, status);
+      buckets.get(status.group)!.push(order);
+    }
+    const rows = new Map<DeskGroupKey, HTMLElement[]>();
+    for (const group of deskGroups)
+      rows.set(
+        group.key,
+        sortDeskOrders(group.key, buckets.get(group.key)!).map((order) =>
+          renderDeskRow(order, statuses.get(order.id)!),
+        ),
+      );
+    const todayCount = value.orders.filter((order) => isToday(order)).length;
+    const hashed = value.orders.some(
+      (order) => `#order-${order.id}` === location.hash,
+    );
+    if (
+      hashed ||
+      (deskFilter === "today" && !todayCount) ||
+      (deskFilter !== "all" &&
+        deskFilter !== "today" &&
+        !rows.get(deskFilter as DeskGroupKey)?.length)
+    )
+      deskFilter = "all";
+    const chips = el("nav", "", "inventory-chips is-scrollable pickup-chips");
+    chips.setAttribute("aria-label", "Filter pickup records");
+    chips.id = "pickup-records";
+    const sections = new Map<string, HTMLElement>();
+    const chipLinks = new Map<string, HTMLAnchorElement>();
+    const none = el(
+      "p",
+      "No pickup records match.",
+      "pickup-card pickup-no-match",
+    );
+    none.hidden = true;
+    function applyFilter() {
+      for (const [key, chip] of chipLinks) {
+        if (key === deskFilter) chip.setAttribute("aria-current", "true");
+        else chip.removeAttribute("aria-current");
+      }
+      const query = deskQuery.trim().toLowerCase();
+      let shown = 0;
+      for (const group of deskGroups) {
+        const section = sections.get(group.key);
+        if (!section) continue;
+        const inGroup =
+          deskFilter === "all" ||
+          deskFilter === "today" ||
+          deskFilter === group.key;
+        let visible = 0;
+        for (const row of rows.get(group.key)!) {
+          const match =
+            inGroup &&
+            (deskFilter !== "today" || row.dataset["pickupToday"] === "true") &&
+            (!query || (row.dataset["pickupSearch"] ?? "").includes(query));
+          row.hidden = !match;
+          if (match) visible++;
+        }
+        section.hidden = visible === 0;
+        const count = section.querySelector<HTMLElement>(".pickup-count");
+        if (count) count.textContent = String(visible);
+        shown += visible;
+      }
+      none.hidden = shown > 0;
+    }
+    deskRefilter = applyFilter;
+    const chipSpecs: [string, string, number][] = [
+      ["all", "All", value.orders.length],
+    ];
+    if (todayCount) chipSpecs.push(["today", "Today", todayCount]);
+    for (const group of deskGroups)
+      if (group.key !== "other" || rows.get(group.key)!.length)
+        chipSpecs.push([group.key, group.chip, rows.get(group.key)!.length]);
+    for (const [key, label, count] of chipSpecs) {
+      const chip = link(`${label} (${count})`, deskFilterHref(key));
+      chip.dataset["pickupFilter"] = key;
+      chip.addEventListener("click", (event) => {
+        // Modified clicks keep the browser's default (new tab, new window, download).
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        event.preventDefault();
+        if (deskFilter === key) return;
+        deskFilter = key;
+        history.pushState(
+          { pickupFilter: key },
+          "",
+          `${location.pathname}${deskUrlSearch(key)}`,
+        );
+        applyFilter();
+      });
+      chipLinks.set(key, chip);
+      chips.append(chip);
+    }
+    content.append(chips);
+    for (const group of deskGroups) {
+      const records = rows.get(group.key)!;
+      if (group.key === "other" && !records.length) continue;
+      const section = el(
+        "section",
+        "",
+        "inventory-page-card pickup-desk-group",
+      );
+      section.setAttribute("aria-label", group.title);
+      section.dataset["pickupGroup"] = group.key;
+      const heading = el("header", "", "pickup-desk-heading");
+      heading.append(
+        el("h3", group.title),
+        el("span", String(records.length), "pickup-count"),
+        el("p", group.description, "pickup-muted"),
+      );
+      section.append(heading, wrapRows(records));
+      sections.set(group.key, section);
+      content.append(section);
+    }
+    content.append(none);
+    applyFilter();
+    if (hashed)
+      requestAnimationFrame(() =>
+        document
+          .getElementById(location.hash.slice(1))
+          ?.scrollIntoView({ block: "center" }),
+      );
+  }
+  function wrapRows(records: HTMLElement[]) {
+    const list = el("div", "", "pickup-rows");
+    list.append(...records);
+    return list;
+  }
+  function renderSchedulingStatus(value: AdminPickupDashboard) {
+    const settings = el(
+      "section",
+      "",
+      "inventory-page-card pickup-status-card",
+    );
     settings.id = "pickup-scheduling-settings";
+    settings.setAttribute("aria-label", "Online scheduling");
+    const header = el("header", "", "pickup-status-heading");
+    const badge = statusBadge(
+      value.settings.enabled ? "On" : "Off",
+      value.settings.enabled ? "ok" : "neutral",
+      value.settings.enabled ? "check" : "minus",
+    );
+    header.append(el("h2", "Online scheduling"), badge);
+    const activeSites = value.sites.filter((site) => site.active).length;
     settings.append(
-      el(
-        "h3",
-        value.settings.enabled
-          ? "Customer scheduling is enabled"
-          : "Customer scheduling is disabled",
-      ),
+      header,
       el(
         "p",
         value.sites.length
-          ? `${value.sites.filter((site) => site.active).length} active pickup points. Policies, mappings and hours are explicit per point.`
-          : "Not configured. Create a pickup point, map stock locations, and set approved policies and collection windows before enabling customer scheduling.",
-      ),
-      el(
-        "p",
-        "Disabling does not erase or cancel appointments. Operators may assist paid orders even when customer scheduling is disabled.",
+          ? `${activeSites} active pickup ${activeSites === 1 ? "point" : "points"}. Turning scheduling off keeps existing appointments.`
+          : "No pickup point yet. Add one, map stock locations and set hours before turning scheduling on.",
         "pickup-muted",
       ),
     );
-    settings.append(
+    const actions = el("div", "", "pickup-actions");
+    actions.append(
       button(
-        value.settings.enabled
-          ? "Disable customer scheduling"
-          : "Enable customer scheduling",
+        value.settings.enabled ? "Disable scheduling" : "Enable scheduling",
         () =>
-          confirmAction(
-            settings,
+          confirmOperator(
             value.settings.enabled
               ? "Disable online scheduling?"
               : "Enable online scheduling?",
-            "Existing appointments are retained. The server checks active pickup points and configuration before enabling.",
+            value.settings.enabled
+              ? "Customers will no longer be able to book or reschedule online. Existing appointments are kept, and you can still arrange times for paid orders."
+              : "Customers will be able to book and reschedule online. The server checks that an active pickup point with hours is set before turning this on.",
             value.settings.enabled ? "Confirm disable" : "Confirm enable",
             () => {
               void mutate(
@@ -1071,10 +1389,14 @@ export function initPickup(root: HTMLElement) {
                 "pickup-settings",
               );
             },
+            value.settings.enabled,
           ),
+        "secondary",
       ),
+      link("Locations & pickup", "/inventory/locations"),
     );
-    content.append(settings);
+    settings.append(actions);
+    return settings;
   }
   function renderLocationDetails(value: AdminPickupDashboard) {
     const sites = el("section", "", "pickup-card");
@@ -1089,10 +1411,9 @@ export function initPickup(root: HTMLElement) {
     ) {
       if (fixedLocation) {
         content.append(
-          el(
-            "p",
+          notice(
             "This location could not be verified. Refresh the location record before changing pickup details.",
-            "pickup-notice",
+            "warn",
           ),
         );
         return;
@@ -1564,9 +1885,10 @@ export function initPickup(root: HTMLElement) {
     clearReview();
     // Clone before exposing acknowledgement controls: subsequent form edits cannot change the approved request.
     const frozen = JSON.stringify(payload);
-    const panel = el("section", "", "pickup-notice");
+    const panel = notice("", "warn");
+    const body = panel.querySelector<HTMLElement>(".inventory-notice-body")!;
     reviewPanel = panel;
-    panel.append(
+    body.append(
       el("h3", "Review affected appointments"),
       el(
         "p",
@@ -1603,7 +1925,7 @@ export function initPickup(root: HTMLElement) {
     acknowledge.input.addEventListener("change", () => {
       accept.disabled = !acknowledge.input.checked;
     });
-    panel.append(
+    body.append(
       list,
       acknowledge.wrapper,
       accept,

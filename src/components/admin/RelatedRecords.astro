@@ -1,0 +1,41 @@
+---
+import "../../styles/inventory-controls.css";
+
+interface Item {
+  label: string;
+  value: string;
+  href?: string | undefined;
+  hint?: string | undefined;
+}
+interface Props {
+  title?: string | undefined;
+  items: Item[];
+}
+
+const { title = "Related records", items } = Astro.props;
+---
+
+{items.length > 0 && (
+  <section class="inventory-related" data-related-records>
+    <h2 class="inventory-related-title">{title}</h2>
+    <dl class="inventory-related-list">
+      {items.map((item) => (
+        <div>
+          <dt>{item.label}</dt>
+          <dd>
+            {item.href ? (
+              <a class="inventory-text-link" href={item.href}>
+                {item.value}
+              </a>
+            ) : (
+              item.value
+            )}
+            {item.hint && (
+              <span class="inventory-related-hint">{item.hint}</span>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  </section>
+)}

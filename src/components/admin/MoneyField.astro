@@ -1,0 +1,128 @@
+---
+import {
+  centsToDollarsText,
+  percentToText,
+  MAX_MONEY_CENTS,
+  MAX_PERCENT_BPS,
+} from "../../domain/money-input.ts";
+import "../../styles/inventory-primitives.css";
+import "../../styles/money-field.css";
+
+/**
+ * Dollar (or percent) field for admin forms. Same data-money-* markup as the
+ * product price field, so initMoneyInputs (money-input.ts) drives it: the
+ * visible `data-money-display` input has NO name and shows dollars/percent; the
+ * hidden `data-money-cents` input carries `name` and submits integer cents (or
+ * basis points for kind "percent"). money-field.ts adds min/max, required,
+ * field-specific errors and blur formatting. Extra attributes (data-*, hidden)
+ * land on the wrapper.
+ */
+interface Props {
+  name: string;
+  label: string;
+  /** Stored value in cents (kind "usd") or basis points (kind "percent"). */
+  value?: number | null;
+  kind?: "usd" | "percent";
+  help?: string;
+  error?: string;
+  required?: boolean;
+  disabled?: boolean;
+  min?: number;
+  max?: number;
+  placeholder?: string;
+  id?: string;
+  hidden?: boolean;
+  [attribute: `data-${string}`]: string | number | undefined;
+}
+const {
+  name,
+  label,
+  value = null,
+  kind = "usd",
+  help,
+  error,
+  required = false,
+  disabled = false,
+  min,
+  max,
+  placeholder,
+  id = `money-${name}`,
+  ...rest
+} = Astro.props;
+const text =
+  kind === "percent" ? percentToText(value) : centsToDollarsText(value);
+const upper = max ?? (kind === "percent" ? MAX_PERCENT_BPS : MAX_MONEY_CENTS);
+const describedBy = [help ? `${id}-help` : "", `${id}-error`]
+  .filter(Boolean)
+  .join(" ");
+---
+
+<div
+  class="inventory-field money-field"
+  data-money-field
+  data-money-kind={kind}
+  data-money-min={min}
+  data-money-max={upper}
+  data-money-label={label.toLowerCase()}
+  data-invalid={error ? "true" : undefined}
+  {...rest}
+>
+  <label class="inventory-field-label" for={id}>
+    {label}
+  </label>
+  {help && (
+    <p class="inventory-field-help" id={`${id}-help`}>
+      {help}
+    </p>
+  )}
+  <div class="money-field-control">
+    {kind === "usd" && (
+      <span class="money-field-affix" aria-hidden="true">
+        $
+      </span>
+    )}
+    <input
+      id={id}
+      type="text"
+      inputmode="decimal"
+      maxlength="16"
+      autocomplete="off"
+      spellcheck="false"
+      value={text}
+      required={required}
+      disabled={disabled}
+      placeholder={placeholder ?? (kind === "usd" ? "0.00" : "0")}
+      aria-describedby={describedBy}
+      aria-invalid={error ? "true" : undefined}
+      data-money-display
+    />
+    {kind === "percent" && (
+      <span class="money-field-affix" aria-hidden="true">
+        %
+      </span>
+    )}
+    <input
+      type="hidden"
+      name={name}
+      value={value === null ? "" : String(value)}
+      disabled={disabled}
+      data-money-cents
+    />
+  </div>
+  {kind === "usd" && (
+    <p class="inventory-field-help money-field-echo" data-money-echo />
+  )}
+  <p
+    class="inventory-field-error money-field-error"
+    id={`${id}-error`}
+    data-money-error
+    role="alert"
+    hidden={!error}
+  >
+    {error}
+  </p>
+</div>
+
+<script>
+  import "../../client/money-field.ts";
+</script>

@@ -1,0 +1,88 @@
+/*
+ * One disclosure chevron for every <details> in /inventory (loaded globally by
+ * AdminLayout). The chevron is absolutely positioned, so it shows whether the
+ * summary is display:block, flex or list-item (`display:flex` hides the native
+ * marker). It rotates when the disclosure is open.
+ *
+ * Opt out with `data-no-chevron` on the <details> or the <summary>. Summaries
+ * that already draw their own chevron are skipped: any summary containing an
+ * <svg>, and the named components below (FilterBar, help bubbles, account menu,
+ * growth/onboarding/team collapsibles).
+ */
+:is(.inventory-themed details, details.inventory-disclosure):not(
+    [data-no-chevron],
+    .inventory-filterbar-panel,
+    .admin-field-help,
+    .admin-account,
+    .growth-collapsible,
+    .onboarding-checklist,
+    .team-extra-details
+  )
+  > summary:not([data-no-chevron], :has(svg)) {
+  position: relative;
+  box-sizing: border-box;
+  min-height: var(--inv-control-min);
+  padding-inline-end: calc(var(--inv-space-4) + var(--inv-space-5));
+  cursor: pointer;
+  list-style: none;
+}
+:is(.inventory-themed details, details.inventory-disclosure):not(
+    [data-no-chevron],
+    .inventory-filterbar-panel,
+    .admin-field-help,
+    .admin-account,
+    .growth-collapsible,
+    .onboarding-checklist,
+    .team-extra-details
+  )
+  > summary:not([data-no-chevron], :has(svg), :has(> *)) {
+  display: flex;
+  align-items: center;
+  font-weight: var(--inv-weight-bold);
+}
+:is(.inventory-themed details, details.inventory-disclosure):not(
+    [data-no-chevron],
+    .inventory-filterbar-panel,
+    .admin-field-help,
+    .admin-account,
+    .growth-collapsible,
+    .onboarding-checklist,
+    .team-extra-details
+  )
+  > summary:not([data-no-chevron], :has(svg))::-webkit-details-marker {
+  display: none;
+}
+:is(.inventory-themed details, details.inventory-disclosure):not(
+    [data-no-chevron],
+    .inventory-filterbar-panel,
+    .admin-field-help,
+    .admin-account,
+    .growth-collapsible,
+    .onboarding-checklist,
+    .team-extra-details
+  )
+  > summary:not([data-no-chevron], :has(svg))::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: var(--inv-space-4);
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: translateY(-70%) rotate(45deg);
+  transition: transform var(--inv-dur) var(--inv-ease);
+  pointer-events: none;
+}
+:is(.inventory-themed details, details.inventory-disclosure)[open]:not(
+    [data-no-chevron],
+    .inventory-filterbar-panel,
+    .admin-field-help,
+    .admin-account,
+    .growth-collapsible,
+    .onboarding-checklist,
+    .team-extra-details
+  )
+  > summary:not([data-no-chevron], :has(svg))::after {
+  transform: translateY(-30%) rotate(-135deg);
+}

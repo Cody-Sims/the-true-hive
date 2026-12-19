@@ -9,6 +9,7 @@ import { parse } from "es-module-lexer";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import type { Browser } from "@playwright/test";
 import { toMilligrams } from "../../src/domain/mass.ts";
+import { readStyles } from "./helpers/astro-pages.ts";
 
 const root = new URL("../../", import.meta.url);
 const origin = "https://inventory.example.invalid";
@@ -176,6 +177,19 @@ const fixtureState = {
         },
       ],
     },
+    {
+      id: "44444444-4444-4444-8444-444444444444",
+      code: "TTS-20261001-01",
+      productKey: "the-true-soap",
+      productTitle: "The True Soap",
+      locationKey: "madisonville-studio",
+      loaves: 2,
+      totalUnits: 20,
+      curingStatus: "released",
+      cureTargetDate: null,
+      revision: 2,
+      outputs: [],
+    },
   ],
   sales: [
     {
@@ -188,17 +202,6 @@ const fixtureState = {
         { title: "The True Soap", label: "4 oz Bar", quantity: 10 },
         { title: "Coconut Milk Delight", label: "4 oz Bar", quantity: 4 },
       ],
-    },
-  ],
-  movements: [
-    {
-      id: "33333333-3333-4333-8333-333333333333",
-      supplyName: "Coconut Oil",
-      deltaMg: toMilligrams(55, "oz"),
-      afterMg: toMilligrams(55, "oz"),
-      reason: "Initial scale weigh-in",
-      createdAt: "2026-11-29T09:15:00.000Z",
-      batchId: null,
     },
   ],
 };
@@ -255,7 +258,7 @@ const makerPage = (
 ).default;
 
 async function renderPage(
-  view: "supplies" | "batches" | "sales" | "assistant" | "history",
+  view: "supplies" | "batches" | "sales" | "assistant",
   urlPath: string,
   authorized = true,
 ) {
@@ -273,7 +276,7 @@ async function renderPage(
   });
 }
 
-test("maker workspaces require admin auth and render Supplies, Batches, Stand Sales, AI Entry, and Supply History", async () => {
+test("maker workspaces require admin auth and render Supplies, Batches, Stand Sales and AI Entry (with an anchor on every batch card)", async () => {
   const denied = await renderPage("supplies", "/inventory/supplies", false);
   assert.equal(denied.status, 403);
 
@@ -281,7 +284,7 @@ test("maker workspaces require admin auth and render Supplies, Batches, Stand Sa
     await renderPage("supplies", "/inventory/supplies?supply=coconut-oil")
   ).text();
   assert.match(suppliesHtml, /Coconut Oil/);
-  assert.match(suppliesHtml, /Initial Setup &amp; Restock Discipline/);
+  assert.match(suppliesHtml, /Setup checklist/);
   assert.match(
     suppliesHtml,
     /href="\/inventory\/supplies"[^>]*aria-current="page"/,
@@ -290,26 +293,30 @@ test("maker workspaces require admin auth and render Supplies, Batches, Stand Sa
   const batchesHtml = await (
     await renderPage("batches", "/inventory/batches")
   ).text();
-  assert.match(batchesHtml, /Log New Soap Batch/);
-  assert.match(batchesHtml, /Active Curing Queue/);
+  assert.match(batchesHtml, /Log a batch/);
+  assert.match(batchesHtml, /Curing queue/);
   assert.match(batchesHtml, /TTS-20261118-01/);
+  for (const id of [
+    "11111111-1111-4111-8111-111111111111",
+    "44444444-4444-4444-8444-444444444444",
+  ])
+    assert.equal(
+      batchesHtml.split(`id="batch-${id}"`).length - 1,
+      1,
+      `batch ${id} has exactly one anchor`,
+    );
 
   const salesHtml = await (
     await renderPage("sales", "/inventory/sales")
   ).text();
-  assert.match(salesHtml, /Confirm &amp; Deduct Stand Sale/);
-  assert.match(salesHtml, /Recent Stand Sales/);
+  assert.match(salesHtml, /Confirm &amp; deduct stand sale/);
+  assert.match(salesHtml, /Recent stand sales/);
 
   const assistantHtml = await (
     await renderPage("assistant", "/inventory/assistant")
   ).text();
   assert.match(assistantHtml, /Draft &amp; Preview/);
   assert.match(assistantHtml, /Human approval/);
-
-  const historyHtml = await (
-    await renderPage("history", "/inventory/supplies/history")
-  ).text();
-  assert.match(historyHtml, /Initial scale weigh-in/);
 });
 
 let browser: Browser;
@@ -329,19 +336,16 @@ domTest(
   "maker pages pass zero-overflow and axe accessibility at desktop and mobile viewports (with optional prototype screenshot parity)",
   async () => {
     const AxeBuilder = (await import("@axe-core/playwright")).default;
-    const adminCss = await readFile(
-      new URL("src/styles/admin.css", root),
-      "utf8",
-    );
-    const protoCss = await readFile(
-      new URL("prototypes/two-tier-inventory/styles.css", root),
-      "utf8",
-    );
-    const makerCss = (
-      await readFile(new URL("src/styles/maker.css", root), "utf8")
-    ).replace(/^@import.*$/m, protoCss);
+    const sheets = await readStyles([
+      "admin",
+      "inventory-tokens",
+      "inventory-theme",
+      "inventory-controls",
+      "inventory-primitives",
+      "maker",
+    ]);
     const componentCss = [...collectedCss.values()].flat().join("\n");
-    const fullCss = `${adminCss}\n${makerCss}\n${componentCss}`;
+    const fullCss = `${sheets}\n${componentCss}`;
     const navScript = stripTypeScriptTypes(
       await readFile(new URL("src/client/inventory-nav.ts", root), "utf8"),
       { mode: "transform" },

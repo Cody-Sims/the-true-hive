@@ -4,7 +4,9 @@ import LocationForm from "../../../components/admin/LocationForm.astro";
 import StoreWorkspaceNav from "../../../components/admin/StoreWorkspaceNav.astro";
 import AdminPickup from "../../../components/pickup/AdminPickup.astro";
 import "../../../styles/locations.css";
+import "../../../styles/inventory-pages.css";
 import ReadState from "../../../components/admin/ReadState.astro";
+import RelatedRecords from "../../../components/admin/RelatedRecords.astro";
 import { listAdminLocations } from "../../../server/admin/catalog.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
 import { isRecordKey } from "../../../server/inventory/rules.ts";
@@ -26,35 +28,71 @@ if (isRecordKey(Astro.params.key)) {
 if (!location) Astro.response.status = unavailable ? 503 : 404;
 ---
 
-<AdminLayout title={location ? `Edit ${location.name}` : "Location record"}>
+<AdminLayout
+  title={location ? location.name : "Location not found"}
+  crumbs={[
+    { label: "Store settings", href: "/inventory/store" },
+    { label: "Locations & pickup", href: "/inventory/locations" },
+    { label: location ? location.name : "Location not found" },
+  ]}
+>
   <a href="/inventory/locations" slot="page-actions">
-    Back to locations
+    Back to Locations &amp; pickup
   </a>
-  <StoreWorkspaceNav current="locations" />
-  {location ? (
-    <div class="location-workspace">
-      <p class="admin-page-intro">
-        This record tracks stored goods, not a customer meetup address. Related
-        pickup points below are supplied from this inventory.
-      </p>
-      <section
-        class="admin-record-section"
-        aria-label="Inventory location settings"
-      >
-        <p class="admin-eyebrow">Inventory record</p>
-        <LocationForm location={location} />
-      </section>
-      <section id="pickup-points" class="location-pickup-section">
-        <AdminPickup
-          view="locations"
-          locationKey={location.key}
-          fixedLocation
+  <div class="inventory-pages">
+    <StoreWorkspaceNav current="locations" />
+    {location ? (
+      <div class="location-workspace">
+        <p class="admin-page-intro">
+          This record tracks stored goods, not a customer meetup address.
+          Related pickup points below are supplied from this inventory.
+        </p>
+        <section
+          class="admin-record-section"
+          aria-label="Inventory location settings"
+        >
+          <h2>Inventory record</h2>
+          <LocationForm location={location} />
+        </section>
+        <RelatedRecords
+          title="Stock at this location"
+          items={[
+            {
+              label: "Products",
+              value: "Stock on hand here",
+              href: `/inventory/products?location=${encodeURIComponent(location.key)}`,
+            },
+            {
+              label: "History",
+              value: "Stock changes here",
+              href: `/inventory/history?locationKey=${encodeURIComponent(location.key)}`,
+            },
+          ]}
         />
-      </section>
-    </div>
-  ) : (
-    <ReadState unavailable={unavailable} missing={!unavailable} />
-  )}
+        <section id="pickup-points" class="location-pickup-section">
+          <AdminPickup
+            view="locations"
+            locationKey={location.key}
+            fixedLocation
+          />
+        </section>
+      </div>
+    ) : unavailable ? (
+      <ReadState
+        unavailable
+        title="This location is temporarily unavailable"
+        body="We couldn't load the location record. Nothing was changed. Try again in a moment."
+      />
+    ) : (
+      <ReadState
+        missing
+        title="Location not found"
+        body="No inventory location has this key. It may have been mistyped or removed."
+        backHref="/inventory/locations"
+        backLabel="Back to Locations & pickup"
+      />
+    )}
+  </div>
 </AdminLayout>
 <script>
   import "../../../client/pickup.ts";

@@ -1,0 +1,177 @@
+---
+import { deltaView, resolveMovementType } from "../../domain/movement-types.ts";
+import type { StatusTone } from "../../domain/order-states.ts";
+import {
+  formatStamp,
+  relativeTime,
+  STATUS_ICON_PATHS,
+} from "./presentation.ts";
+import "../../styles/inventory-primitives.css";
+
+interface Props {
+  title: string;
+  titleHref?: string | undefined;
+  /** Small line above the title, e.g. the location. */
+  eyebrow?: string | undefined;
+  /** Movement type key (see domain/movement-types.ts); unknown keys render humanised. */
+  typeKey?: string | null | undefined;
+  /** Overrides the badge text and tone, for ledgers with their own vocabulary. */
+  typeLabel?: string | undefined;
+  typeTone?: StatusTone | undefined;
+  delta: number;
+  unit?: string | undefined;
+  units?: string | undefined;
+  /** Muted facts under the title, joined with a separator. */
+  meta?: string[] | undefined;
+  before?: number | string | null | undefined;
+  after?: number | string | null | undefined;
+  balanceLabel?: string | undefined;
+  reason?: string | null | undefined;
+  source?: { label: string; href?: string | undefined } | undefined;
+  /** Friendly actor name; raw ids belong in `operationId` / `ids`. */
+  actor?: string | null | undefined;
+  /** ISO timestamp. */
+  at: string;
+  timeZone?: string | undefined;
+  now?: Date | string | undefined;
+  operationId?: string | undefined;
+  /** Extra raw identifiers shown only inside the details disclosure. */
+  ids?: { label: string; value: string }[] | undefined;
+}
+
+const {
+  title,
+  titleHref,
+  eyebrow,
+  typeKey,
+  typeLabel,
+  typeTone,
+  delta,
+  unit,
+  units,
+  meta = [],
+  before,
+  after,
+  balanceLabel = "Recorded on hand",
+  reason,
+  source,
+  actor,
+  at,
+  timeZone,
+  now,
+  operationId,
+  ids = [],
+} = Astro.props;
+
+const type = typeKey !== undefined ? resolveMovementType(typeKey) : null;
+const badgeLabel = typeLabel ?? type?.label;
+const badgeTone = typeTone ?? type?.tone ?? "neutral";
+const change = deltaView(delta, unit, units);
+const reasonText = (reason ?? "").trim();
+const longReason = reasonText.length > 180;
+const hasBalance =
+  before !== undefined &&
+  before !== null &&
+  after !== undefined &&
+  after !== null;
+const details = [
+  ...(operationId ? [{ label: "Operation", value: operationId }] : []),
+  ...ids,
+];
+const relative = relativeTime(at, now, timeZone);
+---
+
+<li class="inventory-ledger-row" data-ledger-row data-sign={change.sign}>
+  <div class="inventory-ledger-head">
+    <div class="inventory-ledger-title">
+      {eyebrow && <p class="inventory-ledger-eyebrow">{eyebrow}</p>}
+      <h3>
+        {titleHref ? (
+          <a class="inventory-text-link" href={titleHref}>
+            {title}
+          </a>
+        ) : (
+          title
+        )}
+      </h3>
+      {meta.length > 0 && (
+        <p class="inventory-ledger-meta">{meta.join(" · ")}</p>
+      )}
+    </div>
+    <div class="inventory-ledger-badges">
+      {badgeLabel && (
+        <span
+          class="inventory-badge"
+          data-tone={badgeTone}
+          data-movement-type={type ? type.key : undefined}
+        >
+          {badgeLabel}
+        </span>
+      )}
+      <span
+        class="inventory-delta"
+        data-sign={change.sign}
+        data-tone={change.tone}
+        role="img"
+        aria-label={change.accessibleLabel}
+      >
+        <svg
+          class="inventory-badge-icon"
+          viewBox="0 0 16 16"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d={STATUS_ICON_PATHS[change.icon]}></path>
+        </svg>
+        <span>{change.text}</span>
+      </span>
+    </div>
+  </div>
+  {hasBalance && (
+    <p class="inventory-ledger-balance">
+      {balanceLabel}:{" "}
+      <strong>
+        {before} → {after}
+      </strong>
+    </p>
+  )}
+  {reasonText && (
+    <p class:list={["inventory-ledger-reason", { "is-clamped": longReason }]}>
+      <span class="inventory-ledger-label">Reason</span>
+      {reasonText}
+    </p>
+  )}
+  <p class="inventory-ledger-foot">
+    <time datetime={at} title={at}>
+      {formatStamp(at, timeZone, now)}
+    </time>
+    {relative && <span class="inventory-ledger-relative">{relative}</span>}
+    {actor && <span class="inventory-ledger-actor">by {actor}</span>}
+    {source &&
+      (source.href ? (
+        <a class="inventory-text-link" href={source.href}>
+          {source.label}
+        </a>
+      ) : (
+        <span>{source.label}</span>
+      ))}
+  </p>
+  {(details.length > 0 || longReason) && (
+    <details class="inventory-ledger-details">
+      <summary>
+        {longReason ? "Full reason and details" : "Technical details"}
+      </summary>
+      {longReason && <p class="inventory-ledger-full-reason">{reasonText}</p>}
+      {details.length > 0 && (
+        <dl class="inventory-ledger-ids">
+          {details.map((item) => (
+            <div>
+              <dt>{item.label}</dt>
+              <dd>{item.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </details>
+  )}
+</li>

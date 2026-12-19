@@ -249,9 +249,9 @@ test("Locations distinguishes real inventory storage, test inventory and custome
       },
     ],
   });
-  assert.match(html, /<dt>Inventory storage<\/dt>\s*<dd>\s*1\s*<\/dd>/);
-  assert.match(html, /<dt>Test inventory<\/dt>\s*<dd>\s*1\s*<\/dd>/);
-  assert.match(html, /Meetup\s+points do not hold their own stock/);
+  assert.doesNotMatch(html, /inventory-stat-strip|<dt>/);
+  assert.match(html, /2 locations/);
+  assert.match(html, /Meetup\s+points\s+do\s+not\s+hold\s+their\s+own\s+stock/);
   assert.match(html, /Test inventory only/);
   assert.doesNotMatch(
     html,
@@ -273,7 +273,11 @@ test("verified inventory navigation includes store purchase controls", async () 
   );
   assert.match(html, /href="\/inventory\/store"/);
   assert.match(html, /Store settings/);
-  assert.doesNotMatch(html, /href="\/inventory\/(?:locations|pickups)"/);
+  const primary = html.match(
+    /<nav[^>]*id="inventory-navigation"[^>]*>([\s\S]*?)<\/nav>/,
+  )?.[1];
+  assert.ok(primary);
+  assert.doesNotMatch(primary, /href="\/inventory\/(?:locations|pickups)"/);
 });
 
 test("Workbench drafts require a verified actor and use an opaque account and record namespace", async () => {
@@ -406,7 +410,7 @@ test("inventory home supports the full bounded SKU search", () => {
   );
 });
 
-test("inventory workspace keeps product and location entry points available during a read outage", async () => {
+test("inventory workspace keeps the new-product action and the Store settings section (Locations & pickup tab) available during a read outage", async () => {
   const previous = process.env["ADMIN_DATABASE_URL"];
   process.env["ADMIN_DATABASE_URL"] = "";
   try {
@@ -424,8 +428,7 @@ test("inventory workspace keeps product and location entry points available duri
       },
     );
     assert.match(html, /href="\/inventory\/products\/new"/);
-    assert.match(html, /href="\/inventory\/locations#new-location"/);
-    assert.match(html, /href="\/inventory\/locations"/);
+    assert.match(html, /href="\/inventory\/store"/);
     assert.match(html, /value="SOAP"/);
     assert.match(html, /temporarily unavailable/i);
     assert.doesNotMatch(html, /data-admin-form="adjustment"/);
@@ -540,7 +543,11 @@ async function fixturePage(
     `${inventoryOrigin}${options.path ?? "/inventory/products/fixture-product"}`,
   );
   await page.addStyleTag({
-    content: await readFile(new URL("src/styles/admin.css", root), "utf8"),
+    content:
+      (await readFile(
+        new URL("src/styles/inventory-tokens.css", root),
+        "utf8",
+      )) + (await readFile(new URL("src/styles/admin.css", root), "utf8")),
   });
   const styles = [...componentStyles.values()].flat().join("\n");
   if (styles) await page.addStyleTag({ content: styles });
@@ -4438,8 +4445,10 @@ domTest(
         await page.getByLabel("Can fulfill pickup orders").isChecked(),
         false,
       );
-      await page.getByLabel("Stable location key").fill("fixture-place");
-      await page.getByLabel("Internal name").fill("Component-only place");
+      await page.locator('input[name="key"]').fill("fixture-place");
+      await page
+        .getByLabel("Name", { exact: true })
+        .fill("Component-only place");
       await page.getByRole("button", { name: "Create location" }).click();
       await waitPhase(page, "idle");
       assert.deepEqual(payload!.location, {
@@ -4451,7 +4460,7 @@ domTest(
       });
       assert.equal("expectedRevision" in payload!, false);
       assert.equal(
-        await page.getByLabel("Internal name").inputValue(),
+        await page.getByLabel("Name", { exact: true }).inputValue(),
         "Component-only place",
       );
     } finally {
@@ -4738,7 +4747,9 @@ domTest(
       await page.getByRole("button", { name: "Record pickup" }).click();
       await waitPhase(page, "uncertain");
       assert.equal(
-        await page.locator("[data-order-state]").textContent(),
+        await page
+          .locator("[data-order-state]")
+          .getAttribute("data-order-state"),
         "paid",
       );
       await page
@@ -4752,13 +4763,20 @@ domTest(
         { operationId: "uuid", expectedRevision: 4 },
       );
       assert.equal(
-        await page.locator("[data-order-state]").textContent(),
+        await page
+          .locator("[data-order-state]")
+          .getAttribute("data-order-state"),
         "picked_up",
       );
-      assert.equal(
-        await page.getByRole("button", { name: "Record pickup" }).isDisabled(),
-        true,
+      assert.match(
+        (await page.locator("[data-order-state]").textContent()) ?? "",
+        /Picked up/,
       );
+      assert.equal(
+        await page.getByRole("button", { name: "Record pickup" }).count(),
+        0,
+      );
+      await page.getByRole("button", { name: "Show updated order" }).waitFor();
       assert.equal(await page.evaluate(() => localStorage.length), 0);
     } finally {
       await page.context().close();
@@ -4796,8 +4814,8 @@ domTest(
       await page.getByRole("button", { name: /I reviewed/ }).click();
       await waitPhase(page, "confirmed");
       assert.equal(
-        await page.getByRole("button", { name: "Record pickup" }).isDisabled(),
-        true,
+        await page.getByRole("button", { name: "Record pickup" }).count(),
+        0,
       );
       assert.equal(requests, 1);
       assert.match(
@@ -4828,22 +4846,34 @@ domTest(
               beforeOnHand: 20,
               onHand: 18,
               createdAt: order.createdAt,
+              orderId: null,
+              batchId: null,
+              saleId: null,
+              sampleId: null,
+              voucherId: null,
+              variantLabel: null,
+              productTitle: null,
+              locationName: null,
+              actorLabel: "Administrator",
             },
           ],
         }),
       );
+      const ledger = page.getByRole("list", {
+        name: "Recorded stock movements",
+      });
       assert.match(
-        (await page.getByRole("list").textContent()) ?? "",
+        (await ledger.textContent()) ?? "",
         /<img src=x onerror="bad\(\)"> & private note/,
       );
-      assert.equal(await page.getByRole("list").locator("img").count(), 0);
+      assert.equal(await ledger.locator("img").count(), 0);
       await page.setContent(
         await render("src/components/admin/ReadState.astro", {
           unavailable: true,
         }),
       );
       assert.match(
-        (await page.getByRole("status").textContent()) ?? "",
+        (await page.getByRole("alert").textContent()) ?? "",
         /temporarily unavailable.*Unknown stock is not zero/s,
       );
       await page.setContent(
@@ -5455,7 +5485,7 @@ domTest(
     try {
       await page.setViewportSize({ width: 1440, height: 1000 });
       const honey = page.locator('[data-stock-row="honey-variant"]');
-      await honey.getByText("Test-only honey", { exact: true }).click();
+      await honey.getByText("Fixture format", { exact: true }).click();
       assert.equal(
         await page.locator('[name="variantKey"]').inputValue(),
         "honey-variant",
@@ -5479,9 +5509,7 @@ domTest(
         "fixture-variant",
       );
       await honey
-        .getByRole("button", {
-          name: "Select stock for Test-only honey, Fixture format",
-        })
+        .getByRole("button", { name: /^Fixture format .*Test-only honey$/ })
         .focus();
       await page.keyboard.press("Space");
       assert.equal(
@@ -5491,7 +5519,7 @@ domTest(
       await page.setViewportSize({ width: 390, height: 844 });
       await page
         .locator('[data-stock-row="fixture-variant"]')
-        .getByText("Component-only record", { exact: true })
+        .getByText("Fixture format", { exact: true })
         .click();
       assert.deepEqual(errors, []);
       const dialog = page.getByRole("dialog");
@@ -5556,7 +5584,7 @@ domTest(
     try {
       await page.setViewportSize({ width: 390, height: 844 });
       const row = page.locator('[data-stock-row="honey-variant"]');
-      await row.getByText("Test-only honey", { exact: true }).click();
+      await row.getByText("Fixture format", { exact: true }).click();
       const dialog = page.getByRole("dialog");
       await dialog.locator("[data-stock-editor] > summary").click();
       await dialog.getByLabel("Units", { exact: true }).fill("6");
@@ -5617,6 +5645,9 @@ domTest(
       ["/inventory/pickups", "Orders", false],
       ["/inventory/orders/fixture-order", "Orders", false],
       ["/inventory/history", "History", false],
+      ["/inventory/supplies/history", "History", false],
+      ["/inventory/growth", "Orders", false],
+      ["/inventory/growth/cards", "Store settings", false],
       ["/inventory/store/", "Store settings", false],
     ] as const;
     for (const width of [1440, 390]) {
@@ -5796,11 +5827,13 @@ domTest(
       );
       await page.setContent(`<main><h1>Inventory</h1>${emptyHtml}</main>`);
       assert.equal(
-        await page
-          .getByLabel("Inventory location", { exact: true })
-          .isDisabled(),
-        true,
+        await page.getByLabel("Inventory location", { exact: true }).count(),
+        0,
+        "the shared filter bar has no location select when none exist",
       );
+      await page
+        .getByRole("link", { name: "inventory location", exact: true })
+        .waitFor();
     } finally {
       await page.context().close();
     }

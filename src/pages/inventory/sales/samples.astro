@@ -3,13 +3,20 @@ import AdminLayout from "../../../layouts/AdminLayout.astro";
 import OrderWorkspaceNav from "../../../components/admin/OrderWorkspaceNav.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
 import AdminSelect from "../../../components/admin/AdminSelect.astro";
+import Button from "../../../components/admin/Button.astro";
+import Field from "../../../components/admin/Field.astro";
+import MoneyField from "../../../components/admin/MoneyField.astro";
+import Notice from "../../../components/admin/Notice.astro";
+import StatusBadge from "../../../components/admin/StatusBadge.astro";
+import { resolveMovementType } from "../../../domain/movement-types.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
 import {
   getSamplesWorkspace,
   type SamplesWorkspace,
 } from "../../../server/growth/sampling.ts";
 import "../../../styles/inventory-pages.css";
-import "../../../styles/feedback.css";
+import "../../../styles/disclosure.css";
+import "../../../styles/inventory-sales.css";
 
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
@@ -50,6 +57,8 @@ const formatCure = (key: string) => CURE_LABELS[key] ?? key;
 const formatScore = (value: number | null) =>
   value === null ? "—" : `${value.toFixed(1)}/10`;
 
+const giftedSample = resolveMovementType("gifted_sample");
+const historyHref = `/inventory/history?movementType=${giftedSample.key}`;
 const firstVariant = workspace?.variants[0] ?? null;
 const firstLocation = workspace?.locations[0] ?? null;
 const initialLevel = firstVariant?.levels.find(
@@ -62,17 +71,22 @@ const initialBatches = workspace
   : [];
 ---
 
-<AdminLayout title="Samples & testers" compact>
+<AdminLayout
+  title="Samples"
+  compact
+  crumbs={[
+    { label: "Orders", href: "/inventory/orders" },
+    { label: "Samples" },
+  ]}
+>
   <Fragment slot="page-actions">
-    <a class="btn btn-secondary" href="/inventory/sales">
-      Stand sales
-    </a>
-    <a class="btn btn-soft" href="/inventory/growth/cards?template=tester">
+    <a
+      class="admin-action-primary"
+      href="/inventory/growth/cards?template=tester"
+    >
       Print QR tester cards
     </a>
-    <a class="btn btn-soft" href="/inventory/history">
-      Stock history
-    </a>
+    <a href={historyHref}>Stock history</a>
   </Fragment>
 
   <div class="inventory-pages">
@@ -96,27 +110,6 @@ const initialBatches = workspace
           batches: workspace.batches,
         })}
       >
-        <dl class="samples-kpi-grid" aria-label="Sampling overview">
-          <div class="samples-kpi-card">
-            <dt>Sample drops logged</dt>
-            <dd data-kpi-samples>
-              {workspace.longevity.totalSamplesDistributed}
-            </dd>
-          </div>
-          <div class="samples-kpi-card">
-            <dt>Gifted bars deducted</dt>
-            <dd data-kpi-bars>{workspace.longevity.totalBarsDistributed}</dd>
-          </div>
-          <div class="samples-kpi-card">
-            <dt>Feedback responses</dt>
-            <dd data-kpi-feedback>{workspace.longevity.totalFeedback}</dd>
-          </div>
-          <div class="samples-kpi-card">
-            <dt>Sample response rate</dt>
-            <dd data-kpi-rate>{workspace.longevity.sampleResponseRate}%</dd>
-          </div>
-        </dl>
-
         <div class="samples-split">
           <section
             class="inventory-page-card"
@@ -125,38 +118,44 @@ const initialBatches = workspace
             <header class="inventory-card-heading">
               <div>
                 <p class="admin-eyebrow">
-                  Audited gifted_sample stock deduction
+                  Audited {giftedSample.label.toLowerCase()} deduction
                 </p>
-                <h2 id="log-sample-heading">Log Gifted Sample Bar</h2>
+                <h2 id="log-sample-heading">Log a gifted sample bar</h2>
               </div>
             </header>
 
-            <form class="admin-form" data-sample-form>
+            <form class="admin-form samples-form" data-sample-form>
               <div class="samples-form-grid">
-                <label class="samples-form-field">
-                  <span>Soap variant</span>
-                  <AdminSelect name="variantKey" required>
+                <Field
+                  id="sample-variant"
+                  label="Soap variant"
+                  class="samples-form-wide"
+                  required
+                >
+                  <AdminSelect id="sample-variant" name="variantKey" required>
                     {workspace.variants.map((variant) => (
                       <option value={variant.variantKey}>
-                        {variant.productTitle} · {variant.variantLabel} (
-                        {variant.sku})
+                        {variant.productTitle} · {variant.variantLabel}
                       </option>
                     ))}
                   </AdminSelect>
-                </label>
+                </Field>
 
-                <label class="samples-form-field">
-                  <span>Storage location</span>
-                  <AdminSelect name="locationKey" required>
+                <Field id="sample-location" label="Storage location" required>
+                  <AdminSelect id="sample-location" name="locationKey" required>
                     {workspace.locations.map((loc) => (
                       <option value={loc.key}>{loc.name}</option>
                     ))}
                   </AdminSelect>
-                </label>
+                </Field>
 
-                <label class="samples-form-field">
-                  <span>Production batch (optional)</span>
-                  <AdminSelect name="batchId">
+                <Field
+                  id="sample-batch"
+                  label="Production batch"
+                  optional
+                  help="Links cure age weeks to longevity analytics."
+                >
+                  <AdminSelect id="sample-batch" name="batchId">
                     <option value="">No linked batch</option>
                     {initialBatches.map((batch) => (
                       <option value={batch.id}>
@@ -164,12 +163,20 @@ const initialBatches = workspace
                       </option>
                     ))}
                   </AdminSelect>
-                  <small>Links cure age weeks to longevity analytics.</small>
-                </label>
+                </Field>
 
-                <label class="samples-form-field">
-                  <span>Quantity (bars)</span>
+                <Field id="sample-quantity" label="Quantity (bars)" required>
+                  <p
+                    class="inventory-field-help"
+                    id="sample-stock-hint"
+                    data-sample-stock-hint
+                  >
+                    {initialLevel
+                      ? `${firstVariant?.sku ?? ""} · Sellable: ${initialLevel.sellable} of ${initialLevel.onHand} on hand (holds: ${initialLevel.held}, paid: ${initialLevel.committed}, curing: ${initialLevel.unavailable}).`
+                      : "Choose a variant and active storage location."}
+                  </p>
                   <input
+                    id="sample-quantity"
                     name="quantity"
                     type="number"
                     inputmode="numeric"
@@ -178,47 +185,43 @@ const initialBatches = workspace
                     step="1"
                     value="1"
                     required
+                    aria-describedby="sample-stock-hint"
                   />
-                  <small data-sample-stock-hint>
-                    {initialLevel
-                      ? `Sellable: ${initialLevel.sellable} of ${initialLevel.onHand} on hand (holds: ${initialLevel.held}, paid: ${initialLevel.committed}, curing: ${initialLevel.unavailable}).`
-                      : "Choose a variant and active storage location."}
-                  </small>
-                </label>
+                </Field>
 
-                <label class="samples-form-field">
-                  <span>Recipient alias (optional, private)</span>
+                <Field
+                  id="sample-alias"
+                  label="Recipient alias"
+                  optional
+                  help="Private studio note, never shown on /feedback."
+                >
                   <input
+                    id="sample-alias"
                     name="recipientAlias"
                     type="text"
                     maxlength="80"
-                    placeholder="e.g. Neighbor Sarah or Market Tester #4"
+                    placeholder="e.g. Neighbor Sarah"
                   />
-                  <small>Private studio note — never shown on /feedback.</small>
-                </label>
+                </Field>
 
-                <label class="samples-form-field">
-                  <span>Unit COGS USD (optional)</span>
-                  <input
-                    name="unitCogsUsd"
-                    type="number"
-                    min="0"
-                    max="10000"
-                    step="0.01"
-                    placeholder="e.g. 4.50"
-                  />
-                  <small>Leave blank to auto-derive from batch or omit.</small>
-                </label>
+                <MoneyField
+                  id="sample-cogs"
+                  name="unitCogsMinor"
+                  label="Cost per bar (optional)"
+                  help="Leave blank to use the linked batch's cost, if it has one."
+                  placeholder="e.g. 4.50"
+                />
               </div>
 
               <div class="samples-form-actions">
-                <button type="submit" data-sample-submit>
-                  Deduct Stock &amp; Generate Sample Code
-                </button>
+                <Button type="submit" variant="primary" data-sample-submit>
+                  Deduct stock &amp; generate sample code
+                </Button>
               </div>
 
               <p
-                class="samples-status"
+                class="inventory-notice"
+                data-tone="ok"
                 role="status"
                 aria-live="polite"
                 tabindex="-1"
@@ -226,7 +229,12 @@ const initialBatches = workspace
                 hidden
               ></p>
 
-              <div class="samples-receipt" data-sample-receipt hidden>
+              <Notice
+                tone="ok"
+                class="samples-receipt"
+                data-sample-receipt
+                hidden
+              >
                 <p>
                   <strong>Sample logged:</strong>{" "}
                   <code data-sample-receipt-code></code> · Updated on-hand:{" "}
@@ -234,21 +242,25 @@ const initialBatches = workspace
                 </p>
                 <div class="samples-receipt-actions">
                   <a
-                    class="samples-print-link"
+                    class="samples-print-link inventory-btn"
+                    data-variant="secondary"
+                    data-size="compact"
                     href="/inventory/growth/cards?template=tester"
                     data-sample-receipt-print
                   >
-                    Print QR Tester Insert
+                    Print QR tester insert
                   </a>
                   <a
-                    class="samples-print-link"
+                    class="samples-print-link inventory-btn"
+                    data-variant="secondary"
+                    data-size="compact"
                     href="/feedback"
                     data-sample-receipt-feedback
                   >
-                    Preview /feedback QR Landing
+                    Preview /feedback QR landing
                   </a>
                 </div>
-              </div>
+              </Notice>
             </form>
           </section>
 
@@ -258,13 +270,16 @@ const initialBatches = workspace
           >
             <header class="inventory-card-heading">
               <div>
-                <p class="admin-eyebrow">Append-only sample_distributions</p>
-                <h2 id="recent-samples-heading">Recent Sample Distributions</h2>
+                <p class="admin-eyebrow">Append-only record</p>
+                <h2 id="recent-samples-heading">Recent sample distributions</h2>
               </div>
-              <span class="inventory-result-count" data-distributions-count>
-                {workspace.distributions.length}{" "}
-                {workspace.distributions.length === 1 ? "drop" : "drops"} shown
-              </span>
+              <StatusBadge
+                variant="count"
+                data-distributions-count
+                label={`${workspace.distributions.length} ${
+                  workspace.distributions.length === 1 ? "drop" : "drops"
+                } shown`}
+              />
             </header>
 
             {workspace.distributions.length === 0 ? (
@@ -297,38 +312,43 @@ const initialBatches = workspace
                 <tbody data-sample-distributions-body>
                   {workspace.distributions.map((item) => (
                     <tr>
-                      <td>
+                      <td data-label="Sample">
                         <code>{item.sampleCode}</code>
                         {item.recipientAlias && (
                           <div class="admin-muted">{item.recipientAlias}</div>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Soap &amp; format">
                         <strong>{item.productTitle}</strong>
                         <div class="admin-muted">{item.variantLabel}</div>
                       </td>
-                      <td>
+                      <td data-label="Batch / location">
                         {item.batchCode ?? "Unlinked"}
                         <div class="admin-muted">
                           {item.locationName ?? item.locationKey}
                         </div>
                       </td>
-                      <td class="num">{item.quantity}</td>
-                      <td>
-                        <span
-                          class:list={[
-                            "samples-badge",
-                            item.feedbackSubmitted
-                              ? "samples-badge-ok"
-                              : "samples-badge-gold",
-                          ]}
-                        >
-                          {item.feedbackSubmitted ? "Feedback in" : "Awaiting"}
-                        </span>
+                      <td class="num" data-label="Qty">
+                        {item.quantity}
                       </td>
-                      <td>
-                        <a class="samples-print-link" href={item.cardPrintUrl}>
-                          Print QR Tester Insert
+                      <td data-label="Status">
+                        <StatusBadge
+                          compact
+                          tone={item.feedbackSubmitted ? "ok" : "warn"}
+                          label={
+                            item.feedbackSubmitted ? "Feedback in" : "Awaiting"
+                          }
+                        />
+                      </td>
+                      <td data-label="Insert card">
+                        <a
+                          class="samples-print-link inventory-btn"
+                          data-variant="secondary"
+                          data-size="compact"
+                          href={item.cardPrintUrl}
+                          aria-label={`Print QR tester insert for ${item.sampleCode}`}
+                        >
+                          Print QR tester insert
                         </a>
                       </td>
                     </tr>
@@ -339,290 +359,370 @@ const initialBatches = workspace
           </section>
         </div>
 
-        <section
-          class="samples-longevity-grid"
-          aria-label="Soap longevity summaries"
+        <details
+          class="samples-insights inventory-disclosure"
+          data-samples-insights
         >
-          <article
-            class="inventory-page-card"
-            aria-labelledby="longevity-wash-heading"
-          >
-            <header class="inventory-card-heading">
-              <div>
-                <p class="admin-eyebrow">Longevity Telemetry</p>
-                <h2 id="longevity-wash-heading">By Wash Method</h2>
+          <summary>
+            <span>Longevity insights</span>
+            <span class="samples-insights-count" data-insights-count>
+              {workspace.longevity.totalFeedback}{" "}
+              {workspace.longevity.totalFeedback === 1
+                ? "response"
+                : "responses"}
+            </span>
+          </summary>
+          <div class="samples-insights-body">
+            <dl class="samples-kpi-grid" aria-label="Sampling overview">
+              <div class="samples-kpi-card">
+                <dt>Sample drops logged</dt>
+                <dd data-kpi-samples>
+                  {workspace.longevity.totalSamplesDistributed}
+                </dd>
               </div>
-            </header>
-            <div
-              class="samples-table-wrap"
-              tabindex="0"
-              role="region"
-              aria-label="Soap longevity by wash method"
+              <div class="samples-kpi-card">
+                <dt>Gifted bars deducted</dt>
+                <dd data-kpi-bars>
+                  {workspace.longevity.totalBarsDistributed}
+                </dd>
+              </div>
+              <div class="samples-kpi-card">
+                <dt>Feedback responses</dt>
+                <dd data-kpi-feedback>{workspace.longevity.totalFeedback}</dd>
+              </div>
+              <div class="samples-kpi-card">
+                <dt>Sample response rate</dt>
+                <dd>
+                  <span data-kpi-rate>
+                    {workspace.longevity.totalSamplesDistributed === 0
+                      ? "—"
+                      : `${workspace.longevity.sampleResponseRate}%`}
+                  </span>
+                  <small data-kpi-rate-detail>
+                    {workspace.longevity.respondedSamples} of{" "}
+                    {workspace.longevity.totalSamplesDistributed} samples
+                  </small>
+                </dd>
+              </div>
+            </dl>
+
+            <section
+              class="samples-longevity-grid"
+              aria-label="Soap longevity summaries"
             >
-              <table class="samples-data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Wash method</th>
-                    <th scope="col" class="num">
-                      n
-                    </th>
-                    <th scope="col" class="num">
-                      Median days
-                    </th>
-                    <th scope="col" class="num">
-                      Median washes
-                    </th>
-                    <th scope="col" class="num">
-                      Avg score
-                    </th>
-                  </tr>
-                </thead>
-                <tbody data-longevity-wash-body>
-                  {workspace.longevity.byWashMethod.length === 0 ? (
-                    <tr>
-                      <td colspan="5" class="admin-muted">
-                        No feedback responses yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    workspace.longevity.byWashMethod.map((bucket) => (
+              <article
+                class="inventory-page-card"
+                aria-labelledby="longevity-wash-heading"
+              >
+                <header class="inventory-card-heading">
+                  <div>
+                    <p class="admin-eyebrow">Longevity</p>
+                    <h2 id="longevity-wash-heading">By wash method</h2>
+                  </div>
+                </header>
+                <div
+                  class="samples-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Soap longevity by wash method"
+                >
+                  <table class="samples-data-table">
+                    <thead>
                       <tr>
-                        <td>{formatWash(bucket.groupKey)}</td>
-                        <td class="num">{bucket.count}</td>
-                        <td class="num">{bucket.medianDaysLasted}</td>
-                        <td class="num">{bucket.medianWashesLasted}</td>
-                        <td class="num">
-                          {formatScore(bucket.meanOverallScore)}
+                        <th scope="col">Wash method</th>
+                        <th scope="col" class="num">
+                          Responses
+                        </th>
+                        <th scope="col" class="num">
+                          Median days
+                        </th>
+                        <th scope="col" class="num">
+                          Median washes
+                        </th>
+                        <th scope="col" class="num">
+                          Avg score
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody data-longevity-wash-body>
+                      {workspace.longevity.byWashMethod.length === 0 ? (
+                        <tr>
+                          <td colspan="5" class="admin-muted">
+                            No feedback responses yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        workspace.longevity.byWashMethod.map((bucket) => (
+                          <tr>
+                            <td data-label="Wash method">
+                              {formatWash(bucket.groupKey)}
+                            </td>
+                            <td class="num" data-label="Responses">
+                              {bucket.count}
+                            </td>
+                            <td class="num" data-label="Median days">
+                              {bucket.medianDaysLasted}
+                            </td>
+                            <td class="num" data-label="Median washes">
+                              {bucket.medianWashesLasted}
+                            </td>
+                            <td class="num" data-label="Avg score">
+                              {formatScore(bucket.meanOverallScore)}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </article>
+
+              <article
+                class="inventory-page-card"
+                aria-labelledby="longevity-cure-heading"
+              >
+                <header class="inventory-card-heading">
+                  <div>
+                    <p class="admin-eyebrow">Cure impact</p>
+                    <h2 id="longevity-cure-heading">
+                      By batch cure age (weeks)
+                    </h2>
+                  </div>
+                </header>
+                <div
+                  class="samples-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Soap longevity by batch cure age"
+                >
+                  <table class="samples-data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Cure age</th>
+                        <th scope="col" class="num">
+                          Responses
+                        </th>
+                        <th scope="col" class="num">
+                          Median days
+                        </th>
+                        <th scope="col" class="num">
+                          Median washes
+                        </th>
+                        <th scope="col" class="num">
+                          Avg score
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody data-longevity-cure-body>
+                      {workspace.longevity.byCureAge.length === 0 ? (
+                        <tr>
+                          <td colspan="5" class="admin-muted">
+                            No feedback responses yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        workspace.longevity.byCureAge.map((bucket) => (
+                          <tr>
+                            <td data-label="Cure age">
+                              {formatCure(bucket.groupKey)}
+                            </td>
+                            <td class="num" data-label="Responses">
+                              {bucket.count}
+                            </td>
+                            <td class="num" data-label="Median days">
+                              {bucket.medianDaysLasted}
+                            </td>
+                            <td class="num" data-label="Median washes">
+                              {bucket.medianWashesLasted}
+                            </td>
+                            <td class="num" data-label="Avg score">
+                              {formatScore(bucket.meanOverallScore)}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </article>
+            </section>
+
+            <section
+              class="inventory-page-card"
+              aria-labelledby="longevity-product-heading"
+            >
+              <header class="inventory-card-heading">
+                <div>
+                  <p class="admin-eyebrow">Formula and scent performance</p>
+                  <h2 id="longevity-product-heading">By soap product</h2>
+                </div>
+              </header>
+              <div
+                class="samples-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Soap longevity by product"
+              >
+                <table class="samples-data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Soap product</th>
+                      <th scope="col" class="num">
+                        Responses
+                      </th>
+                      <th scope="col" class="num">
+                        Median days
+                      </th>
+                      <th scope="col" class="num">
+                        Mean days
+                      </th>
+                      <th scope="col" class="num">
+                        Median washes
+                      </th>
+                      <th scope="col" class="num">
+                        Mean washes
+                      </th>
+                      <th scope="col" class="num">
+                        Avg score
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody data-longevity-product-body>
+                    {workspace.longevity.byProduct.length === 0 ? (
+                      <tr>
+                        <td colspan="7" class="admin-muted">
+                          No feedback responses yet.
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </article>
-
-          <article
-            class="inventory-page-card"
-            aria-labelledby="longevity-cure-heading"
-          >
-            <header class="inventory-card-heading">
-              <div>
-                <p class="admin-eyebrow">Cold-Process Cure Impact</p>
-                <h2 id="longevity-cure-heading">By Batch Cure Age (Weeks)</h2>
+                    ) : (
+                      workspace.longevity.byProduct.map((bucket) => (
+                        <tr>
+                          <td data-label="Soap product">{bucket.groupKey}</td>
+                          <td class="num" data-label="Responses">
+                            {bucket.count}
+                          </td>
+                          <td class="num" data-label="Median days">
+                            {bucket.medianDaysLasted}
+                          </td>
+                          <td class="num" data-label="Mean days">
+                            {bucket.meanDaysLasted}
+                          </td>
+                          <td class="num" data-label="Median washes">
+                            {bucket.medianWashesLasted}
+                          </td>
+                          <td class="num" data-label="Mean washes">
+                            {bucket.meanWashesLasted}
+                          </td>
+                          <td class="num" data-label="Avg score">
+                            {formatScore(bucket.meanOverallScore)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
-            </header>
-            <div
-              class="samples-table-wrap"
-              tabindex="0"
-              role="region"
-              aria-label="Soap longevity by batch cure age"
+            </section>
+
+            <section
+              class="inventory-page-card"
+              aria-labelledby="recent-feedback-heading"
             >
-              <table class="samples-data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Cure age</th>
-                    <th scope="col" class="num">
-                      n
-                    </th>
-                    <th scope="col" class="num">
-                      Median days
-                    </th>
-                    <th scope="col" class="num">
-                      Median washes
-                    </th>
-                    <th scope="col" class="num">
-                      Avg score
-                    </th>
-                  </tr>
-                </thead>
-                <tbody data-longevity-cure-body>
-                  {workspace.longevity.byCureAge.length === 0 ? (
+              <header class="inventory-card-heading">
+                <div>
+                  <p class="admin-eyebrow">
+                    Append-only record (FTC 16 CFR Part 255)
+                  </p>
+                  <h2 id="recent-feedback-heading">Recent tester feedback</h2>
+                </div>
+              </header>
+              <div
+                class="samples-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Recent tester feedback"
+              >
+                <table class="samples-data-table">
+                  <thead>
                     <tr>
-                      <td colspan="5" class="admin-muted">
-                        No feedback responses yet.
-                      </td>
+                      <th scope="col">Source</th>
+                      <th scope="col">Soap</th>
+                      <th scope="col">Wash &amp; storage</th>
+                      <th scope="col" class="num">
+                        Days / washes
+                      </th>
+                      <th scope="col" class="num">
+                        Overall
+                      </th>
+                      <th scope="col">FTC &amp; notes</th>
                     </tr>
-                  ) : (
-                    workspace.longevity.byCureAge.map((bucket) => (
+                  </thead>
+                  <tbody data-recent-feedback-body>
+                    {workspace.recentFeedback.length === 0 ? (
                       <tr>
-                        <td>{formatCure(bucket.groupKey)}</td>
-                        <td class="num">{bucket.count}</td>
-                        <td class="num">{bucket.medianDaysLasted}</td>
-                        <td class="num">{bucket.medianWashesLasted}</td>
-                        <td class="num">
-                          {formatScore(bucket.meanOverallScore)}
+                        <td colspan="6" class="admin-muted">
+                          No feedback submissions recorded yet.
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </article>
-        </section>
-
-        <section
-          class="inventory-page-card"
-          aria-labelledby="longevity-product-heading"
-        >
-          <header class="inventory-card-heading">
-            <div>
-              <p class="admin-eyebrow">Formula &amp; Scent Performance</p>
-              <h2 id="longevity-product-heading">By Soap Product</h2>
-            </div>
-          </header>
-          <div
-            class="samples-table-wrap"
-            tabindex="0"
-            role="region"
-            aria-label="Soap longevity by product"
-          >
-            <table class="samples-data-table">
-              <thead>
-                <tr>
-                  <th scope="col">Soap product</th>
-                  <th scope="col" class="num">
-                    n
-                  </th>
-                  <th scope="col" class="num">
-                    Median days
-                  </th>
-                  <th scope="col" class="num">
-                    Mean days
-                  </th>
-                  <th scope="col" class="num">
-                    Median washes
-                  </th>
-                  <th scope="col" class="num">
-                    Mean washes
-                  </th>
-                  <th scope="col" class="num">
-                    Avg score
-                  </th>
-                </tr>
-              </thead>
-              <tbody data-longevity-product-body>
-                {workspace.longevity.byProduct.length === 0 ? (
-                  <tr>
-                    <td colspan="7" class="admin-muted">
-                      No feedback responses yet.
-                    </td>
-                  </tr>
-                ) : (
-                  workspace.longevity.byProduct.map((bucket) => (
-                    <tr>
-                      <td>{bucket.groupKey}</td>
-                      <td class="num">{bucket.count}</td>
-                      <td class="num">{bucket.medianDaysLasted}</td>
-                      <td class="num">{bucket.meanDaysLasted}</td>
-                      <td class="num">{bucket.medianWashesLasted}</td>
-                      <td class="num">{bucket.meanWashesLasted}</td>
-                      <td class="num">
-                        {formatScore(bucket.meanOverallScore)}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                    ) : (
+                      workspace.recentFeedback.map((entry) => (
+                        <tr>
+                          <td data-label="Source">
+                            {entry.sampleCode ? (
+                              <code>{entry.sampleCode}</code>
+                            ) : (
+                              <span>Direct</span>
+                            )}
+                          </td>
+                          <td data-label="Soap">
+                            <strong>{entry.productTitle}</strong>
+                            {entry.variantLabel && (
+                              <div class="admin-muted">
+                                {entry.variantLabel}
+                              </div>
+                            )}
+                          </td>
+                          <td data-label="Wash &amp; storage">
+                            {formatWash(entry.washMethod)}
+                            <div class="admin-muted">
+                              {formatStorage(entry.storageMethod)}
+                              {entry.cureAgeWeeks !== null
+                                ? ` · ${entry.cureAgeWeeks}w cure`
+                                : ""}
+                            </div>
+                          </td>
+                          <td class="num" data-label="Days / washes">
+                            {entry.daysLasted}d / {entry.washesLasted}w
+                          </td>
+                          <td class="num" data-label="Overall">
+                            <strong>{entry.overallScore}/10</strong>
+                            <div class="admin-muted">Buy: {entry.wouldBuy}</div>
+                          </td>
+                          <td data-label="FTC &amp; notes">
+                            <StatusBadge
+                              compact
+                              label={
+                                entry.receivedFreeSample
+                                  ? "Gifted sample"
+                                  : "Purchased"
+                              }
+                            />{" "}
+                            {entry.publicQuoteConsent && (
+                              <StatusBadge compact tone="ok" label="Quote OK" />
+                            )}
+                            {entry.notes && (
+                              <div class="admin-muted">{entry.notes}</div>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
           </div>
-        </section>
-
-        <section
-          class="inventory-page-card"
-          aria-labelledby="recent-feedback-heading"
-        >
-          <header class="inventory-card-heading">
-            <div>
-              <p class="admin-eyebrow">
-                Append-only sample_feedback (FTC 16 CFR Part 255)
-              </p>
-              <h2 id="recent-feedback-heading">Recent Tester Feedback</h2>
-            </div>
-          </header>
-          <div
-            class="samples-table-wrap"
-            tabindex="0"
-            role="region"
-            aria-label="Recent tester feedback"
-          >
-            <table class="samples-data-table">
-              <thead>
-                <tr>
-                  <th scope="col">Source</th>
-                  <th scope="col">Soap</th>
-                  <th scope="col">Wash &amp; storage</th>
-                  <th scope="col" class="num">
-                    Days / washes
-                  </th>
-                  <th scope="col" class="num">
-                    Overall
-                  </th>
-                  <th scope="col">FTC &amp; notes</th>
-                </tr>
-              </thead>
-              <tbody data-recent-feedback-body>
-                {workspace.recentFeedback.length === 0 ? (
-                  <tr>
-                    <td colspan="6" class="admin-muted">
-                      No feedback submissions recorded yet.
-                    </td>
-                  </tr>
-                ) : (
-                  workspace.recentFeedback.map((entry) => (
-                    <tr>
-                      <td>
-                        {entry.sampleCode ? (
-                          <code>{entry.sampleCode}</code>
-                        ) : (
-                          <span>Direct</span>
-                        )}
-                      </td>
-                      <td>
-                        <strong>{entry.productTitle}</strong>
-                        {entry.variantLabel && (
-                          <div class="admin-muted">{entry.variantLabel}</div>
-                        )}
-                      </td>
-                      <td>
-                        {formatWash(entry.washMethod)}
-                        <div class="admin-muted">
-                          {formatStorage(entry.storageMethod)}
-                          {entry.cureAgeWeeks !== null
-                            ? ` · ${entry.cureAgeWeeks}w cure`
-                            : ""}
-                        </div>
-                      </td>
-                      <td class="num">
-                        {entry.daysLasted}d / {entry.washesLasted}w
-                      </td>
-                      <td class="num">
-                        <strong>{entry.overallScore}/10</strong>
-                        <div class="admin-muted">Buy: {entry.wouldBuy}</div>
-                      </td>
-                      <td>
-                        <span class="samples-badge">
-                          {entry.receivedFreeSample
-                            ? "Gifted sample"
-                            : "Purchased"}
-                        </span>{" "}
-                        {entry.publicQuoteConsent && (
-                          <span class="samples-badge samples-badge-ok">
-                            Quote OK
-                          </span>
-                        )}
-                        {entry.notes && (
-                          <div class="admin-muted">{entry.notes}</div>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        </details>
       </div>
     )}
   </div>
@@ -630,179 +730,3 @@ const initialBatches = workspace
     import "../../../client/samples-admin.ts";
   </script>
 </AdminLayout>
-
-<style is:global>
-  .samples-workspace .inventory-page-card {
-    box-shadow:
-      0 1px 2px rgba(35, 59, 48, 0.05),
-      0 6px 18px rgba(35, 59, 48, 0.04);
-  }
-
-  .samples-workspace .samples-kpi-grid {
-    margin: 0;
-    padding: 0;
-  }
-
-  .samples-workspace .samples-kpi-card {
-    border-top: 3px solid #947323;
-    border-radius: 0.9rem;
-    padding: 1.05rem 1.2rem;
-    box-shadow:
-      0 1px 2px rgba(35, 59, 48, 0.05),
-      0 6px 18px rgba(35, 59, 48, 0.04);
-  }
-
-  .samples-workspace form[data-sample-form] {
-    max-width: none;
-    margin: 0;
-    padding: 1.1rem 1.15rem;
-    border: 1px solid #e1e6d8;
-    border-radius: 0.9rem;
-    background: #fafbf6;
-  }
-
-  .samples-workspace .samples-form-grid {
-    gap: 0.95rem 1.1rem;
-    align-items: start;
-  }
-
-  .samples-workspace form[data-sample-form] label.samples-form-field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.34rem;
-    margin-bottom: 0;
-    font-size: 0.84rem;
-    font-weight: 650;
-    color: var(--forest, #233b30);
-  }
-
-  .samples-workspace form[data-sample-form] label.samples-form-field input {
-    margin-top: 0;
-    padding: 0.65rem 0.85rem;
-    border: 1px solid var(--input-line, #b7c3a5);
-    border-radius: var(--radius-control, 0.65rem);
-    background: var(--surface, #fffdf7);
-    box-shadow: inset 0 1px 2px rgb(35 59 48 / 4%);
-    transition:
-      border-color 140ms ease,
-      box-shadow 140ms ease,
-      background-color 140ms ease;
-  }
-
-  .samples-workspace
-    form[data-sample-form]
-    label.samples-form-field
-    input:hover:not(:disabled) {
-    border-color: var(--input-line-hover, #728563);
-    background: #fffefb;
-  }
-
-  .samples-workspace
-    form[data-sample-form]
-    label.samples-form-field
-    input:focus-visible {
-    outline: 2px solid transparent;
-    outline-offset: 2px;
-    border-color: var(--forest, #233b30);
-    background: #fffefb;
-    box-shadow: var(
-      --focus-halo,
-      0 0 0 1px var(--forest, #233b30),
-      0 0 0 4px rgb(184 74 39 / 22%)
-    );
-  }
-
-  .samples-workspace
-    form[data-sample-form]
-    label.samples-form-field
-    > .admin-select {
-    margin-top: 0;
-  }
-
-  .samples-workspace .samples-form-field small {
-    font-size: 0.78rem;
-    line-height: 1.38;
-  }
-
-  .samples-workspace .samples-form-actions {
-    margin-top: 1.1rem;
-  }
-
-  .samples-workspace button[data-sample-submit] {
-    border-radius: 0.65rem;
-    padding: 0.6rem 1.25rem;
-    font-weight: 700;
-    transition:
-      background-color 140ms ease,
-      border-color 140ms ease;
-  }
-
-  .samples-workspace .samples-status {
-    margin-top: 0.9rem;
-    padding: 0.8rem 1rem;
-    border-radius: 0.7rem;
-    border: 1px solid #b4d4bd;
-    border-left: 4px solid #1e6238;
-    background: #edf6ef;
-    color: #164428;
-  }
-
-  .samples-workspace .samples-status[data-state="error"] {
-    border-color: #e3b2aa;
-    border-left-color: var(--tomato, #a63226);
-    background: #fbeae7;
-    color: #7c2418;
-  }
-
-  .samples-workspace .samples-receipt {
-    border-left: 4px solid #1e6238;
-    border-radius: 0.8rem;
-  }
-
-  .samples-workspace .samples-table-wrap {
-    border: 1px solid var(--inventory-page-line, #d9dece);
-    border-radius: 0.75rem;
-    background: #fffefb;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .samples-workspace .samples-table-wrap:focus-visible {
-    outline: 3px solid var(--tomato, #a63226);
-    outline-offset: 2px;
-  }
-
-  .samples-workspace .samples-data-table tbody tr:last-child td {
-    border-bottom: 0;
-  }
-
-  .samples-workspace .samples-print-link {
-    min-height: 2.75rem;
-    padding: 0.4rem 0.82rem;
-    border-radius: 0.6rem;
-    transition:
-      background-color 140ms ease,
-      border-color 140ms ease;
-  }
-
-  .samples-workspace .samples-print-link:hover {
-    border-color: var(--forest, #233b30);
-  }
-
-  @media (max-width: 600px) {
-    .samples-workspace form[data-sample-form] {
-      padding: 0.9rem;
-    }
-
-    .samples-workspace button[data-sample-submit] {
-      width: 100%;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .samples-workspace form[data-sample-form] label.samples-form-field input,
-    .samples-workspace button[data-sample-submit],
-    .samples-workspace .samples-print-link {
-      transition: none;
-    }
-  }
-</style>

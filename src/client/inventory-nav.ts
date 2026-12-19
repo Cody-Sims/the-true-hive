@@ -6,7 +6,12 @@ for (const header of document.querySelectorAll<HTMLElement>(
   );
   const navigation = header.querySelector<HTMLElement>("#inventory-navigation");
   if (!toggle || !navigation) continue;
-  const mobile = window.matchMedia("(max-width: 1180px)");
+  const sections = header.querySelector<HTMLElement>(
+    "[data-inventory-sections]",
+  );
+  const breakpoint = Number(header.dataset["menuBreakpoint"]) || 900;
+  const alertLabel = toggle.dataset["alertLabel"];
+  const mobile = window.matchMedia(`(max-width: ${breakpoint}px)`);
   let open = false;
   const setOpen = (next: boolean) => {
     open = mobile.matches && next;
@@ -14,12 +19,17 @@ for (const header of document.querySelectorAll<HTMLElement>(
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute(
       "aria-label",
-      open ? "Close inventory menu" : "Open inventory menu",
+      open
+        ? "Close inventory navigation"
+        : alertLabel
+          ? `Menu, open inventory navigation, ${alertLabel}`
+          : "Menu, open inventory navigation",
     );
     toggle.querySelector("[data-inventory-menu-label]")!.textContent = open
       ? "Close"
       : "Menu";
     navigation.hidden = mobile.matches && !open;
+    header.toggleAttribute("data-menu-open", open);
     if (open)
       for (const account of header.querySelectorAll<HTMLDetailsElement>(
         "[data-inventory-account]",
@@ -27,13 +37,15 @@ for (const header of document.querySelectorAll<HTMLElement>(
         account.open = false;
   };
   toggle.addEventListener("click", () => setOpen(!open));
-  navigation.addEventListener("click", (event) => {
-    if ((event.target as Element).closest("a")) setOpen(false);
-  });
+  for (const menu of [navigation, sections])
+    menu?.addEventListener("click", (event) => {
+      if ((event.target as Element).closest("a")) setOpen(false);
+    });
   document.addEventListener("pointerdown", (event) => {
     if (
       event.target instanceof Node &&
       !navigation.contains(event.target) &&
+      !sections?.contains(event.target) &&
       !toggle.contains(event.target)
     )
       setOpen(false);
@@ -80,11 +92,34 @@ const centerTab = (
   });
 };
 
+const watchFade = (scroller: HTMLElement, host: HTMLElement = scroller) => {
+  const update = () => {
+    const max = scroller.scrollWidth - scroller.clientWidth;
+    host.toggleAttribute("data-fade-start", max > 1 && scroller.scrollLeft > 1);
+    host.toggleAttribute(
+      "data-fade-end",
+      max > 1 && scroller.scrollLeft < max - 1,
+    );
+  };
+  scroller.addEventListener("scroll", update, { passive: true });
+  new ResizeObserver(update).observe(scroller);
+  update();
+};
+
 for (const tabs of document.querySelectorAll<HTMLElement>(".segmented-nav")) {
   const current = tabs.querySelector<HTMLElement>(
     '[aria-current], [aria-pressed="true"]',
   );
   if (current) centerTab(tabs, current, "instant");
+  watchFade(tabs, tabs.closest<HTMLElement>("[data-workspace-tabs]") ?? tabs);
+}
+
+for (const chips of document.querySelectorAll<HTMLElement>(
+  ".inventory-chips.is-scrollable",
+)) {
+  const current = chips.querySelector<HTMLElement>("[aria-current]");
+  if (current) centerTab(chips, current, "instant");
+  watchFade(chips);
 }
 
 for (const tabs of document.querySelectorAll<HTMLElement>(

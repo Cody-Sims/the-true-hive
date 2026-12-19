@@ -19,20 +19,12 @@ try {
 }
 ---
 
-<AdminLayout title="Products" compact>
-  <nav
-    slot="page-actions"
-    class="admin-actions inventory-entry-actions"
-    aria-label="Inventory actions"
-  >
-    <a href="/inventory/batches">Log soap batch</a>
-    <a href="/inventory/assistant">AI quick entry</a>
+<AdminLayout title="Products" crumbs={[{ label: "Products" }]} compact>
+  <Fragment slot="page-actions">
     <a href="/inventory/products/new" class="admin-action-primary">
       New product
     </a>
-    <a href="/inventory/locations#new-location">Add location</a>
-    <a href="/inventory/locations">Manage locations</a>
-  </nav>
+  </Fragment>
   {!result && (
     <form
       method="get"
@@ -94,12 +86,7 @@ try {
   }
 
   .products-search-field input {
-    margin-top: 0.35rem;
-    min-height: 2.75rem;
-    padding: 0.6rem 0.8rem;
-    border-radius: var(--radius-control, 0.65rem);
-    font-size: 0.9rem;
-    font-weight: 400;
+    margin-top: var(--inv-space-1);
   }
 
   .products-fallback-search button {
@@ -115,10 +102,6 @@ try {
     .products-fallback-search {
       grid-template-columns: minmax(0, 1fr);
       padding: 0.9rem;
-    }
-
-    .products-search-field input {
-      font-size: 1rem;
     }
 
     .products-fallback-search button {

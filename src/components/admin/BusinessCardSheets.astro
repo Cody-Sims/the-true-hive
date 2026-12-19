@@ -1,9 +1,14 @@
 ---
 import BrandMark from "../BrandMark.astro";
 import AdminSelect from "./AdminSelect.astro";
+import Button from "./Button.astro";
+import Field from "./Field.astro";
+import Notice from "./Notice.astro";
+import StatusBadge from "./StatusBadge.astro";
 import type { SiteConfig } from "../../server/config.ts";
 import { QrInputError, renderQrSvg } from "../../server/qr.ts";
 import "../../styles/cards-print.css";
+import "../../styles/growth-cards.css";
 
 export type CardTemplateId = "general" | "tester" | "ambassador";
 export type CardSheetSide = "back" | "front" | "both";
@@ -89,7 +94,7 @@ function buildTemplateSpec(): CardTemplateSpec {
       qrUrl,
       codeCaption: validCode || "/feedback",
       validationMessage: hasInvalidCode
-        ? "Sample code must be 3 to 32 letters, numbers, or hyphens. Showing the generic /feedback QR code instead."
+        ? "Sample code must be 4 to 32 letters, numbers or hyphens. Showing the general feedback QR code instead."
         : null,
     };
   }
@@ -109,7 +114,7 @@ function buildTemplateSpec(): CardTemplateSpec {
       qrUrl,
       codeCaption: validCode || "Code required",
       validationMessage: !validCode
-        ? "Enter a valid ambassador referral code (3 to 32 letters, numbers, or hyphens, e.g. HIVE-7K4M) to generate the /r/<code> QR sheet."
+        ? "Enter the ambassador's referral code (4 to 32 letters, numbers or hyphens, such as HIVE-7K4M) to make their QR cards."
         : null,
     };
   }
@@ -129,6 +134,7 @@ function buildTemplateSpec(): CardTemplateSpec {
 }
 
 const spec = buildTemplateSpec();
+const codeError = spec.validationMessage;
 
 let qrSvg: string | null = null;
 let qrError: string | null = spec.validationMessage;
@@ -179,23 +185,42 @@ const printableSheets: PrintableSheet[] =
   class="cards-workspace"
   aria-label="Printable QR business card sheets"
 >
-  <div class="cards-controls-panel cards-no-print">
-    <p class="cards-intro">
-      Generate 10-up <strong>3.5&Prime; &times; 2.0&Prime;</strong> US Letter
-      business cards and soap insert sheets (Avery 8871 / 5371 compatible) with
-      100% local inline SVG QR codes. Use your browser&apos;s Print command even
-      with JavaScript off — choose US Letter at <strong>100% scale</strong> and
-      disable browser headers and footers.
-    </p>
+  <section
+    class="cards-panel cards-no-print"
+    aria-labelledby="cards-print-heading"
+  >
+    <h2 id="cards-print-heading">Before you print</h2>
+    <ul class="cards-print-steps">
+      <li>
+        Choose <strong>US Letter</strong> paper and <strong>100% scale</strong>{" "}
+        in the print window.
+      </li>
+      <li>Turn off browser headers and footers.</li>
+      <li>
+        Cards fit Avery 8871 / 5371 sheets, ten to a page. Printing works with
+        your browser's Print command even with JavaScript off.
+      </li>
+      <li>
+        Scan a printed card with your phone before you cut or hand them out.
+      </li>
+    </ul>
+  </section>
+
+  <section
+    class="cards-controls-panel cards-no-print"
+    aria-labelledby="cards-choose-heading"
+  >
+    <h2 id="cards-choose-heading">Choose your cards</h2>
 
     <form
       method="get"
       action="/inventory/growth/cards"
       class="cards-controls-form"
-      aria-label="Configure printable QR card sheet"
+      aria-label="Choose QR cards"
+      data-card-form
     >
       <fieldset class="cards-template-fieldset">
-        <legend>Back-side card template</legend>
+        <legend>Card type</legend>
         <div class="cards-radio-group">
           <label class="cards-radio-pill">
             <input
@@ -205,8 +230,8 @@ const printableSheets: PrintableSheet[] =
               checked={template === "general"}
             />
             <span class="cards-radio-copy">
-              <strong>1. General / FIRST25</strong>
-              <small>/goods &middot; 25% off first bar</small>
+              <strong>General offer</strong>
+              <small>Opens the shop · 25% off the first bar</small>
             </span>
           </label>
           <label class="cards-radio-pill">
@@ -217,8 +242,8 @@ const printableSheets: PrintableSheet[] =
               checked={template === "tester"}
             />
             <span class="cards-radio-copy">
-              <strong>2. Tester Feedback QR</strong>
-              <small>/feedback &middot; +50 pts survey</small>
+              <strong>Tester feedback</strong>
+              <small>Opens the feedback form · +50 points</small>
             </span>
           </label>
           <label class="cards-radio-pill">
@@ -229,95 +254,121 @@ const printableSheets: PrintableSheet[] =
               checked={template === "ambassador"}
             />
             <span class="cards-radio-copy">
-              <strong>3. Ambassador Referral QR</strong>
-              <small>/r/code &middot; Friend 25% off</small>
+              <strong>Ambassador referral</strong>
+              <small>Opens their referral link · friend gets 25% off</small>
             </span>
           </label>
         </div>
       </fieldset>
 
       <div class="cards-fields-row">
-        <label class="cards-field">
-          <span>
-            {template === "tester"
-              ? "Optional sample code (/feedback?s=)"
-              : template === "ambassador"
-                ? "Ambassador referral code (/r/)"
-                : "Optional sample or ambassador code"}
-          </span>
-          <input
-            type="text"
-            name="code"
-            value={template === "general" ? "" : validCode}
-            maxlength="32"
-            pattern="[A-Za-z0-9-]{3,32}"
-            placeholder={
+        <div data-card-live="code-field">
+          <Field
+            id="card-code"
+            label={
               template === "tester"
-                ? "e.g. SMP-4K9R (leave blank for /feedback)"
+                ? "Sample code"
                 : template === "ambassador"
-                  ? "e.g. HIVE-7K4M"
-                  : "Used for Tester or Ambassador templates"
+                  ? "Ambassador referral code"
+                  : "Sample or ambassador code"
             }
-          />
-          <small>3–32 letters, numbers, or hyphens (A–Z, 0–9, -).</small>
-        </label>
+            optional={template !== "ambassador"}
+            required={template === "ambassador"}
+            help={`4 to 32 letters, numbers or hyphens.${template === "general" ? " Used by the other two card types." : ""}`}
+          >
+            <input
+              id="card-code"
+              type="text"
+              name="code"
+              value={validCode}
+              maxlength="32"
+              pattern="[A-Za-z0-9][A-Za-z0-9\-]{3,31}"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder={
+                template === "tester"
+                  ? "e.g. SMP-4K9R"
+                  : template === "ambassador"
+                    ? "e.g. HIVE-7K4M"
+                    : "e.g. HIVE-7K4M"
+              }
+              aria-describedby="card-code-help card-code-error"
+              aria-invalid={codeError ? "true" : undefined}
+              data-card-code
+            />
+            <p
+              class="inventory-field-error"
+              id="card-code-error"
+              data-card-code-error
+              hidden={!codeError}
+            >
+              {codeError}
+            </p>
+          </Field>
+        </div>
 
-        <label class="cards-field">
-          <span>Sheet side to print</span>
-          <AdminSelect name="side">
+        <Field
+          id="card-side"
+          label="Sheet side"
+          help="For two-sided printing, flip on the long edge."
+        >
+          <AdminSelect id="card-side" name="side">
             <option value="back" selected={side === "back"}>
-              Back side (QR code &amp; offer copy)
+              Back (QR code and offer)
             </option>
             <option value="front" selected={side === "front"}>
-              Front side (The True Hive brand mark)
+              Front (The True Hive mark)
             </option>
             <option value="both" selected={side === "both"}>
-              Front &amp; back sheets (duplex, page-broken)
+              Front and back (two-sided)
             </option>
           </AdminSelect>
-          <small>For duplex printing, flip on the long edge.</small>
-        </label>
+        </Field>
 
-        <label class="cards-field">
-          <span>Cards per side</span>
-          <input
-            type="number"
-            name="count"
-            min="1"
-            max="40"
-            value={safeCount}
-          />
-          <small>10 cards fill 1 US Letter sheet.</small>
-        </label>
+        <Field
+          id="card-count"
+          name="count"
+          type="number"
+          inputmode="numeric"
+          label="Cards per side"
+          help="10 cards fill one sheet."
+          min={1}
+          max={40}
+          step={1}
+          value={safeCount}
+        />
       </div>
 
       <div class="cards-form-actions">
-        <button type="submit">Update sheet</button>
-        <button type="button" class="cards-print-btn" data-print-cards hidden>
+        <Button type="button" variant="primary" data-print-cards hidden>
           Print card sheet
-        </button>
+        </Button>
+        <Button type="submit" data-card-update>
+          Update preview
+        </Button>
         <p class="cards-status-line" data-print-card-status role="status"></p>
       </div>
     </form>
 
-    {spec.qrUrl && (
-      <p class="cards-target-notice">
-        <strong>Encoded local QR destination:</strong>{" "}
-        <code data-qr-destination>{spec.qrUrl}</code>
-      </p>
-    )}
+    <div data-card-live="notices">
+      {spec.qrUrl && (
+        <Notice tone="info" plain>
+          <strong>This QR code opens:</strong>{" "}
+          <code data-qr-destination>{spec.qrUrl}</code>
+        </Notice>
+      )}
 
-    {qrError && (
-      <p class="cards-error-notice" role="alert">
-        {qrError}
-      </p>
-    )}
-  </div>
+      {qrError && qrError !== spec.validationMessage && (
+        <Notice tone="bad">{qrError}</Notice>
+      )}
+    </div>
+  </section>
 
-  <div class="cards-no-print">
+  <div class="cards-no-print" data-card-live="preview">
     <div class="cards-section-head">
-      <h2>Front &amp; back close-up (3.5&Prime; &times; 2.0&Prime;)</h2>
-      <span class="cards-meta-pill">{spec.label}</span>
+      <h2>Card preview</h2>
+      <StatusBadge variant="count" label={spec.label} />
+      <StatusBadge variant="count" label="3.5″ × 2.0″" />
     </div>
     <div class="cards-closeup-grid">
       <article class="biz-card biz-card-front" aria-label="Card front preview">
@@ -364,16 +415,18 @@ const printableSheets: PrintableSheet[] =
     </div>
   </div>
 
-  <div class="cards-section-head cards-no-print">
-    <h2>Printable US Letter sheet (2 &times; 5 Avery 8871 / 5371 grid)</h2>
-    <span class="cards-meta-pill">
-      {safeCount} {safeCount === 1 ? "card" : "cards"} &middot;{" "}
-      {side === "both" ? "Front + Back" : side === "front" ? "Front" : "Back"}
-    </span>
+  <div class="cards-section-head cards-no-print" data-card-live="sheet-head">
+    <h2>Print sheet</h2>
+    <StatusBadge variant="count" label="US Letter · 2 × 5 grid" />
+    <StatusBadge
+      variant="count"
+      label={`${safeCount} ${safeCount === 1 ? "card" : "cards"} · ${side === "both" ? "Front + Back" : side === "front" ? "Front" : "Back"}`}
+    />
   </div>
 
   <div
     class="cards-sheet-frame"
+    data-card-live="sheet"
     data-card-sheet-host
     data-qr-unavailable={qrUnavailableForPrint ? "true" : undefined}
   >
@@ -442,27 +495,5 @@ const printableSheets: PrintableSheet[] =
 </section>
 
 <script>
-  const buttons =
-    document.querySelectorAll<HTMLButtonElement>("[data-print-cards]");
-  for (const button of buttons) {
-    button.hidden = false;
-    button.addEventListener("click", () => {
-      const workspace = button.closest("[data-business-card-sheets]");
-      const status = workspace?.querySelector<HTMLElement>(
-        "[data-print-card-status]",
-      );
-      const host = workspace?.querySelector<HTMLElement>(
-        "[data-card-sheet-host]",
-      );
-      if (!workspace || !status) return;
-      if (host?.hasAttribute("data-qr-unavailable")) {
-        status.textContent =
-          "QR code is awaiting a valid code. Enter a valid code and update the sheet before printing.";
-        return;
-      }
-      status.textContent =
-        "Review US Letter paper size, 100% scale, and margins in print preview. Test a phone scan before cutting or distributing cards.";
-      window.print();
-    });
-  }
+  import "../../client/growth-cards.ts";
 </script>

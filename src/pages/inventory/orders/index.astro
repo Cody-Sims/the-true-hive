@@ -1,135 +1,500 @@
 ---
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import OrderWorkspaceNav from "../../../components/admin/OrderWorkspaceNav.astro";
+import OrderStatusBadge from "../../../components/admin/OrderStatusBadge.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
+import StatusBadge from "../../../components/admin/StatusBadge.astro";
+import Button from "../../../components/admin/Button.astro";
+import Notice from "../../../components/admin/Notice.astro";
+import FilterBar from "../../../components/admin/FilterBar.astro";
 import Pagination from "../../../components/admin/Pagination.astro";
-import { pageQuery, money } from "../../../components/admin/presentation.ts";
-import { listAdminOrders } from "../../../server/commerce/orders.ts";
+import {
+  formatStamp,
+  itemsSummary,
+  money,
+  pageQuery,
+  pluralize,
+  relativeTime,
+  shortOrderId,
+} from "../../../components/admin/presentation.ts";
+import {
+  countOrdersByState,
+  listAdminOrders,
+} from "../../../server/commerce/orders.ts";
+import {
+  OrderInputError,
+  orderFilters,
+} from "../../../server/commerce/rules.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
 import { getCheckoutPresentation } from "../../../server/commerce/config.ts";
+import {
+  ATTENTION_FILTER,
+  ORDER_STATE_CHIPS,
+  disputeStateView,
+  orderStateView,
+  parseOrderStateFilter,
+  reconciliationView,
+} from "../../../domain/order-states.ts";
 import {
   adminCheckoutCopy,
   resolveCheckoutMode,
 } from "../../../domain/storefront.ts";
 import "../../../styles/inventory-pages.css";
+import "../../../styles/inventory-orders.css";
+import {
+  currentPathAndQuery,
+  withReturnTo,
+} from "../../../server/admin/return-to.ts";
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
+const PATH = "/inventory/orders";
+const here = currentPathAndQuery(Astro.url);
 const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
+const checkoutOff = checkoutMode === "disabled";
 const copy = adminCheckoutCopy(checkoutMode);
 const { limit, offset } = pageQuery(Astro.url);
-let result: Awaited<ReturnType<typeof listAdminOrders>> | null = null;
+const param = (name: string, max: number) =>
+  (Astro.url.searchParams.get(name) ?? "").trim().slice(0, max);
+const rawState = param("state", 40);
+const state = parseOrderStateFilter(rawState) ?? "";
+const unknownState = Boolean(rawState) && !state;
+const enteredId = param("q", 40);
+const rawFrom = param("from", 10);
+const rawTo = param("to", 10);
+// Only a real calendar day is echoed into a date input; anything else is reported by the validation below.
+const realDay = (value: string) => {
+  const day = new Date(`${value}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(day.getTime()) &&
+    day.toISOString().startsWith(value)
+    ? value
+    : "";
+};
+const enteredFrom = realDay(rawFrom);
+const enteredTo = realDay(rawTo);
+let id = enteredId;
+let from = rawFrom;
+let to = rawTo;
+let filterError = "";
 try {
-  result = await listAdminOrders(getAdminPool(), { limit, offset });
+  orderFilters({ q: id, from, to });
+} catch (error) {
+  if (!(error instanceof OrderInputError)) throw error;
+  filterError = error.message;
+  id = from = to = "";
+}
+const narrowing = { q: id, from, to };
+const filtered = Boolean(state) || Boolean(id || from || to);
+const filters: Record<string, string> = { state, ...narrowing };
+const hrefFor = (next: Record<string, string>) => {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(next))
+    if (value) query.set(name, value);
+  const text = query.toString();
+  return text ? `${PATH}?${text}` : PATH;
+};
+const chipHref = (key: string) => hrefFor({ state: key, ...narrowing });
+// A state with its own chip is shown by that chip alone; other states get a removable chip.
+const activeFilters = [
+  ...(state && !ORDER_STATE_CHIPS.some((chip) => chip.key === state)
+    ? [
+        {
+          label: orderStateView(state).label,
+          removeHref: hrefFor(narrowing),
+        },
+      ]
+    : []),
+  ...(id
+    ? [
+        {
+          label: `Order ID ${id}`,
+          removeHref: hrefFor({ state, from, to }),
+        },
+      ]
+    : []),
+  ...(from
+    ? [
+        {
+          label: `From ${from}`,
+          removeHref: hrefFor({ state, q: id, to }),
+        },
+      ]
+    : []),
+  ...(to
+    ? [{ label: `To ${to}`, removeHref: hrefFor({ state, q: id, from }) }]
+    : []),
+];
+
+type OrdersResult = Awaited<ReturnType<typeof listAdminOrders>>;
+type Counts = Awaited<ReturnType<typeof countOrdersByState>>;
+let result: OrdersResult | null = null;
+let counts: Counts | null = null;
+try {
+  [result, counts] = await Promise.all([
+    listAdminOrders(getAdminPool(), {
+      limit,
+      offset,
+      ...(state ? { state } : {}),
+      ...(id ? { q: id } : {}),
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
+    }),
+    countOrdersByState(getAdminPool(), narrowing).catch(() => null),
+  ]);
 } catch {
   Astro.response.status = 503;
 }
+const orders = result?.orders ?? [];
+const chipCount = (key: string) =>
+  !counts
+    ? undefined
+    : key === ""
+      ? counts.total
+      : key === ATTENTION_FILTER
+        ? counts.attention
+        : counts.byState[key as keyof Counts["byState"]];
+const showLocation = new Set(orders.map((order) => order.locationKey)).size > 1;
+const now = new Date();
+
+function pickupView(order: (typeof orders)[number]) {
+  if (order.state === "picked_up") return { text: "Picked up", tone: "ok" };
+  if (order.pickup) {
+    const when = formatStamp(order.pickup.startsAt, order.pickup.timezone, now);
+    return order.pickup.status === "needs_review"
+      ? { text: `${when} · needs review`, tone: "warn" }
+      : { text: when, tone: "ok" };
+  }
+  return order.state === "paid"
+    ? { text: "Not scheduled", tone: "warn" }
+    : { text: "", tone: "none" };
+}
+
+function rowView(order: (typeof orders)[number]) {
+  const short = shortOrderId(order.id);
+  const total = money(order.totalMinor);
+  const labels = [orderStateView(order.state).label];
+  if (order.disputeState)
+    labels.unshift(disputeStateView(order.disputeState).label);
+  if (order.reconciliationReason && order.state !== "reconciliation_required")
+    labels.unshift(reconciliationView().label);
+  return {
+    short,
+    total,
+    href: withReturnTo(`${PATH}/${encodeURIComponent(order.id)}`, here),
+    discountReason: order.discountReason ?? "",
+    aria: `Order ${short.slice(1)}, ${total}, ${labels.join(", ")}`,
+    items: itemsSummary(order.lines),
+    voucher: order.paymentChannel === "reward_voucher",
+    pickup: pickupView(order),
+    location: order.locationName || order.locationKey,
+    relative: relativeTime(order.createdAt, now),
+    stamp: formatStamp(order.createdAt, undefined, now),
+  };
+}
 ---
 
-<AdminLayout title={copy.ordersTitle}>
-  <Fragment slot="page-actions">
-    <a href="/inventory/sales">Record stand sale</a>
-    <a href="/inventory/pickups">Appointment desk</a>
-  </Fragment>
+<AdminLayout
+  title={copy.ordersTitle}
+  crumbs={[{ label: "Orders", href: PATH }, { label: copy.ordersTitle }]}
+>
   <div class="inventory-pages" data-checkout-mode={checkoutMode}>
     <OrderWorkspaceNav current="online" />
-    <p class="admin-page-intro">
-      Review a checkout, see its merchandise, and record a physical pickup.
-      Merchandise and inventory state only. No customer or payment credentials
-      are provided.
-    </p>
-    <section class="inventory-page-card" aria-labelledby="order-list-title">
-      <header class="inventory-card-heading">
-        <div>
-          <p class="admin-eyebrow">{copy.ordersEyebrow}</p>
-          <h2 id="order-list-title">Order records</h2>
+    <p class="admin-page-intro">{copy.ordersIntro}</p>
+    <section
+      class="inventory-page-card inventory-orders"
+      aria-labelledby="order-list-title"
+    >
+      <header class="inventory-orders-heading">
+        <div class="inventory-orders-title">
+          <h2 id="order-list-title">
+            Orders{result ? ` · ${result.total}` : ""}
+          </h2>
+          <StatusBadge
+            tone={copy.modeBadge.tone}
+            label={copy.modeBadge.label}
+            data-store-mode
+          />
         </div>
-        <span class="inventory-state">{copy.storeBadge}</span>
-        {result && (
-          <p class="inventory-result-count">
-            {result.orders.length}{" "}
-            {result.orders.length === 1 ? "order" : "orders"} on this page
+        <div class="inventory-orders-reconcile" data-admin-reconcile-panel>
+          <Button
+            variant="secondary"
+            data-admin-reconcile
+            data-endpoint="/api/admin/orders/reconcile"
+            aria-describedby="order-reconcile-help"
+            disabled={checkoutOff}
+          >
+            Check pending payments
+          </Button>
+          <Button variant="secondary" data-admin-reconcile-reload hidden>
+            Reload list
+          </Button>
+          <p id="order-reconcile-help" class="inventory-orders-help">
+            {checkoutOff
+              ? "Checkout is off, so there are no new payments to check."
+              : "Asks Stripe about orders awaiting payment."}
           </p>
-        )}
+          <p
+            class="inventory-notice"
+            data-tone="info"
+            data-admin-reconcile-status
+            role="status"
+            aria-live="polite"
+            tabindex="-1"
+          ></p>
+        </div>
       </header>
-      <div class="inventory-reconcile-bar" data-admin-reconcile-panel>
-        <button
-          type="button"
-          data-admin-reconcile
-          data-endpoint="/api/admin/orders/reconcile"
-        >
-          Reconcile pending checkouts
-        </button>
-        <p
-          class="inventory-reconcile-status"
-          data-admin-reconcile-status
-          role="status"
-          aria-live="polite"
-          tabindex="-1"
-        ></p>
-      </div>
+
+      {result && (
+        <>
+          <FilterBar
+            action={PATH}
+            label="Filter orders"
+            idPrefix="order-filter"
+            chipsLabel="Filter orders by state"
+            hidden={{ state }}
+            fields={[
+              {
+                name: "q",
+                label: "Order ID",
+                kind: "search",
+                value: enteredId,
+                maxlength: 40,
+                placeholder: "#A1B2C3D4 or full ID",
+              },
+              { name: "from", label: "From", kind: "date", value: enteredFrom },
+              { name: "to", label: "To", kind: "date", value: enteredTo },
+            ]}
+            chips={ORDER_STATE_CHIPS.map((chip) => ({
+              label: chip.label,
+              href: chipHref(chip.key),
+              current: state === chip.key,
+              count: chipCount(chip.key),
+            }))}
+            active={activeFilters}
+            clearHref={PATH}
+            resultText={
+              (id || from || to) && result.total > 0
+                ? `${pluralize(result.total, "order")} ${result.total === 1 ? "matches" : "match"} these filters.`
+                : undefined
+            }
+          />
+          {unknownState && (
+            <Notice class="inventory-orders-filter-error">
+              That order state is not recognised, so all orders are shown.
+            </Notice>
+          )}
+          {filterError && (
+            <Notice
+              tone="bad"
+              id="order-filter-error"
+              class="inventory-orders-filter-error"
+            >
+              {filterError} Showing orders without that filter.
+            </Notice>
+          )}
+        </>
+      )}
+
       {!result ? (
         <ReadState unavailable />
-      ) : result.orders.length ? (
-        <table class="admin-table inventory-record-table" role="table">
-          <caption>{copy.ordersCaption}</caption>
-          <thead>
-            <tr>
-              <th scope="col">Order</th>
-              <th scope="col">State</th>
-              <th scope="col">Location</th>
-              <th scope="col">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.orders.map((order) => (
+      ) : orders.length ? (
+        <>
+          <Pagination
+            path={PATH}
+            offset={offset}
+            total={result.total}
+            limit={limit}
+            filters={filters}
+            placement="top"
+          />
+          <table class="inventory-order-table" data-order-table>
+            <caption class="inventory-sr-only">{copy.ordersCaption}</caption>
+            <thead>
               <tr>
-                <td data-label="Order">
-                  <a
-                    class="inventory-record-link"
-                    href={`/inventory/orders/${encodeURIComponent(order.id)}`}
-                  >
-                    {order.id}
-                  </a>
-                  <time
-                    class="inventory-record-date"
-                    datetime={order.createdAt}
-                  >
-                    {order.createdAt}
-                  </time>
-                </td>
-                <td data-label="State">
-                  <span class="inventory-state">{order.state}</span>
-                  {order.disputeState && (
-                    <span
-                      class="inventory-state"
-                      data-order-list-dispute={order.disputeState}
-                    >
-                      Dispute: {order.disputeState}
-                    </span>
-                  )}
-                  {order.reconciliationReason && (
-                    <span
-                      class="inventory-state"
-                      data-order-list-reconciliation
-                    >
-                      Needs reconciliation
-                    </span>
-                  )}
-                </td>
-                <td data-label="Location">{order.locationKey}</td>
-                <td data-label="Total">{money(order.totalMinor)}</td>
+                <th scope="col">Order</th>
+                <th scope="col">When</th>
+                <th scope="col">Items</th>
+                <th scope="col">Pickup</th>
+                <th scope="col">State</th>
+                <th scope="col" class="inventory-order-total">
+                  Total
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {orders.map((order) => {
+                const row = rowView(order);
+                return (
+                  <tr data-order-row>
+                    <td class="inventory-order-id">
+                      <span
+                        class="inventory-id"
+                        data-copy-id={order.id}
+                        data-copy-label="order ID"
+                      >
+                        <a
+                          class="inventory-record-link"
+                          href={row.href}
+                          title={order.id}
+                          aria-label={row.aria}
+                          data-order-id={order.id}
+                        >
+                          {row.short}
+                        </a>
+                      </span>
+                      {showLocation && (
+                        <span class="inventory-orders-muted">
+                          {row.location}
+                        </span>
+                      )}
+                    </td>
+                    <td class="inventory-order-when">
+                      <time datetime={order.createdAt} title={order.createdAt}>
+                        {row.stamp}
+                      </time>
+                      <span class="inventory-orders-muted">{row.relative}</span>
+                    </td>
+                    <td class="inventory-order-items">
+                      {row.items}
+                      {row.voucher && (
+                        <StatusBadge
+                          variant="count"
+                          class="inventory-orders-marker"
+                          label="Reward voucher"
+                        />
+                      )}
+                    </td>
+                    <td
+                      class="inventory-order-pickup"
+                      data-pickup={row.pickup.tone}
+                    >
+                      {row.pickup.tone === "warn" ? (
+                        <StatusBadge
+                          tone="warn"
+                          compact
+                          label={row.pickup.text}
+                        />
+                      ) : row.pickup.text ? (
+                        row.pickup.text
+                      ) : (
+                        <>
+                          <span aria-hidden="true">–</span>
+                          <span class="inventory-sr-only">No pickup</span>
+                        </>
+                      )}
+                    </td>
+                    <td class="inventory-order-state">
+                      <OrderStatusBadge
+                        state={order.state}
+                        dispute={order.disputeState}
+                        reconciliation={Boolean(order.reconciliationReason)}
+                      />
+                    </td>
+                    <td class="inventory-order-total">
+                      {row.total}
+                      {row.discountReason && (
+                        <span
+                          class="inventory-orders-muted"
+                          data-discount-reason
+                        >
+                          {row.discountReason}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <ul
+            class="inventory-order-cards"
+            role="list"
+            aria-label={copy.ordersCaption}
+            data-order-cards
+          >
+            {orders.map((order) => {
+              const row = rowView(order);
+              return (
+                <li class="inventory-order-card" data-order-card>
+                  <div class="inventory-order-card-line">
+                    <a
+                      class="inventory-order-card-link"
+                      href={row.href}
+                      aria-label={row.aria}
+                    >
+                      {row.short}
+                    </a>
+                    <span class="inventory-order-card-total">
+                      {row.total}
+                      {row.discountReason && (
+                        <span
+                          class="inventory-orders-muted"
+                          data-discount-reason
+                        >
+                          {row.discountReason}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <div class="inventory-order-card-line">
+                    <OrderStatusBadge
+                      state={order.state}
+                      dispute={order.disputeState}
+                      reconciliation={Boolean(order.reconciliationReason)}
+                      compact
+                    />
+                    <time
+                      class="inventory-orders-muted"
+                      datetime={order.createdAt}
+                      title={order.createdAt}
+                    >
+                      {row.relative}
+                    </time>
+                  </div>
+                  <p class="inventory-order-card-meta">
+                    {row.items}
+                    {row.voucher && (
+                      <StatusBadge
+                        variant="count"
+                        class="inventory-orders-marker"
+                        label="Reward voucher"
+                      />
+                    )}
+                    {row.pickup.text &&
+                      order.state !== "picked_up" &&
+                      ` · Pickup: ${row.pickup.text}`}
+                    {showLocation && ` · ${row.location}`}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : result.total > 0 ? (
+        <Pagination
+          path={PATH}
+          offset={offset}
+          total={result.total}
+          limit={limit}
+          filters={filters}
+          placement="top"
+        />
+      ) : filtered ? (
+        <ReadState
+          empty={copy.ordersEmptyFiltered}
+          clearHref={activeFilters.length ? undefined : PATH}
+          clearLabel="Clear filters"
+        />
       ) : (
         <ReadState empty={copy.ordersEmpty} />
       )}
-      {result && (
+      {result && orders.length > 0 && (
         <Pagination
-          path="/inventory/orders"
+          path={PATH}
           offset={offset}
           total={result.total}
+          limit={limit}
+          filters={filters}
         />
       )}
     </section>

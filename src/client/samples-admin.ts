@@ -1,3 +1,7 @@
+import {
+  STATUS_ICON_PATHS,
+  TONE_ICONS,
+} from "../components/admin/presentation.ts";
 import type {
   RecordSampleDistributionResult,
   SamplesWorkspace,
@@ -45,6 +49,41 @@ function makeCell(text: string, className?: string): HTMLTableCellElement {
   return td;
 }
 
+/** Mirrors each column header onto its cells so phone cards can label the values. */
+function labelCells(tbody: HTMLTableSectionElement) {
+  const labels = [
+    ...(tbody.closest("table")?.querySelectorAll<HTMLElement>("thead th") ??
+      []),
+  ].map((th) => th.textContent?.trim() ?? "");
+  for (const row of tbody.rows) {
+    [...row.cells].forEach((cell, index) => {
+      if (cell.colSpan === 1 && labels[index])
+        cell.dataset["label"] = labels[index];
+    });
+  }
+}
+
+/** Same markup as StatusBadge.astro (compact status badge with its tone icon). */
+function makeBadge(tone: "ok" | "warn", label: string): HTMLSpanElement {
+  const badge = document.createElement("span");
+  badge.className = "inventory-badge";
+  badge.dataset["tone"] = tone;
+  badge.dataset["compact"] = "true";
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "inventory-badge-icon");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", STATUS_ICON_PATHS[TONE_ICONS[tone]]);
+  svg.append(path);
+  const text = document.createElement("span");
+  text.className = "inventory-badge-text";
+  text.textContent = label;
+  badge.append(svg, text);
+  return badge;
+}
+
 function formatScore(value: number | null): string {
   return value === null ? "—" : `${value.toFixed(1)}/10`;
 }
@@ -78,7 +117,7 @@ function initSamplesAdmin(host: HTMLElement) {
     'input[name="recipientAlias"]',
   );
   const cogsInput = form.querySelector<HTMLInputElement>(
-    'input[name="unitCogsUsd"]',
+    'input[name="unitCogsMinor"]',
   );
   const submitButton = form.querySelector<HTMLButtonElement>(
     "[data-sample-submit]",
@@ -115,7 +154,7 @@ function initSamplesAdmin(host: HTMLElement) {
         (l) => l.locationKey === selectedLocationKey,
       );
       stockHint.textContent = level
-        ? `Sellable: ${level.sellable} of ${level.onHand} on hand (holds: ${level.held}, paid: ${level.committed}, curing: ${level.unavailable}).`
+        ? `${selectedVariant?.sku ?? ""} · Sellable: ${level.sellable} of ${level.onHand} on hand (holds: ${level.held}, paid: ${level.committed}, curing: ${level.unavailable}).`
         : "No stock record found for this variant at the selected location.";
     }
 
@@ -153,14 +192,15 @@ function initSamplesAdmin(host: HTMLElement) {
   batchSelect?.addEventListener("change", resetPendingOperation);
   quantityInput?.addEventListener("input", resetPendingOperation);
   aliasInput?.addEventListener("input", resetPendingOperation);
-  cogsInput?.addEventListener("input", resetPendingOperation);
+  form.addEventListener("input", resetPendingOperation);
 
   syncBatchAndStockHint();
 
   const showStatus = (message: string, isError = false) => {
     if (!statusEl) return;
     statusEl.textContent = message;
-    statusEl.dataset.state = isError ? "error" : "ok";
+    statusEl.dataset["tone"] = isError ? "bad" : "ok";
+    statusEl.setAttribute("role", isError ? "alert" : "status");
     statusEl.hidden = false;
     statusEl.focus();
   };
@@ -196,6 +236,7 @@ function initSamplesAdmin(host: HTMLElement) {
       tr.appendChild(makeCell(formatScore(bucket.meanOverallScore), "num"));
       tbody.appendChild(tr);
     }
+    labelCells(tbody);
   };
 
   const applyWorkspaceSnapshot = (fresh: SamplesWorkspace) => {
@@ -216,15 +257,32 @@ function initSamplesAdmin(host: HTMLElement) {
       kpiBars.textContent = String(fresh.longevity.totalBarsDistributed);
     if (kpiFeedback)
       kpiFeedback.textContent = String(fresh.longevity.totalFeedback);
-    if (kpiRate) kpiRate.textContent = `${fresh.longevity.sampleResponseRate}%`;
+    if (kpiRate)
+      kpiRate.textContent =
+        fresh.longevity.totalSamplesDistributed === 0
+          ? "—"
+          : `${fresh.longevity.sampleResponseRate}%`;
+    const kpiRateDetail = host.querySelector<HTMLElement>(
+      "[data-kpi-rate-detail]",
+    );
+    if (kpiRateDetail)
+      kpiRateDetail.textContent = `${fresh.longevity.respondedSamples} of ${fresh.longevity.totalSamplesDistributed} samples`;
+    const insightsCount = host.querySelector<HTMLElement>(
+      "[data-insights-count]",
+    );
+    if (insightsCount)
+      insightsCount.textContent = `${fresh.longevity.totalFeedback} ${
+        fresh.longevity.totalFeedback === 1 ? "response" : "responses"
+      }`;
 
     const countEl = host.querySelector<HTMLElement>(
       "[data-distributions-count]",
     );
     if (countEl) {
-      countEl.textContent = `${fresh.distributions.length} ${
-        fresh.distributions.length === 1 ? "drop" : "drops"
-      } shown`;
+      (countEl.querySelector(".inventory-badge-text") ?? countEl).textContent =
+        `${fresh.distributions.length} ${
+          fresh.distributions.length === 1 ? "drop" : "drops"
+        } shown`;
     }
     const emptyEl = host.querySelector<HTMLElement>(
       "[data-distributions-empty]",
@@ -278,24 +336,30 @@ function initSamplesAdmin(host: HTMLElement) {
         tr.appendChild(makeCell(String(item.quantity), "num"));
 
         const tdStatus = document.createElement("td");
-        const badge = document.createElement("span");
-        badge.className = `samples-badge ${
-          item.feedbackSubmitted ? "samples-badge-ok" : "samples-badge-gold"
-        }`;
-        badge.textContent = item.feedbackSubmitted ? "Feedback in" : "Awaiting";
+        const badge = makeBadge(
+          item.feedbackSubmitted ? "ok" : "warn",
+          item.feedbackSubmitted ? "Feedback in" : "Awaiting",
+        );
         tdStatus.appendChild(badge);
         tr.appendChild(tdStatus);
 
         const tdLink = document.createElement("td");
         const link = document.createElement("a");
-        link.className = "samples-print-link";
+        link.className = "samples-print-link inventory-btn";
+        link.dataset["variant"] = "secondary";
+        link.dataset["size"] = "compact";
         link.href = item.cardPrintUrl;
-        link.textContent = "Print QR Tester Insert";
+        link.setAttribute(
+          "aria-label",
+          `Print QR tester insert for ${item.sampleCode}`,
+        );
+        link.textContent = "Print QR tester insert";
         tdLink.appendChild(link);
         tr.appendChild(tdLink);
 
         distBody.appendChild(tr);
       }
+      labelCells(distBody);
     }
 
     renderLongevityRows(
@@ -325,15 +389,7 @@ function initSamplesAdmin(host: HTMLElement) {
     if (!form.reportValidity()) return;
 
     const rawCogs = cogsInput?.value.trim() ?? "";
-    let unitCogsMinor: number | null = null;
-    if (rawCogs) {
-      const parsedUsd = Number(rawCogs);
-      if (!Number.isFinite(parsedUsd) || parsedUsd < 0) {
-        showStatus("Enter a valid non-negative USD COGS amount.", true);
-        return;
-      }
-      unitCogsMinor = Math.round(parsedUsd * 100);
-    }
+    const unitCogsMinor = rawCogs ? Number(rawCogs) : null;
 
     if (!pendingOperationId) {
       pendingOperationId = crypto.randomUUID();

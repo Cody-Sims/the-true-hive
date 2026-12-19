@@ -1,299 +1,260 @@
 ---
 import AdminLayout from "../../../layouts/AdminLayout.astro";
+import HistoryNav from "../../../components/admin/HistoryNav.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
+import FilterBar from "../../../components/admin/FilterBar.astro";
+import type { ActiveFilter } from "../../../components/admin/FilterBar.astro";
+import Notice from "../../../components/admin/Notice.astro";
+import Pagination from "../../../components/admin/Pagination.astro";
 import MovementHistory from "../../../components/admin/MovementHistory.astro";
-import { pageQuery, pageHref } from "../../../components/admin/presentation.ts";
-import { listAdminHistory } from "../../../server/admin/catalog.ts";
+import {
+  ambiguousVariantKeys,
+  variantDisplay,
+  variantText,
+} from "../../../components/admin/history-format.ts";
+import {
+  pageQuery,
+  shortOrderId,
+} from "../../../components/admin/presentation.ts";
+import {
+  listAdminHistory,
+  listHistoryFilterOptions,
+} from "../../../server/admin/catalog.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
 import { isRecordKey } from "../../../server/inventory/rules.ts";
-import type { AdminMovement } from "../../../domain/admin.ts";
+import {
+  isMovementTypeKey,
+  MOVEMENT_FILTER_OPTIONS,
+} from "../../../domain/movement-types.ts";
+import type {
+  AdminHistoryFilterOptions,
+  AdminHistoryPage,
+} from "../../../domain/admin.ts";
 import "../../../styles/inventory-pages.css";
+import "../../../styles/inventory-history.css";
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
+
+const params = Astro.url.searchParams;
 const { limit, offset } = pageQuery(Astro.url);
-const variantKey = isRecordKey(Astro.url.searchParams.get("variantKey"))
-  ? Astro.url.searchParams.get("variantKey")!
-  : undefined;
-const locationKey = isRecordKey(Astro.url.searchParams.get("locationKey"))
-  ? Astro.url.searchParams.get("locationKey")!
-  : undefined;
-const MOVEMENT_FILTER_OPTIONS = [
-  ["", "All types"],
-  ["order_pickup", "Order pickups"],
-  ["stand_sale", "Stand sales"],
-  ["batch_output", "Batch pours"],
-  ["curing_discard", "Curing discards"],
-  ["gifted_sample", "Gifted samples"],
-  ["loyalty_redemption", "Loyalty rewards"],
-  ["referral_redemption", "Referral rewards"],
-  ["adjustment", "Manual counts"],
-] as const;
-const rawMovementType = Astro.url.searchParams.get("movementType") ?? "";
-const movementType = MOVEMENT_FILTER_OPTIONS.some(
-  ([value]) => value && value === rawMovementType,
-)
-  ? rawMovementType
-  : undefined;
-let movements: AdminMovement[] | null = null;
+const pick = (name: string) => params.get(name) ?? "";
+const dateOf = (name: string) => {
+  const value = pick(name);
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === value
+    ? value
+    : "";
+};
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const variantKey = isRecordKey(pick("variantKey")) ? pick("variantKey") : "";
+const locationKey = isRecordKey(pick("locationKey")) ? pick("locationKey") : "";
+const movementType = isMovementTypeKey(pick("movementType"))
+  ? pick("movementType")
+  : "";
+const orderId = UUID.test(pick("orderId")) ? pick("orderId").toLowerCase() : "";
+let from = dateOf("from");
+let to = dateOf("to");
+const reversedDates = Boolean(from && to && from > to);
+if (reversedDates) from = to = "";
+const q = pick("q").replaceAll("\0", "").trim().slice(0, 100);
+
+const filters = { variantKey, locationKey, movementType, orderId, from, to, q };
+const activeCount = Object.values(filters).filter(Boolean).length;
+
+function historyHref(changes: Partial<typeof filters> = {}) {
+  const next = { ...filters, ...changes };
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(next))
+    if (value) query.set(key, value);
+  const text = query.toString();
+  return text ? `/inventory/history?${text}` : "/inventory/history";
+}
+
+let result: AdminHistoryPage | null = null;
+let options: AdminHistoryFilterOptions = { locations: [], variants: [] };
 try {
-  movements = await listAdminHistory(getAdminPool(), {
-    limit,
-    offset,
-    variantKey,
-    locationKey,
-    movementType,
-  });
+  const pool = getAdminPool();
+  const [history, available] = await Promise.all([
+    listAdminHistory(pool, {
+      limit,
+      offset,
+      ...Object.fromEntries(
+        Object.entries(filters).filter(([, value]) => value),
+      ),
+    }),
+    listHistoryFilterOptions(pool).catch(() => options),
+  ]);
+  result = history;
+  options = available;
 } catch {
   Astro.response.status = 503;
 }
-function href(
-  next: number,
-  nextMovementType: string | undefined = movementType,
-) {
-  const url = new URL(pageHref("/inventory/history", next), Astro.url);
-  if (variantKey) url.searchParams.set("variantKey", variantKey);
-  if (locationKey) url.searchParams.set("locationKey", locationKey);
-  if (nextMovementType) url.searchParams.set("movementType", nextMovementType);
-  return `${url.pathname}${url.search}`;
-}
+
+const location = options.locations.find((item) => item.key === locationKey);
+const variant = options.variants.find((item) => item.key === variantKey);
+const ambiguous = ambiguousVariantKeys(options.variants);
+const variantLabel = (item: {
+  key: string;
+  label: string;
+  productTitle: string;
+}) => variantDisplay(variantText(item), item.key, ambiguous);
+const dateText = (value: string) =>
+  new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${value}T12:00:00Z`));
+
+const activeChips = [
+  locationKey && {
+    label: `Location: ${location?.name ?? locationKey}`,
+    removeHref: historyHref({ locationKey: "" }),
+  },
+  variantKey && {
+    label: `Product: ${variant ? variantLabel(variant) : variantKey}`,
+    removeHref: historyHref({ variantKey: "" }),
+  },
+  orderId && {
+    label: `Order ${shortOrderId(orderId)}`,
+    removeHref: historyHref({ orderId: "" }),
+  },
+  from && {
+    label: `From ${dateText(from)}`,
+    removeHref: historyHref({ from: "" }),
+  },
+  to && {
+    label: `Until ${dateText(to)}`,
+    removeHref: historyHref({ to: "" }),
+  },
+  q && { label: `Reason: “${q}”`, removeHref: historyHref({ q: "" }) },
+].filter((chip): chip is ActiveFilter => Boolean(chip));
+
+const movements = result?.movements ?? [];
+const total = result?.total ?? 0;
+const first = offset + 1;
+const last = offset + movements.length;
+const pageFilters = Object.fromEntries(
+  Object.entries(filters).filter(([, value]) => value),
+);
 ---
 
-<AdminLayout title="Stock history">
+<AdminLayout
+  title="Stock history"
+  crumbs={[
+    { label: "History", href: "/inventory/history" },
+    { label: "Products" },
+  ]}
+>
   <Fragment slot="page-actions">
-    <a href="/inventory/products">Back to products</a>
-    <a href="/inventory/supplies/history">Supply history</a>
+    <a href="/inventory/products">Product catalog</a>
   </Fragment>
   <div class="inventory-pages">
-    <nav class="segmented-nav" aria-label="Audit ledger type">
-      <a href="/inventory/history" aria-current="page">
-        Finished products
-      </a>
-      <a href="/inventory/supplies/history">Raw supplies</a>
-    </nav>
-    <p class="admin-page-intro">
-      Follow the counted-stock record, one verified change at a time. Private,
-      append-only history. Audit text is displayed as text, never rendered as
-      HTML.
-    </p>
-    <section
-      class="inventory-page-card history-filter-card"
-      aria-labelledby="history-filter-title"
-    >
-      <header class="inventory-card-heading">
-        <div>
-          <p class="admin-eyebrow">Find an audited movement</p>
-          <h2 id="history-filter-title">Trace a stock change</h2>
-        </div>
-        {(variantKey || locationKey || movementType) && (
-          <p class="inventory-state">Filtered view</p>
+    <HistoryNav current="products" />
+    <p class="admin-page-intro">Every counted stock change, newest first.</p>
+    {result && (
+      <>
+        <FilterBar
+          action="/inventory/history"
+          idPrefix="history"
+          label="Filters"
+          chipsLabel="Filter by movement type"
+          fields={[
+            {
+              name: "locationKey",
+              label: "Location",
+              kind: "select",
+              allLabel: "All locations",
+              value: locationKey,
+              options: [
+                ...options.locations.map((item) => ({
+                  value: item.key,
+                  label: item.name,
+                })),
+                ...(locationKey && !location
+                  ? [{ value: locationKey, label: locationKey }]
+                  : []),
+              ],
+            },
+            {
+              name: "variantKey",
+              label: "Product",
+              kind: "select",
+              allLabel: "All products",
+              value: variantKey,
+              options: [
+                ...options.variants.map((item) => ({
+                  value: item.key,
+                  label: variantLabel(item),
+                })),
+                ...(variantKey && !variant
+                  ? [{ value: variantKey, label: variantKey }]
+                  : []),
+              ],
+            },
+            { name: "from", label: "From", kind: "date", value: from },
+            { name: "to", label: "To", kind: "date", value: to },
+            {
+              name: "q",
+              label: "Reason contains",
+              kind: "search",
+              value: q,
+              maxlength: 100,
+            },
+          ]}
+          hidden={{ movementType, orderId }}
+          chips={MOVEMENT_FILTER_OPTIONS.map(([value, label]) => ({
+            label,
+            href: historyHref({ movementType: value }),
+            current: value === movementType,
+          }))}
+          active={activeChips}
+          clearHref={activeCount > 0 ? "/inventory/history" : undefined}
+          resultText={
+            movements.length > 0
+              ? `Showing ${first}–${last} of ${total}`
+              : undefined
+          }
+        />
+        {reversedDates && (
+          <Notice tone="warn" class="history-note">
+            The end date was before the start date, so the date range was
+            ignored.
+          </Notice>
         )}
-      </header>
-      <form
-        method="get"
-        class="admin-form inventory-history-filters history-filter-toolbar"
-      >
-        <div class="inventory-filter-fields history-filter-inputs">
-          <label>
-            Variant key (optional){" "}
-            <input
-              name="variantKey"
-              value={variantKey ?? ""}
-              pattern="[a-z0-9][a-z0-9-]{0,79}"
-              maxlength="80"
-              placeholder="Variant record key"
-            />
-          </label>
-          <label>
-            Location key (optional){" "}
-            <input
-              name="locationKey"
-              value={locationKey ?? ""}
-              pattern="[a-z0-9][a-z0-9-]{0,79}"
-              maxlength="80"
-              placeholder="Stock location key"
-            />
-          </label>
-        </div>
-        {movementType && (
-          <input type="hidden" name="movementType" value={movementType} />
-        )}
-        <div class="inventory-page-actions history-filter-actions">
-          <button type="submit">Filter history</button>
-          {(variantKey || locationKey || movementType) && (
-            <a class="history-clear-link" href="/inventory/history">
-              Clear filters
-            </a>
-          )}
-        </div>
-      </form>
-      <nav
-        class="inventory-chips is-scrollable history-type-pills"
-        aria-label="Filter by movement type"
-        data-history-type-filters
-      >
-        {MOVEMENT_FILTER_OPTIONS.map(([value, label]) => (
-          <a
-            href={href(0, value || undefined)}
-            aria-current={
-              (value || undefined) === movementType ? "page" : undefined
-            }
-          >
-            {label}
-          </a>
-        ))}
-      </nav>
-    </section>
-    <section
-      class="inventory-history-results"
-      aria-labelledby="history-results-title"
-    >
-      <header class="inventory-card-heading">
-        <div>
-          <p class="admin-eyebrow">Append-only stock ledger</p>
-          <h2 id="history-results-title">Recorded movements</h2>
-        </div>
-        {movements && (
-          <p class="inventory-result-count">
-            {movements.length}{" "}
-            {movements.length === 1 ? "movement" : "movements"} on this page
-          </p>
-        )}
-      </header>
-      {!movements ? (
-        <ReadState unavailable />
-      ) : movements.length ? (
-        <MovementHistory movements={movements} />
+      </>
+    )}
+    {!result ? (
+      <ReadState unavailable />
+    ) : total === 0 ? (
+      activeCount ? (
+        <ReadState
+          empty="No movements for these filters"
+          clearHref="/inventory/history"
+        />
       ) : (
-        <ReadState empty="No movements match this view." />
-      )}
-      <nav class="admin-pagination" aria-label="History pages">
-        {offset > 0 && <a href={href(offset - limit)}>Previous page</a>}
-        {movements?.length === limit && offset + limit <= 10000 && (
-          <a href={href(offset + limit)}>Next page</a>
-        )}
-      </nav>
-    </section>
+        <ReadState empty="No stock changes recorded yet." />
+      )
+    ) : movements.length === 0 ? (
+      <ReadState
+        empty="No movements on this page"
+        emptyDetail={`${total} ${total === 1 ? "movement matches" : "movements match"} these filters.`}
+        clearHref={historyHref()}
+        clearLabel="Go to the first page"
+      />
+    ) : (
+      <MovementHistory movements={movements} ambiguousVariants={ambiguous} />
+    )}
+    {result && total > 0 && (
+      <Pagination
+        path="/inventory/history"
+        offset={offset}
+        total={total}
+        limit={limit}
+        filters={pageFilters}
+      />
+    )}
   </div>
 </AdminLayout>
-
-<style>
-  .inventory-pages .history-type-pills {
-    margin: 1rem 0 0;
-    padding-top: 0.95rem;
-    border-top: 1px solid #e4e9db;
-  }
-
-  .inventory-pages .history-filter-card {
-    border-radius: var(--radius-card, 0.95rem);
-    border-color: var(--line, #d9dece);
-    box-shadow: var(--shadow-card, 0 8px 24px rgb(35 59 48 / 6%));
-  }
-
-  .inventory-pages .history-filter-toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.75rem;
-    align-items: end;
-    max-width: none;
-    margin: 1rem 0 0;
-  }
-
-  .inventory-pages .history-filter-inputs {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
-    min-width: 0;
-  }
-
-  .inventory-pages .history-filter-inputs label {
-    display: flex;
-    flex-direction: column;
-    margin: 0;
-    min-width: 0;
-    font-size: 0.76rem;
-    font-weight: 700;
-    color: var(--forest, #233b30);
-  }
-
-  .inventory-pages .history-filter-inputs input {
-    margin-top: 0.35rem;
-    min-height: 2.75rem;
-    padding: 0.6rem 0.8rem;
-    border-radius: var(--radius-control, 0.65rem);
-    font-size: 0.88rem;
-    font-weight: 400;
-  }
-
-  .inventory-pages .history-filter-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.55rem;
-    margin: 0;
-  }
-
-  .inventory-pages .history-filter-actions button {
-    min-height: 2.75rem;
-    padding-inline: 1.15rem;
-    border-radius: var(--radius-control, 0.65rem);
-    font-size: 0.85rem;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-
-  .inventory-pages .history-clear-link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 2.75rem;
-    padding: 0.45rem 0.9rem;
-    border: 1.5px solid #aebba2;
-    border-radius: var(--radius-control, 0.65rem);
-    background: var(--surface, #fffdf7);
-    color: var(--forest, #233b30);
-    font-size: 0.82rem;
-    font-weight: 650;
-    text-decoration: none;
-    white-space: nowrap;
-    transition:
-      background-color 140ms ease,
-      border-color 140ms ease;
-  }
-
-  .inventory-pages .history-clear-link:hover {
-    background: #edf2e3;
-    border-color: var(--input-line-hover, #728563);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .inventory-pages .history-clear-link {
-      transition: none;
-    }
-  }
-
-  @media (max-width: 820px) {
-    .inventory-pages .history-filter-toolbar {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .inventory-pages .history-filter-actions button,
-    .inventory-pages .history-clear-link {
-      flex: 1 1 8.5rem;
-    }
-  }
-
-  @media (max-width: 560px) {
-    .inventory-pages .history-type-pills {
-      margin-inline: calc(var(--inventory-card-inset, 1rem) * -1);
-      padding-inline: var(--inventory-card-inset, 1rem);
-    }
-
-    .inventory-pages .history-filter-inputs {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .inventory-pages .history-filter-inputs input {
-      font-size: 1rem;
-    }
-  }
-</style>

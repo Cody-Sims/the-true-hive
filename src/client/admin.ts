@@ -6,12 +6,30 @@ import type {
   AdminDeletionReceipt,
 } from "../domain/admin.ts";
 import type { StoreSettings } from "../domain/storefront.ts";
+import type { StatusTone } from "../domain/order-states.ts";
 import { initSkuSuggestions } from "./sku.ts";
 import { initLabelPrinting } from "./barcode-print.ts";
 import { setupWorkbench, workbenchFingerprint } from "./workbench.ts";
+import {
+  money,
+  STATUS_ICON_PATHS,
+  TONE_ICONS,
+} from "../components/admin/presentation.ts";
+import { stockHistoryHref } from "../components/admin/inventory.ts";
+import {
+  productStatusView,
+  STOCK_STATE_VIEWS,
+  stockKeyFor,
+} from "../domain/product-state.ts";
+import {
+  applyOrderUpdate,
+  initOrderDetail,
+  orderStateLabel,
+} from "./order-detail.ts";
 
 initSkuSuggestions();
 initLabelPrinting();
+initOrderDetail();
 
 type Payload = Record<string, unknown>;
 type Envelope = {
@@ -230,8 +248,14 @@ function serialize(form: HTMLFormElement, action: string): Payload {
       const resolution = text(data, "resolution");
       if (resolution !== "release_to_sellable" && resolution !== "write_off")
         throw new Error(
-          "Choose whether to release unpicked bars to sellable or write them off.",
+          "Choose whether to release the unpicked items to sellable stock or write them off.",
         );
+      if (
+        resolution === "write_off" &&
+        form.querySelector('[name="confirmWriteOff"]') &&
+        !data.has("confirmWriteOff")
+      )
+        throw new Error("Confirm that the write-off can't be undone.");
       const reason = text(data, "reason");
       if (!reason || reason.length > 500)
         throw new Error(
@@ -582,13 +606,7 @@ function setup(form: HTMLFormElement) {
       case "order-release":
         currentOrder = body.order ?? null;
         revision = body.order?.revision;
-        if (body.order) {
-          const orderState = document.querySelector("[data-order-state]");
-          const orderRevision = document.querySelector("[data-order-revision]");
-          if (orderState) orderState.textContent = body.order.state;
-          if (orderRevision)
-            orderRevision.textContent = String(body.order.revision);
-        }
+        if (body.order) applyOrderUpdate(body.order);
         break;
       case "store":
         if (typeof body.settings?.purchasesEnabled !== "boolean")
@@ -599,6 +617,9 @@ function setup(form: HTMLFormElement) {
     if (!Number.isInteger(revision) || revision! < 1)
       throw new Error("A current revision could not be verified.");
     if (form.dataset.adminForm === "store" && body.settings) {
+      const saved = form.elements.namedItem("purchasesEnabled");
+      if (saved instanceof HTMLInputElement)
+        saved.defaultChecked = body.settings.purchasesEnabled;
       for (const node of form.querySelectorAll("[data-store-status]"))
         node.textContent = body.settings.purchasesEnabled
           ? "New checkouts allowed"
@@ -1147,6 +1168,51 @@ type StockRecord = {
   locationName: string;
 };
 
+// Same markup as StatusBadge.astro: tone icon + text span.
+function fillBadge(badge: HTMLElement, label: string, tone: StatusTone) {
+  badge.dataset.tone = tone;
+  const svg = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(svg, "svg");
+  icon.setAttribute("class", "inventory-badge-icon");
+  icon.setAttribute("viewBox", "0 0 16 16");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("focusable", "false");
+  const path = document.createElementNS(svg, "path");
+  path.setAttribute("d", STATUS_ICON_PATHS[TONE_ICONS[tone]]);
+  icon.append(path);
+  const text = document.createElement("span");
+  text.className = "inventory-badge-text";
+  text.textContent = label;
+  badge.replaceChildren(icon, text);
+}
+
+function renderRecordMeta(host: HTMLElement, record: StockRecord) {
+  const status = productStatusView(record.status);
+  const badge = (text: string, tone: StatusTone, hook: string) => {
+    const node = document.createElement("span");
+    node.className = "inventory-badge";
+    node.setAttribute(hook, "");
+    fillBadge(node, text, tone);
+    return node;
+  };
+  const price = document.createElement("span");
+  price.className = "iw-price";
+  price.setAttribute("data-stock-price", "");
+  price.append(
+    "Price ",
+    Object.assign(document.createElement("strong"), {
+      textContent: money(record.variant.priceMinor),
+    }),
+  );
+  host.replaceChildren(
+    badge(status.label, status.tone, "data-product-status"),
+    ...(record.variant.active
+      ? []
+      : [badge("Inactive variant", "warn", "data-variant-inactive")]),
+    price,
+  );
+}
+
 function setupInventoryWorkspace(workspace: HTMLElement) {
   const inspectorNode = workspace.querySelector<HTMLElement>(
     "[data-stock-inspector]",
@@ -1166,7 +1232,7 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
   const status = workspace.querySelector<HTMLElement>(
     "[data-stock-workspace-status]",
   )!;
-  const mobile = window.matchMedia("(max-width: 760px)");
+  const mobile = window.matchMedia("(max-width: 40rem)");
   const rows = [...workspace.querySelectorAll<HTMLElement>("[data-stock-row]")];
   const selectedRow = () =>
     rows.find((row) => row.classList.contains("is-selected"))!;
@@ -1211,10 +1277,15 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
       )
     );
   };
-  const stockLabel = (level: AdminInventoryLevel | null) =>
-    !level ? "Not tracked" : level.sellable === 0 ? "Out of stock" : "In stock";
-  const stockKey = (level: AdminInventoryLevel | null) =>
-    !level ? "untracked" : level.sellable === 0 ? "out" : "in";
+  const setStockBadge = (
+    badge: HTMLElement,
+    level: AdminInventoryLevel | null,
+  ) => {
+    const key = stockKeyFor(level);
+    const view = STOCK_STATE_VIEWS[key];
+    badge.dataset.stockState = key;
+    fillBadge(badge, view.label, view.tone);
+  };
   function updatePreview() {
     const form = currentForm();
     const preview = form?.querySelector<HTMLElement>("[data-stock-preview]");
@@ -1302,19 +1373,20 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
       `${record.variant.label} / ${record.variant.sku}`,
     );
     set("[data-stock-location-name]", record.locationName);
-    set(
-      "[data-stock-record-meta]",
-      `${record.status}${record.variant.active ? "" : " / inactive variant"} / ${record.variant.priceMinor === null ? "No price" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(record.variant.priceMinor / 100)}`,
+    renderRecordMeta(
+      inspector.querySelector<HTMLElement>("[data-stock-record-meta]")!,
+      record,
     );
-    const badge = inspector.querySelector<HTMLElement>(
-      "[data-inspector-stock-state]",
-    )!;
-    badge.textContent = stockLabel(record.level);
-    badge.dataset.stockState = stockKey(record.level);
+    setStockBadge(
+      inspector.querySelector<HTMLElement>("[data-inspector-stock-state]")!,
+      record.level,
+    );
     inspector.querySelector<HTMLAnchorElement>("[data-stock-edit]")!.href =
       `/inventory/products/${encodeURIComponent(record.productKey)}`;
     inspector.querySelector<HTMLAnchorElement>("[data-stock-history]")!.href =
-      `/inventory/history?${new URLSearchParams({ variantKey: record.variant.key, locationKey: record.locationKey })}`;
+      stockHistoryHref(record.variant.key, record.locationKey);
+    inspector.querySelector<HTMLAnchorElement>("[data-stock-photo]")!.href =
+      `/inventory/products/${encodeURIComponent(record.productKey)}/photo`;
     inspector.querySelector<HTMLAnchorElement>("[data-stock-labels]")!.href =
       `/inventory/products/${encodeURIComponent(record.productKey)}/labels`;
     inspector.querySelector<HTMLElement>("[data-stock-untracked]")!.hidden =
@@ -1390,12 +1462,16 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
   workspace.addEventListener("input", updatePreview);
   workspace.addEventListener("change", updatePreview);
   workspace.addEventListener("admin:phase", updatePreview);
-  workspace
-    .querySelector("[data-stock-filters]")
-    ?.addEventListener("submit", (event) => {
-      if (!canLeave()) event.preventDefault();
-      else leaving = true;
-    });
+  const filterForm = workspace.querySelector<HTMLFormElement>(
+    "[data-filter-bar] form",
+  );
+  filterForm?.addEventListener("submit", (event) => {
+    if (!canLeave()) event.preventDefault();
+    else leaving = true;
+  });
+  filterForm?.addEventListener("change", (event) => {
+    if ((event.target as Element).matches("select")) filterForm.requestSubmit();
+  });
   document.addEventListener("click", (event) => {
     const link = (event.target as Element).closest<HTMLAnchorElement>(
       "a[href]",
@@ -1466,16 +1542,15 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
         String(level.onHand);
       row.querySelector<HTMLElement>("[data-stock-available]")!.textContent =
         String(level.sellable);
-      const badge = row.querySelector<HTMLElement>("[data-stock-state]")!;
-      badge.dataset.stockState = stockKey(level);
-      badge.textContent = stockLabel(level);
-      if (row === selectedRow()) {
-        const selectedBadge = inspector.querySelector<HTMLElement>(
-          "[data-inspector-stock-state]",
-        )!;
-        selectedBadge.dataset.stockState = stockKey(level);
-        selectedBadge.textContent = stockLabel(level);
-      }
+      setStockBadge(
+        row.querySelector<HTMLElement>("[data-stock-state]")!,
+        level,
+      );
+      if (row === selectedRow())
+        setStockBadge(
+          inspector.querySelector<HTMLElement>("[data-inspector-stock-state]")!,
+          level,
+        );
       workspace.querySelector<HTMLElement>(
         "[data-stock-snapshot-note]",
       )!.hidden = false;
@@ -1544,6 +1619,10 @@ for (const panel of document.querySelectorAll<HTMLElement>(
     "[data-admin-reconcile-status]",
   );
   if (!button || !status) continue;
+  const reload = panel.querySelector<HTMLElement>(
+    "[data-admin-reconcile-reload]",
+  );
+  reload?.addEventListener("click", () => window.location.reload());
   button.addEventListener("click", async () => {
     if (button.disabled) return;
     const endpoint = button.dataset.endpoint || "/api/admin/orders/reconcile";
@@ -1569,20 +1648,14 @@ for (const panel of document.querySelectorAll<HTMLElement>(
       }
       const { checked, settled, pending, quarantined, failed } = body.summary;
       if (body.order) {
-        const stateNode =
-          document.querySelector<HTMLElement>("[data-order-state]");
-        const revisionNode = document.querySelector<HTMLElement>(
-          "[data-order-revision]",
-        );
-        if (stateNode) stateNode.textContent = body.order.state;
-        if (revisionNode)
-          revisionNode.textContent = String(body.order.revision);
-        status.textContent = `Refreshed order (${body.order.state}): ${checked} checked, ${settled} settled, ${pending} pending, ${quarantined} quarantined, ${failed} failed. Reload this page to update available actions.`;
+        applyOrderUpdate(body.order);
+        status.textContent = `Refreshed order (${orderStateLabel(body.order.state)}): ${checked} checked, ${settled} settled, ${pending} pending, ${quarantined} quarantined, ${failed} failed.`;
       } else if (checked === 0) {
         status.textContent =
           "Checked 0 pending checkouts. No pending holds need attention.";
       } else {
-        status.textContent = `Checked ${checked}: ${settled} settled, ${pending} pending, ${quarantined} quarantined, ${failed} failed. Reload this page to view updated order states.`;
+        status.textContent = `Checked ${checked}: ${settled} settled, ${pending} pending, ${quarantined} quarantined, ${failed} failed. Reload the list to see updated order states.`;
+        if (reload) reload.hidden = false;
       }
     } catch {
       status.textContent =

@@ -135,16 +135,16 @@ const Editor = compact ? "details" : "div";
 
 <style>
   .stock-overview {
-    padding-bottom: 0.75rem;
-    margin-bottom: 1.15rem;
-    border-bottom: 1px solid var(--line, #d9dece);
+    padding-bottom: var(--inv-space-3);
+    margin-bottom: var(--inv-space-4);
+    border-bottom: 1px solid var(--inv-line);
   }
   .stock-overview-header {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 0.25rem 1rem;
+    gap: var(--inv-space-1) var(--inv-space-4);
   }
   .stock-overview-header .stock-location {
     margin: 0;
@@ -153,36 +153,36 @@ const Editor = compact ? "details" : "div";
     margin: 0;
   }
   .inventory-presets-block {
-    margin-bottom: 0.85rem;
+    margin-bottom: var(--inv-space-3);
   }
   .inventory-presets-block .inventory-balance-preview {
     margin-bottom: 0;
   }
   .inventory-presets-label {
-    margin: 0 0 0.4rem;
-    color: var(--muted, #596a52);
-    font-size: var(--inventory-micro-size, 0.75rem);
-    font-weight: 700;
+    margin: 0 0 var(--inv-space-2);
+    color: var(--inv-text-muted);
+    font-size: var(--inv-text-xs);
+    font-weight: var(--inv-weight-bold);
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
   .count-form-help {
     margin: 0;
-    color: var(--muted, #596a52);
-    font-size: 0.82rem;
+    color: var(--inv-text-muted);
+    font-size: var(--inv-text-sm);
     line-height: 1.5;
   }
   .count-form-help.inventory-form-help {
-    font-size: var(--inventory-micro-size, 0.75rem);
+    font-size: var(--inv-text-xs);
     line-height: 1.45;
   }
   .count-form-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
+    gap: var(--inv-space-3);
   }
-  @media (max-width: 600px) {
+  @media (max-width: 40rem) {
     .count-form-actions button {
       width: 100%;
     }

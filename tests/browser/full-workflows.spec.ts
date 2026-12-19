@@ -390,7 +390,8 @@ test.describe
     await page
       .locator('[data-admin-form="pickup"] button[type="submit"]')
       .click();
-    await expect(page.locator("[data-order-state]")).toContainText(
+    await expect(page.locator("[data-order-state]")).toHaveAttribute(
+      "data-order-state",
       "picked_up",
       { timeout: 10000 },
     );
@@ -400,9 +401,20 @@ test.describe
       waitUntil: "networkidle",
     });
     await expect(
-      page.locator('[data-history-type-filters] a[aria-current="page"]'),
+      page.locator(
+        'nav[aria-label="Filter by movement type"] a[aria-current="page"]',
+      ),
     ).toContainText("Loyalty rewards");
-    await expect(page.locator("body")).toContainText(/Loyalty reward/i);
+    await expect(
+      page
+        .locator(
+          '[data-history-timeline] [data-movement-type="loyalty_redemption"]',
+        )
+        .first(),
+    ).toContainText("Loyalty reward");
+    await expect(page.locator("[data-filter-count]")).toContainText(
+      /Showing 1–\d+ of \d+/,
+    );
     await maybeCapture(page, "12b-admin-history-filtered");
     await assertCleanPage(page, "/inventory/history filtered desktop");
 
@@ -412,14 +424,19 @@ test.describe
     const paidOrderHref = await paidRow
       .locator("a.inventory-record-link")
       .getAttribute("href");
-    const paidOrderId = paidOrderHref!.split("/").pop()!;
+    const paidOrderId = new URL(paidOrderHref!, "http://localhost").pathname
+      .split("/")
+      .pop()!;
     const refundRes = await page.request.post(
       `/_local-stripe/refund/${encodeURIComponent(paidOrderId)}`,
     );
     expect(refundRes.status()).toBe(200);
 
     await page.goto(paidOrderHref!, { waitUntil: "networkidle" });
-    await expect(page.locator("[data-order-state]")).toContainText("refunded");
+    await expect(page.locator("[data-order-state]")).toHaveAttribute(
+      "data-order-state",
+      "refunded",
+    );
     await expect(
       page.locator('[data-admin-form="order-release"]'),
     ).toBeVisible();
@@ -434,7 +451,8 @@ test.describe
     await page
       .locator('[data-admin-form="order-release"] button[type="submit"]')
       .click();
-    await expect(page.locator("[data-order-state]")).toContainText(
+    await expect(page.locator("[data-order-state]")).toHaveAttribute(
+      "data-order-state",
       "cancelled",
       { timeout: 10000 },
     );
@@ -454,7 +472,9 @@ test.describe
     ).toHaveCount(1);
     await expect(page.locator("body")).toContainText("HIVE-DEMO");
     await expect(page.locator("body")).toContainText("1 qualified");
-    await expect(page.locator("body")).toContainText("$18.00 rev");
+    await expect(page.locator("body")).toContainText(
+      "$18.00 first-order sales",
+    );
     await assertCleanPage(page, "/inventory/growth desktop");
     await maybeCapture(page, "14-admin-growth-desktop");
 

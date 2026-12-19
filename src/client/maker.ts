@@ -1,5 +1,9 @@
 import { formatDualMass, toMilligrams, type MassUnit } from "../domain/mass.ts";
 import type { MakerWorkspace } from "../server/inventory/maker.ts";
+import { initStandSales } from "./stand-sales.ts";
+import { MASS_UNIT_STORAGE_KEY } from "../domain/supply-catalog.ts";
+import { badgeHtml } from "./maker-ui.ts";
+import { initSupplies, initSupplyCreate } from "./maker-supplies.ts";
 
 const root = document.querySelector<HTMLElement>("[data-maker-state]");
 if (root) initMaker(root);
@@ -47,6 +51,21 @@ async function api<T = Record<string, unknown>>(
   return { ok: response.ok, status: response.status, data };
 }
 
+function readStoredUnit(): "oz" | "g" {
+  try {
+    return localStorage.getItem(MASS_UNIT_STORAGE_KEY) === "g" ? "g" : "oz";
+  } catch {
+    return "oz";
+  }
+}
+function storeUnit(unit: "oz" | "g") {
+  try {
+    localStorage.setItem(MASS_UNIT_STORAGE_KEY, unit);
+  } catch {
+    // Private browsing: the choice just lasts for this page.
+  }
+}
+
 function escapeHtml(value: unknown) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -56,20 +75,31 @@ function escapeHtml(value: unknown) {
 }
 
 function initMaker(section: HTMLElement) {
+  // Each view receives only the slice of the workspace its script needs.
   const state = JSON.parse(
     section.dataset.makerState || "{}",
   ) as MakerWorkspace;
   const view = section.dataset.makerView || "";
   const productKey = section.dataset.productKey || "";
   const statusEl = section.querySelector<HTMLElement>("[data-maker-status]");
-  let unit: "oz" | "g" = "oz";
+  const alertEl = section.querySelector<HTMLElement>("[data-maker-alert]");
+  let unit: "oz" | "g" = readStoredUnit();
 
+  // Success is announced by the polite live region without moving focus;
+  // only an error takes focus so it is read and visible straight away.
   const showStatus = (message: string, isError = false) => {
-    if (!statusEl) return;
-    statusEl.textContent = message;
-    statusEl.hidden = false;
-    statusEl.dataset.state = isError ? "error" : "ok";
-    statusEl.focus();
+    // An open modal sheet makes the rest of the page inert, so its errors show inside it.
+    const sheetAlert = section.querySelector<HTMLElement>(
+      "dialog[open] [data-maker-sheet-alert]",
+    );
+    const [shown, other] = isError
+      ? [sheetAlert ?? alertEl, statusEl]
+      : [statusEl, alertEl];
+    if (!shown) return;
+    if (other) other.textContent = "";
+    shown.textContent = message;
+    shown.dataset.tone = isError ? "bad" : "ok";
+    if (isError) shown.focus();
   };
 
   const applyMassUnits = () => {
@@ -96,339 +126,26 @@ function initMaker(section: HTMLElement) {
     .forEach((btn) => {
       btn.addEventListener("click", () => {
         unit = btn.dataset.makerUnit === "g" ? "g" : "oz";
+        storeUnit(unit);
         applyMassUnits();
+        section.dispatchEvent(new CustomEvent("maker:unit"));
       });
     });
+  applyMassUnits();
 
-  if (view === "supplies") initSupplies(section, state, showStatus, () => unit);
+  const supplyContext = {
+    section,
+    state,
+    showStatus,
+    getUnit: () => unit,
+    api,
+  };
+  if (view === "supplies") initSupplies(supplyContext);
+  if (view === "supply-new") initSupplyCreate(supplyContext);
   if (view === "batches") initBatches(section, state, showStatus, () => unit);
-  if (view === "sales") initSales(section, state, showStatus);
+  if (view === "sales") initStandSales(section, state, showStatus);
   if (view === "recipe") initRecipe(section, state, productKey, showStatus);
   if (view === "assistant") initAssistant(section, showStatus);
-}
-
-function initSupplies(
-  section: HTMLElement,
-  state: MakerWorkspace,
-  showStatus: (message: string, isError?: boolean) => void,
-  getUnit: () => "oz" | "g",
-) {
-  const mobileQuery = window.matchMedia("(max-width: 980px)");
-  const sheet = section.querySelector<HTMLDialogElement>("[data-maker-sheet]");
-  const sheetBody = section.querySelector<HTMLElement>(
-    "[data-maker-sheet-body]",
-  );
-  const sheetTitle = section.querySelector<HTMLElement>("#maker-sheet-title");
-  const host = section.querySelector<HTMLElement>(
-    "[data-supply-inspector-host]",
-  );
-  const inspector = section.querySelector<HTMLElement>(
-    "[data-supply-inspector]",
-  );
-  let selectedKey =
-    section.querySelector<HTMLInputElement>(
-      'form[data-maker-form="adjust-supply"] input[name="supplyKey"]',
-    )?.value ||
-    state.supplies.find((s) => !s.archived)?.key ||
-    "";
-
-  const restoreSheet = () => {
-    if (host && inspector && inspector.parentElement !== host) {
-      host.appendChild(inspector);
-    }
-    if (sheet?.open) sheet.close();
-  };
-
-  section
-    .querySelector<HTMLButtonElement>("[data-close-maker-sheet]")
-    ?.addEventListener("click", restoreSheet);
-  sheet?.addEventListener("cancel", restoreSheet);
-  mobileQuery.addEventListener("change", (e) => {
-    if (!e.matches) restoreSheet();
-  });
-
-  const adjustForm = section.querySelector<HTMLFormElement>(
-    'form[data-maker-form="adjust-supply"]',
-  );
-  const previewEl = section.querySelector<HTMLElement>(
-    "[data-supply-adjust-preview]",
-  );
-  const editForm = section.querySelector<HTMLFormElement>(
-    'form[data-maker-form="edit-supply"]',
-  );
-  const archiveBtn = section.querySelector<HTMLButtonElement>(
-    "[data-maker-archive]",
-  );
-
-  const updateAdjustPreview = () => {
-    const supply = state.supplies.find((s) => s.key === selectedKey);
-    if (!supply || !adjustForm || !previewEl) return;
-    const data = new FormData(adjustForm);
-    const action = String(data.get("action") || "restock");
-    const qty = Number(data.get("quantity") || 0);
-    const u = String(data.get("unit") || "oz") as MassUnit;
-    if (!Number.isFinite(qty) || qty <= 0) {
-      previewEl.textContent =
-        "Enter a positive quantity to preview the new balance.";
-      return;
-    }
-    const mg = toMilligrams(qty, u);
-    const sign = action === "restock" || action === "correction-add" ? 1 : -1;
-    const after = supply.onHandMg + sign * mg;
-    const primary = getUnit();
-    const beforeFmt = formatDualMass(supply.onHandMg, primary);
-    const afterFmt = formatDualMass(after, primary);
-    if (after < 0) {
-      previewEl.dataset.state = "error";
-      previewEl.textContent = `Blocked: ${beforeFmt.main} cannot be reduced below zero (${afterFmt.main}).`;
-    } else {
-      previewEl.dataset.state = "ok";
-      previewEl.textContent = `Preview: ${beforeFmt.main} (${beforeFmt.sub}) → ${afterFmt.main} (${afterFmt.sub})`;
-    }
-  };
-
-  const selectSupply = (key: string, openSheet = false) => {
-    const supply = state.supplies.find((s) => s.key === key);
-    if (!supply || !inspector) return;
-    selectedKey = supply.key;
-    inspector.hidden = false;
-    section
-      .querySelectorAll<HTMLElement>("[data-supply-row]")
-      .forEach((row) => {
-        row.classList.toggle("is-selected", row.dataset.supplyRow === key);
-      });
-    const revEl = section.querySelector<HTMLElement>("[data-supply-revision]");
-    const nameEl = section.querySelector<HTMLElement>("[data-supply-name]");
-    const keyEl = section.querySelector<HTMLElement>("[data-supply-key]");
-    const balEl = section.querySelector<HTMLElement>("[data-supply-balance]");
-    if (revEl) revEl.textContent = `Raw supply · Rev ${supply.revision}`;
-    if (nameEl) nameEl.textContent = supply.name;
-    if (keyEl) keyEl.textContent = supply.key;
-    if (balEl) {
-      const fmt = formatDualMass(supply.onHandMg, getUnit());
-      balEl.innerHTML = `<strong>${escapeHtml(fmt.main)}</strong> on hand <span class="muted">(${escapeHtml(fmt.sub)})</span>`;
-    }
-    if (adjustForm) {
-      (adjustForm.elements.namedItem("supplyKey") as HTMLInputElement).value =
-        supply.key;
-      (
-        adjustForm.elements.namedItem("expectedRevision") as HTMLInputElement
-      ).value = String(supply.revision);
-    }
-    if (editForm) {
-      (editForm.elements.namedItem("name") as HTMLInputElement).value =
-        supply.name;
-      (editForm.elements.namedItem("threshold") as HTMLInputElement).value =
-        String(Number((supply.reorderThresholdMg / 28349.523125).toFixed(2)));
-      (editForm.elements.namedItem("notes") as HTMLTextAreaElement).value =
-        supply.notes;
-    }
-    if (archiveBtn) {
-      archiveBtn.textContent = supply.archived
-        ? "Restore supply"
-        : "Archive supply";
-    }
-    updateAdjustPreview();
-    if (openSheet && mobileQuery.matches && sheet && sheetBody) {
-      if (sheetTitle) sheetTitle.textContent = supply.name;
-      sheetBody.appendChild(inspector);
-      if (!sheet.open) sheet.showModal();
-    }
-  };
-
-  section.querySelectorAll<HTMLElement>("[data-supply-row]").forEach((row) => {
-    row.addEventListener("click", () =>
-      selectSupply(row.dataset.supplyRow || "", true),
-    );
-  });
-  section
-    .querySelectorAll<HTMLButtonElement>("[data-inspect-supply]")
-    .forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        selectSupply(btn.dataset.inspectSupply || "", true);
-      });
-    });
-
-  const filtersForm = section.querySelector<HTMLFormElement>(
-    "[data-maker-filters]",
-  );
-  const applyFilters = () => {
-    if (!filtersForm) return;
-    const data = new FormData(filtersForm);
-    const query = String(data.get("search") || "")
-      .trim()
-      .toLowerCase();
-    const category = String(data.get("category") || "all");
-    const status = String(data.get("status") || "all");
-    section
-      .querySelectorAll<HTMLElement>("[data-supply-row]")
-      .forEach((row) => {
-        const supply = state.supplies.find(
-          (s) => s.key === row.dataset.supplyRow,
-        );
-        if (!supply) return;
-        const matchesStatus =
-          status === "archived"
-            ? supply.archived
-            : !supply.archived &&
-              (status === "all" ||
-                (status === "low" &&
-                  supply.onHandMg <= supply.reorderThresholdMg) ||
-                (status === "out" && supply.onHandMg === 0));
-        const matchesCat = category === "all" || supply.category === category;
-        const matchesQuery =
-          !query ||
-          `${supply.name} ${supply.key}`.toLowerCase().includes(query);
-        row.hidden = !(matchesStatus && matchesCat && matchesQuery);
-      });
-  };
-  filtersForm?.addEventListener("input", applyFilters);
-  filtersForm?.addEventListener("change", applyFilters);
-
-  adjustForm?.addEventListener("input", updateAdjustPreview);
-  adjustForm?.addEventListener("change", updateAdjustPreview);
-  updateAdjustPreview();
-
-  section
-    .querySelector<HTMLFormElement>('form[data-maker-form="create-supply"]')
-    ?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const form = e.currentTarget as HTMLFormElement;
-      const data = new FormData(form);
-      const unit = String(data.get("unit") || "oz");
-      const opening = Number(data.get("opening") || 0);
-      const payload = {
-        operationId: crypto.randomUUID(),
-        supply: {
-          key: String(data.get("key") || "").trim(),
-          name: String(data.get("name") || "").trim(),
-          category: String(data.get("category") || "oil"),
-          preferredUnit: unit,
-          reorderThreshold: {
-            quantity: Number(data.get("threshold") || 0),
-            unit,
-          },
-          notes: "",
-        },
-        ...(opening > 0
-          ? {
-              initialStock: {
-                quantity: opening,
-                unit,
-                reason: String(
-                  data.get("reason") || "Initial scale weigh-in",
-                ).trim(),
-              },
-            }
-          : {}),
-      };
-      const res = await api("/api/admin/supplies", "POST", payload);
-      if (!res.ok)
-        return showStatus(
-          res.data.error?.message || "Could not create supply.",
-          true,
-        );
-      showStatus("Supply saved. Reloading balances…");
-      window.location.assign(
-        `/inventory/supplies?supply=${encodeURIComponent(payload.supply.key)}`,
-      );
-    });
-
-  adjustForm?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const data = new FormData(adjustForm);
-    const key = String(data.get("supplyKey") || "");
-    const action = String(data.get("action") || "restock");
-    const movementType =
-      action === "restock"
-        ? "restock"
-        : action === "waste"
-          ? "waste"
-          : "correction";
-    const direction =
-      action === "restock" || action === "correction-add" ? "add" : "subtract";
-    const costRaw = String(data.get("cost") || "").trim();
-    const payload = {
-      operationId: crypto.randomUUID(),
-      expectedRevision: Number(data.get("expectedRevision") || 1),
-      movementType,
-      direction,
-      quantity: Number(data.get("quantity") || 0),
-      unit: String(data.get("unit") || "oz"),
-      reason: String(data.get("reason") || "").trim(),
-      ...(costRaw ? { unitCostMinor: Math.round(Number(costRaw) * 100) } : {}),
-    };
-    const res = await api(
-      `/api/admin/supplies/${encodeURIComponent(key)}/adjustments`,
-      "POST",
-      payload,
-    );
-    if (!res.ok)
-      return showStatus(
-        res.data.error?.message || "Could not update supply.",
-        true,
-      );
-    restoreSheet();
-    showStatus("Supply balance updated. Reloading…");
-    window.location.assign(
-      `/inventory/supplies?supply=${encodeURIComponent(key)}`,
-    );
-  });
-
-  editForm?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const supply = state.supplies.find((s) => s.key === selectedKey);
-    if (!supply) return;
-    const data = new FormData(editForm);
-    const res = await api(
-      `/api/admin/supplies/${encodeURIComponent(supply.key)}`,
-      "PUT",
-      {
-        operationId: crypto.randomUUID(),
-        expectedRevision: supply.revision,
-        action: "save",
-        supply: {
-          name: String(data.get("name") || "").trim(),
-          category: supply.category,
-          preferredUnit: supply.preferredUnit,
-          reorderThreshold: {
-            quantity: Number(data.get("threshold") || 0),
-            unit: "oz",
-          },
-          notes: String(data.get("notes") || "").trim(),
-        },
-      },
-    );
-    if (!res.ok)
-      return showStatus(
-        res.data.error?.message || "Could not save supply details.",
-        true,
-      );
-    window.location.assign(
-      `/inventory/supplies?supply=${encodeURIComponent(supply.key)}`,
-    );
-  });
-
-  archiveBtn?.addEventListener("click", async () => {
-    const supply = state.supplies.find((s) => s.key === selectedKey);
-    if (!supply) return;
-    const res = await api(
-      `/api/admin/supplies/${encodeURIComponent(supply.key)}`,
-      "PUT",
-      {
-        operationId: crypto.randomUUID(),
-        expectedRevision: supply.revision,
-        action: supply.archived ? "restore" : "archive",
-      },
-    );
-    if (!res.ok)
-      return showStatus(
-        res.data.error?.message || "Could not update supply status.",
-        true,
-      );
-    window.location.reload();
-  });
 }
 
 function initBatches(
@@ -443,7 +160,9 @@ function initBatches(
   const outputsHost = section.querySelector<HTMLElement>(
     "[data-batch-outputs]",
   );
-  const capPill = section.querySelector<HTMLElement>("[data-batch-capacity]");
+  const capPill = section.querySelector<HTMLElement>(
+    "[data-batch-capacity] .inventory-badge-text",
+  );
   const noticeEl = section.querySelector<HTMLElement>("[data-batch-notice]");
   const previewEl = section.querySelector<HTMLElement>("[data-batch-preview]");
   const confirmBtn = section.querySelector<HTMLButtonElement>(
@@ -470,7 +189,7 @@ function initBatches(
         const limiter = state.supplies.find(
           (s) => s.key === recipe.capacity.limitingSupplyKey,
         )?.name;
-        capPill.textContent = `${recipe.capacity.maxLoaves} loaves ready${limiter ? ` (${limiter})` : ""}`;
+        capPill.textContent = `${recipe.capacity.maxLoaves} loaves ready${limiter ? `, limited by ${limiter}` : ""}`;
       } else {
         capPill.textContent = "No recipe mapped";
       }
@@ -564,17 +283,17 @@ function initBatches(
               : d.lowStockAfter
                 ? "Low after"
                 : "OK";
-          return `<div class="item-card"><div class="item-card-top"><strong>${escapeHtml(d.supplyName)}</strong><span class="stock-badge" data-state="${d.shortageMg > 0 ? "out" : d.lowStockAfter ? "low" : "in"}">${status}</span></div><div class="item-card-meta"><span>Before: ${escapeHtml(before.main)}</span><span>Deduct: −${escapeHtml(deduct.main)}</span><span>After: ${escapeHtml(after.main)}</span>${d.shortageMg > 0 ? `<a href="/inventory/supplies?supply=${encodeURIComponent(d.supplyKey)}">Restock →</a>` : ""}</div></div>`;
+          return `<div class="item-card"><div class="item-card-top"><strong>${escapeHtml(d.supplyName)}</strong>${badgeHtml(d.shortageMg > 0 ? "bad" : d.lowStockAfter ? "warn" : "ok", status)}</div><div class="item-card-meta"><span>Before: ${escapeHtml(before.main)}</span><span>Deduct: −${escapeHtml(deduct.main)}</span><span>After: ${escapeHtml(after.main)}</span>${d.shortageMg > 0 ? `<a href="/inventory/supplies?supply=${encodeURIComponent(d.supplyKey)}">Restock →</a>` : ""}</div></div>`;
         })
         .join("");
     }
     if (noticeEl) {
       if (res.data.canCommit) {
-        noticeEl.dataset.state = "ok";
+        noticeEl.dataset.tone = "ok";
         noticeEl.textContent =
           "All raw supplies cover this batch. Confirm below to record deductions and finished bars.";
       } else {
-        noticeEl.dataset.state = "error";
+        noticeEl.dataset.tone = "bad";
         const names = res.data.shortages.map((s) => s.supplyName).join(", ");
         noticeEl.textContent = `Not enough supplies on hand (${names}). Restock before recording.`;
       }
@@ -641,278 +360,6 @@ function initBatches(
         showStatus("Curing batch released. Reloading…");
         window.location.reload();
       });
-    });
-}
-
-function initSales(
-  section: HTMLElement,
-  state: MakerWorkspace,
-  showStatus: (message: string, isError?: boolean) => void,
-) {
-  const form = section.querySelector<HTMLFormElement>(
-    'form[data-maker-form="sale"]',
-  );
-  const aiBox = section.querySelector<HTMLElement>("[data-sales-ai]");
-  const photoField = section.querySelector<HTMLElement>(
-    "[data-sale-photo-field]",
-  );
-  const noticeEl = section.querySelector<HTMLElement>("[data-sale-notice]");
-  const previewEl = section.querySelector<HTMLElement>("[data-sale-preview]");
-  const confirmBtn = section.querySelector<HTMLButtonElement>(
-    "[data-confirm-sale]",
-  );
-  let sourceType: "manual" | "ai_text" | "ai_photo" = "manual";
-  let lastPayload: Record<string, unknown> | null = null;
-
-  const salesHost = section.closest<HTMLElement>(".sales-maker-host");
-  const loyaltyBox = salesHost?.querySelector<HTMLElement>(
-    "[data-stand-sale-loyalty-box]",
-  );
-  const customerEmailField = salesHost?.querySelector<HTMLElement>(
-    "[data-stand-sale-customer-email-field]",
-  );
-  if (
-    form &&
-    noticeEl &&
-    customerEmailField &&
-    !form.contains(customerEmailField)
-  ) {
-    noticeEl.before(customerEmailField);
-    if (loyaltyBox) loyaltyBox.hidden = true;
-  }
-  const customerEmailInput =
-    form?.querySelector<HTMLInputElement>('input[name="customerEmail"]') ??
-    salesHost?.querySelector<HTMLInputElement>(
-      'input[name="customerEmail"][data-stand-sale-customer-email]',
-    ) ??
-    null;
-
-  section
-    .querySelectorAll<HTMLButtonElement>("[data-sale-mode]")
-    .forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const mode = btn.dataset.saleMode || "manual";
-        section
-          .querySelectorAll<HTMLButtonElement>("[data-sale-mode]")
-          .forEach((b) => {
-            b.setAttribute("aria-pressed", String(b === btn));
-          });
-        if (aiBox) aiBox.hidden = mode === "manual";
-        if (photoField) photoField.hidden = mode !== "ai-photo";
-        sourceType =
-          mode === "ai-photo"
-            ? "ai_photo"
-            : mode === "ai-text"
-              ? "ai_text"
-              : "manual";
-      });
-    });
-
-  section
-    .querySelector<HTMLInputElement>("[data-sale-search]")
-    ?.addEventListener("input", (e) => {
-      const q = (e.currentTarget as HTMLInputElement).value
-        .trim()
-        .toLowerCase();
-      section
-        .querySelectorAll<HTMLElement>("[data-sale-variant]")
-        .forEach((card) => {
-          card.hidden = Boolean(
-            q && !card.textContent?.toLowerCase().includes(q),
-          );
-        });
-    });
-
-  section.querySelectorAll<HTMLButtonElement>("[data-step]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const card = btn.closest<HTMLElement>("[data-sale-variant]");
-      const input = card?.querySelector<HTMLInputElement>(
-        "input[type='number']",
-      );
-      if (!input) return;
-      const next = Math.max(
-        0,
-        Math.min(
-          10000,
-          Number(input.value || 0) + Number(btn.dataset.step || 0),
-        ),
-      );
-      input.value = String(next);
-      if (confirmBtn) confirmBtn.disabled = true;
-    });
-  });
-
-  const buildPayload = () => {
-    if (!form) return null;
-    const data = new FormData(form);
-    const customerEmail = (
-      customerEmailInput?.value ?? String(data.get("customerEmail") || "")
-    ).trim();
-    const lines = state.variants
-      .map((v) => ({
-        variantKey: v.key,
-        quantity: Number(data.get(v.key) || 0),
-      }))
-      .filter((l) => l.quantity > 0);
-    return {
-      locationKey: String(data.get("locationKey") || ""),
-      channel: String(data.get("channel") || "farm_stand"),
-      saleDate: String(data.get("saleDate") || ""),
-      sourceType,
-      notes: String(data.get("notes") || "").trim(),
-      ...(customerEmail ? { customerEmail } : {}),
-      lines,
-    };
-  };
-
-  form?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const payload = buildPayload();
-    if (!payload || !payload.lines.length) {
-      return showStatus("Add at least one sold bar before previewing.", true);
-    }
-    const res = await api<{
-      canCommit: boolean;
-      lines: {
-        variantKey: string;
-        title: string;
-        label: string;
-        quantity: number;
-        beforeSellable: number;
-        afterSellable: number;
-        held: number;
-        committed: number;
-        unavailable: number;
-        shortage: number;
-        levelRevision: number;
-      }[];
-    }>("/api/admin/sales/stand/preview", "POST", {
-      locationKey: payload.locationKey,
-      lines: payload.lines,
-    });
-    if (!res.ok) {
-      if (confirmBtn) confirmBtn.disabled = true;
-      return showStatus(
-        res.data.error?.message || "Could not preview stand sale.",
-        true,
-      );
-    }
-    if (previewEl) {
-      previewEl.innerHTML = res.data.lines
-        .map(
-          (l) =>
-            `<div class="item-card"><div class="item-card-top"><strong>${escapeHtml(l.title)} · ${escapeHtml(l.label)}</strong><span class="stock-badge" data-state="${l.shortage > 0 ? "out" : "in"}">${l.shortage > 0 ? `Short ${l.shortage}` : `−${l.quantity} bars`}</span></div><div class="item-card-meta"><span>Sellable: ${l.beforeSellable} → ${l.afterSellable}</span>${l.held + l.committed + l.unavailable > 0 ? `<span>Protected: ${l.held} held · ${l.committed} paid · ${l.unavailable} curing</span>` : ""}</div></div>`,
-        )
-        .join("");
-    }
-    if (noticeEl) {
-      noticeEl.dataset.state = res.data.canCommit ? "ok" : "error";
-      noticeEl.textContent = res.data.canCommit
-        ? "Sellable stock covers every line. Confirm below to record the stand sale."
-        : "Requested quantity exceeds sellable stock. Reserved, paid, and curing units stay protected.";
-    }
-    lastPayload = res.data.canCommit
-      ? {
-          ...payload,
-          lines: res.data.lines.map((l) => ({
-            variantKey: l.variantKey,
-            quantity: l.quantity,
-            expectedRevision: l.levelRevision,
-          })),
-        }
-      : null;
-    if (confirmBtn) confirmBtn.disabled = !res.data.canCommit;
-  });
-
-  confirmBtn?.addEventListener("click", async () => {
-    if (!lastPayload) return;
-    const customerEmail = (customerEmailInput?.value ?? "").trim();
-    const body: Record<string, unknown> = {
-      operationId: crypto.randomUUID(),
-      ...lastPayload,
-    };
-    if (customerEmail) {
-      body["customerEmail"] = customerEmail;
-    } else {
-      delete body["customerEmail"];
-    }
-    const res = await api<{
-      loyalty?: { status?: string; pointsAwarded?: number };
-    }>("/api/admin/sales/stand", "POST", body);
-    if (!res.ok)
-      return showStatus(
-        res.data.error?.message || "Could not record stand sale.",
-        true,
-      );
-    const awarded = res.data.loyalty?.pointsAwarded ?? 0;
-    showStatus(
-      awarded > 0
-        ? `Stand sale recorded (+${awarded} Hive Points credited). Reloading…`
-        : "Stand sale recorded. Reloading…",
-    );
-    window.location.reload();
-  });
-
-  section
-    .querySelector<HTMLButtonElement>("[data-extract-sale]")
-    ?.addEventListener("click", async () => {
-      const text =
-        section
-          .querySelector<HTMLTextAreaElement>("[data-sale-ai-text]")
-          ?.value.trim() || "";
-      const file =
-        section.querySelector<HTMLInputElement>("[data-sale-photo]")
-          ?.files?.[0];
-      const reviewEl = section.querySelector<HTMLElement>(
-        "[data-sale-ai-review]",
-      );
-      let endpoint = "/api/admin/ai/extract";
-      let body: Record<string, unknown> = { kind: "sale", text };
-      if (sourceType === "ai_photo" && file) {
-        const buf = await file.arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        let binary = "";
-        for (const b of bytes) binary += String.fromCharCode(b);
-        endpoint = "/api/admin/ai/tally-photo";
-        body = { kind: "sale", text, imageBase64: btoa(binary) };
-      }
-      const res = await api<{
-        draft?: {
-          summary: string;
-          lines: {
-            raw: string;
-            variantKey?: string;
-            quantity: number;
-            ambiguous?: boolean;
-          }[];
-          warnings: string[];
-        };
-      }>(endpoint, "POST", body);
-      if (!res.ok || !res.data.draft) {
-        return showStatus(
-          res.data.error?.message || "AI draft extraction failed.",
-          true,
-        );
-      }
-      if (reviewEl) {
-        reviewEl.innerHTML = res.data.draft.lines
-          .map(
-            (l) =>
-              `<div class="item-card"><div class="item-card-top"><strong>${escapeHtml(l.raw)}</strong><span class="pill">${l.quantity} bars</span></div><p class="muted">${l.ambiguous || !l.variantKey ? "Ambiguous — select exact bar/mold below before previewing." : `Matched ${escapeHtml(l.variantKey)}`}</p></div>`,
-          )
-          .join("");
-      }
-      for (const line of res.data.draft.lines) {
-        if (line.variantKey && !line.ambiguous && form) {
-          const input = form.elements.namedItem(
-            line.variantKey,
-          ) as HTMLInputElement | null;
-          if (input) input.value = String(line.quantity);
-        }
-      }
-      showStatus(
-        "AI draft extracted. Review quantities and preview stock impact before confirming.",
-      );
     });
 }
 
@@ -1087,7 +534,7 @@ function initAssistant(
         )
         .join(
           "",
-        )}<p><a class="btn" href="${res.data.draft.kind === "batch" ? "/inventory/batches" : "/inventory/products/new"}">Open in ${res.data.draft.kind === "batch" ? "Batches" : "Product editor"} →</a></p>`;
+        )}<p><a class="inventory-btn" data-variant="secondary" href="${res.data.draft.kind === "batch" ? "/inventory/batches" : "/inventory/products/new"}">Open in ${res.data.draft.kind === "batch" ? "Batches" : "Product editor"} →</a></p>`;
     }
     showStatus("Draft ready for human review.");
   });

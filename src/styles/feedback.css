@@ -1241,12 +1241,6 @@
 /* =====================================================================
    Private Studio: Stand Sales Host & Samples & Testers Workspace
    ===================================================================== */
-.sales-maker-host
-  .maker-workspace
-  > .segmented-nav[aria-label="Sales channels"] {
-  display: none;
-}
-
 .samples-workspace {
   display: flex;
   flex-direction: column;
@@ -1289,10 +1283,10 @@
 .samples-kpi-card dd {
   margin: 0;
   color: var(--forest, #233b30);
-  font:
-    700 clamp(1.35rem, 2.5vw, 1.85rem) / 1.15 Georgia,
-    "Times New Roman",
-    serif;
+  font-family: var(--inventory-font, system-ui, sans-serif);
+  font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+  font-weight: 700;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1542,6 +1536,7 @@
   border: 1px solid #cbd3be;
   background: #f1f4ea;
   color: #233b30;
+  white-space: nowrap;
 }
 
 .samples-badge-gold {

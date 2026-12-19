@@ -1,0 +1,37 @@
+---
+import type { MakerBatch } from "../../server/inventory/maker.ts";
+import StatusBadge from "./StatusBadge.astro";
+import { batchStatusView } from "./batches.ts";
+import { formatStamp, pluralize } from "./presentation.ts";
+
+interface Props {
+  batch: MakerBatch & { createdAt?: string };
+  /** Curing batches already carry the anchor on their queue entry. */
+  anchor?: boolean;
+}
+const { batch: b, anchor = true } = Astro.props;
+const status = batchStatusView(b.curingStatus);
+---
+
+<li
+  class="item-card"
+  id={anchor ? `batch-${b.id}` : undefined}
+  data-recent-batch
+>
+  <div class="item-card-top">
+    <strong>{b.code}</strong>
+    <StatusBadge
+      tone={status.tone}
+      icon={status.icon}
+      label={status.label}
+      compact
+    />
+  </div>
+  <p class="muted maker-card-line">
+    {b.productTitle} · {pluralize(b.loaves, "loaf", "loaves")} ·{" "}
+    {pluralize(b.totalUnits, "bar")}
+  </p>
+  {b.createdAt && (
+    <p class="muted maker-card-line">Poured {formatStamp(b.createdAt)}</p>
+  )}
+</li>

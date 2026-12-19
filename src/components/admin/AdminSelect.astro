@@ -1,5 +1,6 @@
 ---
 import type { HTMLAttributes } from "astro/types";
+import "../../styles/inventory-primitives.css";
 type Props = HTMLAttributes<"select">;
 const { class: className, multiple, size, ...attributes } = Astro.props;
 const listbox = multiple || Number(size) > 1;
@@ -36,26 +37,24 @@ const listbox = multiple || Number(size) > 1;
     width: 100%;
     margin-top: 0.35rem;
   }
-  .admin-select select {
+  /* Tripled class: global `label select` / `.workbench-section select` rules add a margin to bare selects. */
+  .admin-select.admin-select.admin-select > select {
     display: block;
     appearance: none;
     -webkit-appearance: none;
     width: 100%;
-    min-height: 2.75rem;
-    margin: 0 !important;
-    padding: 0.65rem 2.6rem 0.65rem 0.85rem;
-    border: 1px solid var(--input-line, #b7c3a5);
-    border-radius: var(--radius-control, 0.65rem);
-    background: var(--surface, #fffdf7);
-    color: var(--forest, #233b30);
+    margin: 0;
+    padding-inline: 0.85rem 2.6rem;
+    border: 1px solid var(--inv-line-control);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface);
+    color: var(--inv-text);
     cursor: pointer;
-    line-height: 1.4;
     font-weight: 400;
-    box-shadow: inset 0 1px 2px rgb(35 59 48 / 4%);
+    box-shadow: none;
     transition:
-      border-color 140ms ease,
-      background-color 140ms ease,
-      box-shadow 140ms ease;
+      border-color var(--inv-dur) var(--inv-ease),
+      background-color var(--inv-dur) var(--inv-ease);
   }
   .admin-select svg {
     position: absolute;
@@ -63,61 +62,34 @@ const listbox = multiple || Number(size) > 1;
     top: 50%;
     transform: translateY(-50%);
     pointer-events: none;
-    color: var(--muted, #596a52);
-    transition: color 140ms ease;
+    color: var(--inv-text-muted);
   }
-  .admin-select select:hover:not(:disabled) {
-    border-color: var(--input-line-hover, #728563);
-    background: #fffefb;
+  .admin-select.admin-select > select:hover:not(:disabled) {
+    border-color: var(--inv-line-control-hover);
+    background: var(--inv-surface);
   }
-  .admin-select:has(select:hover:not(:disabled)) svg {
-    color: var(--forest, #233b30);
-  }
-  .admin-select select:focus-visible {
-    outline: 2px solid transparent;
-    outline-offset: 2px;
-    border-color: var(--forest, #233b30);
-    background: #fffefb;
-    box-shadow: var(
-      --focus-halo,
-      0 0 0 1px var(--forest, #233b30),
-      0 0 0 4px rgb(184 74 39 / 22%)
-    );
-  }
-  .admin-select:has(select:focus-visible) svg {
-    color: var(--forest, #233b30);
-  }
-  .admin-select select:disabled {
-    background: #eeeede;
-    color: #55604e;
-    border-color: #d3d9c6;
+  .admin-select.admin-select > select:focus-visible {
+    border-color: var(--inv-text);
     box-shadow: none;
+  }
+  .admin-select.admin-select > select:disabled {
+    background: var(--inv-tray);
+    color: var(--inv-text-muted);
+    border-color: var(--inv-line);
     cursor: not-allowed;
   }
   .admin-select:has(select:disabled) svg {
     opacity: 0.55;
   }
-  .admin-select select[aria-invalid="true"] {
-    border-color: var(--tomato, #a63226);
-    box-shadow: 0 0 0 1px rgb(166 50 38 / 24%);
+  .admin-select.admin-select > select[aria-invalid="true"] {
+    border-color: var(--inv-danger);
   }
-  .admin-select select[aria-invalid="true"]:focus-visible {
-    border-color: var(--tomato, #a63226);
-    box-shadow:
-      0 0 0 1px var(--tomato, #a63226),
-      0 0 0 4px rgb(166 50 38 / 20%);
-  }
-  .admin-select-listbox select {
+  .admin-select-listbox.admin-select-listbox > select {
     appearance: auto;
-    padding-right: 0.85rem;
-  }
-  @media (max-width: 760px) {
-    .admin-select select {
-      font-size: 1rem;
-    }
+    padding-inline-end: 0.85rem;
   }
   @media (forced-colors: active) {
-    .admin-select select {
+    .admin-select.admin-select > select {
       appearance: auto;
     }
     .admin-select svg {
@@ -125,8 +97,7 @@ const listbox = multiple || Number(size) > 1;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .admin-select select,
-    .admin-select svg {
+    .admin-select.admin-select > select {
       transition: none;
     }
   }

@@ -1,4 +1,14 @@
 import type { AdminPromotion } from "../server/commerce/promotions.ts";
+import {
+  promotionSummary,
+  promotionToggleConfirm,
+} from "../domain/promotion-copy.ts";
+import { slugifyKey } from "../domain/record-key.ts";
+import {
+  STATUS_ICON_PATHS,
+  type StatusIcon,
+} from "../components/admin/presentation.ts";
+import { setMoneyFieldValue, syncMoneyField } from "./money-field.ts";
 
 function csrfToken(): string {
   return (
@@ -6,33 +16,6 @@ function csrfToken(): string {
       .querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
       ?.content?.trim() ?? ""
   );
-}
-
-function formatUsd(minor: number): string {
-  return `$${(minor / 100).toFixed(2)}`;
-}
-
-function summarizePromotion(promo: AdminPromotion): string {
-  if (promo.kind === "percent_off" && promo.percentBps !== null) {
-    const pct = promo.percentBps / 100;
-    const label = Number.isInteger(pct)
-      ? `${pct}% off`
-      : `${pct.toFixed(2)}% off`;
-    return promo.maxDiscountMinor
-      ? `${label} (max ${formatUsd(promo.maxDiscountMinor)})`
-      : label;
-  }
-  if (promo.kind === "fixed_off" && promo.amountMinor !== null) {
-    return `${formatUsd(promo.amountMinor)} off`;
-  }
-  if (
-    promo.kind === "bundle_fixed_price" &&
-    promo.bundleQty !== null &&
-    promo.bundlePriceMinor !== null
-  ) {
-    return `${promo.bundleQty} for ${formatUsd(promo.bundlePriceMinor)}`;
-  }
-  return promo.kind;
 }
 
 function optionalInt(raw: FormDataEntryValue | null): number | null {
@@ -73,12 +56,42 @@ async function adminRequest<T>(
   return { ok: response.ok, status: response.status, data };
 }
 
-function badge(text: string, dataAttr?: string): HTMLSpanElement {
+// Mirrors StatusBadge.astro so server- and client-rendered rows look the same.
+function badge(
+  text: string,
+  options: { tone?: string; icon?: StatusIcon; state?: boolean } = {},
+): HTMLSpanElement {
   const span = document.createElement("span");
-  span.className = "inventory-state";
-  span.textContent = text;
-  if (dataAttr) span.setAttribute(dataAttr, "");
+  span.className = "inventory-badge";
+  span.dataset.tone = options.tone ?? "neutral";
+  if (!options.icon) {
+    span.dataset.compact = "true";
+    span.dataset.variant = "count";
+  } else {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "inventory-badge-icon");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", STATUS_ICON_PATHS[options.icon]);
+    svg.append(path);
+    span.append(svg);
+  }
+  const label = document.createElement("span");
+  label.className = "inventory-badge-text";
+  label.textContent = text;
+  span.append(label);
+  if (options.state) span.setAttribute("data-promo-state-badge", "");
   return span;
+}
+
+function stateBadge(active: boolean): HTMLSpanElement {
+  return badge(active ? "Active" : "Paused", {
+    tone: active ? "ok" : "neutral",
+    icon: active ? "check" : "clock",
+    state: true,
+  });
 }
 
 function renderPromotionsList(
@@ -87,14 +100,16 @@ function renderPromotionsList(
   promotions: AdminPromotion[],
 ): void {
   const activeCount = promotions.filter((promo) => promo.active).length;
-  if (activeBadge) activeBadge.textContent = `${activeCount} active`;
+  const countText = activeBadge?.querySelector(".inventory-badge-text");
+  if (activeBadge)
+    (countText ?? activeBadge).textContent = `${activeCount} active`;
   container.replaceChildren();
   if (!promotions.length) {
     const empty = document.createElement("p");
     empty.className = "inventory-promotions-empty";
     empty.setAttribute("data-promotions-empty", "");
     empty.textContent =
-      "No promotions saved yet. Use a preset or create a promotion below.";
+      "No promotions saved yet. Use New promotion below to start from a preset.";
     container.append(empty);
     return;
   }
@@ -114,38 +129,49 @@ function renderPromotionsList(
     badges.className = "inventory-promotion-badges";
     badges.append(
       badge(promo.code ? `Code: ${promo.code}` : "Auto-applied"),
-      badge(summarizePromotion(promo)),
+      badge(promotionSummary(promo)),
     );
     if (promo.eligibleCategory) badges.append(badge(promo.eligibleCategory));
     if (promo.firstOrderOnly) badges.append(badge("First order only"));
-    badges.append(
-      badge(promo.active ? "Active" : "Paused", "data-promo-state-badge"),
-    );
+    badges.append(stateBadge(promo.active));
 
     const details = document.createElement("p");
     details.className = "inventory-promotion-details";
-    const capText =
-      promo.maxRedemptions !== null
-        ? ` / ${promo.maxRedemptions}`
-        : " (no cap)";
-    details.append("Key: ");
+    details.textContent = `Redemptions: ${promo.redemptionCount}${
+      promo.maxRedemptions !== null ? ` / ${promo.maxRedemptions}` : " (no cap)"
+    }`;
+    const tech = document.createElement("details");
+    tech.className = "inventory-disclosure inventory-promotion-tech";
+    const techSummary = document.createElement("summary");
+    techSummary.textContent = "Technical details";
+    const techBody = document.createElement("p");
     const codeEl = document.createElement("code");
     codeEl.textContent = promo.promoKey;
-    details.append(
-      codeEl,
-      ` · Redemptions: ${promo.redemptionCount}${capText} · Revision ${promo.revision}`,
-    );
+    techBody.append("Key: ", codeEl, ` · Revision ${promo.revision}`);
+    tech.append(techSummary, techBody);
 
-    meta.append(title, badges, details);
+    meta.append(title, badges, details, tech);
 
     const actions = document.createElement("div");
     actions.className = "inventory-promotion-actions";
     const button = document.createElement("button");
     button.type = "button";
+    button.className = "inventory-btn";
+    button.dataset.variant = "secondary";
+    button.dataset.size = "default";
     button.setAttribute("data-promo-toggle", "");
     button.dataset.promoKey = promo.promoKey;
     button.dataset.promoRevision = String(promo.revision);
     button.dataset.promoNextActive = String(!promo.active);
+    button.dataset.promoTitle = promo.title;
+    const confirm = promotionToggleConfirm(promo.title, promo.active);
+    button.dataset.confirm = confirm.message;
+    button.dataset.confirmTitle = confirm.title;
+    button.dataset.confirmLabel = confirm.label;
+    button.setAttribute(
+      "aria-label",
+      `${promo.active ? "Pause" : "Activate"} ${promo.title}`,
+    );
     button.textContent = promo.active ? "Pause" : "Activate";
     actions.append(button);
 
@@ -171,11 +197,62 @@ function initPromotionsPanel(panel: HTMLElement): void {
     "[data-promotions-submit]",
   );
 
-  const announce = (message: string) => {
+  const createDetails = panel.querySelector<HTMLDetailsElement>(
+    "[data-promotions-create]",
+  );
+  const keyDetails = form?.querySelector<HTMLDetailsElement>(
+    "[data-promo-key-details]",
+  );
+  const keyInput = form?.elements.namedItem("promoKey");
+  const titleInput = form?.elements.namedItem("title");
+  let keyEdited = false;
+
+  const announce = (
+    message: string,
+    undo?: () => Promise<void>,
+    tone: "ok" | "bad" = "ok",
+  ) => {
     if (!statusEl) return;
+    statusEl.dataset.tone = tone;
     statusEl.textContent = message;
+    if (undo) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "inventory-btn";
+      button.dataset.variant = "secondary";
+      button.dataset.size = "compact";
+      button.textContent = "Undo";
+      button.setAttribute("data-promo-undo", "");
+      button.addEventListener("click", () => {
+        button.disabled = true;
+        void undo();
+      });
+      statusEl.append(button);
+    }
     statusEl.focus();
   };
+
+  const deriveKey = () => {
+    if (
+      keyEdited ||
+      !(keyInput instanceof HTMLInputElement) ||
+      !(titleInput instanceof HTMLInputElement)
+    )
+      return;
+    keyInput.value = slugifyKey(titleInput.value);
+  };
+  if (keyInput instanceof HTMLInputElement) {
+    // JS derives the key from the title; the field stays reachable under a closed disclosure.
+    keyDetails?.removeAttribute("open");
+    keyInput.addEventListener("input", () => {
+      keyEdited = keyInput.value !== "";
+    });
+    keyInput.addEventListener("invalid", () => {
+      if (keyDetails) keyDetails.open = true;
+    });
+  }
+  if (titleInput instanceof HTMLInputElement)
+    titleInput.addEventListener("input", deriveKey);
 
   const syncKindFields = () => {
     if (!form || !kindSelect) return;
@@ -189,6 +266,7 @@ function initPromotionsPanel(panel: HTMLElement): void {
         input.disabled = !visible;
         input.required = visible;
       }
+      if (label.hasAttribute("data-money-field")) syncMoneyField(label);
     }
   };
 
@@ -207,7 +285,13 @@ function initPromotionsPanel(panel: HTMLElement): void {
     if (!form) return;
     const el = form.elements.namedItem(name);
     if (el instanceof HTMLInputElement) {
-      if (el.type === "checkbox") el.checked = Boolean(value);
+      const money = el.closest<HTMLElement>("[data-money-field]");
+      if (money)
+        setMoneyFieldValue(
+          money,
+          value === "" || typeof value === "boolean" ? null : Number(value),
+        );
+      else if (el.type === "checkbox") el.checked = Boolean(value);
       else el.value = String(value);
     } else if (el instanceof HTMLSelectElement) {
       el.value = String(value);
@@ -230,8 +314,11 @@ function initPromotionsPanel(panel: HTMLElement): void {
         setInput("maxDiscountMinor", "");
         setInput("maxRedemptions", "");
         setInput("firstOrderOnly", true);
-        setInput("active", true);
-        announce("Loaded FIRST25 preset. Review and submit to save.");
+        setInput("active", false);
+        keyEdited = true;
+        announce(
+          "Loaded FIRST25 preset. Review it; it saves paused unless you turn on Make it live now.",
+        );
       } else if (preset === "bundle3for25") {
         setInput("promoKey", "bundle-3-for-25");
         setInput("title", "3-for-$25 Soap Bundle");
@@ -244,9 +331,10 @@ function initPromotionsPanel(panel: HTMLElement): void {
         setInput("maxDiscountMinor", "");
         setInput("maxRedemptions", "");
         setInput("firstOrderOnly", false);
-        setInput("active", true);
+        setInput("active", false);
+        keyEdited = true;
         announce(
-          "Loaded 3-for-$25 Soap Bundle preset. Review and submit to save.",
+          "Loaded 3-for-$25 Soap Bundle preset. Review it; it saves paused unless you turn on Make it live now.",
         );
       }
     });
@@ -290,20 +378,31 @@ function initPromotionsPanel(panel: HTMLElement): void {
         payload,
       );
       if (!res.ok || !res.data.promotion) {
-        announce(res.data.error?.message ?? "Promotion could not be created.");
+        announce(
+          res.data.error?.message ?? "Promotion could not be created.",
+          undefined,
+          "bad",
+        );
         return;
       }
       form.reset();
+      keyEdited = false;
       syncKindFields();
+      if (createDetails) createDetails.open = false;
       await refreshList();
+      const saved = res.data.promotion;
       announce(
-        `Saved promotion "${res.data.promotion.title}" (${res.data.promotion.promoKey}).`,
+        saved.active
+          ? `Saved promotion "${saved.title}". It is live.`
+          : `Saved promotion "${saved.title}" as paused. Use Activate in the list when you're ready.`,
       );
     } catch (error) {
       announce(
         error instanceof Error
           ? error.message
           : "Promotion could not be created.",
+        undefined,
+        "bad",
       );
     } finally {
       submitBtn.disabled = false;
@@ -324,28 +423,59 @@ function initPromotionsPanel(panel: HTMLElement): void {
     )
       return;
     target.disabled = true;
-    try {
+    const setActive = async (
+      key: string,
+      revision: number,
+      active: boolean,
+    ): Promise<AdminPromotion | null> => {
       const res = await adminRequest<{ promotion?: AdminPromotion }>(
-        `/api/admin/promotions/${encodeURIComponent(promoKey)}`,
+        `/api/admin/promotions/${encodeURIComponent(key)}`,
         "PUT",
         {
           operationId: crypto.randomUUID(),
-          expectedRevision,
-          active: nextActive,
+          expectedRevision: revision,
+          active,
         },
       );
       if (!res.ok || !res.data.promotion) {
         announce(
           res.data.error?.message ?? "Promotion status could not be updated.",
+          undefined,
+          "bad",
         );
-        return;
+        return null;
       }
+      return res.data.promotion;
+    };
+    try {
+      const updated = await setActive(promoKey, expectedRevision, nextActive);
+      if (!updated) return;
       await refreshList();
       announce(
-        `Promotion "${res.data.promotion.title}" is now ${res.data.promotion.active ? "active" : "paused"} (revision ${res.data.promotion.revision}).`,
+        `Promotion "${updated.title}" is now ${updated.active ? "live" : "paused"}.`,
+        async () => {
+          try {
+            const undone = await setActive(
+              updated.promoKey,
+              updated.revision,
+              !updated.active,
+            );
+            if (!undone) return;
+            await refreshList();
+            announce(
+              `Undone. "${undone.title}" is ${undone.active ? "live" : "paused"} again.`,
+            );
+          } catch {
+            announce(
+              "Promotion status could not be updated.",
+              undefined,
+              "bad",
+            );
+          }
+        },
       );
     } catch {
-      announce("Promotion status could not be updated.");
+      announce("Promotion status could not be updated.", undefined, "bad");
     } finally {
       target.disabled = false;
     }

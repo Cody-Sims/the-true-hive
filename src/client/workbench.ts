@@ -614,7 +614,7 @@ export function setupWorkbench(form: HTMLFormElement) {
     home.after(preview);
     open.focus({ preventScroll: true });
   });
-  const mobile = window.matchMedia("(max-width: 760px)");
+  const mobile = window.matchMedia("(max-width: 40rem)");
   mobile.addEventListener("change", () => {
     if (!mobile.matches && dialog.open) dialog.close();
   });
