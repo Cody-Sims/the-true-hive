@@ -214,7 +214,7 @@ async function reservationLines(
       }
     >(
       `SELECT ol.variant_key,ol.quantity,ol.price_minor,ol.title,ol.label,
-              p.stripe_tax_code,p.tax_behavior
+              p.stripe_tax_code,COALESCE(ol.tax_behavior,p.tax_behavior) AS tax_behavior
        FROM order_lines ol
        JOIN product_variants v ON v.variant_key=ol.variant_key
        JOIN products p ON p.product_key=v.product_key
@@ -645,7 +645,11 @@ export async function reserveCheckout(
     }
     for (const line of lines) {
       await client.query(
-        "INSERT INTO order_lines (order_key,variant_key,quantity,price_minor,title,label) VALUES ($1,$2,$3,$4,$5,$6)",
+        `INSERT INTO order_lines (order_key,variant_key,quantity,price_minor,title,label,tax_behavior)
+         VALUES ($1,$2,$3,$4,$5,$6,(
+           SELECT COALESCE(p.tax_behavior,'exclusive') FROM product_variants v
+           JOIN products p ON p.product_key=v.product_key WHERE v.variant_key=$2
+         ))`,
         [
           row.order_key,
           line.variantKey,
