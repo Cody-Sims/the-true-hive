@@ -263,6 +263,98 @@ function initFeedbackForm(formEl: HTMLFormElement) {
     }
   });
 
+  // Answers (never the email address) survive reloads for this tab only.
+  const draftKey = "true-hive-feedback-draft";
+  const draftFields = [
+    "productKey",
+    "variantKey",
+    "washMethod",
+    "storageMethod",
+    "daysLasted",
+    "washesLasted",
+    "comfortScore",
+    "latherScore",
+    "scentScore",
+    "overallScore",
+    "wouldBuy",
+    "notes",
+    "publicQuoteConsent",
+  ];
+  const storage = (() => {
+    try {
+      return window.sessionStorage;
+    } catch {
+      return null;
+    }
+  })();
+
+  const saveDraft = () => {
+    if (!storage) return;
+    const draft: Record<string, string> = {};
+    for (const name of draftFields) {
+      for (const el of formEl.querySelectorAll<
+        HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+      >(`[name="${name}"]`)) {
+        if (el instanceof HTMLInputElement) {
+          if (el.type === "hidden") continue;
+          if ((el.type === "radio" || el.type === "checkbox") && el.checked) {
+            draft[name] = el.value;
+          } else if (el.type !== "radio" && el.type !== "checkbox") {
+            draft[name] = el.value;
+          }
+        } else {
+          draft[name] = el.value;
+        }
+      }
+    }
+    try {
+      storage.setItem(draftKey, JSON.stringify(draft));
+    } catch {
+      // Storage may be full or blocked; the form still works.
+    }
+  };
+
+  const restoreDraft = () => {
+    if (!storage) return;
+    let draft: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(storage.getItem(draftKey) || "{}");
+      if (parsed && typeof parsed === "object") {
+        draft = parsed as Record<string, unknown>;
+      }
+    } catch {
+      return;
+    }
+    for (const name of draftFields) {
+      const value = draft[name];
+      if (typeof value !== "string") continue;
+      for (const el of formEl.querySelectorAll<
+        HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+      >(`[name="${name}"]`)) {
+        if (el instanceof HTMLInputElement) {
+          if (el.type === "hidden") continue;
+          if (el.type === "radio" || el.type === "checkbox") {
+            if (el.value !== value) continue;
+            el.checked = true;
+          } else {
+            el.value = value;
+          }
+        } else {
+          el.value = value;
+        }
+        el.dispatchEvent(
+          new Event(el instanceof HTMLTextAreaElement ? "input" : "change", {
+            bubbles: true,
+          }),
+        );
+      }
+    }
+  };
+
+  restoreDraft();
+  formEl.addEventListener("input", saveDraft);
+  formEl.addEventListener("change", saveDraft);
+
   const showError = (message: string) => {
     if (!errorBox) return;
     errorBox.textContent = message;
@@ -330,6 +422,11 @@ function initFeedbackForm(formEl: HTMLFormElement) {
       }
     }
 
+    try {
+      storage?.removeItem(draftKey);
+    } catch {
+      // Nothing else to clear.
+    }
     formEl.hidden = true;
     receiptBox.hidden = false;
     heading?.focus();
