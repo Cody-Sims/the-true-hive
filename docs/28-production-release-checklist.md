@@ -1,0 +1,204 @@
+# Production release checklist: develop to main
+
+Status: **not yet run.** Written 2026-12-19 after the UI plan work shipped to UAT. Use it
+when promoting `develop` to `main` and production. It does not replace the runbooks; it
+sequences them and records what this particular release changes:
+
+- [Sharing and deployment](12-sharing-and-deployment.md): App Hosting rollout, cutover, DNS.
+- [Development and operations](14-development-and-operations.md): migrations, role matrix,
+  runtime variables, live-payments rollout.
+- [True Hive UAT skill](../.github/skills/true-hive-uat/SKILL.md): what counts as hosted evidence.
+
+Never store secret values, connection strings or Neon identifiers in this file or in a
+terminal log you keep. Tick boxes in a copy or PR description, not in this template.
+
+## 0. What this release contains
+
+`main` is at `81d83d3` (two-tier inventory, #82). `develop` is about 120 commits ahead. The
+release carries:
+
+| Area | Change | Database or config impact |
+| --- | --- | --- |
+| Live-payments readiness | Fail-closed `CHECKOUT_MODE=stripe-live`, tax, refunds, disputes, reconcile | Migration **012**; new env vars `STRIPE_TAX_ENABLED`, `CHECKOUT_RECONCILE_INTERVAL_SECONDS` |
+| Growth engine | Sampling, QR cards, promotions, referrals, loyalty, member accounts | Migration **013** (new tables) plus **manual grants** for the runtime role |
+| Inventory UI redesign | Orders, History and every private inventory page; design tokens and kit | Migration **014** (`inventory_movements.order_key`, owner-only backfill) |
+| Dispute deadline | "Respond by" date from Stripe `evidence_details.due_by` | Migration **015** (nullable `orders.evidence_due_at`) |
+| Public site polish | Footer, cart, product, 404, rewards, feedback, accessibility copy, header Call link | None |
+| App Hosting support | `apphosting.yaml`, `scripts/check-apphosting-env.mjs`, UAT rehearsal scripts | Only matters when production moves to App Hosting |
+
+Migrations present on `develop` but not on `main`: `012`, `013`, `014`, `015`. Confirm with
+`git diff --name-only origin/main origin/develop -- migrations`.
+
+## 1. Gate: develop must be green and accepted on UAT
+
+- [ ] **GitHub "Production CI" is green on the exact `develop` commit to release.** As of
+      2026-12-19 it is red on every `develop` run since `e897cd2`
+      (`site-checks`, test `supplies ledger has no horizontal overflow ... from 320px`, wider
+      Linux fonts). A fix is in progress on branch `ui/ci-fix`. Do not release until
+      `gh run list --workflow "Production CI" --branch develop --limit 3` shows success for
+      the release SHA. `main` protection requires `verify-and-build`, `site-checks` and
+      `inventory-checks`, an up-to-date branch, and applies to administrators.
+- [ ] Local gates on the release SHA (run from a clean checkout of that SHA):
+      `npm run format:check`, `npm run check`, `npm run check:links`,
+      `node scripts/check-inventory-drift.mjs --strict`, `npm test`,
+      `INVENTORY_UI_BROWSER_TESTS=1 INQUIRY_BROWSER_TESTS=1 node --test tests/site/*.test.ts`,
+      `npm run test:db` against a disposable local database (`true_hive_test`),
+      `npm run build:site && npm run check:site-artifact`, `npx playwright test`,
+      `npm run test:e2e:workflows`. Playwright uses fixed ports 4325 to 4327: nothing else
+      may be running on them.
+- [ ] UAT serves the release SHA (record build ID, rollout ID, archive checksum) and the
+      hosted UAT checks in the UAT skill passed for the changed areas.
+- [ ] A human signed in on UAT (Google + TOTP) and clicked through: Orders (list, detail,
+      attention filter), History, Supplies, Products and the editor, Stand sales, Samples,
+      Growth, Store (checkout switch, promotions jump), Locations, Pickups. Local fixtures and
+      the login page are not evidence of this. Record any defects before promoting.
+- [ ] If checkout, loyalty or disputes are in scope, the Stripe **test** journey passed on UAT
+      (payment, expiry, refund, dispute event, signed webhook replay). If they are not in
+      scope, production keeps `CHECKOUT_MODE` unchanged and this release does not enable live
+      payments (see section 4).
+
+## 2. Production inventory: what is true today
+
+Fill these in before touching anything. Stop if any answer is unknown.
+
+- [ ] Where production runs now: Render service (`the-true-hive-app`, auto-deploys `main` after
+      checks pass) or already Firebase App Hosting (`the-true-hive` project).
+      Sections 5 and 6 depend on the answer.
+- [ ] Production database: which Neon project, branch and database; whether it is a different
+      database from UAT. Confirm it is **not** the UAT database.
+- [ ] Schema level: with the owner connection, `select max(name) from schema_migrations;`
+      and list applied names. Expect `011_*` or later. If `012` to `015` are already applied
+      (for example from an earlier live-payments rollout), skip them below; migrations are
+      checksummed and never edited.
+- [ ] Current `CHECKOUT_MODE`, `STRIPE_TAX_ENABLED`, `CHECKOUT_RECONCILE_INTERVAL_SECONDS`,
+      `CATALOG_SOURCE`, `INVENTORY_ENABLED`, `SITE_URL`, `SITE_INDEXABLE` on the running
+      production service (names and non-secret values only).
+- [ ] Runtime role and owner role names (`DATABASE_URL`, `ADMIN_DATABASE_URL`,
+      `MIGRATION_DATABASE_URL`). The web service must never run with owner credentials.
+
+## 3. Database: backup, rehearse, migrate (before the new code serves)
+
+The new application checks the schema at startup (`checkAdminDatabaseAccess` explains
+`inventory_movements.order_key`, `growth_settings` and others). Deploying the code before the
+migrations makes the inventory runtime fail to start. **Order is: migrate, then deploy.**
+
+- [ ] Take a fresh Neon backup of production (a named branch such as
+      `backup-pre-prod-012-015-YYYYMMDD`) and verify it exists and is ready.
+- [ ] Rehearse on a disposable branch created from production data:
+      `MIGRATION_DATABASE_URL=<owner url of the rehearsal branch> npm run db:migrate`, then
+      verify: columns exist (`orders.subtotal_minor`, `tax_minor`, `refunded_minor`,
+      `dispute_state`, `evidence_due_at`; `inventory_movements.order_key`), new 013 tables exist,
+      `count(order_key)` matches the number of order-driven movements, and the
+      `inventory_history_append_only` trigger is **enabled** afterwards. Delete the branch.
+- [ ] Confirm the migration role is the table **owner** (014 disables and re-enables one trigger
+      inside its transaction and cannot run as the runtime role). Pooled connections are
+      rejected: use the direct owner connection.
+- [ ] Choose a quiet window: 012 adds constraints on `orders` and 014 updates
+      `inventory_movements`. Pause stand sales and pickups for a few minutes.
+- [ ] Apply to production: `MIGRATION_DATABASE_URL=<owner url> npm run db:migrate` from the
+      release SHA. Expect "Applied N migrations. Existing checksums verified."
+- [ ] Run the **migration 013 grants** from
+      [docs/14](14-development-and-operations.md#least-privilege-postgresql-grants-for-migration-013)
+      as the owner for the production runtime role (`growth_settings`, `sample_distributions`,
+      `sample_feedback`, `loyalty_ledger`, `customer_accounts`, `customer_sessions`,
+      `promotions`, `reward_vouchers`, `referral_attributions`). Migrations never hardcode role
+      names, so this is a manual step. 014 and 015 need no new grants.
+- [ ] Verify with the runtime role (not the owner): the startup access check passes, and denials
+      hold (no update/delete on `inventory_movements`, no schema creation). Do not grant or
+      revoke operator access as part of this release.
+- [ ] Record the migration names applied, timestamp, backup branch name and operator.
+
+## 4. Configuration for the new code
+
+- [ ] Add the new variables on the production service **only if missing** and keep safe defaults:
+      `STRIPE_TAX_ENABLED=false`, `CHECKOUT_RECONCILE_INTERVAL_SECONDS=0` (App Hosting has no
+      in-process timer; see section 6).
+- [ ] Keep the existing `CHECKOUT_MODE`. Do not switch to `stripe-live` in this release unless a
+      separate live-payments rollout is approved (docs/14 and docs/26-live-payments).
+- [ ] `SITE_URL=https://thetruehive.com`, `SITE_INDEXABLE=true`, `HIVE_HOSTING_ENV=production`
+      (App Hosting only), `CATALOG_SOURCE=database`. No UAT values, UAT Firebase project, UAT
+      Neon URLs or Stripe test keys may appear in production configuration.
+- [ ] Secrets only by Secret Manager/Render secret reference. Do not paste values anywhere.
+- [ ] Stripe webhook endpoint (production): subscribed to `checkout.session.completed`,
+      `checkout.session.expired`, `charge.refunded`, `charge.dispute.created`,
+      `charge.dispute.updated`, `charge.dispute.closed`, pinned to the API version in docs/26.
+      The dispute deadline display needs `charge.dispute.created` and `.updated`. Skip if live
+      checkout stays disabled; do it as part of the live-payments rollout instead.
+
+## 5. Promote the code
+
+- [ ] Open a PR `develop` to `main` (a plain merge, no squash that would hide history). Required
+      checks must pass on the PR head; the branch must be up to date with `main`; do not bypass
+      protection. If checks cannot run, stop and ask the owner to decide; do not weaken
+      protection silently.
+- [ ] Merge. **Render production:** the Blueprint follows `main` with `autoDeployTrigger:
+      checksPass`, so the merge deploys after checks pass. Watch the deploy; do not trigger
+      manual deploys of unchecked commits. **App Hosting production:** use the manual source
+      release in docs/12 (clean `git archive` of the merged SHA, approved production config
+      overlay with secret references, `firebase deploy --project the-true-hive --only
+      apphosting:<backend> --config <cli-only config>`), with `npm run build:apphosting` and the
+      production env as the pre-deploy build check.
+- [ ] Only one release operator and one rollout at a time.
+
+## 6. App Hosting specifics (skip while production is on Render)
+
+- [ ] `HIVE_HOSTING_ENV=production`, `SITE_URL=https://thetruehive.com` at build **and** runtime;
+      `APP_HOSTING_UPSTREAM_HOST` set to the exact Cloud Run host; Cloud Run invocation stays
+      authenticated.
+- [ ] Authenticated scheduled job running `npm run checkout:reconcile` before enabling automated
+      checkout; never run reconcile schedules on Render and App Hosting at the same time.
+- [ ] Follow the domain migration flow and preserve all unrelated Porkbun DNS records (mail/TXT).
+      Keep Render available during propagation. DNS rollback restores the previous records.
+
+## 7. Verify production after the rollout
+
+- [ ] Health: `/api/health/live` is 200; `/api/catalog` reports `source: database` and the real
+      products; robots/indexing match production policy (indexable).
+- [ ] Public pages 200 with no console or network errors and no horizontal overflow at phone and
+      desktop widths: `/`, `/goods`, a product page, `/cart`, `/rewards`, `/about`, `/services`,
+      `/contact`, `/feedback`, `/privacy`, `/accessibility`; `/does-not-exist` is a 404 with the
+      search form and no CSP errors in the console.
+- [ ] Footer contains no product links that 404; Rewards shows no staff names or 2FA wording.
+- [ ] `/inventory/login` is 200 with one `h1`; `/inventory/orders` redirects to login when signed out.
+- [ ] A human operator signs in with Google + TOTP and checks Orders, an order detail, History
+      (order links resolve), Products, Supplies, Stand sales, Store, Pickups.
+- [ ] If any orders exist: an order detail page loads (new columns) and the Orders list
+      filter/attention view renders. If a dispute exists, the "Respond by" date appears only when
+      Stripe supplied one.
+- [ ] Personalised responses stay `private, no-store` and are not served to a second browser;
+      private assets are not reachable signed out.
+- [ ] Checkout state unchanged from before the release (disabled stays disabled). No test orders
+      or synthetic stock were created in production.
+- [ ] Record the release: commit SHA, deploy or rollout ID, migration names, backup branch,
+      who verified what, and what could not be verified.
+
+## 8. Rollback
+
+- **Application:** restore the previous known-good commit/revision. Do not overwrite inventory data
+  with an old build, and never roll back to the old public-content Pages artifact.
+- **Schema is forward-only.** Migrations 012 to 015 add columns and tables and are not reversed.
+  After `012`, the previous application version cannot create orders (`orders.subtotal_minor` is
+  `NOT NULL` without a default), so an old release is only safe while checkout stays disabled.
+  Prefer rolling forward with a fix, or set `CHECKOUT_MODE=disabled`.
+- Feature switches that need no code change: `CHECKOUT_MODE=disabled`, `STRIPE_TAX_ENABLED=false`,
+  `growth_settings.loyalty_enabled=false`, `growth_settings.referrals_enabled=false`. Do not drop
+  tables or delete append-only rows (`payment_events`, `inventory_movements`, `loyalty_ledger`,
+  `sample_distributions`, `sample_feedback`).
+- Restoring data from the backup branch is a separate, deliberate recovery into a new instance;
+  do not restore over live production to undo an application change.
+- DNS or webhook routing rollback only applies to a host migration (section 6).
+
+## 9. After release
+
+- [ ] Delete the rehearsal branch; keep the backup branch until the release is accepted.
+- [ ] Revoke any CLI login used for Neon or Firebase on a shared machine.
+- [ ] Update this file's status line and the [CHANGELOG](../CHANGELOG.md) "Unreleased" section.
+- [ ] Confirm no worktrees, scratch databases or release directories with credentials remain.
+
+## Known gaps at the time of writing
+
+- Production CI on `develop` is red (section 1); the release is blocked until it is green.
+- Signed-in inventory pages have not been accepted by a human on UAT.
+- Live Stripe checkout, live tax and disputes have only local and test-mode coverage.
+- The `workflows` end-to-end project and the database tests run locally, not on hosted UAT.
+- Production's current schema level and hosting platform must be confirmed in section 2.
