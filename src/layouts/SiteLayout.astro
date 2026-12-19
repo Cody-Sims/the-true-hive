@@ -52,6 +52,26 @@ const checkoutMode = getCheckoutPresentation().mode;
 // Checkout pages carry their own test-mode eyebrow, so the banner is not repeated there.
 const testCheckout =
   checkoutMode === "stripe-test" && !path.startsWith("/checkout/");
+// Phones show the short copy on one line; the full copy stays in the DOM for assistive tech.
+const previewStrip = uat
+  ? {
+      label: config.uatShowcase ? "UAT showcase" : "UAT test store",
+      full: config.uatShowcase
+        ? "Demo scents and formats. No live stock or checkout."
+        : "Demo inventory. No real payments or pickups.",
+      short: config.uatShowcase
+        ? "Demo scents \u00b7 no live stock or checkout"
+        : "Demo inventory \u00b7 no real payments or pickups",
+      ariaLabel: "Preview information",
+    }
+  : shoppingPage && testCheckout
+    ? {
+        label: "Stripe test checkout",
+        full: "Test store \u2014 no real payments or pickups.",
+        short: "Test store \u00b7 no real payments or pickups",
+        ariaLabel: "Shopping information",
+      }
+    : null;
 const isErrorDocument = notFound || (Astro.response.status ?? 200) >= 400;
 const isSearchResults =
   (Astro.url.pathname === "/goods" || Astro.url.pathname === "/goods/") &&
@@ -151,34 +171,24 @@ const schema = JSON.stringify({
       Skip to content
     </a>
     <div class="top-strips">
-      {uat ? (
-        <aside class="opening-note" aria-label="Preview information">
+      {previewStrip && (
+        <aside class="opening-note" aria-label={previewStrip.ariaLabel}>
           <div class="wrap">
-            <span>
-              {config.uatShowcase ? "UAT showcase" : "UAT test store"}
-            </span>
-            <span>
-              {config.uatShowcase
-                ? "Demo scents and formats. No live stock or checkout."
-                : "Demo inventory. No real payments or pickups."}
+            <span class="strip-full">{previewStrip.label}</span>
+            <span class="strip-full">{previewStrip.full}</span>
+            <span class="strip-short" aria-hidden="true">
+              {previewStrip.short}
             </span>
           </div>
         </aside>
-      ) : (
-        shoppingPage &&
-        testCheckout && (
-          <aside class="opening-note" aria-label="Shopping information">
-            <div class="wrap">
-              <span>Stripe test checkout</span>
-              <span>Test store — no real payments or pickups.</span>
-            </div>
-          </aside>
-        )
       )}
       <aside class="fulfillment-bar" aria-label="Local fulfillment">
         <div class="wrap">
-          <strong>Local Pickup Only</strong>
-          <span>Madisonville &amp; Vonore, Tennessee</span>
+          <strong class="strip-full">Local Pickup Only</strong>
+          <span class="strip-full">Madisonville &amp; Vonore, Tennessee</span>
+          <span class="strip-short" aria-hidden="true">
+            Local pickup only &middot; Madisonville &amp; Vonore
+          </span>
         </div>
       </aside>
     </div>
@@ -240,6 +250,36 @@ const schema = JSON.stringify({
             </a>
           </nav>
           <div class="site-header-controls">
+            {config.contact.phone && (
+              <a class="menu-call" href={config.contact.phoneHref}>
+                <svg
+                  class="menu-icon"
+                  viewBox="0 0 20 20"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M6.6 2.5H3.9a1.4 1.4 0 0 0-1.4 1.5c.5 7.2 5.8 12.5 13 13a1.4 1.4 0 0 0 1.5-1.4v-2.7a1.2 1.2 0 0 0-.9-1.2l-2.7-.7a1.2 1.2 0 0 0-1.2.4l-.9 1.1a9.4 9.4 0 0 1-4.3-4.3l1.1-.9a1.2 1.2 0 0 0 .4-1.2l-.7-2.7a1.2 1.2 0 0 0-1.2-.9Z" />
+                </svg>
+                <span class="menu-call-label">Call us</span>
+                <span class="menu-call-number">{config.contact.phone}</span>
+              </a>
+            )}
+            <a
+              class="header-contact header-find-order"
+              href="/orders"
+              aria-current={
+                path === "/orders" || path === "/orders/" ? "page" : undefined
+              }
+            >
+              Find my order
+            </a>
             <button
               type="button"
               class="site-appearance"
@@ -279,6 +319,9 @@ const schema = JSON.stringify({
               >
                 <path d="M17.2 11.4A7.5 7.5 0 0 1 8.6 2.8a7.5 7.5 0 1 0 8.6 8.6Z" />
               </svg>
+              <span class="appearance-label" data-appearance-label>
+                Dark mode
+              </span>
             </button>
           </div>
         </div>
@@ -323,6 +366,7 @@ const schema = JSON.stringify({
             <a href="/goods">All Goods</a>
             <a href="/rewards">Hive Rewards</a>
             <a href="/cart#pickup">Cart &amp; Pickup</a>
+            <a href="/orders">Find my order</a>
           </div>
           <div class="footer-group">
             <h2>Beekeeping</h2>

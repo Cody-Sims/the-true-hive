@@ -49,8 +49,8 @@
    "occurrences": 18
   },
   "R7": {
-   "identities": 51,
-   "occurrences": 70
+   "identities": 52,
+   "occurrences": 74
   },
   "R8": {
    "identities": 8,
@@ -81,8 +81,8 @@
    "occurrences": 0
   },
   "R15": {
-   "identities": 604,
-   "occurrences": 632
+   "identities": 606,
+   "occurrences": 634
   },
   "R16": {
    "identities": 6,
@@ -693,6 +693,7 @@
   "R15|src/styles/maker.css|.maker-workspace label.f > span|0.32rem": 1,
   "R15|src/styles/maker.css|.maker-workspace label.f|0.85rem": 1,
   "R15|src/styles/pickup.css|.pickup-app .pickup-check|0.65rem": 1,
+  "R15|src/styles/pickup.css|.pickup-app .slot-picker .sp-day|0.2rem": 1,
   "R15|src/styles/pickup.css|.pickup-app :is(input, select, textarea)|0.55rem": 1,
   "R15|src/styles/pickup.css|.pickup-app :is(input, select, textarea)|0.65rem": 1,
   "R15|src/styles/pickup.css|.pickup-app button|0.6rem": 1,
@@ -722,6 +723,7 @@
   "R15|src/styles/pickup.css|.pickup-intro h1, .pickup-intro h2|1rem": 1,
   "R15|src/styles/pickup.css|.pickup-intro|1.5rem": 1,
   "R15|src/styles/pickup.css|.pickup-receipt|1rem": 2,
+  "R15|src/styles/pickup.css|.pickup-scheduler|1.25rem": 1,
   "R15|src/styles/pickup.css|.pickup-toolbar, .pickup-actions|1rem": 1,
   "R15|src/styles/pickup.css|.pickup-window|0.6rem": 1,
   "R15|src/styles/pickup.css|.pickup-window|0.75rem": 1,
@@ -1249,7 +1251,7 @@
   "R7|src/styles/inventory-controls.css|@media|40rem": 4,
   "R7|src/styles/inventory-history.css|@media|40rem": 1,
   "R7|src/styles/inventory-home.css|@media|40rem": 1,
-  "R7|src/styles/inventory-order-detail.css|@media|40rem": 1,
+  "R7|src/styles/inventory-order-detail.css|@media|40rem": 2,
   "R7|src/styles/inventory-orders.css|@media|40rem": 1,
   "R7|src/styles/inventory-pages.css|@media|40rem": 1,
   "R7|src/styles/inventory-pickups.css|@media|21rem": 1,
@@ -1261,7 +1263,8 @@
   "R7|src/styles/inventory-products.css|@media|64rem": 1,
   "R7|src/styles/inventory-sales.css|@media|40rem": 4,
   "R7|src/styles/inventory-sales.css|@media|64rem": 4,
-  "R7|src/styles/inventory-shell.css|@media|40rem": 3,
+  "R7|src/styles/inventory-shell.css|@media|40rem": 4,
+  "R7|src/styles/inventory-shell.css|@media|56.25rem": 2,
   "R7|src/styles/inventory-supplies-history.css|@media|40rem": 1,
   "R7|src/styles/locations.css|@media|40rem": 1,
   "R7|src/styles/maker.css|@media|22rem": 1,

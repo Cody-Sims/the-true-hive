@@ -13,11 +13,16 @@ test("404 and missing-product pages offer a GET search to /goods", () => {
   }
 });
 
-test("phone top strips share one row and keep required copy", () => {
+test("phone top strips are single-line short copy and keep required copy", () => {
   const layout = read("src/layouts/SiteLayout.astro");
   assert.match(layout, /class="top-strips"/);
   assert.match(layout, /Local Pickup Only/);
-  assert.match(layout, /aria-label="Shopping information"/);
+  assert.match(layout, /ariaLabel: "Shopping information"/);
+  assert.match(layout, /class="strip-short" aria-hidden="true"/);
+  assert.match(
+    read("src/styles/golden.css"),
+    /@media \(max-width: 40rem\) \{[^@]*\.opening-note \.wrap,[^@]*flex-wrap: nowrap/,
+  );
   assert.match(
     read("src/styles/site.css"),
     /\.top-strips\s*\{\s*display: contents/,
