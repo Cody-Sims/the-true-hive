@@ -370,7 +370,7 @@ test("cart page renders mode-aware copy, attributes, and policy disclosure acros
   );
   assert.match(disabledMain, /data-checkout-mode="disabled"/);
   assert.match(disabledMain, /data-test-enabled="false"/);
-  assert.match(disabledMain, /Checkout unavailable/);
+  assert.match(disabledMain, /Online checkout isn't open here/);
   assert.doesNotMatch(disabledMain, /data-cart-checkout/);
 });
 
