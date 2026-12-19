@@ -108,6 +108,7 @@ test("reservation holds authoritative snapshot prices without changing physical 
       label: "Small",
       quantity: 2,
       priceMinor: 800,
+      taxBehavior: "exclusive",
     },
     {
       variantKey: "soap-b",
@@ -115,6 +116,7 @@ test("reservation holds authoritative snapshot prices without changing physical 
       label: "Large",
       quantity: 1,
       priceMinor: 1200,
+      taxBehavior: "exclusive",
     },
   ]);
   assert.deepEqual(
