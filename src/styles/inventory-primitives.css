@@ -71,6 +71,11 @@
   hyphens: manual;
 }
 
+.inventory-delta > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .inventory-badge[data-compact] {
   padding: 0.12rem 0.5rem;
   font-size: var(--inv-text-xs);

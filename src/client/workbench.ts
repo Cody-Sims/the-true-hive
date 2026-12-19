@@ -566,6 +566,7 @@ export function setupWorkbench(form: HTMLFormElement) {
           field(form, name).value,
         ]),
       ) as DraftFields;
+      baselineExtraFields = captureExtraBaseline();
     }
     baseline = workbenchFingerprint(form);
     form.dataset.workbenchBaseline = baseline;

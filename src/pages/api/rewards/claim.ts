@@ -2,7 +2,6 @@ import type { APIRoute } from "astro";
 import { readConfig } from "../../../server/config.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
 import { HttpInputError, readJsonBody } from "../../../server/http-input.ts";
-import { requireBuyerMutation } from "../../../server/pickup/access.ts";
 import { PickupError } from "../../../server/pickup/rules.ts";
 import {
   LoyaltyBoundaryError,
@@ -26,8 +25,7 @@ export interface RewardsClaimDependencies {
   readJsonBody(request: Request, maxBytes: number): Promise<unknown>;
   requireMember?(request: Request, siteOrigin: string): Promise<MemberSession>;
   claim(input: {
-    buyerHash?: string | undefined;
-    customerId?: string | undefined;
+    customerId: string;
     operationId: string;
     siteOrigin: string;
   }): Promise<ClaimFreeBarVoucherResult>;
@@ -85,14 +83,18 @@ export function createRewardsClaimHandler(
   return async (request: Request): Promise<Response> => {
     try {
       const siteOrigin = dependencies.getOrigin();
-      let member: MemberSession | null = null;
-      let buyerHash: string | undefined;
-      if (dependencies.requireMember && request.headers.has("X-Member-CSRF")) {
-        member = await dependencies.requireMember(request, siteOrigin);
-      } else {
-        const buyer = requireBuyerMutation(request, siteOrigin);
-        buyerHash = buyer.hash;
+      if (
+        !dependencies.requireMember ||
+        !request.headers.has("X-Member-CSRF")
+      ) {
+        // A buyer order cookie never identifies a rewards account.
+        throw new LoyaltyBoundaryError(
+          403,
+          "MEMBER_REQUIRED",
+          "Sign in to your Hive Rewards account to claim a Free Bar voucher.",
+        );
       }
+      const member = await dependencies.requireMember(request, siteOrigin);
 
       if (!dependencies.allowAttempt()) {
         return claimJson(
@@ -125,7 +127,7 @@ export function createRewardsClaimHandler(
       );
       const operationId = parseClaimOperationId(rawBody);
       const result = await dependencies.claim({
-        ...(member ? { customerId: member.customerId } : { buyerHash }),
+        customerId: member.customerId,
         operationId,
         siteOrigin,
       });

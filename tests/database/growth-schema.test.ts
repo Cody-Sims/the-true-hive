@@ -170,6 +170,7 @@ test("013 installs the growth schema cleanly, preserves checksums and legacy mov
       "013_soap_lines_growth_loyalty.sql",
       "014_movement_order_key.sql",
       "015_dispute_evidence_due.sql",
+      "016_order_line_tax_behavior.sql",
     ]);
     assert.deepEqual(await migrateDatabase(pool), []);
 

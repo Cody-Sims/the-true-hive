@@ -484,10 +484,11 @@ domTest(
       await page.locator("[data-lookup-result-panel]").isVisible(),
       false,
     );
-    assert.match(
-      (await page.locator("[data-lookup-status]").textContent()) ?? "",
-      /couldn't find that order/,
-    );
+    // The live region is filled after the focus move, so wait for the final text.
+    await page
+      .locator("[data-lookup-status]")
+      .filter({ hasText: /couldn't find that order/ })
+      .waitFor();
     await snap(page, "not-found");
     await page.close();
   },
@@ -893,7 +894,9 @@ domTest(
         "empty",
         { ...withContext({}), availability: { ...availability, slots: [] } },
         async (page) => {
-          await page.getByText("No openings this week").waitFor();
+          await page
+            .getByText("No openings this week. Try next week.")
+            .waitFor();
         },
       ],
       [

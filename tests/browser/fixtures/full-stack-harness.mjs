@@ -6,6 +6,7 @@ import { registerHooks } from "node:module";
 import { Pool } from "pg";
 import Stripe from "stripe";
 import { migrateDatabase } from "../../../scripts/migrate.mjs";
+import { assertLocalTestDatabase } from "../../../scripts/assert-local-test-database.mjs";
 
 // Separate loopback workflow E2E & local preview fixture — never imported by
 // production code, dist-site, or GitHub Pages.
@@ -17,10 +18,11 @@ if (process.env["NODE_ENV"] !== "test") {
 
 const PORT = Number(process.env["PORT"] ?? "4329");
 const ORIGIN = `http://127.0.0.1:${PORT}`;
-const DB_URL =
+// Never fall back to DATABASE_URL: a developer shell may point it at a hosted database.
+const DB_URL = assertLocalTestDatabase(
   process.env["TEST_DATABASE_URL"] ??
-  process.env["DATABASE_URL"] ??
-  "postgresql://true_hive_test:ci-test-fixture@127.0.0.1:54329/true_hive_test";
+    "postgresql://true_hive_test:ci-test-fixture@127.0.0.1:54329/true_hive_test",
+);
 const WEBHOOK_SECRET =
   process.env["STRIPE_WEBHOOK_SECRET"] ?? "whsec_localLoopbackTestSecret123456";
 const ADMIN_UID = "local-preview-admin-uid";

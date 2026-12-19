@@ -58,7 +58,8 @@ test.describe
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     const themeBtn = page.locator("[data-site-appearance]");
     await expect(themeBtn).toBeVisible();
-    await expect(themeBtn).toHaveText("");
+    // The phone menu shows a text label; on desktop it is display:none, so no visible text.
+    await expect(themeBtn).toHaveText("", { useInnerText: true });
     await assertCleanPage(page, "/ homepage desktop");
     await maybeCapture(page, "01-home-desktop");
     await themeBtn.click();

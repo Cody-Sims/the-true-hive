@@ -1,6 +1,12 @@
 import { defineConfig } from "@playwright/test";
+import { assertLocalTestDatabase } from "./scripts/assert-local-test-database.mjs";
 
 const port = process.env["WORKFLOW_E2E_PORT"] ?? "4329";
+
+const testDatabaseUrl = assertLocalTestDatabase(
+  process.env["TEST_DATABASE_URL"] ??
+    "postgresql://true_hive_test:ci-test-fixture@127.0.0.1:54329/true_hive_test",
+);
 
 export default defineConfig({
   testDir: "./tests/browser",
@@ -23,9 +29,7 @@ export default defineConfig({
     env: {
       NODE_ENV: "test",
       PORT: port,
-      TEST_DATABASE_URL:
-        process.env["TEST_DATABASE_URL"] ??
-        "postgresql://true_hive_test:ci-test-fixture@127.0.0.1:54329/true_hive_test",
+      TEST_DATABASE_URL: testDatabaseUrl,
       SEED_DEMO: "1",
     },
   },

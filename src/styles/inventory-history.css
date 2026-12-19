@@ -140,6 +140,11 @@
     padding: var(--inv-space-2);
   }
 
+  /* The 44px summary target overlaps the row's spacing instead of adding height. */
+  .history-days .inventory-ledger-details:not([open]) {
+    margin-block: calc(var(--inv-space-2) * -1);
+  }
+
   .history-days .inventory-ledger-reason {
     -webkit-line-clamp: 2;
     line-clamp: 2;

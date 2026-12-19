@@ -23,26 +23,27 @@ release carries:
 | Growth engine | Sampling, QR cards, promotions, referrals, loyalty, member accounts | Migration **013** (new tables) plus **manual grants** for the runtime role |
 | Inventory UI redesign | Orders, History and every private inventory page; design tokens and kit | Migration **014** (`inventory_movements.order_key`, owner-only backfill) |
 | Dispute deadline | "Respond by" date from Stripe `evidence_details.due_by` | Migration **015** (nullable `orders.evidence_due_at`) |
+| Tax snapshot | Order lines keep the tax behavior used at checkout | Migration **016** (nullable `order_lines.tax_behavior`) |
 | Public site polish | Footer, cart, product, 404, rewards, feedback, accessibility copy, header Call link | None |
 | App Hosting support | `apphosting.yaml`, `scripts/check-apphosting-env.mjs`, UAT rehearsal scripts | Only matters when production moves to App Hosting |
 
-Migrations present on `develop` but not on `main`: `012`, `013`, `014`, `015`. Confirm with
+Migrations present on `develop` but not on `main`: `012` to `016`. Confirm with
 `git diff --name-only origin/main origin/develop -- migrations`.
 
 ## 1. Gate: develop must be green and accepted on UAT
 
-- [ ] **GitHub "Production CI" is green on the exact `develop` commit to release.** As of
-      2026-12-19 it is red on every `develop` run since `e897cd2`
-      (`site-checks`, test `supplies ledger has no horizontal overflow ... from 320px`, wider
-      Linux fonts). A fix is in progress on branch `ui/ci-fix`. Do not release until
-      `gh run list --workflow "Production CI" --branch develop --limit 3` shows success for
-      the release SHA. `main` protection requires `verify-and-build`, `site-checks` and
-      `inventory-checks`, an up-to-date branch, and applies to administrators.
+- [ ] **GitHub "Production CI" is green on the exact `develop` commit to release.** It was red
+      from `e897cd2` until `ceba7ff` (2026-12-19): the Linux runner's wider fonts broke several
+      320px and large-text layout tests that passed on a Mac. It is green at `ceba7ff`. Re-check
+      with `gh run list --workflow "Production CI" --branch develop --limit 3` for the release SHA;
+      a new layout test should be tried with a wider font (for example Verdana) before pushing.
+      `main` protection requires `verify-and-build`, `site-checks` and `inventory-checks`, an
+      up-to-date branch, and applies to administrators.
 - [ ] Local gates on the release SHA (run from a clean checkout of that SHA):
       `npm run format:check`, `npm run check`, `npm run check:links`,
       `node scripts/check-inventory-drift.mjs --strict`, `npm test`,
       `INVENTORY_UI_BROWSER_TESTS=1 INQUIRY_BROWSER_TESTS=1 node --test tests/site/*.test.ts`,
-      `npm run test:db` against a disposable local database (`true_hive_test`),
+      `npm run test:db` against a disposable local database (`true_hive_test`, created like CI: `CREATE ROLE true_hive_test WITH LOGIN CREATEROLE`, not superuser),
       `npm run build:site && npm run check:site-artifact`, `npx playwright test`,
       `npm run test:e2e:workflows`. Playwright uses fixed ports 4325 to 4327: nothing else
       may be running on them.
@@ -83,7 +84,7 @@ The new application checks the schema at startup (`checkAdminDatabaseAccess` exp
 migrations makes the inventory runtime fail to start. **Order is: migrate, then deploy.**
 
 - [ ] Take a fresh Neon backup of production (a named branch such as
-      `backup-pre-prod-012-015-YYYYMMDD`) and verify it exists and is ready.
+      `backup-pre-prod-012-016-YYYYMMDD`) and verify it exists and is ready.
 - [ ] Rehearse on a disposable branch created from production data:
       `MIGRATION_DATABASE_URL=<owner url of the rehearsal branch> npm run db:migrate`, then
       verify: columns exist (`orders.subtotal_minor`, `tax_minor`, `refunded_minor`,
@@ -115,8 +116,10 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
       in-process timer; see section 6).
 - [ ] Keep the existing `CHECKOUT_MODE`. Do not switch to `stripe-live` in this release unless a
       separate live-payments rollout is approved (docs/14 and docs/26-live-payments).
-- [ ] `SITE_URL=https://thetruehive.com`, `SITE_INDEXABLE=true`, `HIVE_HOSTING_ENV=production`
-      (App Hosting only), `CATALOG_SOURCE=database`. No UAT values, UAT Firebase project, UAT
+- [ ] `SITE_URL=https://thetruehive.com`, `CATALOG_SOURCE=database`, and (App Hosting only)
+      `HIVE_HOSTING_ENV=production`. **Keep the current `SITE_INDEXABLE` value** (render.yaml sets
+      `"false"`, so production is noindex today); turning indexing on is a separate launch decision, and
+      a dashboard override is reset by a Blueprint sync, so change render.yaml deliberately. No UAT values, UAT Firebase project, UAT
       Neon URLs or Stripe test keys may appear in production configuration.
 - [ ] Secrets only by Secret Manager/Render secret reference. Do not paste values anywhere.
 - [ ] Stripe webhook endpoint (production): subscribed to `checkout.session.completed`,
@@ -176,7 +179,7 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 
 - **Application:** restore the previous known-good commit/revision. Do not overwrite inventory data
   with an old build, and never roll back to the old public-content Pages artifact.
-- **Schema is forward-only.** Migrations 012 to 015 add columns and tables and are not reversed.
+- **Schema is forward-only.** Migrations 012 to 016 add columns and tables and are not reversed.
   After `012`, the previous application version cannot create orders (`orders.subtotal_minor` is
   `NOT NULL` without a default), so an old release is only safe while checkout stays disabled.
   Prefer rolling forward with a fix, or set `CHECKOUT_MODE=disabled`.
@@ -197,7 +200,7 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 
 ## Known gaps at the time of writing
 
-- Production CI on `develop` is red (section 1); the release is blocked until it is green.
+- Production CI must be green on the release SHA (section 1); it was green at `ceba7ff`.
 - Signed-in inventory pages have not been accepted by a human on UAT.
 - Live Stripe checkout, live tax and disputes have only local and test-mode coverage.
 - The `workflows` end-to-end project and the database tests run locally, not on hosted UAT.
