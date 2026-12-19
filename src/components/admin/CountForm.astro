@@ -7,6 +7,7 @@ import type {
 import FormFeedback from "./FormFeedback.astro";
 import Quantities from "./Quantities.astro";
 import AdminSelect from "./AdminSelect.astro";
+import Field from "./Field.astro";
 interface Props {
   variant: AdminVariant;
   level: AdminInventoryLevel;
@@ -15,6 +16,11 @@ interface Props {
   compact?: boolean;
 }
 const { variant, level, location, productKey, compact = false } = Astro.props;
+const fid =
+  `count-${variant.key}-${level.locationKey}${compact ? "-quick" : ""}`.replace(
+    /[^A-Za-z0-9_-]+/g,
+    "-",
+  );
 const Editor = compact ? "details" : "div";
 ---
 
@@ -54,9 +60,13 @@ const Editor = compact ? "details" : "div";
           {compact ? "Receive or correct stock" : "Audited count correction"}
         </legend>
         <div class="admin-grid">
-          <label>
-            Direction{" "}
-            <AdminSelect name="direction" aria-label="Direction" required>
+          <Field id={`${fid}-direction`} label="Direction">
+            <AdminSelect
+              id={`${fid}-direction`}
+              name="direction"
+              aria-label="Direction"
+              required
+            >
               <option value="increase">
                 {compact ? "Receive stock" : "Increase on hand"}
               </option>
@@ -64,10 +74,13 @@ const Editor = compact ? "details" : "div";
                 {compact ? "Reduce stock" : "Reduce on hand"}
               </option>
             </AdminSelect>
-          </label>
-          <label>
-            {compact ? "Units" : "Positive whole units"}{" "}
+          </Field>
+          <Field
+            id={`${fid}-amount`}
+            label={compact ? "Units" : "Positive whole units"}
+          >
             <input
+              id={`${fid}-amount`}
               name="amount"
               type="number"
               min="1"
@@ -76,7 +89,7 @@ const Editor = compact ? "details" : "div";
               inputmode="numeric"
               required
             />
-          </label>
+          </Field>
         </div>
         {compact && (
           <div class="inventory-presets-block">
@@ -103,9 +116,13 @@ const Editor = compact ? "details" : "div";
             </p>
           </div>
         )}
-        <label>
-          {compact ? "Reason / reference" : "Reason"}{" "}
+        <Field
+          id={`${fid}-reason`}
+          label={compact ? "Reason / reference" : "Reason"}
+          help="The server rejects reductions below held + committed + unavailable. An uncertain response must be retried unchanged before another intent."
+        >
           <textarea
+            id={`${fid}-reason`}
             name="reason"
             required
             minlength={compact ? "3" : "1"}
@@ -116,12 +133,9 @@ const Editor = compact ? "details" : "div";
                 : undefined
             }
             rows="2"
+            aria-describedby={`${fid}-reason-help`}
           ></textarea>
-        </label>
-        <p class:list={["count-form-help", { "inventory-form-help": compact }]}>
-          The server rejects reductions below held + committed + unavailable. An
-          uncertain response must be retried unchanged before another intent.
-        </p>
+        </Field>
       </fieldset>
       <div class="count-form-actions">
         <button type="submit">
@@ -165,16 +179,6 @@ const Editor = compact ? "details" : "div";
     font-weight: var(--inv-weight-bold);
     letter-spacing: 0.08em;
     text-transform: uppercase;
-  }
-  .count-form-help {
-    margin: 0;
-    color: var(--inv-text-muted);
-    font-size: var(--inv-text-sm);
-    line-height: 1.5;
-  }
-  .count-form-help.inventory-form-help {
-    font-size: var(--inv-text-xs);
-    line-height: 1.45;
   }
   .count-form-actions {
     display: flex;

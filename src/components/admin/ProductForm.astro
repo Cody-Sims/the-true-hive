@@ -2,6 +2,7 @@
 import type { AdminProduct } from "../../domain/admin.ts";
 import VariantFields from "./VariantFields.astro";
 import FormFeedback from "./FormFeedback.astro";
+import Field from "./Field.astro";
 import FieldHelp from "./FieldHelp.astro";
 import IngredientTools from "./IngredientTools.astro";
 import ProductPreview from "./ProductPreview.astro";
@@ -429,33 +430,26 @@ const storageKey =
             summary rendering.
           </p>
           <div class="admin-grid pf-merch-grid">
-            <div class="admin-field pf-field">
-              <label>
-                <span>Card badge (max 80 chars)</span>
-                <input
-                  name="merchandisingBadge"
-                  maxlength="80"
-                  value={product?.merchandising?.badge ?? ""}
-                  placeholder="e.g. Creamiest Lather"
-                />
-              </label>
-            </div>
-            <div class="admin-field pf-field">
-              <label>
-                <span>Collection hook (max 300 chars)</span>
-                <input
-                  name="merchandisingHook"
-                  maxlength="300"
-                  value={product?.merchandising?.hook ?? ""}
-                  placeholder="Short sensory hook for collection cards"
-                />
-              </label>
-            </div>
+            <Field
+              name="merchandisingBadge"
+              label="Card badge (max 80 chars)"
+              maxlength={80}
+              value={product?.merchandising?.badge ?? ""}
+              placeholder="e.g. Creamiest Lather"
+            />
+            <Field
+              name="merchandisingHook"
+              label="Collection hook (max 300 chars)"
+              maxlength={300}
+              value={product?.merchandising?.hook ?? ""}
+              placeholder="Short sensory hook for collection cards"
+            />
           </div>
-          <div class="admin-field pf-field pf-field-spaced">
-            <label for={`merch-story-${product?.key ?? "new"}`}>
-              <span>Sensory story (max 2000 chars)</span>
-            </label>
+          <Field
+            class="pf-field-spaced"
+            id={`merch-story-${product?.key ?? "new"}`}
+            label="Sensory story (max 2000 chars)"
+          >
             <textarea
               id={`merch-story-${product?.key ?? "new"}`}
               name="merchandisingStory"
@@ -463,60 +457,49 @@ const storageKey =
               rows="3"
               placeholder="Longer story for the product detail page."
             >{product?.merchandising?.story ?? ""}</textarea>
-          </div>
-          <div class="admin-field pf-field pf-field-spaced">
-            <label for={`merch-notes-${product?.key ?? "new"}`}>
-              <span>Scent notes (one per line, up to 10)</span>
-            </label>
+          </Field>
+          <Field
+            class="pf-field-spaced"
+            id={`merch-notes-${product?.key ?? "new"}`}
+            label="Scent notes (one per line, up to 10)"
+          >
             <textarea
               id={`merch-notes-${product?.key ?? "new"}`}
               name="merchandisingNotes"
               rows="3"
               placeholder={"Warm Vanilla\nToasted Tonka Bean\nLocal Beeswax"}
             >{product?.merchandising?.notes?.join("\n") ?? ""}</textarea>
-          </div>
+          </Field>
           <div class="pf-scores-block">
             <p class="pf-group-title">Sensory scores (0–100)</p>
             <div class="admin-grid pf-scores-grid">
-              <div class="admin-field pf-field">
-                <label>
-                  <span>Creaminess score (0–100)</span>
-                  <input
-                    name="merchandisingScoreCreaminess"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="1"
-                    value={product?.merchandising?.scores?.[0] ?? ""}
-                  />
-                </label>
-              </div>
-              <div class="admin-field pf-field">
-                <label>
-                  <span>Scent Warmth score (0–100)</span>
-                  <input
-                    name="merchandisingScoreWarmth"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="1"
-                    value={product?.merchandising?.scores?.[1] ?? ""}
-                  />
-                </label>
-              </div>
-              <div class="admin-field pf-field">
-                <label>
-                  <span>Bar Firmness score (0–100)</span>
-                  <input
-                    name="merchandisingScoreFirmness"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="1"
-                    value={product?.merchandising?.scores?.[2] ?? ""}
-                  />
-                </label>
-              </div>
+              <Field
+                name="merchandisingScoreCreaminess"
+                label="Creaminess score (0–100)"
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                value={product?.merchandising?.scores?.[0] ?? ""}
+              />
+              <Field
+                name="merchandisingScoreWarmth"
+                label="Scent Warmth score (0–100)"
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                value={product?.merchandising?.scores?.[1] ?? ""}
+              />
+              <Field
+                name="merchandisingScoreFirmness"
+                label="Bar Firmness score (0–100)"
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                value={product?.merchandising?.scores?.[2] ?? ""}
+              />
             </div>
           </div>
         </div>
