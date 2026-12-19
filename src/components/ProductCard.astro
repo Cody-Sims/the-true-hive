@@ -61,6 +61,7 @@ const optionSummary = [
 ]
   .filter(Boolean)
   .join(" · ");
+const multiOption = offered.length > 1;
 const eyebrowParts = [
   sensory?.badge ?? sensory?.category ?? categories[product.category],
   optionSummary || null,
@@ -143,7 +144,17 @@ const productHref = `/goods/${encodeURIComponent(product.slug)}${offered[0] ? `?
         </span>
       </div>
     )}
-    {!preview && product.kind === "active" && (
+    {!preview && product.kind === "active" && multiOption && (
+      <div class="card-choose-options">
+        <a class="button button-primary" href={productHref}>
+          Choose options
+          <span class="card-choose-count">
+            {optionSummary ? ` — ${optionSummary}` : ""}
+          </span>
+        </a>
+      </div>
+    )}
+    {!preview && product.kind === "active" && !multiOption && (
       <AddToCart
         product={product}
         preferredVariantKey={selected?.key}
@@ -214,6 +225,14 @@ const productHref = `/goods/${encodeURIComponent(product.slug)}${offered[0] ? `?
 </article>
 
 <style>
+  .card-choose-options {
+    margin-top: auto;
+  }
+  .card-choose-options .button {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
   .shelf-product.golden-product,
   .shelf-product.golden-product + .shelf-product.golden-product {
     display: flex;

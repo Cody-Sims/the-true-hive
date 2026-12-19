@@ -284,6 +284,37 @@ function showRecoveryNotice(
   recoveryNotice.querySelector("p")!.textContent = message;
 }
 
+let toast: HTMLElement | null = null;
+let toastTimer = 0;
+function showAddedState(button: HTMLButtonElement) {
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.setAttribute("role", "status");
+    toast.setAttribute("data-cart-toast", "");
+    toast.style.cssText =
+      "position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);z-index:60;background:#1d1a14;color:#fff;padding:.6rem 1rem;border-radius:.5rem;font-size:.9rem;box-shadow:0 4px 16px rgba(0,0,0,.3)";
+    toast.hidden = true;
+    document.body.append(toast);
+  }
+  const link = document.createElement("a");
+  link.href = "/cart";
+  link.textContent = "View cart";
+  link.style.cssText = "color:#fff;text-decoration:underline;margin-left:.5rem";
+  toast.replaceChildren("\u2713 Added ", link);
+  toast.hidden = false;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    if (toast) toast.hidden = true;
+  }, 4000);
+  button.querySelector("[data-added-mark]")?.remove();
+  const mark = document.createElement("span");
+  mark.setAttribute("data-added-mark", "");
+  mark.setAttribute("aria-hidden", "true");
+  mark.textContent = "\u2713 ";
+  button.prepend(mark);
+  window.setTimeout(() => mark.remove(), 2500);
+}
+
 function updateCounts() {
   const count = lines.reduce((total, line) => total + line.quantity, 0);
   for (const badge of document.querySelectorAll<HTMLElement>(
@@ -521,8 +552,9 @@ function render() {
     }
   }
   if (totalRow && totalAmount) {
-    if (quote && displayedLines.length > 0) {
-      totalAmount.textContent = money(quote.totalMinor);
+    const totalMinor = quote?.totalMinor ?? verifiedSubtotal;
+    if (totalMinor !== null && displayedLines.length > 0) {
+      totalAmount.textContent = money(totalMinor);
       totalRow.hidden = false;
     } else {
       totalRow.hidden = true;
@@ -857,10 +889,17 @@ for (const form of document.querySelectorAll<HTMLFormElement>(
         );
       lines = next;
       persist();
-      if (feedback)
-        feedback.textContent = persistent
-          ? "Added to your cart. No stock reserved. View your cart to review current prices."
-          : "Added for this page only. Browser storage is blocked; navigating away will lose this selection.";
+      if (feedback) {
+        if (persistent) {
+          const viewCart = document.createElement("a");
+          viewCart.href = "/cart";
+          viewCart.textContent = "View cart";
+          feedback.replaceChildren("Added to your cart. ", viewCart);
+        } else
+          feedback.textContent =
+            "Added for this page only. Browser storage is blocked; navigating away will lose this selection.";
+      }
+      if (persistent) showAddedState(button);
     } catch (error) {
       if (feedback)
         feedback.textContent =

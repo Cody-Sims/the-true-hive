@@ -150,7 +150,12 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
             hidden
           ></p>
           <p class="cart-total" data-cart-total-row hidden>
-            Total: <strong data-cart-total></strong>
+            Total today: <strong data-cart-total></strong>
+          </p>
+          <p class="cart-tax-note">
+            {checkoutMode === "disabled"
+              ? "Sales tax is not calculated yet; online payment is not open."
+              : "Applicable tax is confirmed at checkout. Choose your pickup time after paying."}
           </p>
           <p class="cart-rewards-note">
             <strong>Hive Rewards:</strong> Earn 100 pts per paid 4 oz bar (500
