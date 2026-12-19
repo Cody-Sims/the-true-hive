@@ -396,6 +396,94 @@ async function configuredPoint(
   return point;
 }
 
+test("rehearsal scheduling refuses an additional active point before updating settings", async () => {
+  await stockFixture();
+  for (const key of ["test-point", "other-point"]) {
+    const { revision: _, ...site } = pickupSite({ key });
+    await createPickupSite(
+      pool,
+      { operationId: randomUUID(), site },
+      "rehearsal",
+    );
+  }
+  await assert.rejects(
+    updatePickupSettings(
+      pool,
+      { operationId: randomUUID(), expectedRevision: 1, enabled: true },
+      "rehearsal",
+      { siteKey: "test-point", locationKey: "test-stock" },
+    ),
+    (error) =>
+      error instanceof PickupError && error.code === "PICKUP_NOT_CONFIGURED",
+  );
+  assert.deepEqual(await getPickupSettings(pool), {
+    enabled: false,
+    revision: 1,
+  });
+});
+
+test("rehearsal collection rejects a changed booking at the same order revision", async () => {
+  await stockFixture();
+  const point = await configuredPoint();
+  const orderId = await paidOrder("a".repeat(64));
+  const now = Date.now();
+  const date = new Date(now + 86400_000).toLocaleDateString("en-CA", {
+    timeZone: point.timezone,
+  });
+  const buyer = { kind: "buyer" as const, hash: "a".repeat(64) };
+  const available = await getPickupAvailability(
+    pool,
+    { orderId, siteKey: point.key, from: date, days: 1 },
+    buyer,
+    now,
+  );
+  await bookPickup(pool, bookingInput(available, orderId), buyer, now);
+  const order = (
+    await pool.query(
+      "SELECT revision, checkout_session_id FROM orders WHERE order_key=$1",
+      [orderId],
+    )
+  ).rows[0];
+  await pool.query(
+    "UPDATE pickup_bookings SET status='needs_review' WHERE order_key=$1",
+    [orderId],
+  );
+  const scope = {
+    siteKey: point.key,
+    locationKey: "test-stock",
+    checkoutSessionId: order.checkout_session_id,
+  };
+  const intent = {
+    operationId: randomUUID(),
+    expectedRevision: order.revision,
+  };
+  await assert.rejects(
+    recordOrderPickup(pool, orderId, intent, "rehearsal", scope),
+    OrderConflictError,
+  );
+  assert.deepEqual(
+    (await pool.query("SELECT on_hand,committed FROM inventory_levels")).rows,
+    [{ on_hand: 10, committed: 1 }],
+  );
+  await pool.query(
+    "UPDATE pickup_bookings SET status='scheduled' WHERE order_key=$1",
+    [orderId],
+  );
+  const receipt = await recordOrderPickup(
+    pool,
+    orderId,
+    intent,
+    "rehearsal",
+    scope,
+  );
+  assert.equal(receipt.order.state, "picked_up");
+  assert.equal(
+    (await recordOrderPickup(pool, orderId, intent, "rehearsal", scope))
+      .replayed,
+    true,
+  );
+});
+
 function bookingInput(
   availability: PickupAvailability,
   orderId: string,

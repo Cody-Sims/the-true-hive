@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
+import { lockPickupScheduling } from "../pickup/lock.ts";
 import type {
   AdminOrder,
   AdminOrderLine,
@@ -1370,6 +1371,11 @@ export async function recordOrderPickup(
   orderId: string,
   input: unknown,
   actorId: string,
+  bookingScope?: {
+    siteKey: string;
+    locationKey: string;
+    checkoutSessionId: string;
+  },
 ): Promise<{ order: AdminOrder; replayed: boolean }> {
   const id = uuid(orderId);
   const intent = validatePickup(input, actorId);
@@ -1378,8 +1384,10 @@ export async function recordOrderPickup(
     orderId: id,
     expectedRevision: intent.expectedRevision,
     actorId: intent.actorId,
+    ...(bookingScope ? { bookingScope } : {}),
   });
   return transaction(pool, async (client) => {
+    if (bookingScope) await lockPickupScheduling(client);
     await lockIdentity(client, intent.operationId);
     const old = (
       await client.query<{
@@ -1406,6 +1414,21 @@ export async function recordOrderPickup(
       return { order: old.result.order, replayed: true };
     }
     const row = await requireOrder(client, id);
+    if (bookingScope) {
+      const booking = await client.query(
+        "SELECT 1 FROM pickup_bookings WHERE order_key=$1 AND site_key=$2 AND status='scheduled' FOR UPDATE",
+        [id, bookingScope.siteKey],
+      );
+      if (
+        row.state !== "paid" ||
+        row.location_key !== bookingScope.locationKey ||
+        row.checkout_session_id !== bookingScope.checkoutSessionId ||
+        booking.rowCount !== 1
+      )
+        throw new OrderConflictError(
+          "The paid rehearsal order no longer has the authorized pickup booking.",
+        );
+    }
     if (
       row.state !== "paid" &&
       !(row.state === "partially_refunded" && row.picked_up_at === null)
