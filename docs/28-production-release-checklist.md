@@ -31,13 +31,13 @@ Migrations present on `develop` but not on `main`: `012`, `013`, `014`, `015`. C
 
 ## 1. Gate: develop must be green and accepted on UAT
 
-- [ ] **GitHub "Production CI" is green on the exact `develop` commit to release.** As of
-      2026-12-19 it is red on every `develop` run since `e897cd2`
-      (`site-checks`, test `supplies ledger has no horizontal overflow ... from 320px`, wider
-      Linux fonts). A fix is in progress on branch `ui/ci-fix`. Do not release until
-      `gh run list --workflow "Production CI" --branch develop --limit 3` shows success for
-      the release SHA. `main` protection requires `verify-and-build`, `site-checks` and
-      `inventory-checks`, an up-to-date branch, and applies to administrators.
+- [ ] **GitHub "Production CI" is green on the exact `develop` commit to release.** It was red
+      from `e897cd2` until `ceba7ff` (2026-12-19): the Linux runner's wider fonts broke several
+      320px and large-text layout tests that passed on a Mac. It is green at `ceba7ff`. Re-check
+      with `gh run list --workflow "Production CI" --branch develop --limit 3` for the release SHA;
+      a new layout test should be tried with a wider font (for example Verdana) before pushing.
+      `main` protection requires `verify-and-build`, `site-checks` and `inventory-checks`, an
+      up-to-date branch, and applies to administrators.
 - [ ] Local gates on the release SHA (run from a clean checkout of that SHA):
       `npm run format:check`, `npm run check`, `npm run check:links`,
       `node scripts/check-inventory-drift.mjs --strict`, `npm test`,
@@ -197,7 +197,7 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 
 ## Known gaps at the time of writing
 
-- Production CI on `develop` is red (section 1); the release is blocked until it is green.
+- Production CI must be green on the release SHA (section 1); it was green at `ceba7ff`.
 - Signed-in inventory pages have not been accepted by a human on UAT.
 - Live Stripe checkout, live tax and disputes have only local and test-mode coverage.
 - The `workflows` end-to-end project and the database tests run locally, not on hosted UAT.
