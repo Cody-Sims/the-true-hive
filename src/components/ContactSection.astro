@@ -1,5 +1,6 @@
 ---
 import type { SiteConfig } from "../server/config.ts";
+import NoticePanel from "./NoticePanel.astro";
 import InquiryForm from "./InquiryForm.astro";
 import { INQUIRY_EMAIL } from "../client/inquiry-draft.ts";
 interface Props {
@@ -65,11 +66,13 @@ const { contact, headingLevel: Heading = "h2" } = Astro.props;
           Email: <a href={`mailto:${INQUIRY_EMAIL}`}>{INQUIRY_EMAIL}</a>
         </p>
       </aside>
-      <p class="contact-safety">
-        <strong>Safety:</strong> Give bees space. Do not disturb a colony or
-        approach it for a photograph. Leave out home addresses and sensitive
-        details from web drafts.
-      </p>
+      <NoticePanel variant="safety">
+        <p>
+          <strong>Safety:</strong> Give bees space. Do not disturb a colony or
+          approach it for a photograph. Leave out home addresses and sensitive
+          details from web drafts.
+        </p>
+      </NoticePanel>
     </div>
     <div data-contact-draft>
       <InquiryForm compact headingLevel="h2" />
@@ -176,14 +179,8 @@ const { contact, headingLevel: Heading = "h2" } = Astro.props;
   .contact-email {
     font-size: 0.85rem;
   }
-  .contact-safety {
+  .home-connect-copy > :global(.notice-safety) {
     margin-top: 1.25rem;
-    padding: 0.9rem 1rem;
-    border: 1px solid var(--line);
-    border-left: 4px solid var(--service-alert);
-    border-radius: 0.65rem;
-    background: var(--white);
-    font-size: 0.85rem;
   }
   .home-connect-list a {
     font-weight: 700;

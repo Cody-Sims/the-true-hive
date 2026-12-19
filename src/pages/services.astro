@@ -1,5 +1,6 @@
 ---
 import SiteLayout from "../layouts/SiteLayout.astro";
+import PageIntro from "../components/PageIntro.astro";
 import ServiceCards from "../components/ServiceCards.astro";
 import FaqSection from "../components/FaqSection.astro";
 import BeeHelper from "../components/BeeHelper.astro";
@@ -17,21 +18,19 @@ const { contact } = readConfig();
       <span aria-hidden="true">/</span>
       <span aria-current="page">Beekeeping Services</span>
     </nav>
-    <div class="services-heading">
-      <div>
-        <p class="eyebrow">Monroe, Blount &amp; Knox Counties</p>
-        <h1 id="services-page-title">
-          Free honeybee rescue. Research-backed farm pollination.
-        </h1>
-        <p>
-          Call us directly or check whether it may be a honeybee below. Have
-          your location and service details ready.
-        </p>
-      </div>
+    <PageIntro
+      variant="compact"
+      eyebrow="Monroe, Blount & Knox Counties"
+      headingId="services-page-title"
+      description="Call us directly or check whether it may be a honeybee below. Have your location and service details ready."
+    >
+      <Fragment slot="heading">
+        Free honeybee rescue. Research-backed farm pollination.
+      </Fragment>
       <a class="button button-primary" href={contact.phoneHref}>
         Call {contact.phone}
       </a>
-    </div>
+    </PageIntro>
     <section id="service-paths" aria-labelledby="services-options-title">
       <h2 id="services-options-title">Beekeeping services</h2>
       <ServiceCards detailed />
@@ -96,32 +95,6 @@ const { contact } = readConfig();
   }
   .breadcrumbs {
     margin-bottom: 1.5rem;
-  }
-  .services-heading {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 1.25rem 2rem;
-    margin-bottom: 2.25rem;
-  }
-  .services-heading > div {
-    flex: 1 1 28rem;
-    max-width: 44rem;
-    min-width: 0;
-  }
-  .services-heading p:not(.eyebrow) {
-    color: var(--muted);
-    max-width: 38rem;
-  }
-  .services-heading .button {
-    flex: 0 0 auto;
-  }
-  h1 {
-    margin-block: 0.5rem 0.85rem;
-    font-size: clamp(2rem, 4vw, 3.2rem);
-    line-height: 1.12;
-    text-wrap: balance;
   }
   .services-inquiry-strip {
     display: flex;
