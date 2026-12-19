@@ -6,7 +6,7 @@ import type {
   Product,
   ProductVariant,
 } from "../../src/domain/catalog.ts";
-import { moduleUrl, render, root } from "./barcode-test-helper.ts";
+import { moduleUrl, root } from "./barcode-test-helper.ts";
 
 async function renderCatalogPage(
   path: string,

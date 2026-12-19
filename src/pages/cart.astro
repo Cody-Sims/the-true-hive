@@ -220,12 +220,14 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
     <script is:inline>
       setTimeout(() => {
         const status = document.querySelector("[data-cart-status]");
-        const stalled = document.querySelector("[data-cart-stalled]");
+        const stalled = /** @type {HTMLElement | null} */ (
+          document.querySelector("[data-cart-stalled]")
+        );
         if (status && stalled && /^Loading/.test(status.textContent.trim())) {
           stalled.hidden = false;
           stalled
             .querySelector("[data-cart-reload]")
-            .addEventListener("click", () => location.reload());
+            ?.addEventListener("click", () => location.reload());
         }
       }, 8000);
     </script>
