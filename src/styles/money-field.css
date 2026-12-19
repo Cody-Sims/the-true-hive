@@ -1,0 +1,52 @@
+/* MoneyField.astro: dollar / percent control inside the shared Field (label, help, error come from .inventory-field-*). */
+.money-field[hidden] {
+  display: none;
+}
+.money-field-control {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid var(--inv-line-control);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface);
+}
+.money-field-control:focus-within {
+  outline: var(--inv-focus-ring);
+  outline-offset: var(--inv-focus-offset);
+}
+.money-field[data-invalid="true"] .money-field-control {
+  border-color: var(--inv-tone-bad-ink);
+}
+.money-field-affix {
+  display: flex;
+  align-items: center;
+  padding-inline: var(--inv-space-3);
+  color: var(--inv-text-muted);
+  font-weight: var(--inv-weight-medium);
+}
+.money-field .money-field-control input[data-money-display] {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--inv-control-min);
+  margin: 0;
+  padding: var(--inv-space-2) var(--inv-space-3);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+.money-field .money-field-control input[data-money-display]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.money-field-affix:first-child + input[data-money-display] {
+  padding-inline-start: 0;
+}
+.money-field-echo:empty {
+  display: none;
+}
+.money-field-error[hidden] {
+  display: none;
+}

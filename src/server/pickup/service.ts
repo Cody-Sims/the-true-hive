@@ -26,6 +26,7 @@ import {
 } from "./rules.ts";
 import { generatePickupSlots, slotHasCapacity } from "./time.ts";
 import { readBuyerOrders, type BuyerOrder } from "./buyer.ts";
+import { lockPickupScheduling } from "./lock.ts";
 
 const siteFields = `p.site_key AS key,p.label,p.area,p.timezone,p.private_instructions AS "privateInstructions",
   p.active,p.slot_minutes AS "slotMinutes",p.capacity,p.notice_hours AS "noticeHours",
@@ -44,10 +45,7 @@ async function transaction<T>(
     await client.query(
       readOnly ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN",
     );
-    if (!readOnly)
-      await client.query(
-        "SELECT pg_advisory_xact_lock(hashtextextended('pickup-scheduling-operator',0))",
-      );
+    if (!readOnly) await lockPickupScheduling(client);
     const result = await action(client);
     await client.query("COMMIT");
     return result;
@@ -292,6 +290,7 @@ export async function updatePickupSettings(
   pool: Pool,
   input: unknown,
   actorId: string,
+  activeSiteScope?: { siteKey: string; locationKey: string },
 ): Promise<PickupMutationReceipt> {
   const value = validateSettingsMutation(input, actorId);
   return transaction(pool, async (client) => {
@@ -302,7 +301,11 @@ export async function updatePickupSettings(
       value.identity,
       action,
       resource,
-      { enabled: value.enabled, expectedRevision: value.expectedRevision },
+      {
+        enabled: value.enabled,
+        expectedRevision: value.expectedRevision,
+        ...(activeSiteScope ? { activeSiteScope } : {}),
+      },
     );
     if (operation.previous) return operation.previous;
     const before = (
@@ -336,6 +339,18 @@ export async function updatePickupSettings(
           409,
           "PICKUP_NOT_CONFIGURED",
           "Configure an active pickup point and its fulfillment-stock locations first.",
+        );
+      if (
+        activeSiteScope &&
+        (activeSites.length !== 1 ||
+          activeSites[0]?.key !== activeSiteScope.siteKey ||
+          activeSites[0].stockLocationKeys.length !== 1 ||
+          activeSites[0].stockLocationKeys[0] !== activeSiteScope.locationKey)
+      )
+        throw new PickupError(
+          409,
+          "PICKUP_NOT_CONFIGURED",
+          "Scheduling would enable a pickup point outside the authorized rehearsal.",
         );
       for (const { revision: _revision, ...site } of activeSites)
         validatePickupSite(site);
@@ -415,8 +430,18 @@ async function loadOrder(
   return row;
 }
 
+function isPickupEligibleOrder(
+  state: string,
+  reconciliationReason: string | null | undefined,
+): boolean {
+  return (
+    (state === "paid" || state === "partially_refunded") &&
+    !reconciliationReason
+  );
+}
+
 function requirePaid(order: BuyerOrder) {
-  if (order.state !== "paid" || order.reconciliationReason)
+  if (!isPickupEligibleOrder(order.state, order.reconciliationReason))
     throw new PickupError(
       409,
       "PICKUP_ORDER_NOT_READY",
@@ -728,7 +753,10 @@ export async function getCustomerPickupContext(
       };
       for (const order of orders) {
         const booking = await loadBooking(client, order.id);
-        const paid = order.state === "paid" && !order.reconciliationReason;
+        const paid = isPickupEligibleOrder(
+          order.state,
+          order.reconciliationReason,
+        );
         const allowed = paid
           ? sites.filter(
               (site) =>
@@ -820,14 +848,20 @@ export async function getAdminPickupDashboard(
         );
       const rows = (
         await client.query<
-          BuyerOrder & { helpRequested: boolean; buyerAccessRevoked: boolean }
+          BuyerOrder & {
+            helpRequested: boolean;
+            buyerAccessRevoked: boolean;
+            customerFirstName: string | null;
+          }
         >(
           `SELECT o.order_key AS id,o.state,o.location_key AS "locationKey",o.revision,o.created_at AS "createdAt",
        o.reconciliation_reason AS "reconciliationReason",
+       NULLIF(btrim(ca.display_first_name),'') AS "customerFirstName",
        (h.order_key IS NOT NULL AND h.resolved_at IS NULL) AS "helpRequested",
        EXISTS(SELECT 1 FROM admin_operations a WHERE a.action='revoke_pickup_access' AND a.resource_key=o.order_key::text) AS "buyerAccessRevoked"
        FROM orders o LEFT JOIN pickup_bookings b USING(order_key) LEFT JOIN pickup_help_requests h USING(order_key)
-       WHERE o.state='paid' OR b.order_key IS NOT NULL
+       LEFT JOIN customer_accounts ca ON ca.customer_id=o.customer_id
+       WHERE o.state IN ('paid','partially_refunded') OR b.order_key IS NOT NULL
        ORDER BY CASE WHEN h.order_key IS NOT NULL AND h.resolved_at IS NULL THEN 0 WHEN b.status='needs_review' AND o.state<>'picked_up' THEN 1 WHEN b.order_key IS NULL THEN 2 ELSE 3 END,
        b.starts_at NULLS FIRST,o.created_at,o.order_key LIMIT 201`,
         )
@@ -843,6 +877,26 @@ export async function getAdminPickupDashboard(
       const byOrder = new Map(
         bookings.map((booking) => [booking.orderId, booking]),
       );
+      // Titles and quantities only: no prices, emails or payment references reach the desk.
+      const linesByOrder = new Map<
+        string,
+        { title: string; quantity: number }[]
+      >();
+      if (rows.length)
+        for (const line of (
+          await client.query<{
+            orderId: string;
+            title: string;
+            quantity: number;
+          }>(
+            `SELECT order_key AS "orderId",title,quantity FROM order_lines WHERE order_key=ANY($1::uuid[]) ORDER BY order_key,variant_key COLLATE "C" LIMIT 2000`,
+            [rows.slice(0, 200).map((row) => row.id)],
+          )
+        ).rows) {
+          const lines = linesByOrder.get(line.orderId) ?? [];
+          lines.push({ title: line.title, quantity: line.quantity });
+          linesByOrder.set(line.orderId, lines);
+        }
       return {
         settings,
         sites,
@@ -858,17 +912,18 @@ export async function getAdminPickupDashboard(
           stockLocationKey: row.locationKey,
           helpRequested: row.helpRequested,
           buyerAccessRevoked: row.buyerAccessRevoked,
+          customerFirstName: row.customerFirstName,
+          lines: linesByOrder.get(row.id) ?? [],
           booking: byOrder.get(row.id) ?? null,
-          sites:
-            row.state === "paid" && !row.reconciliationReason
-              ? sites
-                  .filter(
-                    (site) =>
-                      site.active &&
-                      site.stockLocationKeys.includes(row.locationKey),
-                  )
-                  .map(publicSite)
-              : [],
+          sites: isPickupEligibleOrder(row.state, row.reconciliationReason)
+            ? sites
+                .filter(
+                  (site) =>
+                    site.active &&
+                    site.stockLocationKeys.includes(row.locationKey),
+                )
+                .map(publicSite)
+            : [],
         })),
       };
     },

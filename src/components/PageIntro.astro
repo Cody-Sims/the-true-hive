@@ -4,14 +4,19 @@ interface Props {
   description: string;
   headingId?: string;
   class?: string;
+  variant?: "default" | "compact";
 }
 
 const {
   eyebrow,
   description,
   headingId,
-  class: className = "page-intro wrap",
+  class: classValue,
+  variant = "default",
 } = Astro.props;
+const className =
+  classValue ??
+  (variant === "compact" ? "page-intro page-intro-compact" : "page-intro wrap");
 ---
 
 <section class={className} aria-labelledby={headingId}>
@@ -22,3 +27,45 @@ const {
   <p>{description}</p>
   <slot />
 </section>
+
+<style is:global>
+  .page-intro-compact {
+    display: grid;
+    grid-template-columns: minmax(0, 44rem) auto;
+    align-items: end;
+    justify-content: space-between;
+    gap: 0 2rem;
+    max-width: none;
+    padding: 0;
+    margin-bottom: 2.25rem;
+  }
+  .page-intro-compact > * {
+    grid-column: 1;
+  }
+  .page-intro-compact h1 {
+    margin-block: 0.5rem 0.85rem;
+    font-size: clamp(2rem, 4vw, 3.2rem);
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+  .page-intro-compact > p:not(.eyebrow) {
+    max-width: 38rem;
+    color: var(--muted);
+  }
+  .page-intro-compact > .button {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    align-self: end;
+  }
+  @media (max-width: 52rem) {
+    .page-intro-compact {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.25rem;
+    }
+    .page-intro-compact > .button {
+      grid-column: 1;
+      grid-row: auto;
+      justify-self: start;
+    }
+  }
+</style>

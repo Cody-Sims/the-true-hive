@@ -1,14 +1,36 @@
 ---
 import type { Product, Availability } from "../domain/catalog.ts";
+import FormField from "./forms/FormField.astro";
+import FormSelect from "./forms/FormSelect.astro";
+import FormSubmit from "./forms/FormSubmit.astro";
+import {
+  resolveCheckoutMode,
+  type CheckoutMode,
+} from "../domain/storefront.ts";
+import { getCheckoutPresentation } from "../server/commerce/config.ts";
 interface Props {
   product: Product;
   enabled?: boolean;
+  checkoutMode?: CheckoutMode;
   availability: Record<string, Availability["state"] | "unverified">;
 }
-const { product, enabled = false, availability } = Astro.props;
+const { product, enabled, checkoutMode, availability } = Astro.props;
+const runtimeMode = resolveCheckoutMode(getCheckoutPresentation());
+const effectiveMode: CheckoutMode =
+  checkoutMode ??
+  (runtimeMode === "stripe-live"
+    ? "stripe-live"
+    : enabled
+      ? "stripe-test"
+      : "disabled");
 const variants = product.variants.filter(
   (variant) => variant.currency === "USD" && (variant.priceMinor ?? 0) > 0,
 );
+const showTestCheckout =
+  effectiveMode === "stripe-test" &&
+  (enabled ?? true) &&
+  product.kind === "active" &&
+  variants.length > 0;
 const offered = variants.filter(
   (variant) =>
     availability[variant.key] === "available" ||
@@ -28,7 +50,7 @@ const money = (minor: number) =>
   );
 ---
 
-{enabled && product.kind === "active" && variants.length > 0 && (
+{showTestCheckout && (
   <section
     id="test-checkout"
     class="test-checkout"
@@ -52,32 +74,31 @@ const money = (minor: number) =>
       <form data-test-checkout>
         <fieldset data-checkout-fields>
           <legend>Select merchandise for this test only</legend>
-          <label>
-            Variant{" "}
-            <select name="variantKey" required>
-              {offered.map((variant) => (
-                <option value={variant.key}>
-                  {variant.label} · {money(variant.priceMinor!)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Quantity{" "}
-            <input
-              name="quantity"
-              type="number"
-              min="1"
-              max="100"
-              step="1"
-              value="1"
-              required
-            />
-          </label>
+          <FormSelect
+            id={`test-variant-${product.key}`}
+            name="variantKey"
+            label="Variant"
+            required
+          >
+            {offered.map((variant) => (
+              <option value={variant.key}>
+                {variant.label} · {money(variant.priceMinor!)}
+              </option>
+            ))}
+          </FormSelect>
+          <FormField
+            id={`test-qty-${product.key}`}
+            name="quantity"
+            label="Quantity"
+            type="number"
+            min="1"
+            max="100"
+            step="1"
+            value="1"
+            required
+          />
         </fieldset>
-        <button type="submit" class="button button-primary">
-          Continue to test checkout
-        </button>
+        <FormSubmit icon="arrow">Continue to test checkout</FormSubmit>
         <button type="button" data-checkout-retry class="button" hidden>
           Retry the same test checkout
         </button>

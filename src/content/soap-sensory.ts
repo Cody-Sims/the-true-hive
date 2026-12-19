@@ -1,3 +1,5 @@
+import type { Product, ProductMerchandising } from "../domain/catalog.ts";
+
 const profiles = {
   "coconut-milk-delight": {
     category: "Small-Batch Soap",
@@ -19,8 +21,54 @@ const profiles = {
   },
 } as const;
 
+export interface ResolvedProductMerchandising extends ProductMerchandising {
+  category?: string;
+}
+
 export function soapSensoryProfile(key: string) {
   return Object.hasOwn(profiles, key)
     ? profiles[key as keyof typeof profiles]
     : null;
+}
+
+export function resolveProductMerchandising(
+  product: Product,
+): ResolvedProductMerchandising | null {
+  if (product.kind !== "active") return null;
+  if (product.merchandising) {
+    return {
+      ...(product.merchandising.badge
+        ? { badge: product.merchandising.badge }
+        : {}),
+      ...(product.merchandising.hook
+        ? { hook: product.merchandising.hook }
+        : {}),
+      ...(product.merchandising.story
+        ? { story: product.merchandising.story }
+        : {}),
+      ...(product.merchandising.notes?.length
+        ? { notes: [...product.merchandising.notes] }
+        : {}),
+      ...(product.merchandising.scores?.length === 3
+        ? {
+            scores: [...product.merchandising.scores] as [
+              number,
+              number,
+              number,
+            ],
+          }
+        : {}),
+    };
+  }
+  if (product.category !== "soap") return null;
+  const fallback = soapSensoryProfile(product.key);
+  if (!fallback) return null;
+  return {
+    category: fallback.category,
+    badge: fallback.badge,
+    hook: fallback.hook,
+    story: fallback.story,
+    notes: [...fallback.notes],
+    scores: [...fallback.scores] as [number, number, number],
+  };
 }

@@ -87,9 +87,24 @@ test(
               stripTypeScriptTypes(
                 await readFile(new URL(`src/client/${name}.ts`, root), "utf8"),
                 { mode: "transform" },
-              ).replaceAll('"./inquiry-draft.ts"', '"/inquiry-draft.js"'),
+              )
+                .replaceAll('"./inquiry-draft.ts"', '"/inquiry-draft.js"')
+                .replaceAll(
+                  '"../content/service-contact.ts"',
+                  '"/service-contact.js"',
+                ),
             ],
           ),
+        ),
+      );
+      scripts.set(
+        "/service-contact.js",
+        stripTypeScriptTypes(
+          await readFile(
+            new URL("src/content/service-contact.ts", root),
+            "utf8",
+          ),
+          { mode: "transform" },
         ),
       );
       async function fixture(javaScriptEnabled: boolean, width = 320) {
@@ -232,6 +247,7 @@ test(
               "https://inquiry.example.invalid/",
               "https://inquiry.example.invalid/inquiry-draft.js",
               "https://inquiry.example.invalid/inquiry.js",
+              "https://inquiry.example.invalid/service-contact.js",
             ].sort(),
           );
           assert.equal(await page.evaluate(() => localStorage.length), 0);

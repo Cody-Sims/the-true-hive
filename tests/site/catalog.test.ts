@@ -25,6 +25,53 @@ const databaseProduct = {
   ],
 };
 
+test("the isolated UAT showcase lists both soap detail pages without claiming live stock", async () => {
+  const config = readConfig({
+    HIVE_HOSTING_ENV: "uat",
+    CATALOG_SOURCE: "showcase",
+    SITE_URL: "https://uat.thetruehive.com",
+  });
+  const catalog = await getCatalog(config);
+  for (const slug of ["coconut-milk-delight", "the-true-soap"]) {
+    const soap = await getProduct(config, slug);
+    assert.ok(soap, `missing UAT soap: ${slug}`);
+    assert.equal(soap.kind, "active");
+    assert.deepEqual(
+      catalog.products.find((entry) => entry.slug === slug),
+      soap,
+    );
+    assert.ok(soap.ingredients?.length);
+    for (const variant of soap.variants) {
+      assert.equal(variant.stock?.state, "unverified");
+      assert.equal(
+        (await getAvailability(config, variant.key, "pickup"))?.state,
+        "unverified",
+      );
+    }
+  }
+  assert.equal((await getProduct(config, "seasonal-honey"))?.kind, "concept");
+  assert.equal(await getProduct(readConfig({}), "the-true-soap"), null);
+});
+
+test("the UAT True Soap lets reviewers compare scent and shape without offering live stock", async () => {
+  const config = readConfig({
+    HIVE_HOSTING_ENV: "uat",
+    SITE_URL: "https://uat.thetruehive.com",
+  });
+  const soap = await getProduct(config, "the-true-soap");
+  assert.ok(soap);
+  const formatsFor = (scent: string) =>
+    soap.variants
+      .filter((variant) => variant.scent === scent)
+      .map((variant) => variant.label);
+  assert.equal(formatsFor("Vanilla & Tonka").length, 2);
+  assert.deepEqual(formatsFor("Peppermint"), formatsFor("Vanilla & Tonka"));
+  assert.deepEqual(
+    formatsFor("Cinnamon"),
+    formatsFor("Vanilla & Tonka").slice(0, 1),
+  );
+});
+
 test("public database products retain ordered ingredients and never spread private stock fields", async () => {
   const config = readConfig({
     CATALOG_SOURCE: "database",
@@ -41,8 +88,9 @@ test("public database products retain ordered ingredients and never spread priva
   ] as const) {
     const calls: unknown[][] = [];
     const pool = {
-      async query(_sql: string, parameters: unknown[]) {
-        calls.push(parameters);
+      async query(sql: string, parameters?: unknown[]) {
+        if (sql.includes("FROM product_lines")) return { rows: [] };
+        calls.push(parameters ?? []);
         return {
           rows: [
             {
@@ -238,4 +286,39 @@ test("concept availability is not a physical count and unknown products remain m
     (await getProduct(config, "everyday-soap"))?.title,
     "Everyday soap",
   );
+});
+
+test("public catalog maps merchandising safely while dropping unexpected fields", async () => {
+  const config = readConfig({ CATALOG_SOURCE: "database" });
+  const pool = {
+    async query() {
+      return {
+        rows: [
+          {
+            ...databaseProduct,
+            merchandising: {
+              badge: "The Original Bar",
+              hook: "Warm vanilla and tonka bean.",
+              story: "Small-batch beeswax soap.",
+              notes: ["Warm Vanilla", "Local Beeswax"],
+              scores: [82, 94, 92],
+              unexpectedPrivate: "drop-me",
+            },
+          },
+        ],
+      };
+    },
+  } as unknown as Pool;
+
+  const catalog = await getCatalog(config, pool);
+  const serialized = JSON.stringify(catalog);
+  assert.equal(serialized.includes("unexpectedPrivate"), false);
+  const entry = catalog.products[0] as unknown as Record<string, unknown>;
+  assert.deepEqual(entry["merchandising"], {
+    badge: "The Original Bar",
+    hook: "Warm vanilla and tonka bean.",
+    story: "Small-batch beeswax soap.",
+    notes: ["Warm Vanilla", "Local Beeswax"],
+    scores: [82, 94, 92],
+  });
 });

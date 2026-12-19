@@ -15,6 +15,10 @@ import ProductCard from "../../components/ProductCard.astro";
 import { prioritizeProducts } from "../../domain/catalog-presentation.ts";
 import { soapSensoryProfile } from "../../content/soap-sensory.ts";
 import { readConfig } from "../../server/config.ts";
+import {
+  INQUIRY_EMAIL,
+  serviceContact,
+} from "../../content/service-contact.ts";
 import { isRecordKey } from "../../server/inventory/rules.ts";
 
 const categories = {
@@ -35,6 +39,17 @@ if (isRecordKey(Astro.params["slug"])) {
   }
 }
 if (!product) Astro.response.status = unavailable ? 503 : 404;
+let suggestions: { key: string; title: string }[] = [];
+if (!product && !unavailable) {
+  try {
+    suggestions = prioritizeProducts((await getCatalog(config)).products)
+      .filter((entry) => entry.kind === "active")
+      .slice(0, 4)
+      .map((entry) => ({ key: entry.key, title: entry.title }));
+  } catch (error) {
+    if (!(error instanceof CatalogUnavailableError)) throw error;
+  }
+}
 const preferredVariantKey =
   Astro.url.searchParams.getAll("variant").length === 1
     ? (Astro.url.searchParams.get("variant") ?? undefined)
@@ -53,13 +68,17 @@ const sensory =
   product?.kind === "active" && product.category === "soap"
     ? soapSensoryProfile(product.key)
     : null;
-let related = null;
+let relatedProducts: NonNullable<typeof product>[] = [];
 if (product?.category === "soap") {
   try {
-    related =
-      prioritizeProducts((await getCatalog(config)).products).find(
-        (entry) => entry.category === "soap" && entry.key !== product.key,
-      ) ?? null;
+    relatedProducts = prioritizeProducts((await getCatalog(config)).products)
+      .filter(
+        (entry) =>
+          entry.category === "soap" &&
+          entry.kind === "active" &&
+          entry.key !== product.key,
+      )
+      .slice(0, 3);
   } catch (error) {
     if (!(error instanceof CatalogUnavailableError)) throw error;
   }
@@ -79,9 +98,13 @@ if (product?.category === "soap") {
 >
   <div class="wrap product-detail">
     <nav class="breadcrumbs" aria-label="Breadcrumb">
-      <a href="/">Home</a>
+      <a class="breadcrumb-link" href="/">
+        Home
+      </a>
       <span aria-hidden="true">/</span>
-      <a href="/goods">Store</a>
+      <a class="breadcrumb-link" href="/goods">
+        Store
+      </a>
       {product && (
         <>
           <span aria-hidden="true">/</span>
@@ -91,10 +114,13 @@ if (product?.category === "soap") {
     </nav>
     {product ? (
       <div class="detail-layout" data-product-detail>
-        <ProductGallery
-          product={product}
-          preferredVariantKey={preferredVariantKey}
-        />
+        <div class="detail-media">
+          <ProductGallery
+            product={product}
+            preferredVariantKey={preferredVariantKey}
+          />
+          <ProductProfile product={product} showScentNotes />
+        </div>
         <section class="detail-copy" aria-labelledby="product-title">
           <div class="detail-overline">
             <p class="eyebrow">The True Hive collection</p>
@@ -115,13 +141,41 @@ if (product?.category === "soap") {
           {selected ? (
             <p class="selected-detail-price">
               <strong data-detail-price>{money(selected.priceMinor!)}</strong>{" "}
-              <span data-detail-format>{selected.label}</span>
+              <span data-detail-format>
+                {selected.scent
+                  ? `${selected.scent} · ${selected.label}`
+                  : selected.label}
+              </span>
             </p>
           ) : (
             <ProductPrices product={product} compact showStock={false} />
           )}
           <p class="detail-summary">{sensory?.story ?? product.summary}</p>
-          <ProductProfile product={product} />
+          {product.kind === "concept" && (
+            <section
+              class="concept-help"
+              aria-labelledby="concept-help-title"
+              data-concept-help
+            >
+              <h2 id="concept-help-title">Not for sale yet</h2>
+              <p>
+                This is a concept we are developing, so there is no price or
+                cart option. Want it made, or want to hear when it is ready? Ask
+                us.
+              </p>
+              <div class="action-row">
+                <a
+                  class="button button-primary"
+                  href={`mailto:${INQUIRY_EMAIL}`}
+                >
+                  Ask about this product
+                </a>
+                <a class="button" href={serviceContact.phoneHref}>
+                  Call {serviceContact.phone}
+                </a>
+              </div>
+            </section>
+          )}
           <AddToCart
             product={product}
             preferredVariantKey={preferredVariantKey}
@@ -133,7 +187,7 @@ if (product?.category === "soap") {
               aria-labelledby="product-notes-title"
             >
               <h2 id="product-notes-title">Product details</h2>
-              <ul>
+              <ul class="spec-list">
                 {product.details.map((detail) => (
                   <li>{detail}</li>
                 ))}
@@ -163,6 +217,39 @@ if (product?.category === "soap") {
         <a class="button button-primary" href="/goods">
           Back to the collection <span aria-hidden="true">&rarr;</span>
         </a>
+        {!unavailable && (
+          <form
+            class="not-found-search"
+            action="/goods"
+            method="get"
+            role="search"
+          >
+            <label for="missing-product-q">Search the goods</label>
+            <div>
+              <input
+                id="missing-product-q"
+                type="search"
+                name="q"
+                autocomplete="off"
+              />
+              <button class="button" type="submit">
+                Search
+              </button>
+            </div>
+          </form>
+        )}
+        {suggestions.length > 0 && (
+          <nav class="not-found-suggestions" aria-label="Popular products">
+            <h2>Popular right now</h2>
+            <ul>
+              {suggestions.map((entry) => (
+                <li>
+                  <a href={`/goods/${entry.key}`}>{entry.title}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
       </section>
     )}
     {product && (
@@ -173,16 +260,64 @@ if (product?.category === "soap") {
         soapRecipe={product.category === "soap"}
       />
     )}
-    {related && (
+    {relatedProducts.length > 0 && (
       <section class="related-soap" aria-label="Pair your pickup">
-        <p class="eyebrow">Pair Your Pickup</p>
-        <ProductCard product={related} />
+        <div class="related-soap-head">
+          <p class="eyebrow">Pair Your Pickup</p>
+          <h2>More small-batch bars</h2>
+        </div>
+        <div class="product-shelf">
+          {relatedProducts.map((entry) => (
+            <ProductCard product={entry} />
+          ))}
+        </div>
       </section>
     )}
   </div>
 </SiteLayout>
 
 <style>
+  .not-found-search {
+    margin-top: 1.25rem;
+    max-width: 28rem;
+  }
+  .not-found-search label {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-weight: 600;
+  }
+  .not-found-search div {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .not-found-search input {
+    flex: 1;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding-inline: 0.75rem;
+    border: 1px solid var(--forest);
+    background: var(--paper);
+    color: inherit;
+    font: inherit;
+  }
+  .not-found-suggestions {
+    margin-top: 1.5rem;
+  }
+  .not-found-suggestions h2 {
+    font-size: 1.15rem;
+  }
+  .not-found-suggestions ul {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0;
+    margin: 0.5rem 0 0;
+    list-style: none;
+  }
+  .not-found-suggestions a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
   .product-detail {
     padding-block: 1.5rem 5rem;
   }
@@ -190,6 +325,29 @@ if (product?.category === "soap") {
     gap: 0.3rem 0.65rem;
     margin-bottom: clamp(1.5rem, 3vw, 3rem);
     font-size: 0.75rem;
+  }
+  .breadcrumb-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding-inline: 0.35rem;
+  }
+  .concept-help {
+    margin-top: 1.25rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background: var(--surface);
+  }
+  .concept-help h2 {
+    margin: 0 0 0.4rem;
+    font-family: var(--font-body);
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+  .concept-help p {
+    margin: 0 0 0.9rem;
+    font-size: 0.92rem;
   }
   .breadcrumbs > span[aria-current] {
     min-width: 0;
@@ -199,8 +357,14 @@ if (product?.category === "soap") {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 1.5rem;
   }
+  .detail-media,
   .detail-copy {
     min-width: 0;
+  }
+  .detail-media {
+    display: grid;
+    align-content: start;
+    gap: 0.45rem;
   }
   .detail-overline {
     display: flex;
@@ -236,15 +400,24 @@ if (product?.category === "soap") {
     color: var(--muted);
   }
   .related-soap {
-    max-width: 35rem;
-    margin-top: 2.6rem;
+    margin-top: 3rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--line);
+  }
+  .related-soap-head {
+    margin-bottom: 1.25rem;
+  }
+  .related-soap-head h2 {
+    margin: 0.35rem 0 0;
+    font-size: clamp(1.45rem, 2.8vw, 1.9rem);
+    line-height: 1.15;
   }
   .product-status .pill {
     margin: 0;
     padding: 0.4rem 0.65rem;
     border-color: var(--line);
     border-radius: 0.15rem;
-    font-size: 0.62rem;
+    font-size: 0.75rem;
   }
   .detail-copy > .detail-summary {
     margin-top: 1.5rem;
@@ -261,16 +434,21 @@ if (product?.category === "soap") {
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .product-notes ul {
+  .product-notes .spec-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
     margin-block: 1rem 0;
-    padding-left: 1rem;
-    font-size: 0.88rem;
+    padding: 0;
+    list-style: none;
+    font-size: 0.82rem;
   }
-  .product-notes li {
-    padding-left: 0.3rem;
-  }
-  .product-notes li::marker {
-    color: var(--tomato);
+  .product-notes .spec-list li {
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--forest);
   }
   .detail-links {
     display: flex;
@@ -285,7 +463,7 @@ if (product?.category === "soap") {
     padding-block: clamp(2rem, 7vw, 6rem);
   }
   .not-found h1 {
-    font-family: Georgia, "Times New Roman", serif;
+    font-family: var(--font-display);
     font-weight: 400;
     line-height: 1.04;
   }
@@ -295,6 +473,9 @@ if (product?.category === "soap") {
     }
     .detail-layout {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .detail-copy {
+      order: -1;
     }
     .detail-copy h1 {
       font-size: clamp(2.6rem, 10vw, 3.8rem);

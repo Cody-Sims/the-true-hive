@@ -5,8 +5,12 @@ import {
 } from "../../domain/admin.ts";
 import LocationForm from "./LocationForm.astro";
 import ReadState from "./ReadState.astro";
+import StatusBadge from "./StatusBadge.astro";
 import AdminPickup from "../pickup/AdminPickup.astro";
+import { suppliedPickupPointsHref } from "../pickup/location-query.ts";
+import { pluralize } from "./presentation.ts";
 import "../../styles/locations.css";
+import "../../styles/disclosure.css";
 interface Props {
   locations: AdminLocation[] | null;
   selectedKey?: string;
@@ -16,47 +20,41 @@ const { locations, selectedKey = "" } = Astro.props;
 
 <div class="location-workspace">
   <p class="admin-page-intro">
-    Inventory storage is where you keep and count goods. Customer pickup
-    locations are separate meetup points supplied from that inventory. Meetup
-    points do not hold their own stock.
+    Inventory storage is where you keep and count goods. Customer pickup points
+    are separate meetup places supplied from that inventory. Meetup points do
+    not hold their own stock.
   </p>
   {locations === null ? (
-    <ReadState unavailable />
+    <ReadState
+      unavailable
+      title="Locations are temporarily unavailable"
+      body="We couldn't load your inventory locations or pickup points. Nothing was changed, and missing records don't mean you have none. Try again in a moment."
+    />
   ) : (
     <>
-      <dl class="location-overview" aria-label="Location overview">
-        <div>
-          <dt>Inventory storage</dt>
-          <dd>
-            {
-              locations.filter(
-                (location) => location.key !== TEST_INVENTORY_LOCATION_KEY,
-              ).length
-            }
-          </dd>
-        </div>
-        <div>
-          <dt>Test inventory</dt>
-          <dd>
-            {
-              locations.filter(
-                (location) => location.key === TEST_INVENTORY_LOCATION_KEY,
-              ).length
-            }
-          </dd>
-        </div>
-        <div>
-          <dt>Active stock records</dt>
-          <dd>{locations.filter((location) => location.active).length}</dd>
-        </div>
-      </dl>
+      <details
+        id="new-location"
+        class="inventory-disclosure location-create admin-record-section"
+        data-location-create
+      >
+        <summary>Add location</summary>
+        <p class="admin-muted">
+          Add a record only for a place where goods are stored. Counts are
+          managed in Products.
+        </p>
+        <LocationForm />
+      </details>
       <section aria-labelledby="stock-locations-title">
         <div class="location-section-heading">
           <div>
-            <p class="admin-eyebrow">Stock records / Not meetup addresses</p>
             <h2 id="stock-locations-title">Inventory storage</h2>
+            {locations.length > 0 && (
+              <p class="admin-muted">
+                {pluralize(locations.length, "location")} ·{" "}
+                {locations.filter((location) => location.active).length} active
+              </p>
+            )}
           </div>
-          <a href="#new-location">Add inventory location</a>
         </div>
         {locations.length ? (
           <div class="location-record-grid">
@@ -67,21 +65,17 @@ const { locations, selectedKey = "" } = Astro.props;
               >
                 <div class="location-record-heading">
                   <h3>{location.name}</h3>
-                  <span
-                    class:list={[
-                      "location-badge",
-                      { "is-active": location.active },
-                    ]}
-                  >
-                    {location.active ? "Active" : "Inactive"}
-                  </span>
+                  <StatusBadge
+                    tone={location.active ? "ok" : "neutral"}
+                    label={location.active ? "Active" : "Inactive"}
+                  />
                 </div>
                 <p class="location-key">{location.key}</p>
-                <p class="admin-muted">
-                  {location.key === TEST_INVENTORY_LOCATION_KEY
-                    ? "Test inventory only. Sandbox balances are not real goods."
-                    : "Inventory storage. This is not a customer pickup address."}
-                </p>
+                {location.key === TEST_INVENTORY_LOCATION_KEY && (
+                  <p class="admin-muted">
+                    Test inventory only. Sandbox balances are not real goods.
+                  </p>
+                )}
                 <p class="location-label">
                   {location.publicLabel || "No storefront label set"}
                 </p>
@@ -97,9 +91,7 @@ const { locations, selectedKey = "" } = Astro.props;
                   >
                     Edit inventory record
                   </a>
-                  <a
-                    href={`/inventory/locations?stock=${encodeURIComponent(location.key)}#pickup-points`}
-                  >
+                  <a href={suppliedPickupPointsHref(location.key)}>
                     View supplied pickup points
                   </a>
                 </div>
@@ -107,32 +99,14 @@ const { locations, selectedKey = "" } = Astro.props;
             ))}
           </div>
         ) : (
-          <div class="admin-panel">
-            <h3>Your first location starts here.</h3>
-            <p>
-              Add inventory storage below. Customer meetup points are managed
-              separately and can share the same stock.
-            </p>
-          </div>
+          <ReadState
+            empty="Your first location starts here."
+            emptyDetail="Use Add location above. Customer meetup points are managed separately and can share the same stock."
+          />
         )}
       </section>
       <section id="pickup-points" class="location-pickup-section" tabindex="-1">
         <AdminPickup view="locations" locationKey={selectedKey} />
-      </section>
-      <section
-        id="new-location"
-        class="location-create admin-record-section"
-        tabindex="-1"
-        aria-labelledby="new-location-title"
-      >
-        <p class="admin-eyebrow">A new place</p>
-        <h2 id="new-location-title">Add an inventory location</h2>
-        <p class="admin-muted">
-          Add a record only for a place where goods are stored. Do not create a
-          separate inventory record for each pickup meetup point. Counts are
-          managed in Products.
-        </p>
-        <LocationForm />
       </section>
     </>
   )}

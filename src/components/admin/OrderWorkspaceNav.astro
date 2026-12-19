@@ -1,0 +1,18 @@
+---
+import WorkspaceTabs from "./WorkspaceTabs.astro";
+import { ORDER_TABS } from "./workspace-links.ts";
+interface Props {
+  current: "online" | "pickups" | "sales" | "stand" | "samples" | "growth";
+}
+const { current } = Astro.props;
+const active = current === "stand" ? "sales" : current;
+---
+
+<WorkspaceTabs
+  label="Order workspaces"
+  items={ORDER_TABS.map((tab) => ({
+    href: tab.href,
+    label: tab.label,
+    current: tab.key === active,
+  }))}
+/>

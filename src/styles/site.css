@@ -1,3 +1,13 @@
+/*
+ * Palette vocabulary (canonical names). golden.css overrides these per theme.
+ * Semantic: --ink (text/dark surface), --accent (primary action), --paper (page),
+ *   --surface (raised panel), --line (borders), --muted (secondary text),
+ *   --highlight (warm tint).
+ * Legacy aliases, kept so older rules keep working: --forest = --ink value,
+ *   --tomato = --accent value, --ochre = --highlight value. Prefer the semantic
+ *   names in new rules; do not add raw hex outside :root token blocks.
+ * Off-token one-offs live in the --site-* tokens below.
+ */
 :root {
   color-scheme: light;
   --paper: #fbf7ee;
@@ -8,8 +18,28 @@
   --muted: #52635a;
   --surface: #f1edde;
   --white: #fffdf7;
-  --font-display: Georgia, "Times New Roman", serif;
-  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --site-ochre-glow: #edc86a18;
+  --site-nav-deep: #1b302a;
+  --site-art-soap: #e4e6d6;
+  --site-art-honey: #f1e0aa;
+  --site-art-candle: #efdbcb;
+  --site-rule-olive: #8e854c;
+  --site-ink-on-dark: #edf0df;
+  --golden-glow: #fae3b280;
+  --stock-badge-surface: #dbeddf;
+  --stock-badge-ink: #165e3d;
+  --form-error: #a63226;
+  --ink: var(--forest);
+  --accent: var(--tomato);
+  --highlight: var(--ochre);
+  --gutter: 1.5rem;
+  --font-brand: Georgia, "Times New Roman", serif;
+  --font-body: var(--hive-font-interface, system-ui, sans-serif);
+  --font-display: var(--font-body);
+  --site-action-gap: 0.75rem;
+  --site-action-height: 2.75rem;
+  --site-action-padding: 1.25rem;
+  --site-action-radius: 0.65rem;
 }
 
 * {
@@ -23,7 +53,11 @@ body {
   margin: 0;
   color: var(--forest);
   background:
-    radial-gradient(ellipse at 100% 0, #edc86a18, transparent 40rem),
+    radial-gradient(
+      ellipse at 100% 0,
+      var(--site-ochre-glow),
+      transparent 40rem
+    ),
     var(--paper);
   font-family: var(--font-body);
   font-size: 1rem;
@@ -54,9 +88,13 @@ a {
   text-underline-offset: 0.25em;
 }
 :is(a, button, input, select, summary):focus-visible {
-  outline: 3px solid var(--forest);
-  outline-offset: 4px;
-  box-shadow: 0 0 0 3px var(--paper);
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--paper);
+}
+:is(textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
 }
 h1,
 h2,
@@ -66,7 +104,7 @@ a {
   overflow-wrap: anywhere;
 }
 .wrap {
-  width: min(100% - 3rem, 76rem);
+  width: min(100% - var(--gutter) * 2, 76rem);
   margin-inline: auto;
 }
 .skip-link {
@@ -133,7 +171,7 @@ a {
 .brand-name small {
   display: block;
   margin-top: 0.45rem;
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 400;
   letter-spacing: 0.035em;
 }
@@ -166,7 +204,7 @@ a {
 }
 .workspace-nav-label {
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -198,7 +236,7 @@ a {
   background: var(--forest);
 }
 .workspace-nav-links .workspace-nav-primary:hover {
-  background: #1b302a;
+  background: var(--site-nav-deep);
 }
 .store-nav {
   display: flex;
@@ -231,7 +269,7 @@ a {
   background: var(--surface);
 }
 .eyebrow {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.6;
   letter-spacing: 0.14em;
@@ -251,49 +289,69 @@ h1 {
 }
 h1 em {
   color: var(--tomato);
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-brand);
   font-weight: 400;
   letter-spacing: -0.06em;
 }
 h2 {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-display);
   font-size: clamp(2rem, 3.6vw, 3.3rem);
   font-weight: 400;
   letter-spacing: -0.05em;
 }
 h3 {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-display);
   font-size: 1.8rem;
   font-weight: 400;
   letter-spacing: -0.035em;
 }
 .button-row {
+  margin-top: 1.8rem;
+}
+.button-row,
+.action-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 1rem;
+  gap: var(--site-action-gap);
   align-items: center;
-  margin-top: 1.8rem;
+  min-inline-size: 0;
+}
+.action-row > * {
+  max-inline-size: 100%;
 }
 .button {
   display: inline-flex;
-  min-height: 3rem;
-  gap: 0.8rem;
+  min-height: var(--site-action-height);
+  max-inline-size: 100%;
+  gap: 0.45rem;
   align-items: center;
   justify-content: center;
-  padding: 0.9rem 1.45rem;
-  border: 1px solid transparent;
-  border-radius: 0.2rem;
+  padding: 0.65rem var(--site-action-padding);
+  border: 1px solid var(--line);
+  border-radius: var(--site-action-radius);
+  background: var(--white);
+  color: var(--forest);
+  font-family: var(--font-body);
   font-size: 0.85rem;
   font-weight: 700;
   line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-align: center;
   text-decoration: none;
 }
 .button-primary {
   color: var(--paper);
   background: var(--tomato);
+  border-color: transparent;
 }
 .button-primary:hover {
   background: var(--forest);
+}
+@media (max-width: 42rem) {
+  :root {
+    --site-action-gap: 0.5rem;
+    --site-action-padding: 0.625rem;
+  }
 }
 .text-link {
   display: inline-flex;
@@ -345,7 +403,7 @@ h3 {
 .scene-ticket span {
   display: block;
   margin-bottom: 0.3rem;
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.15em;
 }
@@ -357,7 +415,7 @@ h3 {
 }
 figcaption {
   margin-top: 0.75rem;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   line-height: 1.6;
   text-align: center;
 }
@@ -371,7 +429,7 @@ figcaption {
   gap: 0.6rem 1.6rem;
   justify-content: space-between;
   padding-block: 0.95rem;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
 }
@@ -424,13 +482,13 @@ figcaption {
   object-fit: contain;
 }
 .soap-art {
-  background: #e4e6d6;
+  background: var(--site-art-soap);
 }
 .honey-art {
-  background: #f1e0aa;
+  background: var(--site-art-honey);
 }
 .candle-art {
-  background: #efdbcb;
+  background: var(--site-art-candle);
 }
 .shelf-ticket {
   position: absolute;
@@ -439,7 +497,7 @@ figcaption {
   padding: 0.25rem 0.6rem;
   border: 1px solid var(--forest);
   background: var(--paper);
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.4;
   letter-spacing: 0.06em;
@@ -471,7 +529,7 @@ figcaption {
   padding: 0.35rem 0.65rem;
   border: 1px solid var(--line);
   border-radius: 2rem;
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.045em;
   line-height: 1.4;
@@ -510,7 +568,7 @@ figcaption {
   grid-template-columns: 2.3rem 1fr;
   gap: 1rem;
   padding-bottom: 1.25rem;
-  border-bottom: 1px solid #8e854c;
+  border-bottom: 1px solid var(--site-rule-olive);
 }
 .pickup-steps li > span {
   font-family: Georgia, "Times New Roman", serif;
@@ -576,7 +634,7 @@ figcaption {
   line-height: 1.1;
 }
 .story-stamp span {
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.13em;
 }
@@ -585,7 +643,7 @@ figcaption {
 }
 .story-layout p:not(.eyebrow) {
   max-width: 34rem;
-  color: #edf0df;
+  color: var(--site-ink-on-dark);
   font-size: 0.95rem;
 }
 .story-layout .text-link {
@@ -640,7 +698,7 @@ figcaption {
   font-size: 0.8rem;
 }
 .social-links small {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
 }
 .site-footer {
   padding-block: 4rem 1.5rem;
@@ -684,8 +742,8 @@ figcaption {
   justify-content: space-between;
   margin-top: 3rem;
   padding-top: 1.25rem;
-  border-top: 1px solid #ffffff30;
-  color: #e4e9dc;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
   font-size: 0.75rem;
 }
 .page-intro {
@@ -774,7 +832,7 @@ figcaption {
 }
 .detail-copy h1 {
   margin-top: 1rem;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-display);
   font-size: clamp(2.5rem, 4vw, 3.8rem);
   font-weight: 400;
   letter-spacing: -0.055em;
@@ -828,8 +886,8 @@ figcaption {
 }
 
 @media (max-width: 700px) {
-  .wrap {
-    width: calc(100% - 2.5rem);
+  :root {
+    --gutter: 1.25rem;
   }
   .site-header {
     padding-block: 1.25rem;
@@ -855,9 +913,6 @@ figcaption {
   }
   .market-scene {
     margin-top: 1.5rem;
-  }
-  .hero-copy .button-row > .button {
-    width: 100%;
   }
   .section-space {
     padding-block: 3.5rem;
@@ -917,5 +972,117 @@ figcaption {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Prose links keep a 44px hit area without changing line layout. */
+:is(.site-footer, .fine-print, .contact-note) p a,
+.footer-colophon a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+}
+
+.top-strips {
+  display: contents;
+}
+
+@media (max-width: 700px) {
+  /* One compact row: notice (truncating) beside "Local Pickup Only". */
+  .top-strips {
+    display: flex;
+    align-items: stretch;
+    color: var(--paper);
+    background: var(--forest);
+  }
+  .top-strips > .opening-note {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .top-strips > .fulfillment-bar {
+    flex: 0 0 auto;
+  }
+  .top-strips > .opening-note .wrap,
+  .top-strips > .fulfillment-bar .wrap {
+    width: auto;
+    margin-inline: 0;
+  }
+  .top-strips > .opening-note .wrap {
+    padding-left: var(--gutter);
+  }
+  .top-strips > .fulfillment-bar .wrap {
+    padding-right: var(--gutter);
+  }
+  .top-strips > .fulfillment-bar .wrap > span {
+    display: none;
+  }
+  .opening-note .wrap,
+  .fulfillment-bar .wrap {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    padding-block: 0.35rem;
+    font-size: 0.75rem;
+  }
+  .opening-note .wrap > span:last-child,
+  .fulfillment-bar .wrap > span:last-child {
+    overflow: hidden;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .footer-brand {
+    grid-column: 1 / -1;
+  }
+  .footer-group:last-child {
+    grid-column: 1 / -1;
+  }
+  .site-footer-slim {
+    padding-block: 1rem;
+  }
+  .site-footer-slim .footer-colophon {
+    margin-top: 0;
+    border-top: 0;
+  }
+}
+
+.breadcrumbs a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding-inline: 0.35rem;
+}
+
+:is(
+    .page-intro,
+    .story-layout,
+    .service-card,
+    .contact-note,
+    .fine-print,
+    .prose-section
+  )
+  p
+  a:not(.button) {
+  display: inline-block;
+  padding-block: 0.7rem;
+  margin-block: -0.7rem;
+}
+
+@media (max-width: 700px) {
+  .opening-note .wrap > span:first-child {
+    display: none;
+  }
+  .opening-note .wrap > span:last-child {
+    text-align: left;
+  }
+  .header-call {
+    order: 2;
   }
 }

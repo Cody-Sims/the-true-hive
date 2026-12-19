@@ -1,20 +1,62 @@
 ---
 import "../styles/admin.css";
+import "../styles/hive-type.css";
+import "../styles/inventory-tokens.css";
+import "../styles/inventory-theme.css";
+import "../styles/inventory-controls.css";
+import "../styles/inventory-shell.css";
+import "../styles/disclosure.css";
 import InventoryNavbar from "../components/admin/InventoryNavbar.astro";
 import AdminPageHeader from "../components/admin/AdminPageHeader.astro";
+import { getAdminPool } from "../server/admin/pool.ts";
+import { countOrderAlerts } from "../server/commerce/reconcile-scheduler.ts";
+import {
+  INVENTORY_SECTIONS,
+  sectionForPath,
+} from "../components/admin/workspace-links.ts";
 interface Props {
   title: string;
   publicShell?: boolean;
   compact?: boolean;
+  orderAlertCount?: number;
+  crumbs?: { label: string; href?: string }[];
+  description?: string;
 }
-const { title, publicShell = false, compact = false } = Astro.props;
+const {
+  title,
+  publicShell = false,
+  compact = false,
+  orderAlertCount: suppliedOrderAlertCount,
+  crumbs: suppliedCrumbs,
+  description,
+} = Astro.props;
 const admin = Astro.locals.admin;
 if (!publicShell && (!admin || !Astro.locals.csrfToken)) {
   throw new Error("Verified inventory session required.");
 }
+let orderAlertCount = suppliedOrderAlertCount ?? 0;
+if (suppliedOrderAlertCount === undefined && !publicShell && admin) {
+  try {
+    orderAlertCount = await countOrderAlerts(getAdminPool());
+  } catch {
+    orderAlertCount = 0;
+  }
+}
 Astro.response.headers.set("Cache-Control", "no-store");
 Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
 const path = Astro.url.pathname;
+const themed =
+  !publicShell && (path === "/inventory" || path.startsWith("/inventory/"));
+const sectionInfo = INVENTORY_SECTIONS.find(
+  (item) => item.section === sectionForPath(path),
+);
+const crumbs =
+  suppliedCrumbs ??
+  (publicShell
+    ? []
+    : sectionInfo
+      ? [{ label: sectionInfo.label, href: sectionInfo.href }]
+      : [{ label: "Inventory", href: "/inventory/products" }]);
 ---
 
 <!doctype html>
@@ -26,13 +68,27 @@ const path = Astro.url.pathname;
     <meta name="csrf-token" content={Astro.locals.csrfToken} />
     <title>{title} | True Hive inventory</title>
   </head>
-  <body class:list={["admin-app", { "admin-inventory": compact }]}>
+  <body
+    class:list={[
+      "admin-app",
+      { "admin-inventory": compact, "inventory-themed": themed },
+    ]}
+  >
     <a class="admin-skip" href="#main">
       Skip to inventory
     </a>
-    <InventoryNavbar path={path} admin={admin} publicShell={publicShell} />
-    <main id="main" class="admin-wrap" tabindex="-1">
-      <AdminPageHeader title={title}>
+    <InventoryNavbar
+      path={path}
+      admin={admin}
+      publicShell={publicShell}
+      orderAlertCount={orderAlertCount}
+    />
+    <main
+      id="main"
+      class:list={["admin-wrap", { "inventory-root": themed }]}
+      tabindex="-1"
+    >
+      <AdminPageHeader title={title} crumbs={crumbs} description={description}>
         <slot name="page-actions" />
       </AdminPageHeader>
       <slot />
@@ -52,6 +108,7 @@ const path = Astro.url.pathname;
       import "../client/admin.ts";
       import "../client/ingredients.ts";
       import "../client/inventory-nav.ts";
+      import "../client/copy-id.ts";
     </script>
   </body>
 </html>

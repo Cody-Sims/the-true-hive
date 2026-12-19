@@ -1,48 +1,44 @@
 ---
 import type { AdminActor } from "../../domain/admin.ts";
+import {
+  INVENTORY_MENU_BREAKPOINT_PX,
+  INVENTORY_SECTIONS,
+  currentLink,
+  sectionForPath,
+  sectionLinks,
+} from "./workspace-links.ts";
 interface Props {
   path: string;
   admin?: AdminActor | undefined;
   publicShell?: boolean;
+  orderAlertCount?: number | undefined;
 }
-const { path, admin, publicShell = false } = Astro.props;
-const links = [
-  ["/inventory/products", "Products"],
-  ["/inventory/supplies", "Supplies"],
-  ["/inventory/orders", "Orders"],
-  ["/inventory/pickups", "Pickups"],
-  ["/inventory/locations", "Locations"],
-  ["/inventory/history", "History"],
-  ["/inventory/store", "Store settings"],
-  ["/team-sprint", "Team board"],
-] as const;
-const active = (href: string) => {
-  if (href === "/inventory/supplies") {
-    return (
-      path === "/inventory/supplies" ||
-      path.startsWith("/inventory/supplies/") ||
-      path === "/inventory/batches" ||
-      path.startsWith("/inventory/batches/") ||
-      path === "/inventory/assistant"
-    );
-  }
-  if (href === "/inventory/orders") {
-    return (
-      path === "/inventory/orders" ||
-      path.startsWith("/inventory/orders/") ||
-      path === "/inventory/sales" ||
-      path.startsWith("/inventory/sales/")
-    );
-  }
-  return path === href || path.startsWith(`${href}/`);
-};
+const { path, admin, publicShell = false, orderAlertCount = 0 } = Astro.props;
+const alertCount =
+  typeof orderAlertCount === "number" &&
+  Number.isInteger(orderAlertCount) &&
+  orderAlertCount > 0
+    ? orderAlertCount
+    : 0;
+const section = sectionForPath(path);
+const subLinks = sectionLinks(section);
+const sectionInfo = INVENTORY_SECTIONS.find((item) => item.section === section);
+const currentSub = currentLink(subLinks, path);
+const alertLabel =
+  alertCount > 0
+    ? `${alertCount} ${alertCount === 1 ? "order needs" : "orders need"} attention`
+    : "";
 ---
 
-<header class="admin-header" data-inventory-navbar>
+<header
+  class="admin-header"
+  data-inventory-navbar
+  data-menu-breakpoint={INVENTORY_MENU_BREAKPOINT_PX}
+>
   <div class="admin-navbar-inner">
     <a
       class="admin-brand"
-      href={publicShell ? "/inventory/login" : "/inventory/products"}
+      href={publicShell ? "/inventory/login" : "/inventory"}
     >
       <svg
         viewBox="0 0 32 32"
@@ -74,7 +70,12 @@ const active = (href: string) => {
           data-inventory-menu-toggle
           aria-controls="inventory-navigation"
           aria-expanded="false"
-          aria-label="Open inventory menu"
+          aria-label={
+            alertLabel
+              ? `Menu, open inventory navigation, ${alertLabel}`
+              : "Menu, open inventory navigation"
+          }
+          data-alert-label={alertLabel || undefined}
           hidden
         >
           <svg
@@ -92,23 +93,62 @@ const active = (href: string) => {
             />
           </svg>
           <span data-inventory-menu-label>Menu</span>
+          {alertCount > 0 && (
+            <span
+              class="inventory-menu-alert"
+              data-inventory-menu-alert
+              aria-hidden="true"
+            >
+              {alertCount}
+            </span>
+          )}
         </button>
         <nav
           id="inventory-navigation"
           class="admin-navbar-links"
           aria-label="Inventory navigation"
         >
-          {links.map(([href, label]) => (
-            <a href={href} aria-current={active(href) ? "page" : undefined}>
-              {label}
+          {INVENTORY_SECTIONS.map((item) => (
+            <a
+              href={item.href}
+              aria-current={item.section === section ? "page" : undefined}
+            >
+              {item.label}
+              {item.section === "orders" && alertCount > 0 && (
+                <span class="inventory-nav-alert" aria-label={alertLabel}>
+                  {alertCount}
+                </span>
+              )}
             </a>
           ))}
         </nav>
+        {sectionInfo && subLinks.length > 0 && (
+          <nav
+            id="inventory-sections"
+            class="admin-navbar-sections"
+            aria-label={`${sectionInfo.label} pages`}
+            data-inventory-sections
+          >
+            <span class="admin-navbar-sections-title" aria-hidden="true">
+              {sectionInfo.label}
+            </span>
+            {subLinks.map((link) => (
+              <a
+                href={link.href}
+                aria-current={currentSub?.key === link.key ? "page" : undefined}
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+        )}
         <details class="admin-account" data-inventory-account>
           <summary aria-label="Administrator menu">
-            <span class="admin-account-avatar" aria-hidden="true">
-              TH
-            </span>
+            <span
+              class="admin-account-avatar"
+              data-initials="TH"
+              aria-hidden="true"
+            ></span>
             <span class="admin-account-label">Administrator</span>
             <svg
               width="14"
@@ -144,44 +184,52 @@ const active = (href: string) => {
 
 <style>
   .admin-header {
-    background: #fffdf7;
-    border-bottom: 1px solid #d3d9c6;
+    background: var(--inv-surface);
+    border-bottom: 1px solid var(--inv-line);
   }
   .admin-navbar-inner {
-    width: min(100% - 2rem, 88rem);
+    width: var(--inventory-shell-width, min(100% - 2rem, 88rem));
     margin-inline: auto;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 1.5rem;
+    gap: var(--inv-space-5);
     min-height: 4.75rem;
   }
   .admin-brand {
     display: inline-flex;
     align-items: center;
     gap: 0.6rem;
-    min-height: 2.75rem;
+    min-height: var(--inv-control-min);
     text-decoration: none;
-    font-weight: 750;
-    font-size: 0.75rem;
+    font-weight: var(--inv-weight-bold);
+    font-size: var(--inv-text-xs);
     letter-spacing: 0.06em;
   }
   .admin-brand > svg {
-    color: #947323;
+    color: var(--inv-tone-warn-strong);
     flex-shrink: 0;
+  }
+  .admin-brand-copy {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .admin-brand small {
     display: block;
-    color: #596a52;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--inv-text-muted);
     font-weight: 400;
-    font-size: 0.65rem;
+    font-size: var(--inv-text-xs);
     letter-spacing: 0.01em;
     margin-top: 0.15rem;
   }
   .admin-navbar-links {
     display: flex;
     justify-content: center;
-    gap: 0.25rem;
+    gap: var(--inv-space-1);
     min-width: 0;
   }
   .admin-navbar-links[hidden],
@@ -192,38 +240,80 @@ const active = (href: string) => {
     display: none;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
-    min-height: 2.75rem;
-    padding: 0.5rem 0.7rem;
-    border: 1px solid #c8d2b8;
-    border-radius: 0.4rem;
-    background: #f1f4e9;
-    color: var(--forest);
+    gap: var(--inv-space-2);
+    min-height: var(--inv-control-min);
+    padding: var(--inv-space-2) var(--inv-space-3);
+    border: 1px solid var(--inv-line-control);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface-soft);
+    color: var(--inv-text);
     font: inherit;
-    font-size: 0.8rem;
+    font-size: var(--inv-text-sm);
+    /* No colour blend: a mid-transition frame can pair light text with a light background. */
+    transition: none;
+  }
+  /* Doubled class: outranks the global button:hover rule so touch hover never gives dark-on-dark. */
+  .admin-menu-toggle.admin-menu-toggle:is(:hover, :active) {
+    background: var(--inv-tray);
+    border-color: var(--inv-line-control-hover);
+    color: var(--inv-text);
+  }
+  .admin-menu-toggle.admin-menu-toggle[aria-expanded="true"] {
+    background: var(--inv-accent);
+    border-color: var(--inv-accent);
+    color: var(--inv-text-on-accent);
+  }
+  .admin-menu-toggle.admin-menu-toggle[aria-expanded="true"]:is(
+      :hover,
+      :active
+    ) {
+    background: var(--inv-accent-hover);
+    border-color: var(--inv-accent-hover);
+    color: var(--inv-text-on-accent);
+  }
+  .admin-menu-toggle[aria-expanded="true"] .inventory-menu-alert {
+    display: none;
   }
   .admin-navbar-links a {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 2.75rem;
+    gap: 0.35rem;
+    min-height: var(--inv-control-min);
     padding: 0.6rem 0.8rem;
     border: 1px solid transparent;
-    border-radius: 0.35rem;
+    border-radius: var(--inv-radius-control);
     text-decoration: none;
-    font-size: 0.8rem;
+    font-size: var(--inv-text-sm);
     white-space: nowrap;
-    color: #596a52;
+    color: var(--inv-text-muted);
+  }
+  .inventory-nav-alert,
+  .inventory-menu-alert {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding-inline: 0.35rem;
+    border-radius: var(--inv-radius-pill);
+    background: var(--inv-danger);
+    color: var(--inv-text-on-accent);
+    font-size: var(--inv-text-xs);
+    font-weight: var(--inv-weight-bold);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
   }
   .admin-navbar-links a:hover {
-    background: #f1f4e9;
-    color: var(--forest);
+    background: var(--inv-surface-soft);
+    color: var(--inv-text);
   }
   .admin-navbar-links a[aria-current] {
-    background: #eaf0df;
-    border-color: #d3ddc2;
-    color: var(--forest);
-    font-weight: 700;
+    background: var(--inv-tray);
+    border-color: var(--inv-line);
+    color: var(--inv-text);
+    font-weight: var(--inv-weight-bold);
   }
   .admin-account {
     position: relative;
@@ -232,35 +322,39 @@ const active = (href: string) => {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.45rem;
-    min-height: 2.75rem;
-    padding: 0.25rem 0.4rem;
-    border-radius: 0.35rem;
+    gap: var(--inv-space-2);
+    min-height: var(--inv-control-min);
+    padding: var(--inv-space-1) 0.4rem;
+    border-radius: var(--inv-radius-control);
     list-style: none;
     cursor: pointer;
-    font-size: 0.75rem;
+    font-size: var(--inv-text-xs);
   }
   .admin-account summary::-webkit-details-marker {
     display: none;
   }
   .admin-account summary:hover,
   .admin-account[open] summary {
-    background: #f1f4e9;
+    background: var(--inv-surface-soft);
   }
   .admin-account[open] summary > svg {
     transform: rotate(180deg);
+  }
+  /* Initials are generated content so the summary's visible text is only "Administrator" (WCAG 2.5.3). */
+  .admin-account-avatar::before {
+    content: attr(data-initials);
   }
   .admin-account-avatar {
     display: grid;
     place-items: center;
     width: 1.9rem;
     height: 1.9rem;
-    background: #e9eedf;
-    color: var(--forest);
-    border: 1px solid #d3ddc2;
-    border-radius: 50%;
-    font-size: 0.6rem;
-    font-weight: 700;
+    background: var(--inv-tray);
+    color: var(--inv-text);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-pill);
+    font-size: var(--inv-text-xs);
+    font-weight: var(--inv-weight-bold);
   }
   .admin-account-panel {
     position: absolute;
@@ -269,42 +363,46 @@ const active = (href: string) => {
     z-index: 20;
     width: 17rem;
     max-width: calc(100vw - 2rem);
-    padding: 1rem;
-    background: #fffdf7;
-    border: 1px solid #c8d2b8;
-    border-radius: 0.5rem;
-    box-shadow: 0 0.5rem 1.5rem #233b301a;
+    padding: var(--inv-space-4);
+    background: var(--inv-surface);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-control);
+    box-shadow: var(--inv-shadow-2);
   }
   .admin-identity {
-    font-size: 0.75rem;
+    font-size: var(--inv-text-xs);
     margin: 0 0 0.9rem;
   }
   .admin-identity span {
     display: block;
-    color: #596a52;
-    font-size: 0.7rem;
+    color: var(--inv-text-muted);
+    font-size: var(--inv-text-xs);
     margin-top: 0.3rem;
     overflow-wrap: anywhere;
   }
   .admin-account-panel button {
     width: 100%;
-    border-radius: 0.3rem;
-    font-size: 0.8rem;
+    border-radius: var(--inv-radius-control);
+    font-size: var(--inv-text-sm);
   }
   .admin-navbar-status {
-    width: min(100% - 2rem, 88rem);
+    width: var(--inventory-shell-width, min(100% - 2rem, 88rem));
     margin: 0 auto;
-    padding-block: 0.5rem;
-    font-size: 0.8rem;
+    padding-block: var(--inv-space-2);
+    font-size: var(--inv-text-sm);
   }
   .admin-navbar-status:empty {
     display: none;
   }
-  @media (max-width: 1180px) {
+  .admin-navbar-sections {
+    display: none;
+  }
+  /* Keep in sync with INVENTORY_MENU_BREAKPOINT_PX (workspace-links.ts); a test enforces it. */
+  @media (max-width: 900px) {
     .admin-navbar-inner {
       grid-template-columns: minmax(0, 1fr) auto auto;
-      gap: 0.25rem 0.6rem;
-      padding-block: 0.5rem;
+      gap: var(--inv-space-1) 0.6rem;
+      padding-block: var(--inv-space-2);
     }
     .admin-menu-toggle:not([hidden]) {
       display: inline-flex;
@@ -316,13 +414,46 @@ const active = (href: string) => {
       grid-row: 2;
       flex-direction: column;
       align-items: stretch;
-      padding-block: 0.5rem;
-      border-top: 1px solid #d3d9c6;
-      margin-top: 0.5rem;
+      padding-block: var(--inv-space-2);
+      border-top: 1px solid var(--inv-line);
+      margin-top: var(--inv-space-2);
     }
     .admin-navbar-links a {
       justify-content: flex-start;
       white-space: normal;
+    }
+    .admin-header[data-menu-open] .admin-navbar-sections {
+      grid-column: 1 / -1;
+      grid-row: 3;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--inv-space-1);
+      padding: var(--inv-space-2) 0 var(--inv-space-1);
+      border-top: 1px dashed var(--inv-line-control);
+    }
+    .admin-navbar-sections-title {
+      grid-column: 1 / -1;
+      color: var(--inv-text-muted);
+      font-size: var(--inv-text-xs);
+      font-weight: var(--inv-weight-bold);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .admin-navbar-sections a {
+      display: flex;
+      align-items: center;
+      min-height: var(--inv-control-min);
+      padding: var(--inv-space-2) var(--inv-space-3);
+      border: 1px solid var(--inv-line-control);
+      border-radius: var(--inv-radius-control);
+      background: var(--inv-surface-soft);
+      color: var(--inv-text);
+      font-size: var(--inv-text-sm);
+      text-decoration: none;
+    }
+    .admin-navbar-sections a[aria-current] {
+      background: var(--inv-tray);
+      font-weight: var(--inv-weight-bold);
     }
     .admin-account {
       grid-column: 3;
@@ -332,12 +463,32 @@ const active = (href: string) => {
       top: calc(100% + 0.4rem);
     }
   }
-  @media (max-width: 480px) {
+  @media (max-width: 40rem) {
+    :global(.inventory-themed) .admin-navbar-inner {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    :global(.inventory-themed) .admin-brand {
+      flex: 1 1 7rem;
+      overflow-wrap: anywhere;
+    }
+    :global(.inventory-themed) .admin-navbar-links {
+      flex-basis: 100%;
+      order: 1;
+    }
+    :global(.inventory-themed)
+      .admin-header[data-menu-open]
+      .admin-navbar-sections {
+      flex-basis: 100%;
+      order: 2;
+    }
+    :global(.inventory-themed) .admin-account {
+      margin-inline-start: auto;
+    }
     .admin-account-label {
       display: none;
     }
     .admin-navbar-links a {
-      font-size: 0.75rem;
       padding-inline: 0.65rem;
     }
   }

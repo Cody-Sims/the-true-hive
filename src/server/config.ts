@@ -6,6 +6,7 @@ export class ConfigurationError extends Error {}
 export interface SiteConfig {
   siteOrigin: string;
   catalogSource: "showcase" | "database";
+  uatShowcase?: boolean;
   indexable: boolean;
   databaseUrl: string | null;
   databaseTls: "verify-full" | "disable";
@@ -111,6 +112,10 @@ export function readConfig(
   return {
     siteOrigin: site.origin,
     catalogSource,
+    ...(catalogSource === "showcase" &&
+    environment["HIVE_HOSTING_ENV"] === "uat"
+      ? { uatShowcase: true }
+      : {}),
     indexable,
     databaseUrl: environment["DATABASE_URL"]?.trim() || null,
     databaseTls,

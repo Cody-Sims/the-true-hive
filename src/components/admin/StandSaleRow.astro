@@ -1,0 +1,74 @@
+---
+import Button from "./Button.astro";
+interface Props {
+  variantKey: string;
+  title: string;
+  label: string;
+  sku: string;
+  /** Units that can be sold at the selected location; null when stock is unknown. */
+  sellable: number | null;
+  stockText: string;
+  priceText: string;
+}
+const { variantKey, title, label, sku, sellable, stockText, priceText } =
+  Astro.props;
+---
+
+<li
+  class="stand-sale-item stand-sale-row"
+  data-sale-variant={variantKey}
+  data-sellable={sellable ?? undefined}
+>
+  <div class="stand-sale-item-top">
+    <div class="stand-sale-info">
+      <strong>{title}</strong>
+      <span class="stand-sale-sub">
+        {label} · {sku}
+      </span>
+      {(stockText || priceText) && (
+        <span class="stand-sale-meta-line">
+          {stockText && <span data-sale-stock-label>{stockText}</span>}
+          {priceText && <span data-sale-price>{priceText}</span>}
+        </span>
+      )}
+    </div>
+    <div class="stand-sale-stepper">
+      <Button
+        size="compact"
+        data-step="-1"
+        aria-label={`Remove one ${title} ${label}`}
+      >
+        <span aria-hidden="true">&minus;</span>
+      </Button>
+      <label>
+        <span class="inventory-visually-hidden">
+          {title} {label} quantity
+        </span>
+        <input
+          name={variantKey}
+          type="number"
+          inputmode="numeric"
+          min="0"
+          max={sellable ?? 10000}
+          value="0"
+          required
+          aria-describedby={`sale-error-${variantKey}`}
+        />
+      </label>
+      <Button
+        size="compact"
+        data-step="1"
+        aria-label={`Add one ${title} ${label}`}
+      >
+        <span aria-hidden="true">+</span>
+      </Button>
+    </div>
+  </div>
+  <p
+    class="stand-sale-row-error"
+    id={`sale-error-${variantKey}`}
+    data-sale-row-error
+    role="alert"
+    hidden
+  ></p>
+</li>

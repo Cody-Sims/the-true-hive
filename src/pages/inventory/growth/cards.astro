@@ -1,0 +1,79 @@
+---
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import BusinessCardSheets, {
+  type CardSheetSide,
+  type CardTemplateId,
+} from "../../../components/admin/BusinessCardSheets.astro";
+import StoreWorkspaceNav from "../../../components/admin/StoreWorkspaceNav.astro";
+import { readConfig } from "../../../server/config.ts";
+import "../../../styles/inventory-pages.css";
+
+if (!Astro.locals.admin || !Astro.locals.csrfToken) {
+  return new Response(null, {
+    status: 403,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex, nofollow",
+    },
+  });
+}
+
+Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+
+const params = Astro.url.searchParams;
+
+const rawTemplate = params.get("template");
+const template: CardTemplateId =
+  rawTemplate === "tester" || rawTemplate === "ambassador"
+    ? rawTemplate
+    : "general";
+
+const rawSide = params.get("side");
+const side: CardSheetSide =
+  rawSide === "front" || rawSide === "both" ? rawSide : "back";
+
+const rawCount = params.get("count")?.trim() ?? "";
+const count = /^\d+$/.test(rawCount)
+  ? Math.max(1, Math.min(40, Number(rawCount)))
+  : 10;
+
+const rawCode = params.get("code")?.trim() ?? "";
+const codeValid = /^[A-Z0-9][A-Z0-9-]{3,31}$/i.test(rawCode);
+const code = codeValid ? rawCode.toUpperCase() : "";
+const codeInvalid = rawCode.length > 0 && !codeValid;
+
+const config = readConfig();
+---
+
+<AdminLayout
+  title="QR cards"
+  crumbs={[
+    { label: "Store settings", href: "/inventory/store" },
+    { label: "QR cards" },
+  ]}
+>
+  <a
+    slot="page-actions"
+    data-card-page-controls
+    href="/inventory/growth#growth-settings-heading"
+  >
+    Loyalty and referral rules (Orders &rsaquo; Growth)
+  </a>
+  <div class="inventory-pages">
+    <StoreWorkspaceNav current="cards" />
+    <p class="admin-page-intro cards-no-print">
+      Make QR cards that send customers to the shop, the tester feedback form or
+      an ambassador's referral link. Cards are made here, with no customer data.
+    </p>
+    <BusinessCardSheets
+      template={template}
+      code={code}
+      codeInvalid={codeInvalid}
+      side={side}
+      count={count}
+      siteOrigin={config.siteOrigin}
+      contact={config.contact}
+    />
+  </div>
+</AdminLayout>

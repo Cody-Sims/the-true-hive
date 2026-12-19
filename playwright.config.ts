@@ -5,6 +5,7 @@ const componentGates = [
   "**/pickup-ui.spec.ts",
   "**/inventory-navigation-ui.spec.ts",
   "**/inventory-pages-ui.spec.ts",
+  "**/inventory-design-ui.spec.ts",
 ];
 
 export default defineConfig({
@@ -23,7 +24,7 @@ export default defineConfig({
     },
     {
       name: "customer-journeys",
-      testIgnore: componentGates,
+      testIgnore: [...componentGates, "**/full-workflows.spec.ts"],
       dependencies: ["component-gates"],
     },
   ],

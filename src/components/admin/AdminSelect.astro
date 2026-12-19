@@ -1,5 +1,6 @@
 ---
 import type { HTMLAttributes } from "astro/types";
+import "../../styles/inventory-primitives.css";
 type Props = HTMLAttributes<"select">;
 const { class: className, multiple, size, ...attributes } = Astro.props;
 const listbox = multiple || Number(size) > 1;
@@ -20,7 +21,7 @@ const listbox = multiple || Number(size) > 1;
       <path
         d="m4 6 4 4 4-4"
         stroke="currentColor"
-        stroke-width="1.5"
+        stroke-width="1.75"
         stroke-linecap="round"
         stroke-linejoin="round"
       />
@@ -34,67 +35,70 @@ const listbox = multiple || Number(size) > 1;
     display: block;
     min-width: 0;
     width: 100%;
-    margin-top: 0.3rem;
+    margin-top: 0.35rem;
   }
-  .admin-select select {
+  /* Tripled class: global `label select` / `.workbench-section select` rules add a margin to bare selects. */
+  .admin-select.admin-select.admin-select > select {
     display: block;
     appearance: none;
+    -webkit-appearance: none;
     width: 100%;
-    min-height: 2.75rem;
-    margin: 0 !important;
-    padding: 0.6rem 2.6rem 0.6rem 0.8rem;
-    border: 1px solid #b7c3a5;
-    border-radius: 0.4rem;
-    background: #fffdf7;
-    color: var(--forest);
+    margin: 0;
+    padding-inline: 0.85rem 2.6rem;
+    border: 1px solid var(--inv-line-control);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface);
+    color: var(--inv-text);
     cursor: pointer;
-    line-height: 1.4;
     font-weight: 400;
+    box-shadow: none;
+    transition:
+      border-color var(--inv-dur) var(--inv-ease),
+      background-color var(--inv-dur) var(--inv-ease);
   }
   .admin-select svg {
     position: absolute;
-    right: 0.8rem;
+    right: 0.85rem;
     top: 50%;
     transform: translateY(-50%);
     pointer-events: none;
-    color: #596a52;
+    color: var(--inv-text-muted);
   }
-  .admin-select select:hover:not(:disabled) {
-    border-color: #728563;
-    background: #fbfcf5;
+  .admin-select.admin-select > select:hover:not(:disabled) {
+    border-color: var(--inv-line-control-hover);
+    background: var(--inv-surface);
   }
-  .admin-select select:focus-visible {
-    outline: 3px solid var(--tomato);
-    outline-offset: 3px;
-    border-color: var(--forest);
+  .admin-select.admin-select > select:focus-visible {
+    border-color: var(--inv-text);
+    box-shadow: none;
   }
-  .admin-select select:disabled {
-    background: #eeeede;
-    color: #68725f;
-    border-color: #d3d9c6;
+  .admin-select.admin-select > select:disabled {
+    background: var(--inv-tray);
+    color: var(--inv-text-muted);
+    border-color: var(--inv-line);
     cursor: not-allowed;
   }
   .admin-select:has(select:disabled) svg {
     opacity: 0.55;
   }
-  .admin-select select[aria-invalid="true"] {
-    border-color: var(--tomato);
+  .admin-select.admin-select > select[aria-invalid="true"] {
+    border-color: var(--inv-danger);
   }
-  .admin-select-listbox select {
+  .admin-select-listbox.admin-select-listbox > select {
     appearance: auto;
-    padding-right: 0.8rem;
-  }
-  @media (max-width: 760px) {
-    .admin-select select {
-      font-size: 1rem;
-    }
+    padding-inline-end: 0.85rem;
   }
   @media (forced-colors: active) {
-    .admin-select select {
+    .admin-select.admin-select > select {
       appearance: auto;
     }
     .admin-select svg {
       display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .admin-select.admin-select > select {
+      transition: none;
     }
   }
 </style>

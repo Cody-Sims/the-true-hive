@@ -21,10 +21,18 @@ const configured: NodeJS.ProcessEnv = {
   STRIPE_WEBHOOK_SECRET: "whsec_offlineFixture",
 };
 
+const configuredLive: NodeJS.ProcessEnv = {
+  ...configured,
+  CHECKOUT_MODE: "stripe-live",
+  CHECKOUT_LOCATION_KEY: "madisonville-main",
+  STRIPE_SECRET_KEY: "sk_live_offlineFixture",
+};
+
 test("checkout defaults off and exposes no provider configuration", () => {
   assert.deepEqual(readCheckoutConfig({}), { mode: "disabled" });
   assert.deepEqual(getCheckoutPresentation({}), {
     enabled: false,
+    mode: "disabled",
     locationKey: null,
   });
   assert.doesNotThrow(() => prepareCheckoutStartup({}));
@@ -33,6 +41,7 @@ test("checkout defaults off and exposes no provider configuration", () => {
 test("only explicitly configured database/test checkout is presented as enabled", () => {
   assert.deepEqual(getCheckoutPresentation(configured), {
     enabled: true,
+    mode: "stripe-test",
     locationKey: "pickup-main",
   });
   assert.equal(readCheckoutConfig(configured).mode, "stripe-test");
@@ -52,6 +61,7 @@ test("configured storefront stock and test checkout must use the same location",
     assert.throws(() => readCheckoutConfig(environment));
     assert.deepEqual(getCheckoutPresentation(environment), {
       enabled: false,
+      mode: "disabled",
       locationKey: null,
     });
   }
@@ -72,6 +82,7 @@ test("restricted test keys support least privilege without enabling live or disa
   };
   assert.deepEqual(getCheckoutPresentation(restricted), {
     enabled: true,
+    mode: "stripe-test",
     locationKey: "pickup-main",
   });
   assert.doesNotThrow(() => prepareCheckoutStartup(restricted));
@@ -82,6 +93,148 @@ test("restricted test keys support least privilege without enabling live or disa
       mode: "disabled",
     },
   );
+});
+
+test("stripe-live accepts valid live secret and restricted keys without leaking credentials", () => {
+  for (const secretKey of [
+    "sk_live_offlineFixture",
+    "rk_live_offlineFixture",
+  ]) {
+    const environment = {
+      ...configuredLive,
+      STRIPE_SECRET_KEY: secretKey,
+      STOREFRONT_LOCATION_KEY: "madisonville-main",
+    };
+    assert.deepEqual(readCheckoutConfig(environment), {
+      mode: "stripe-live",
+      locationKey: "madisonville-main",
+      siteOrigin: "https://shop.example",
+      secretKey,
+      webhookSecret: configuredLive["STRIPE_WEBHOOK_SECRET"],
+      taxEnabled: false,
+    });
+    const presentation = getCheckoutPresentation(environment);
+    assert.deepEqual(presentation, {
+      enabled: true,
+      mode: "stripe-live",
+      locationKey: "madisonville-main",
+    });
+    assert.doesNotThrow(() => prepareCheckoutStartup(environment));
+    const serialized = JSON.stringify(presentation);
+    assert(!serialized.includes("sk_"));
+    assert(!serialized.includes("rk_"));
+    assert(!serialized.includes("whsec_"));
+  }
+  assert.deepEqual(
+    getCheckoutPresentation({
+      ...configuredLive,
+      CHECKOUT_LOCATION_KEY: "contest-booth",
+    }),
+    {
+      enabled: true,
+      mode: "stripe-live",
+      locationKey: "contest-booth",
+    },
+  );
+});
+
+test("stripe-live rejects synthetic location keys while stripe-test still permits them", () => {
+  for (const locationKey of [
+    "test",
+    "test-stock",
+    "pickup-test",
+    "main-test-1",
+    "sandbox",
+    "test-sandbox",
+    "pickup-sandbox",
+    "demo",
+    "demo-store",
+    "staging",
+    "pickup-staging",
+    "fake",
+    "fake-location",
+  ]) {
+    for (const storefrontLocationKey of [undefined, locationKey]) {
+      const liveEnv: NodeJS.ProcessEnv = {
+        ...configuredLive,
+        CHECKOUT_LOCATION_KEY: locationKey,
+        ...(storefrontLocationKey === undefined
+          ? {}
+          : { STOREFRONT_LOCATION_KEY: storefrontLocationKey }),
+      };
+      assert.throws(() => readCheckoutConfig(liveEnv));
+      assert.throws(() => prepareCheckoutStartup(liveEnv));
+      assert.deepEqual(getCheckoutPresentation(liveEnv), {
+        enabled: false,
+        mode: "disabled",
+        locationKey: null,
+      });
+    }
+    const testEnv: NodeJS.ProcessEnv = {
+      ...configured,
+      CHECKOUT_LOCATION_KEY: locationKey,
+      STOREFRONT_LOCATION_KEY: locationKey,
+    };
+    assert.deepEqual(getCheckoutPresentation(testEnv), {
+      enabled: true,
+      mode: "stripe-test",
+      locationKey,
+    });
+  }
+  const mismatchedStorefront: NodeJS.ProcessEnv = {
+    ...configuredLive,
+    STOREFRONT_LOCATION_KEY: "test-stock",
+  };
+  assert.throws(() => readCheckoutConfig(mismatchedStorefront));
+  assert.deepEqual(getCheckoutPresentation(mismatchedStorefront), {
+    enabled: false,
+    mode: "disabled",
+    locationKey: null,
+  });
+});
+
+test("stripe-live rejects cross-mode keys, invalid modes, and missing live guards without credential echoes", () => {
+  for (const change of [
+    { CHECKOUT_MODE: "" },
+    { CHECKOUT_MODE: "stripe-sandbox" },
+    { CHECKOUT_MODE: "live" },
+    { CHECKOUT_MODE: "STRIPE-LIVE" },
+    { STRIPE_SECRET_KEY: "sk_test_privateSentinel" },
+    { STRIPE_SECRET_KEY: "rk_test_privateSentinel" },
+    { STRIPE_SECRET_KEY: "sk_org_privateSentinel" },
+    { STRIPE_SECRET_KEY: "sk_live_short" },
+    { STRIPE_SECRET_KEY: "rk_live_short" },
+    { STRIPE_SECRET_KEY: `rk_live_${"a".repeat(241)}` },
+    { CATALOG_SOURCE: "showcase" },
+    { INVENTORY_ENABLED: "false" },
+    { MIGRATION_DATABASE_URL: configuredLive["ADMIN_DATABASE_URL"] },
+    {
+      ADMIN_DATABASE_URL:
+        "postgresql://offline_writer:privateSentinel@other.example/hive",
+    },
+    { STRIPE_WEBHOOK_SECRET: "privateSentinel" },
+    { SITE_URL: "http://shop.example" },
+    { SITE_URL: "https://localhost" },
+    { STOREFRONT_LOCATION_KEY: "other-location" },
+  ]) {
+    const environment = { ...configuredLive, ...change };
+    assert.throws(
+      () => prepareCheckoutStartup(environment),
+      (error: unknown) => {
+        assert(error instanceof Error);
+        assert(!error.message.includes("privateSentinel"));
+        assert(!error.message.includes("sk_test_"));
+        assert(!error.message.includes("rk_test_"));
+        assert(!error.message.includes("sk_live_"));
+        return true;
+      },
+    );
+    assert.deepEqual(getCheckoutPresentation(environment), {
+      enabled: false,
+      mode: "disabled",
+      locationKey: null,
+    });
+  }
 });
 
 test("checkout roles share one normalized database target without sharing credentials", () => {
@@ -103,6 +256,7 @@ test("checkout roles share one normalized database target without sharing creden
     assert.doesNotThrow(() => prepareCheckoutStartup(environment));
     assert.deepEqual(getCheckoutPresentation(environment), {
       enabled: true,
+      mode: "stripe-test",
       locationKey: "pickup-main",
     });
   }
@@ -169,6 +323,7 @@ test("different database targets and schema overrides fail closed without URL di
     );
     assert.deepEqual(getCheckoutPresentation(environment), {
       enabled: false,
+      mode: "disabled",
       locationKey: null,
     });
   }
@@ -189,6 +344,7 @@ test("test checkout cannot skip the enabled inventory deployment startup gate", 
     assert.throws(() => prepareCheckoutStartup(environment));
     assert.deepEqual(getCheckoutPresentation(environment), {
       enabled: false,
+      mode: "disabled",
       locationKey: null,
     });
   }
@@ -197,6 +353,7 @@ test("test checkout cannot skip the enabled inventory deployment startup gate", 
 test("invalid checkout configuration fails closed without credential echoes", () => {
   for (const change of [
     { CHECKOUT_MODE: "stripe-live" },
+    { CHECKOUT_MODE: "stripe-other" },
     { CATALOG_SOURCE: "showcase" },
     { DATABASE_URL: "" },
     { DATABASE_URL: "not-a-database-private-value" },
@@ -242,6 +399,7 @@ test("invalid checkout configuration fails closed without credential echoes", ()
     );
     assert.deepEqual(getCheckoutPresentation(environment), {
       enabled: false,
+      mode: "disabled",
       locationKey: null,
     });
   }
@@ -250,8 +408,69 @@ test("invalid checkout configuration fails closed without credential echoes", ()
 test("disabled mode remains an incident switch even with old private configuration", () => {
   assert.deepEqual(
     getCheckoutPresentation({ ...configured, CHECKOUT_MODE: "disabled" }),
-    { enabled: false, locationKey: null },
+    { enabled: false, mode: "disabled", locationKey: null },
   );
+  assert.deepEqual(
+    getCheckoutPresentation({ ...configuredLive, CHECKOUT_MODE: "disabled" }),
+    { enabled: false, mode: "disabled", locationKey: null },
+  );
+  assert.deepEqual(
+    readCheckoutConfig({
+      ...configured,
+      CHECKOUT_MODE: "disabled",
+      STRIPE_TAX_ENABLED: "invalid-ignored-when-disabled",
+    }),
+    { mode: "disabled" },
+  );
+});
+
+test("STRIPE_TAX_ENABLED defaults to false, enables only on exact true, and fails closed on invalid values", () => {
+  const defaultTest = readCheckoutConfig(configured);
+  assert.equal(defaultTest.mode, "stripe-test");
+  assert.equal(defaultTest.taxEnabled, false);
+
+  const explicitFalse = readCheckoutConfig({
+    ...configured,
+    STRIPE_TAX_ENABLED: "false",
+  });
+  assert.equal(explicitFalse.mode, "stripe-test");
+  assert.equal(explicitFalse.taxEnabled, false);
+
+  for (const base of [configured, configuredLive]) {
+    const enabled = readCheckoutConfig({
+      ...base,
+      STRIPE_TAX_ENABLED: "true",
+    });
+    assert.notEqual(enabled.mode, "disabled");
+    if (enabled.mode !== "disabled") {
+      assert.equal(enabled.mode, base["CHECKOUT_MODE"]);
+      assert.equal(enabled.taxEnabled, true);
+    }
+    assert.doesNotThrow(() =>
+      prepareCheckoutStartup({ ...base, STRIPE_TAX_ENABLED: "true" }),
+    );
+  }
+
+  for (const invalid of [
+    "",
+    "1",
+    "0",
+    "TRUE",
+    "FALSE",
+    "yes",
+    "no",
+    " true ",
+    "auto",
+  ]) {
+    const env = { ...configured, STRIPE_TAX_ENABLED: invalid };
+    assert.throws(() => readCheckoutConfig(env));
+    assert.throws(() => prepareCheckoutStartup(env));
+    assert.deepEqual(getCheckoutPresentation(env), {
+      enabled: false,
+      mode: "disabled",
+      locationKey: null,
+    });
+  }
 });
 
 test("showcase readiness remains database-free with checkout off, and liveness stays minimal", async () => {

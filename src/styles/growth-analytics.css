@@ -1,0 +1,597 @@
+/* /inventory/growth screen layout. Controls come from the shared kit (Field, MoneyField, Button, Notice, StatusBadge). */
+
+.growth-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--inv-space-4);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.growth-jump-label {
+  margin: 0 0 calc(-1 * var(--inv-space-2));
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-bold);
+}
+
+.growth-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--inv-space-4);
+  min-width: 0;
+  /* Keeps the heading clear of the sticky site header after an anchor jump. */
+  scroll-margin-top: 5rem;
+}
+
+.growth-section > h2 {
+  margin: var(--inv-space-2) 0 0;
+  font-size: var(--inv-text-xl);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
+}
+
+.growth-workspace .inventory-page-card {
+  min-width: 0;
+}
+
+.growth-workspace .inventory-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--inv-space-2) var(--inv-space-5);
+  margin-bottom: var(--inv-space-4);
+}
+
+.growth-workspace .inventory-card-heading > div {
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.growth-workspace .inventory-card-heading :is(h3, h4) {
+  margin: 0;
+  font-size: var(--inv-text-lg);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
+}
+
+.growth-card-sub {
+  margin: var(--inv-space-1) 0 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+  line-height: var(--inv-leading);
+}
+
+.growth-workspace .inventory-notice[hidden] {
+  display: none;
+}
+
+/* KPI strip */
+.growth-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--inv-space-3);
+  margin: 0;
+  padding: 0;
+}
+
+.growth-kpi-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--inv-space-1);
+  min-width: 0;
+  padding: var(--inv-space-4);
+  border: 1px solid var(--inv-line);
+  border-top: 3px solid var(--inv-tone-warn-strong);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface);
+  box-shadow: var(--inv-shadow-1);
+}
+
+.growth-kpi-card dt {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--inv-space-2);
+  margin: 0;
+  color: var(--inv-text);
+  font-size: var(--inv-text-md);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
+}
+
+.growth-kpi-card dd {
+  margin: 0;
+}
+
+.growth-kpi-card .admin-field-help {
+  flex: none;
+  grid-area: auto;
+  margin: -0.6rem -0.7rem 0 0;
+}
+
+.growth-kpi-card .admin-field-help summary {
+  width: var(--inv-control-min);
+  height: var(--inv-control-min);
+  border: 0;
+  background: transparent;
+}
+
+.growth-kpi-card .admin-field-help summary > span {
+  display: flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--inv-text);
+  border-radius: var(--inv-radius-pill);
+  background: var(--inv-surface);
+}
+
+.growth-kpi-card .admin-field-help[open] summary {
+  background: transparent;
+}
+
+.growth-kpi-card .admin-field-help-body {
+  top: var(--inv-control-min);
+  right: var(--inv-space-2);
+  left: var(--inv-space-2);
+  border-radius: var(--inv-radius-control);
+  line-height: var(--inv-leading);
+}
+
+.growth-kpi-value {
+  color: var(--inv-text);
+  font-size: var(--inv-text-xl);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.growth-kpi-unit {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+}
+
+.growth-kpi-facts {
+  display: grid;
+  gap: var(--inv-space-1);
+  margin: var(--inv-space-2) 0 0;
+  padding: 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+  line-height: var(--inv-leading);
+  list-style: none;
+}
+
+.growth-split-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--inv-space-5);
+  align-items: start;
+  min-width: 0;
+}
+
+.growth-metric-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--inv-space-3);
+  margin: 0;
+  padding: 0;
+}
+
+.growth-metric-item {
+  min-width: 0;
+  padding: var(--inv-space-3);
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface-soft);
+}
+
+.growth-metric-item dt {
+  margin: 0 0 var(--inv-space-1);
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
+}
+
+.growth-metric-item dd {
+  margin: 0;
+  color: var(--inv-text);
+  font-size: var(--inv-text-base);
+  font-weight: var(--inv-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.growth-note {
+  margin: var(--inv-space-4) 0 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+  line-height: var(--inv-leading);
+}
+
+/* Collapsible longevity section */
+.growth-collapsible {
+  min-width: 0;
+}
+
+.growth-collapsible > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-1) var(--inv-space-3);
+  min-height: var(--inv-control-min);
+  padding: var(--inv-space-1) 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.growth-collapsible > summary::-webkit-details-marker {
+  display: none;
+}
+
+.growth-collapsible > summary::before {
+  content: "";
+  width: 0.55rem;
+  height: 0.55rem;
+  border-right: 2px solid var(--inv-text);
+  border-bottom: 2px solid var(--inv-text);
+  transform: rotate(-45deg);
+  transition: transform var(--inv-dur) var(--inv-ease);
+}
+
+.growth-collapsible[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.growth-collapsible > summary h3 {
+  margin: 0;
+  font-size: var(--inv-text-lg);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
+}
+
+.growth-collapsible > summary span {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+}
+
+.growth-collapsible-body {
+  display: grid;
+  gap: var(--inv-space-5);
+  margin-top: var(--inv-space-2);
+}
+
+/* Tables: a real table from tablet width up, labelled cards on phones. */
+.growth-workspace .inventory-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-control);
+  /* Edge shadows appear only on the side that still has content to scroll to. */
+  background:
+    linear-gradient(to right, var(--inv-surface) 30%, transparent) left center /
+      2rem 100% no-repeat local,
+    linear-gradient(to left, var(--inv-surface) 30%, transparent) right center /
+      2rem 100% no-repeat local,
+    linear-gradient(
+        to right,
+        color-mix(in srgb, var(--inv-text) 22%, transparent),
+        transparent
+      )
+      left center / 0.9rem 100% no-repeat scroll,
+    linear-gradient(
+        to left,
+        color-mix(in srgb, var(--inv-text) 22%, transparent),
+        transparent
+      )
+      right center / 0.9rem 100% no-repeat scroll;
+  background-color: var(--inv-surface);
+}
+
+.inventory-table.growth-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--inv-text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-table.growth-data-table th,
+.inventory-table.growth-data-table td {
+  padding: var(--inv-space-3);
+  border-bottom: 1px solid var(--inv-line);
+  /* The inventory theme breaks words anywhere, which would squeeze columns into stacked letters. */
+  overflow-wrap: normal;
+  text-align: left;
+  vertical-align: top;
+}
+
+.inventory-table.growth-data-table code {
+  white-space: nowrap;
+}
+
+.inventory-table.growth-data-table tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+
+.inventory-table.growth-data-table thead th {
+  background: var(--inv-tray);
+  color: var(--inv-text);
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-bold);
+  white-space: nowrap;
+}
+
+.inventory-table.growth-data-table tbody th {
+  color: var(--inv-text);
+  font-weight: 400;
+}
+
+.inventory-table.growth-data-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.inventory-table.growth-data-table .growth-action-cell {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.inventory-table.growth-data-table .growth-action-cell .inventory-btn {
+  white-space: nowrap;
+}
+
+/* The section tabs wrap instead of scrolling so no label is ever cut off. */
+.growth-section-tabs .segmented-nav {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.growth-muted {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+}
+
+.growth-subheading {
+  margin: var(--inv-space-5) 0 var(--inv-space-3);
+  font-size: var(--inv-text-base);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
+}
+
+.growth-code-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--inv-space-1);
+  min-width: 0;
+}
+
+/* Forms */
+.growth-form {
+  max-width: none;
+  margin: 0;
+}
+
+.growth-form-surface,
+.growth-fieldset,
+.growth-lookup-bar {
+  min-width: 0;
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface-soft);
+}
+
+.growth-form-surface,
+.growth-lookup-bar {
+  padding: var(--inv-space-4);
+}
+
+.growth-fieldset {
+  margin: 0 0 var(--inv-space-4);
+  padding: var(--inv-space-4);
+}
+
+.growth-fieldset legend {
+  padding-inline: var(--inv-space-1);
+  color: var(--inv-text);
+  font-size: var(--inv-text-md);
+  font-weight: var(--inv-weight-bold);
+}
+
+.growth-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--inv-space-4);
+  align-items: start;
+  margin-top: var(--inv-space-1);
+}
+
+.growth-field-wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.growth-toggle-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--inv-space-3);
+  margin-bottom: var(--inv-space-4);
+}
+
+.growth-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--inv-space-3);
+  min-height: var(--inv-control-min);
+  padding: var(--inv-space-2) var(--inv-space-3);
+  border: 1px solid var(--inv-line-control);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface-soft);
+  font-size: var(--inv-text-md);
+  font-weight: var(--inv-weight-bold);
+  cursor: pointer;
+}
+
+.growth-toggle:has(input:checked) {
+  border-color: var(--inv-tone-ok-strong);
+  background: var(--inv-tone-ok-bg);
+  color: var(--inv-tone-ok-ink);
+}
+
+.growth-toggle input[type="checkbox"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--inv-accent);
+}
+
+.growth-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-3);
+  margin-top: var(--inv-space-4);
+}
+
+[data-ambassador-status],
+[data-settings-status],
+[data-ambassador-receipt] {
+  margin-top: var(--inv-space-4);
+}
+
+[data-ambassador-receipt] .inventory-notice-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--inv-space-3) var(--inv-space-4);
+}
+
+[data-ambassador-receipt] p {
+  margin: 0;
+}
+
+.growth-lookup-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--inv-space-3);
+  margin-bottom: var(--inv-space-4);
+}
+
+.growth-lookup-bar > .inventory-field {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.growth-lookup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--inv-space-2);
+}
+
+@media (max-width: 64rem) {
+  /* Tablet: two KPI columns, one card column. */
+  .growth-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .growth-split-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  /* Phone */
+  .growth-kpi-grid,
+  .growth-form-grid,
+  .growth-toggle-row,
+  .growth-metric-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .growth-form-surface,
+  .growth-lookup-bar,
+  .growth-fieldset {
+    padding: var(--inv-space-3);
+  }
+
+  .growth-lookup-actions {
+    width: 100%;
+  }
+
+  .growth-lookup-actions > *,
+  .growth-form-actions > .inventory-btn {
+    flex: 1 1 auto;
+  }
+
+  .growth-workspace .inventory-table-scroll {
+    overflow: visible;
+    border: 0;
+    background: none;
+  }
+
+  .inventory-table.growth-data-table tbody tr {
+    display: grid;
+    gap: var(--inv-space-1);
+    margin-bottom: var(--inv-space-3);
+    padding: var(--inv-space-3);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface);
+  }
+
+  .inventory-table.growth-data-table tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .inventory-table.growth-data-table :is(th, td) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--inv-space-4);
+    padding: var(--inv-space-1) 0;
+    border: 0;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .inventory-table.growth-data-table td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--inv-text-muted);
+    font-weight: var(--inv-weight-bold);
+    text-align: left;
+  }
+
+  .inventory-table.growth-data-table tbody th {
+    display: block;
+    padding-bottom: var(--inv-space-2);
+    border-bottom: 1px solid var(--inv-line);
+    font-size: var(--inv-text-base);
+    text-align: left;
+  }
+
+  .inventory-table.growth-data-table .growth-code-cell {
+    align-items: flex-end;
+  }
+
+  .inventory-table.growth-data-table .growth-action-cell {
+    justify-content: flex-start;
+    padding-top: var(--inv-space-2);
+  }
+
+  .inventory-table.growth-data-table .growth-action-cell .inventory-btn {
+    width: 100%;
+  }
+}

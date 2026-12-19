@@ -1,14 +1,66 @@
 ---
+import "../../styles/inventory-primitives.css";
+
+interface Crumb {
+  label: string;
+  href?: string;
+}
 interface Props {
   title: string;
+  crumbs?: Crumb[];
+  /** One-line summary under the title. */
+  description?: string | undefined;
 }
-const { title } = Astro.props;
+const { title, crumbs = [], description } = Astro.props;
+
+/*
+ * One trail shape on every page: ancestors, then the current page. A trailing
+ * non-link crumb is the page itself and is replaced by `title`, so the leaf
+ * always matches the h1; an ancestor that repeats the title is dropped; when
+ * nothing is left the trail starts at "Inventory". Pages without crumbs
+ * (public shell) get no trail.
+ */
+function trailFor(items: Crumb[]): Crumb[] {
+  if (items.length === 0) return [];
+  const ancestors = [...items];
+  const last = ancestors[ancestors.length - 1]!;
+  if (!last.href && (last.label === title || ancestors.length > 1))
+    ancestors.pop();
+  while (
+    ancestors.length > 0 &&
+    ancestors[ancestors.length - 1]!.label === title
+  )
+    ancestors.pop();
+  if (ancestors.length === 0)
+    ancestors.push({ label: "Inventory", href: "/inventory/" });
+  return [...ancestors, { label: title }];
+}
+const trail = trailFor(crumbs);
 ---
 
 <header class="admin-page-heading">
   <div>
-    <p class="admin-eyebrow">The True Hive / Private inventory</p>
+    {trail.length > 0 && (
+      <nav class="admin-crumbs" aria-label="Breadcrumb">
+        <ol>
+          {trail.map((crumb, index) => (
+            <li>
+              {crumb.href && index < trail.length - 1 ? (
+                <a href={crumb.href}>{crumb.label}</a>
+              ) : (
+                <span
+                  aria-current={index === trail.length - 1 ? "page" : undefined}
+                >
+                  {crumb.label}
+                </span>
+              )}
+            </li>
+          ))}
+        </ol>
+      </nav>
+    )}
     <h1>{title}</h1>
+    {description && <p class="admin-page-description">{description}</p>}
   </div>
   <div class="admin-page-actions">
     <slot />
@@ -21,44 +73,78 @@ const { title } = Astro.props;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem 1.5rem;
-    margin: 1.5rem 0 1.25rem;
+    gap: var(--inventory-inline-gap, 0.75rem) 1.5rem;
+    margin: var(--inventory-header-start, 1.5rem) 0
+      var(--inventory-header-end, 1.25rem);
+  }
+  .admin-page-heading > div:first-child {
+    min-width: 0;
   }
   h1 {
-    font:
-      400 clamp(2rem, 4vw, 3rem)/1.08 Georgia,
-      "Times New Roman",
-      serif;
-    letter-spacing: -0.035em;
+    font: var(--inv-weight-bold) var(--inv-text-title) /
+      var(--inv-leading-tight) var(--inventory-font);
+    letter-spacing: -0.02em;
     margin: 0;
     min-width: 0;
   }
-  .admin-eyebrow {
-    margin: 0 0 0.4rem;
+  .admin-page-heading :global(.admin-crumbs) {
+    margin: 0 0 0.15rem;
+  }
+  /* 44x44 hit area without growing the visual bar: the link is a flex box with a negative block margin. */
+  .admin-page-heading :global(.admin-crumbs a) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--inv-control-min);
+    min-height: var(--inv-control-min);
+    margin-block: calc((var(--inv-text-sm) * 1.5 - var(--inv-control-min)) / 2);
+    padding-block: 0;
+  }
+  .admin-page-description {
+    margin: 0.35rem 0 0;
   }
   .admin-page-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
+    gap: var(--inventory-inline-gap, 0.75rem);
   }
   .admin-page-actions:empty {
     display: none;
   }
-  .admin-page-actions :global(a) {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.75rem;
-    font-size: 0.8rem;
+  .admin-page-actions :global(form) {
+    display: contents;
   }
   .admin-page-actions :global(p) {
     margin: 0;
   }
-  @media (max-width: 600px) {
+  @media (max-width: 40rem) {
     .admin-page-heading {
       align-items: flex-start;
       gap: 0.5rem;
-      margin-block: 1.1rem;
+      margin-block: var(--inventory-header-start, 1.1rem)
+        var(--inventory-header-end, 1.1rem);
+    }
+    .admin-page-actions,
+    .admin-page-actions > :global(nav) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.5rem;
+      width: 100%;
+    }
+    .admin-page-actions > :global(nav) {
+      grid-column: 1 / -1;
+      margin: 0;
+    }
+    .admin-page-actions > :global(:is(a, button)),
+    .admin-page-actions > :global(nav > :is(a, button)) {
+      width: 100%;
+    }
+    .admin-page-actions > :global(:is(a, button):last-child:nth-child(odd)),
+    .admin-page-actions
+      > :global(nav > :is(a, button):last-child:nth-child(odd)),
+    .admin-page-actions > :global(p) {
+      grid-column: 1 / -1;
     }
   }
 </style>

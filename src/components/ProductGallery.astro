@@ -1,6 +1,6 @@
 ---
 import type { Product } from "../domain/catalog.ts";
-import { money, pricedVariants, projectedStock } from "../domain/cart.ts";
+import { pricedVariants, projectedStock } from "../domain/cart.ts";
 import { getSoapReference } from "../content/soap-references.ts";
 import ProductArt from "./ProductArt.astro";
 interface Props {
@@ -34,48 +34,25 @@ const reference = !product.photo
       eager
     />
   </div>
-  <div class="gallery-choices" aria-label="Product images">
-    {product.variants.map((variant) => (
-      <>
-        <button
-          type="button"
-          data-variant-image={variant.key}
-          data-variant-note={
-            !product.photo
-              ? getSoapReference(product.key, variant.key)?.alt
-              : undefined
-          }
-          aria-label={`View ${variant.label}`}
-          aria-pressed={variant.key === selected?.key}
-          disabled={!offered.some((entry) => entry.key === variant.key)}
-        >
-          <ProductArt
-            image={product.imageKey}
-            photo={product.photo ?? null}
-            referenceKey={product.key}
-            referenceVariantKey={variant.key}
-            sizes="5rem"
-          />
-          <span>
-            {variant.label}
-            {variant.priceMinor !== null
-              ? ` · ${money(variant.priceMinor)}`
-              : ""}
-          </span>
-        </button>
-        <template data-gallery-template={variant.key}>
-          <ProductArt
-            image={product.imageKey}
-            photo={product.photo ?? null}
-            referenceKey={product.key}
-            referenceVariantKey={variant.key}
-            alt={`Illustration for ${variant.label}.`}
-            eager
-          />
-        </template>
-      </>
-    ))}
-  </div>
+  {product.variants.map((variant) => (
+    <template
+      data-gallery-template={variant.key}
+      data-variant-note={
+        !product.photo
+          ? getSoapReference(product.key, variant.key)?.alt
+          : undefined
+      }
+    >
+      <ProductArt
+        image={product.imageKey}
+        photo={product.photo ?? null}
+        referenceKey={product.key}
+        referenceVariantKey={variant.key}
+        alt={`Illustration for ${variant.scent ? `${variant.scent} · ` : ""}${variant.label}.`}
+        eager
+      />
+    </template>
+  ))}
   {reference && (
     <figcaption>
       <strong>Transparent Visual Note:</strong>{" "}
@@ -110,41 +87,12 @@ const reference = !product.photo
     padding: 0.75rem 1rem;
     border-top: 1px solid var(--line);
     color: var(--muted);
-    font-size: 0.78rem;
-  }
-  .gallery-choices {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
-    padding: 1rem;
-  }
-  button {
-    display: grid;
-    grid-template-columns: 3.5rem minmax(0, 1fr);
-    align-items: center;
-    gap: 0.5rem;
-    max-width: 100%;
-    padding: 0.3rem;
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--forest);
-    cursor: pointer;
-    font: inherit;
     font-size: 0.75rem;
-    text-align: left;
-    border-radius: 0.65rem;
+    line-height: 1.4;
   }
-  button[aria-pressed="true"] {
-    border-color: var(--forest);
-    background: var(--surface);
-  }
-  button:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-  button :global(img) {
-    width: 3.5rem;
-    height: 3.5rem;
-    object-fit: cover;
+  @media (max-width: 700px) {
+    figcaption {
+      padding: 0.5rem 0.75rem;
+    }
   }
 </style>

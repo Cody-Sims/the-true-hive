@@ -1,5 +1,182 @@
 ---
-import MakerPage from "../../../components/admin/MakerPage.astro";
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import HistoryNav from "../../../components/admin/HistoryNav.astro";
+import FilterBar from "../../../components/admin/FilterBar.astro";
+import Pagination from "../../../components/admin/Pagination.astro";
+import ReadState from "../../../components/admin/ReadState.astro";
+import SupplyLedgerRow from "../../../components/admin/SupplyLedgerRow.astro";
+import {
+  dayHeading,
+  dayKey,
+  pageQuery,
+} from "../../../components/admin/presentation.ts";
+import {
+  listSupplyHistory,
+  listSupplyHistorySupplies,
+  type SupplyHistoryMovement,
+} from "../../../server/inventory/maker.ts";
+import { getAdminPool } from "../../../server/admin/pool.ts";
+import { isRecordKey } from "../../../server/inventory/rules.ts";
+import {
+  isSupplyMovementTypeKey,
+  SUPPLY_MOVEMENT_TYPES,
+} from "../../../domain/supply-movement-types.ts";
+import "../../../styles/inventory-pages.css";
+import "../../../styles/inventory-supplies-history.css";
+if (!Astro.locals.admin || !Astro.locals.csrfToken)
+  return new Response(null, { status: 403 });
+
+const PATH = "/inventory/supplies/history";
+const { limit, offset } = pageQuery(Astro.url);
+const rawSupply = Astro.url.searchParams.get("supplyKey");
+const rawType = Astro.url.searchParams.get("movementType");
+const supplyKey = isRecordKey(rawSupply) ? rawSupply : undefined;
+const movementType = isSupplyMovementTypeKey(rawType) ? rawType : undefined;
+const filtered = Boolean(supplyKey || movementType);
+
+let movements: SupplyHistoryMovement[] | null = null;
+let total = 0;
+let supplies: { key: string; name: string; archived: boolean }[] = [];
+try {
+  const pool = getAdminPool();
+  const page = await listSupplyHistory(pool, {
+    limit,
+    offset,
+    ...(supplyKey ? { supplyKey } : {}),
+    ...(movementType ? { movementType } : {}),
+  });
+  movements = page.movements;
+  total = page.total;
+  supplies = await listSupplyHistorySupplies(pool).catch(() => supplies);
+} catch {
+  Astro.response.status = 503;
+}
+
+const filters = {
+  supplyKey: supplyKey ?? "",
+  movementType: movementType ?? "",
+};
+const chipHref = (type: string, supply = filters.supplyKey) => {
+  const query = new URLSearchParams();
+  if (supply) query.set("supplyKey", supply);
+  if (type) query.set("movementType", type);
+  const text = query.toString();
+  return text ? `${PATH}?${text}` : PATH;
+};
+const supplyName = supplies.find((s) => s.key === supplyKey)?.name;
+const days: { key: string; heading: string; rows: SupplyHistoryMovement[] }[] =
+  [];
+for (const movement of movements ?? []) {
+  const key = dayKey(movement.createdAt);
+  const last = days[days.length - 1];
+  if (last && last.key === key) last.rows.push(movement);
+  else
+    days.push({
+      key,
+      heading: dayHeading(movement.createdAt),
+      rows: [movement],
+    });
+}
 ---
 
-<MakerPage view="history" />
+<AdminLayout
+  title="Supply history"
+  crumbs={[
+    { label: "History", href: "/inventory/history" },
+    { label: "Supplies" },
+  ]}
+>
+  <Fragment slot="page-actions">
+    <a href="/inventory/supplies">Back to supplies</a>
+  </Fragment>
+  <div class="inventory-pages supplies-history">
+    <HistoryNav current="supplies" />
+    <p class="admin-page-intro">
+      Every raw-material weight change, newest first.
+    </p>
+    <FilterBar
+      action={PATH}
+      idPrefix="supplies-history"
+      label="Filters"
+      chipsLabel="Filter by movement type"
+      fields={[
+        {
+          name: "supplyKey",
+          label: "Supply",
+          kind: "select",
+          allLabel: "All supplies",
+          value: supplyKey ?? "",
+          options: supplies.map((supply) => ({
+            value: supply.key,
+            label: `${supply.name}${supply.archived ? " (archived)" : ""}`,
+          })),
+        },
+      ]}
+      hidden={{ movementType }}
+      chips={[
+        { label: "All types", href: chipHref(""), current: !movementType },
+        ...SUPPLY_MOVEMENT_TYPES.map((type) => ({
+          label: type.chipLabel,
+          href: chipHref(type.key),
+          current: type.key === movementType,
+        })),
+      ]}
+      active={[
+        ...(supplyKey
+          ? [
+              {
+                label: `Supply: ${supplyName ?? supplyKey}`,
+                removeHref: chipHref(movementType ?? "", ""),
+              },
+            ]
+          : []),
+      ]}
+      clearHref={filtered ? PATH : undefined}
+      resultText={
+        movements?.length
+          ? `${total} ${total === 1 ? "movement" : "movements"}${supplyName ? ` for ${supplyName}` : ""}`
+          : undefined
+      }
+    />
+    {!movements ? (
+      <ReadState unavailable />
+    ) : !movements.length ? (
+      <ReadState
+        empty={
+          filtered
+            ? "No movements match these filters."
+            : "No supply history yet."
+        }
+        emptyDetail={
+          filtered
+            ? "Try another supply or movement type."
+            : "Weight changes appear here after a supply is added, restocked, used in a batch or corrected."
+        }
+        clearHref={filtered ? PATH : undefined}
+      />
+    ) : (
+      <>
+        {days.map((day) => (
+          <section class="supplies-history-day" data-history-day={day.key}>
+            <h2 class="supplies-history-day-heading">{day.heading}</h2>
+            <ol
+              class="inventory-ledger"
+              aria-label={`Changes on ${day.heading}`}
+            >
+              {day.rows.map((movement) => (
+                <SupplyLedgerRow movement={movement} />
+              ))}
+            </ol>
+          </section>
+        ))}
+        <Pagination
+          path={PATH}
+          offset={offset}
+          total={total}
+          limit={limit}
+          filters={filters}
+        />
+      </>
+    )}
+  </div>
+</AdminLayout>

@@ -43,6 +43,15 @@ const movement: AdminMovement = {
   beforeOnHand: 12,
   onHand: 10,
   createdAt: "2026-11-18T10:00:00Z",
+  orderId: null,
+  batchId: null,
+  saleId: null,
+  sampleId: null,
+  voucherId: null,
+  variantLabel: null,
+  productTitle: null,
+  locationName: null,
+  actorLabel: "Administrator",
 };
 const task: TeamTask = {
   id: "FIXTURE-1",
@@ -65,6 +74,12 @@ interface Fixture {
   movements?: AdminMovement[];
   total?: number;
   tasks?: TeamTask[];
+  orderAlertCount?: number;
+  checkoutPresentation?: {
+    enabled: boolean;
+    mode?: "disabled" | "stripe-test" | "stripe-live";
+    locationKey?: string | null;
+  };
 }
 async function moduleUrl(
   file: URL,
@@ -84,11 +99,34 @@ async function moduleUrl(
       return inline("export const getAdminPool = () => ({});");
     if (file.pathname.endsWith("/server/commerce/orders.ts"))
       return inline(
-        `export async function listAdminOrders(){${result({ orders: fixture.orders ?? [order], total: fixture.total ?? fixture.orders?.length ?? 1 })}}`,
+        `export async function listAdminOrders(){${result({ orders: fixture.orders ?? [order], total: fixture.total ?? fixture.orders?.length ?? 1 })}}
+         export async function countOrdersByState(){${result({ total: fixture.total ?? fixture.orders?.length ?? 1, attention: 0, byState: {} })}}
+         export async function getAdminOrder(){${result(fixture.orders?.[0] ?? order)}}`,
       );
     if (file.pathname.endsWith("/server/admin/catalog.ts"))
       return inline(
-        `export async function listAdminHistory(){${result(fixture.movements ?? [movement])}}`,
+        `export async function listAdminHistory(){${result({ movements: fixture.movements ?? [movement], total: fixture.total ?? fixture.movements?.length ?? 1 })}}
+         export async function countOrderMovements(){${result(2)}}
+         export async function listHistoryFilterOptions(){${result({
+           locations: [{ key: "fixture-stock", name: "Synthetic stock room" }],
+           variants: [
+             {
+               key: "fixture-variant",
+               label: "Fixture size",
+               productTitle: "Synthetic merchandise",
+             },
+           ],
+         })}}
+         export async function listAdminLocations(){${result([
+           {
+             key: "fixture-stock",
+             name: "Synthetic stock room",
+             publicLabel: null,
+             active: true,
+             pickupEnabled: false,
+             revision: 1,
+           },
+         ])}}`,
       );
     if (file.pathname.endsWith("/server/admin/store.ts"))
       return inline(
@@ -96,7 +134,13 @@ async function moduleUrl(
       );
     if (file.pathname.endsWith("/server/commerce/config.ts"))
       return inline(
-        "export const getCheckoutPresentation = () => ({enabled:false});",
+        `export const getCheckoutPresentation = () => (${JSON.stringify(
+          fixture.checkoutPresentation ?? { enabled: false },
+        )});`,
+      );
+    if (file.pathname.endsWith("/server/commerce/reconcile-scheduler.ts"))
+      return inline(
+        `export async function countOrderAlerts(){${result(fixture.orderAlertCount ?? 0)}}`,
       );
     if (file.pathname.endsWith("/server/admin/team-board.ts"))
       return inline(
@@ -139,6 +183,7 @@ async function render(
     ? `/${path.slice(6).replace(/\/index$/, "")}`
     : "/inventory/orders",
   authorized = true,
+  params: Record<string, string | undefined> = {},
 ) {
   const component = await import(
     await moduleUrl(new URL(`src/${path}.astro`, root), fixture)
@@ -146,6 +191,7 @@ async function render(
   const container = await AstroContainer.create();
   return container.renderToResponse(component.default, {
     props,
+    params,
     request: new Request(new URL(url, origin)),
     locals: authorized
       ? {
@@ -157,12 +203,12 @@ async function render(
   });
 }
 
-test("order workspaces separate immutable merchandise from paid-only physical collection", async () => {
+test("order workspaces separate the ready-for-pickup action from state-specific notices", async () => {
   const paid = await (
     await render("components/admin/OrderView", { order })
   ).text();
-  assert.match(paid, /aria-label="Physical collection"/);
-  assert.match(paid, /Immutable merchandise snapshots/);
+  assert.match(paid, /data-order-action="pickup"/);
+  assert.match(paid, /Items on this order/);
   assert.match(paid, /name="confirmedPickup"[^>]*required/);
   assert.doesNotMatch(paid, /name="confirmedPickup"[^>]*checked/);
   assert.match(
@@ -171,38 +217,55 @@ test("order workspaces separate immutable merchandise from paid-only physical co
   );
   assert.match(paid, /name="expectedRevision"[^>]*value="4"/);
   assert.match(paid, /data-admin-retry/);
-  assert.match(paid, /href="\/inventory\/pickups"/);
-  for (const state of [
-    "open",
-    "picked_up",
-    "reconciliation_required",
-  ] as const) {
+  assert.match(
+    paid,
+    /href="\/inventory\/pickups#order-33333333-3333-4333-8333-333333333333"/,
+  );
+  assert.doesNotMatch(paid, /only after the server confirms payment/);
+  for (const state of ["open", "reconciliation_required"] as const) {
     const html = await (
       await render("components/admin/OrderView", {
         order: { ...order, state },
       })
     ).text();
     assert.doesNotMatch(html, /data-admin-form="pickup"/);
-    assert.match(html, /only after the server confirms payment/);
+    assert.match(html, /data-order-notice/);
   }
+  const open = await (
+    await render("components/admin/OrderView", {
+      order: { ...order, state: "open" },
+    })
+  ).text();
+  assert.match(open, /only after the server confirms payment/);
+  const pickedUp = await (
+    await render("components/admin/OrderView", {
+      order: { ...order, state: "picked_up" },
+    })
+  ).text();
+  assert.doesNotMatch(pickedUp, /data-admin-form="pickup"/);
+  assert.doesNotMatch(pickedUp, /only after the server confirms payment/);
 });
 
 test("orders and history show page-bounded records, retain filters and distinguish unavailable from empty", async () => {
   const orders = await (
     await render("pages/inventory/orders/index", {}, { total: 41 })
   ).text();
-  assert.match(orders, /1\s+order on this page/);
+  assert.match(orders, /<h2[^>]*>\s*Orders · 41\s*<\/h2>/);
+  assert.doesNotMatch(orders, /order on this page/);
   assert.match(orders, /1–20 of 41/);
   assert.match(orders, /href="\/inventory\/orders\/33333333/);
   const history = await (
     await render(
       "pages/inventory/history/index",
       {},
-      { movements: Array.from({ length: 20 }, () => movement) },
+      {
+        movements: Array.from({ length: 20 }, () => movement),
+        total: 63,
+      },
       "/inventory/history?variantKey=fixture-variant&locationKey=fixture-stock&offset=20",
     )
   ).text();
-  assert.match(history, /20\s+movements on this page/);
+  assert.match(history, /Showing\s+21–40\s+of\s+63/);
   assert.equal(
     history.match(/href="[^"]*offset=40[^"]*"/)?.[0],
     'href="/inventory/history?offset=40&amp;variantKey=fixture-variant&amp;locationKey=fixture-stock"',
@@ -226,12 +289,235 @@ test("orders and history show page-bounded records, retain filters and distingui
   const empty = await (
     await render("pages/inventory/orders/index", {}, { orders: [], total: 0 })
   ).text();
-  assert.match(empty, /No test orders yet/);
+  assert.match(empty, /No orders yet/);
   assert.doesNotMatch(empty, /temporarily unavailable/);
   const emptyHistory = await (
-    await render("pages/inventory/history/index", {}, { movements: [] })
+    await render(
+      "pages/inventory/history/index",
+      {},
+      { movements: [], total: 0 },
+    )
   ).text();
-  assert.match(emptyHistory, /No movements match this view/);
+  assert.match(emptyHistory, /No stock changes recorded yet/);
+  const filteredEmpty = await (
+    await render(
+      "pages/inventory/history/index",
+      {},
+      { movements: [], total: 0 },
+      "/inventory/history?movementType=stand_sale",
+    )
+  ).text();
+  assert.match(filteredEmpty, /No movements for these filters/);
+  assert.match(
+    filteredEmpty,
+    /href="\/inventory\/history"[^>]*>\s*Clear filters/,
+  );
+});
+
+test("store and order admin pages reflect stripe-live, stripe-test, and disabled checkout modes", async () => {
+  const liveFixture: Fixture = {
+    checkoutPresentation: {
+      enabled: true,
+      mode: "stripe-live",
+      locationKey: "madisonville",
+    },
+  };
+  const testFixture: Fixture = {
+    checkoutPresentation: {
+      enabled: true,
+      mode: "stripe-test",
+      locationKey: "test-sandbox",
+    },
+  };
+  const disabledFixture: Fixture = {
+    checkoutPresentation: {
+      enabled: false,
+      mode: "disabled",
+      locationKey: null,
+    },
+  };
+
+  const liveStore = await (
+    await render("pages/inventory/store", {}, liveFixture, "/inventory/store")
+  ).text();
+  assert.match(liveStore, /Live checkout active/);
+  assert.match(liveStore, /Live Stripe checkout is configured/);
+  assert.doesNotMatch(liveStore, /Test checkout only|TEST MODE/);
+
+  const testStore = await (
+    await render("pages/inventory/store", {}, testFixture, "/inventory/store")
+  ).text();
+  assert.match(testStore, /Test checkout only/);
+  assert.match(testStore, /Stripe TEST MODE only/);
+
+  const disabledStore = await (
+    await render(
+      "pages/inventory/store",
+      {},
+      disabledFixture,
+      "/inventory/store",
+    )
+  ).text();
+  assert.match(disabledStore, /Checkout disabled/);
+  assert.match(disabledStore, /cannot enable payments by itself/);
+  assert.doesNotMatch(disabledStore, /Test checkout only|Live checkout active/);
+
+  const liveOrders = await (
+    await render(
+      "pages/inventory/orders/index",
+      {},
+      { ...liveFixture, orders: [], total: 0 },
+      "/inventory/orders",
+    )
+  ).text();
+  assert.match(
+    liveOrders,
+    /<title>Online orders \| True Hive inventory<\/title>/,
+  );
+  assert.match(liveOrders, /data-store-mode[\s\S]*?Live checkout/);
+  assert.doesNotMatch(liveOrders, /Order ledger/);
+  assert.match(
+    liveOrders,
+    /No orders yet\. They appear here when a customer checks out\./,
+  );
+  assert.doesNotMatch(
+    liveOrders,
+    /Test orders|Test checkout ledger|No test orders yet/,
+  );
+
+  const testOrders = await (
+    await render(
+      "pages/inventory/orders/index",
+      {},
+      { ...testFixture, orders: [], total: 0 },
+      "/inventory/orders",
+    )
+  ).text();
+  assert.match(
+    testOrders,
+    /<title>Online orders \| True Hive inventory<\/title>/,
+  );
+  assert.match(testOrders, /data-store-mode[\s\S]*?Test checkout/);
+  assert.doesNotMatch(testOrders, /Order ledger/);
+  assert.match(
+    testOrders,
+    /No orders yet\. They appear here when a customer checks out\./,
+  );
+
+  const liveDetail = await (
+    await render(
+      "pages/inventory/orders/[id]",
+      {},
+      liveFixture,
+      `/inventory/orders/${order.id}`,
+      true,
+      { id: order.id },
+    )
+  ).text();
+  assert.match(
+    liveDetail,
+    /<title>Order #33333333 \| True Hive inventory<\/title>/,
+  );
+  assert.match(liveDetail, /Live checkout/);
+  assert.doesNotMatch(liveDetail, /Test order detail|Test checkout/);
+
+  const testDetail = await (
+    await render(
+      "pages/inventory/orders/[id]",
+      {},
+      testFixture,
+      `/inventory/orders/${order.id}`,
+      true,
+      { id: order.id },
+    )
+  ).text();
+  assert.match(
+    testDetail,
+    /<title>Order #33333333 \| True Hive inventory<\/title>/,
+  );
+  assert.match(testDetail, /Test checkout/);
+});
+
+test("orders pages expose accessible reconcile controls and navbar alert badge without crashing when DB is unavailable", async () => {
+  const ordersHtml = await (
+    await render(
+      "pages/inventory/orders/index",
+      {},
+      { orderAlertCount: 2 },
+      "/inventory/orders",
+    )
+  ).text();
+  assert.match(
+    ordersHtml,
+    /<button[^>]*data-admin-reconcile[^>]*>[\s\S]*?Check pending payments[\s\S]*?<\/button>/,
+  );
+  assert.match(
+    ordersHtml,
+    /data-admin-reconcile-status[^>]*role="status"|role="status"[^>]*data-admin-reconcile-status/,
+  );
+  assert.match(
+    ordersHtml,
+    /<span[^>]*class="inventory-nav-alert(?:\s+[^"]*)?"[^>]*aria-label="2 orders need attention"[^>]*>\s*2\s*<\/span>/,
+  );
+  const navMatch = ordersHtml.match(
+    /<nav[^>]*id="inventory-navigation"[^>]*>([\s\S]*?)<\/nav>/,
+  );
+  assert.ok(navMatch);
+  assert.equal((navMatch[1]!.match(/<a\b/g) ?? []).length, 6);
+  assert.match(
+    ordersHtml,
+    /<nav[^>]*aria-label="Order workspaces"[^>]*>[\s\S]*?<a href="\/inventory\/pickups">\s*Pickups\s*<\/a>/,
+  );
+
+  const unavailableOrders = await render(
+    "pages/inventory/orders/index",
+    {},
+    { unavailable: true },
+    "/inventory/orders",
+  );
+  assert.equal(unavailableOrders.status, 503);
+  assert.doesNotMatch(await unavailableOrders.text(), /inventory-nav-alert/);
+
+  for (const state of [
+    "creating",
+    "open",
+    "reconciliation_required",
+  ] as const) {
+    const html = await (
+      await render(
+        "pages/inventory/orders/[id]",
+        {},
+        { orders: [{ ...order, state }] },
+        `/inventory/orders/${order.id}`,
+        true,
+        { id: order.id },
+      )
+    ).text();
+    assert.match(
+      html,
+      new RegExp(
+        `<button[^>]*data-admin-reconcile-order="${order.id}"[^>]*>[\\s\\S]*?Refresh from Stripe[\\s\\S]*?<\\/button>`,
+      ),
+    );
+    assert.match(
+      html,
+      /data-admin-reconcile-status[^>]*role="status"|role="status"[^>]*data-admin-reconcile-status/,
+    );
+  }
+
+  for (const state of ["paid", "expired", "picked_up"] as const) {
+    const html = await (
+      await render(
+        "pages/inventory/orders/[id]",
+        {},
+        { orders: [{ ...order, state }] },
+        `/inventory/orders/${order.id}`,
+        true,
+        { id: order.id },
+      )
+    ).text();
+    assert.doesNotMatch(html, /data-admin-reconcile-order/);
+  }
 });
 
 test("store controls expose saved state separately and route hours setup to Locations", async () => {
@@ -243,10 +529,66 @@ test("store controls expose saved state separately and route hours setup to Loca
   assert.match(html, /name="purchasesEnabled"/);
   assert.match(html, /name="expectedRevision"[^>]*value="7"/);
   assert.match(html, /cannot enable payments by itself/);
-  assert.match(html, /Existing orders, stock holds and payment processing/);
-  assert.match(html, /href="\/inventory\/locations"/);
-  assert.match(html, /href="\/inventory\/pickups"/);
+  assert.match(
+    html,
+    /Existing orders,\s+stock\s+holds\s+and\s+payment\s+processing/,
+  );
+  const main = html.slice(html.indexOf('<main id="main"'));
+  assert.equal(
+    main.match(/href="\/inventory\/locations"/g)?.length,
+    1,
+    "Locations is linked once, by the tab",
+  );
+  assert.equal(main.match(/href="\/inventory\/growth\/cards"/g)?.length, 1);
+  assert.doesNotMatch(main, /href="\/inventory\/pickups"/);
+  assert.match(main, /href="\/inventory\/growth#growth-settings-heading"/);
   assert.doesNotMatch(html, /data-admin-form="pickup"/);
+});
+
+test("Store workspaces expose one shared set of tabs and preserve location detail links", async () => {
+  const views = [
+    ["store", "/inventory/store", "Checkout"],
+    ["locations/index", "/inventory/locations", "Locations &amp; pickup"],
+    [
+      "locations/[key]",
+      "/inventory/locations/fixture-stock",
+      "Locations &amp; pickup",
+    ],
+    ["growth/cards", "/inventory/growth/cards", "QR cards"],
+  ] as const;
+  for (const [page, url, current] of views) {
+    const response = await render(
+      `pages/inventory/${page}`,
+      {},
+      {},
+      url,
+      true,
+      { key: "fixture-stock" },
+    );
+    assert.equal(response.status, 200, url);
+    const html = await response.text();
+    const nav = html.match(
+      /<nav[^>]*aria-label="Store workspaces"[^>]*>([\s\S]*?)<\/nav>/,
+    )?.[0];
+    assert.ok(nav, url);
+    assert.match(nav, /href="\/inventory\/store"/);
+    assert.match(nav, /href="\/inventory\/locations"/);
+    assert.match(nav, /href="\/inventory\/growth\/cards"/);
+    assert.deepEqual(
+      Array.from(
+        nav.matchAll(/aria-current="page"[^>]*>\s*([^<]+?)\s*<\/a>/g),
+        (match) => match[1],
+      ),
+      [current],
+      url,
+    );
+    if (page === "locations/index") {
+      assert.match(html, /href="\/inventory\/locations\/fixture-stock"/);
+      assert.match(html, /Inventory storage/);
+      assert.match(html, /Pickup details &amp; hours/);
+    }
+    if (page === "growth/cards") assert.match(nav, /data-card-page-controls/);
+  }
 });
 
 test("the shared board groups its filters and keeps saved task details and empty state", async () => {
@@ -299,14 +641,29 @@ async function open(page: Page, html: string, handler?: Handler) {
   page.setDefaultTimeout(5000);
   const css = (
     await Promise.all(
-      ["admin.css", "inventory-pages.css"].map((file) =>
-        readFile(new URL(`src/styles/${file}`, root), "utf8"),
-      ),
+      [
+        "admin.css",
+        "inventory-pages.css",
+        "inventory-orders.css",
+        "hive-type.css",
+        "inventory-tokens.css",
+        "inventory-theme.css",
+        "inventory-controls.css",
+        "inventory-primitives.css",
+        "inventory-order-detail.css",
+        "inventory-shell.css",
+      ].map((file) => readFile(new URL(`src/styles/${file}`, root), "utf8")),
     )
   ).join("\n");
   await page.route(`${origin}/**`, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
+    if (path === "/fonts/atkinson-hyperlegible-next-latin.woff2") {
+      return route.fulfill({
+        contentType: "font/woff2",
+        body: await readFile(new URL(`public${path}`, root)),
+      });
+    }
     if (path.endsWith(".ts")) {
       return route.fulfill({
         contentType: "text/javascript",
@@ -345,6 +702,78 @@ async function open(page: Page, html: string, handler?: Handler) {
     () => (window as Window & { fixtureReady?: boolean }).fixtureReady,
   );
 }
+
+domTest(
+  "Inventory destinations share one readable page heading and aligned gutters",
+  { timeout: 20000 },
+  async () => {
+    const page = await browser.newPage();
+    try {
+      for (const [width, scale] of [
+        [320, "100%"],
+        [1440, "100%"],
+        [320, "200%"],
+      ] as const) {
+        await page.setViewportSize({ width, height: 900 });
+        let gutter: number | undefined;
+        for (const [slug, title] of [
+          ["products", "Products"],
+          ["supplies", "Supplies"],
+          ["orders", "Orders"],
+          ["pickups", "Pickups"],
+          ["locations", "Locations"],
+          ["history", "History"],
+          ["store", "Store settings"],
+        ] as const) {
+          const route = `/inventory/${slug}`;
+          const html = await (
+            await render(
+              "layouts/AdminLayout",
+              { title, compact: slug === "products" || slug === "supplies" },
+              {},
+              route,
+            )
+          ).text();
+          await page.unrouteAll();
+          await open(page, html);
+          await page.evaluate((size) => {
+            document.documentElement.style.fontSize = size;
+          }, scale);
+          const heading = page.getByRole("heading", {
+            level: 1,
+            name: title,
+            exact: true,
+          });
+          const layout = await heading.evaluate((element) => ({
+            left: element.getBoundingClientRect().left,
+            font: getComputedStyle(element).fontFamily,
+            body: getComputedStyle(document.body).fontFamily,
+            overflow:
+              document.documentElement.scrollWidth >
+              document.documentElement.clientWidth,
+          }));
+          gutter ??= layout.left;
+          assert.equal(layout.left, gutter, `${route} has a different gutter`);
+          assert.match(layout.font, /^"Atkinson Hyperlegible Next",/);
+          assert.equal(layout.font, layout.body, `${route} uses two typefaces`);
+          assert.equal(
+            layout.overflow,
+            false,
+            `${route} overflows at ${width} with ${scale} text`,
+          );
+        }
+      }
+      const loaded = await page.evaluate(async () =>
+        (
+          await document.fonts.load('700 18px "Atkinson Hyperlegible Next"')
+        ).some((font) => font.status === "loaded"),
+      );
+      assert.equal(loaded, true, "the self-hosted face did not load");
+    } finally {
+      await page.close();
+    }
+  },
+);
 
 domTest(
   "native records reflow without horizontal or nested form scrolling at mobile and desktop widths",
@@ -462,9 +891,20 @@ domTest(
         /picked_up/,
       );
       assert.equal(
-        await page.locator("[data-order-state]").innerText(),
+        await page
+          .locator("[data-order-state]")
+          .getAttribute("data-order-state"),
         "picked_up",
       );
+      assert.match(
+        await page.locator("[data-order-state]").innerText(),
+        /Picked up/,
+      );
+      assert.equal(
+        await page.getByRole("button", { name: "Record pickup" }).count(),
+        0,
+      );
+      await page.getByRole("button", { name: "Show updated order" }).waitFor();
       await page.unrouteAll();
       let updates = 0;
       const team = await (await render("pages/team-sprint")).text();
@@ -528,6 +968,116 @@ domTest(
         await page.locator("[data-team-feedback]").innerText(),
         /0 of 1/,
       );
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+domTest(
+  "workspace tabs, filter chips and page actions stay one touch-sized row at phone width",
+  { timeout: 30000 },
+  async () => {
+    const page = await browser.newPage();
+    try {
+      for (const [route, url] of [
+        ["pages/inventory/orders/index", "/inventory/orders"],
+        ["pages/inventory/history/index", "/inventory/history"],
+      ] as const) {
+        const html = await (await render(route, {}, {}, url)).text();
+        for (const scale of ["100%", "200%"]) {
+          await page.setViewportSize({ width: 320, height: 900 });
+          await page.unrouteAll();
+          await open(page, html);
+          await page.evaluate((size) => {
+            document.documentElement.style.fontSize = size;
+          }, scale);
+          const layout = await page.evaluate(() => {
+            const measure = (selector: string) => {
+              const rects = [
+                ...document.querySelectorAll<HTMLElement>(selector),
+              ].map((item) => item.getBoundingClientRect());
+              return {
+                count: rects.length,
+                rows: new Set(rects.map((rect) => Math.round(rect.top))).size,
+                shortest: Math.min(...rects.map((rect) => rect.height)),
+              };
+            };
+            return {
+              tabs: measure(".segmented-nav > a"),
+              chips: measure(".inventory-chips > a"),
+              actions: measure(".admin-page-actions > a"),
+              overflow:
+                document.documentElement.scrollWidth >
+                document.documentElement.clientWidth,
+            };
+          });
+          const label = `${url} at ${scale} text`;
+          assert.ok(layout.tabs.count > 1, `${label} has no tabs`);
+          assert.equal(layout.tabs.rows, 1, `${label} wraps its tabs`);
+          assert.ok(layout.tabs.shortest >= 44, `${label} tabs are too short`);
+          if (layout.chips.count) {
+            assert.equal(layout.chips.rows, 1, `${label} wraps its chips`);
+            assert.ok(layout.chips.shortest >= 44, `${label} chips are small`);
+          }
+          if (layout.actions.count)
+            assert.ok(layout.actions.shortest >= 44, `${label} actions small`);
+          assert.equal(layout.overflow, false, `${label} overflows the page`);
+        }
+      }
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+domTest(
+  "product editor section tabs follow the scroll position and phone-only details collapse",
+  { timeout: 20000 },
+  async () => {
+    const page = await browser.newPage();
+    try {
+      const ids = ["essentials", "photo", "variants"];
+      const html = `<nav class="segmented-nav" data-section-tabs aria-label="Editor sections">${ids
+        .map((id) => `<a href="#${id}">${id}</a>`)
+        .join("")}</nav>${ids
+        .map(
+          (id) =>
+            `<section id="${id}" style="min-height:1200px">${id}</section>`,
+        )
+        .join(
+          "",
+        )}<details open data-collapse-on-phone><summary>Setup</summary><p>Steps</p></details>`;
+      for (const [width, expectOpen] of [
+        [390, false],
+        [1024, true],
+      ] as const) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.unrouteAll();
+        await open(page, html);
+        assert.equal(
+          await page
+            .locator("details")
+            .evaluate((item) => (item as HTMLDetailsElement).open),
+          expectOpen,
+          `details open state at ${width}px`,
+        );
+      }
+      const tab = (id: string) => page.locator(`a[href="#${id}"]`);
+      assert.equal(
+        await tab("essentials").getAttribute("aria-current"),
+        "location",
+      );
+      await page.evaluate(() =>
+        document.getElementById("variants")!.scrollIntoView(),
+      );
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector('a[href="#variants"]')
+            ?.getAttribute("aria-current") === "location",
+      );
+      assert.equal(await tab("essentials").getAttribute("aria-current"), null);
     } finally {
       await page.close();
     }

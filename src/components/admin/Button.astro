@@ -1,0 +1,53 @@
+---
+import type { HTMLAttributes } from "astro/types";
+import "../../styles/inventory-primitives.css";
+
+type Props = Omit<HTMLAttributes<"button">, "type" | "disabled"> & {
+  variant?: "primary" | "secondary" | "danger" | "ghost";
+  size?: "default" | "compact";
+  /** Renders an <a> instead of a <button>. */
+  href?: string | undefined;
+  type?: "button" | "submit" | "reset";
+  disabled?: boolean;
+  /** Sets aria-busy and disables activation while an action is in flight. */
+  busy?: boolean;
+  /** Fill the container width. */
+  block?: boolean;
+};
+
+const {
+  variant = "secondary",
+  size = "default",
+  href,
+  type = "button",
+  disabled = false,
+  busy = false,
+  block = false,
+  class: className,
+  ...attributes
+} = Astro.props;
+const inactive = disabled || busy;
+const common = {
+  class: ["inventory-btn", className].filter(Boolean).join(" "),
+  "data-variant": variant,
+  "data-size": size,
+  ...(block ? { "data-block": "" } : {}),
+  ...(busy ? { "aria-busy": "true" as const } : {}),
+};
+---
+
+{href !== undefined ? (
+  <a
+    {...attributes}
+    {...common}
+    {...(inactive
+      ? { role: "link", "aria-disabled": "true" as const }
+      : { href })}
+  >
+    <slot />
+  </a>
+) : (
+  <button {...attributes} {...common} type={type} disabled={inactive}>
+    <slot />
+  </button>
+)}

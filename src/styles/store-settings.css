@@ -1,0 +1,14 @@
+/* Store > Checkout page: stacked sections instead of the old two-column grid. */
+.store-page > .inventory-page-card + .inventory-page-card,
+.store-page > .inventory-page-card + .inventory-pickup-reference {
+  margin-top: var(--inv-space-4);
+}
+.inventory-pickup-reference[open] > summary {
+  margin-bottom: var(--inv-space-4);
+}
+.store-pickup-link {
+  display: flex;
+  align-items: center;
+  min-height: var(--inv-control-min);
+  margin-top: var(--inv-space-2);
+}

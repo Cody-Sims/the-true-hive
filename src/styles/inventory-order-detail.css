@@ -1,0 +1,518 @@
+/*
+ * Order detail. Scoped to .inventory-order-detail (rendered by OrderView.astro)
+ * so the component needs no wrapper from the page. Banners, buttons, badges and
+ * fields come from the primitive kit; this file only lays the page out and styles
+ * the order-specific pieces. Phone layout is the default; 40rem is the single
+ * phone breakpoint and the two-column split starts at 64rem (tablet).
+ */
+.inventory-order-detail {
+  display: grid;
+  gap: var(--inv-space-4);
+  min-width: 0;
+}
+
+.inventory-order-detail .order-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.inventory-order-detail :is(.order-card, .order-header) {
+  min-width: 0;
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface);
+}
+
+.inventory-order-detail .order-card {
+  padding: var(--inventory-card-inset);
+}
+
+.inventory-order-detail .order-card > h2 {
+  margin: 0 0 var(--inv-space-3);
+  font-size: var(--inv-text-base);
+  line-height: var(--inv-leading-tight);
+}
+
+.inventory-order-detail .inventory-btn[hidden] {
+  display: none;
+}
+
+/* Stacked notices keep one rhythm; paragraphs inside them add no outer gaps */
+.inventory-order-detail .inventory-notice {
+  margin: 0;
+}
+
+.inventory-order-detail .inventory-notice-body > p {
+  margin: var(--inv-space-1) 0 0;
+}
+
+/* Links in the line table are text, not 44px targets (that would double the leading) */
+.inventory-order-detail .order-lines .inventory-text-link {
+  display: inline;
+  min-height: 0;
+}
+
+/* Header: status line on the left, prominent total on the right */
+.inventory-order-detail .order-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--inv-space-3) var(--inv-space-5);
+  padding: var(--inventory-card-inset);
+}
+
+.inventory-order-detail .order-header-main {
+  min-width: 0;
+  flex: 1 1 18rem;
+}
+
+.inventory-order-detail .order-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-2) var(--inv-space-4);
+  margin: 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+}
+
+.inventory-order-detail .order-zero-note {
+  margin: var(--inv-space-2) 0 0;
+  font-size: var(--inv-text-md);
+  font-weight: var(--inv-weight-medium);
+}
+
+.inventory-order-detail .order-total {
+  display: grid;
+  gap: var(--inv-space-1);
+  margin: 0;
+  text-align: right;
+}
+
+.inventory-order-detail .order-total span {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-xs);
+  font-weight: var(--inv-weight-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.inventory-order-detail .order-total strong {
+  font-size: var(--inv-text-xl);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--inv-leading-tight);
+}
+
+/* Secondary line inside a notice (raw Stripe token) */
+.inventory-order-detail .order-banner-token {
+  font-size: var(--inv-text-sm);
+  opacity: 0.85;
+}
+
+.inventory-order-detail .order-updated :is(p, .inventory-btn) {
+  margin: 0;
+}
+
+.inventory-order-detail .order-reconcile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-2) var(--inv-space-4);
+}
+
+.inventory-order-detail .order-reconcile p {
+  margin: 0;
+}
+
+.inventory-order-detail .order-help {
+  margin: var(--inv-space-3) 0 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+  line-height: var(--inv-leading);
+}
+
+.inventory-order-detail .order-lead {
+  margin: 0 0 var(--inv-space-3);
+}
+
+/* Two-column body at tablet widths and up; one column in DOM order on phones */
+.inventory-order-detail .order-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--inv-space-4);
+}
+
+.inventory-order-detail :is(.order-main, .order-aside) {
+  display: grid;
+  gap: var(--inv-space-4);
+  min-width: 0;
+}
+
+/* Action cards */
+.inventory-order-detail .order-action[data-order-action="pickup"] {
+  border-color: var(--inv-tone-ok-line);
+  background: linear-gradient(
+    180deg,
+    var(--inv-tone-ok-bg),
+    var(--inv-surface) 60%
+  );
+}
+
+.inventory-order-detail .order-action form {
+  max-width: none;
+  margin: 0;
+}
+
+.inventory-order-detail .order-handover {
+  display: grid;
+  gap: var(--inv-space-1);
+  margin: 0 0 var(--inv-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-order-detail .order-action fieldset {
+  min-width: 0;
+  margin: var(--inv-space-3) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.inventory-order-detail .order-action fieldset legend {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: var(--inv-text-xs);
+  font-weight: var(--inv-weight-bold);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.inventory-order-detail .order-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-3);
+  margin-top: var(--inv-space-4);
+}
+
+.inventory-order-detail .order-sticky-summary {
+  display: none;
+  margin: 0;
+}
+
+.inventory-order-detail .order-radio-stack {
+  display: grid;
+  gap: var(--inv-space-3);
+  margin-top: var(--inv-space-2);
+}
+
+.inventory-order-detail .order-radio-card {
+  padding: var(--inv-space-3);
+  border: 1.5px solid var(--inv-line-control);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface);
+}
+
+.inventory-order-detail .order-radio-card:has(input:checked) {
+  border-color: var(--inv-tone-ok-strong);
+  background: var(--inv-tone-ok-bg);
+}
+
+.inventory-order-detail .order-radio-card--danger {
+  border-color: var(--inv-tone-bad-line);
+}
+
+.inventory-order-detail .order-radio-card--danger:has(input:checked) {
+  border-color: var(--inv-tone-bad-strong);
+  background: var(--inv-tone-bad-bg);
+}
+
+.inventory-order-detail .order-radio-card p {
+  margin: var(--inv-space-2) 0 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+  line-height: var(--inv-leading);
+}
+
+.inventory-order-detail .order-danger-note {
+  display: flex;
+  gap: var(--inv-space-2);
+  color: var(--inv-tone-bad-ink);
+}
+
+.inventory-order-detail .order-radio-card .admin-check,
+.inventory-order-detail .order-radio-card .admin-check:hover,
+.inventory-order-detail .order-radio-card .admin-check:has(input:checked),
+.inventory-order-detail
+  .order-radio-card
+  .admin-check:has(input:focus-visible) {
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+  box-shadow: none;
+}
+
+.inventory-order-detail .order-radio-card:has(input:focus-visible) {
+  outline: var(--inv-focus-ring);
+  outline-offset: var(--inv-focus-offset);
+}
+
+.inventory-order-detail .order-danger-note .inventory-badge-icon {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: var(--inv-space-1);
+  color: var(--inv-tone-bad-strong);
+}
+
+.inventory-order-detail .order-writeoff-confirm {
+  margin-top: var(--inv-space-3);
+}
+
+.inventory-order-detail .order-writeoff-confirm[hidden] {
+  display: none;
+}
+
+.inventory-order-detail .order-release-reason {
+  margin-top: var(--inv-space-4);
+}
+
+.inventory-order-detail .order-refund-status {
+  margin: 0;
+  padding: var(--inv-space-3) var(--inv-space-4);
+  border: 1px solid var(--inv-tone-warn-line);
+  border-left: 4px solid var(--inv-tone-warn-strong);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-tone-warn-bg);
+  color: var(--inv-tone-warn-ink);
+  font-size: var(--inv-text-md);
+  line-height: var(--inv-leading);
+}
+
+/* Items: a table from 40rem, compact stacked line cards below */
+.inventory-order-detail .order-lines {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  table-layout: auto;
+  background: transparent;
+}
+
+.inventory-order-detail .order-lines :is(th, td) {
+  padding: var(--inv-space-3) var(--inv-space-2);
+  border-bottom: 1px solid var(--inv-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.inventory-order-detail .order-lines th {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.inventory-order-detail
+  .order-lines
+  :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4)) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-order-detail .order-line-variant {
+  color: var(--inv-text-muted);
+}
+
+.inventory-order-detail .order-line-slug {
+  display: block;
+  color: var(--inv-text-muted);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: var(--inv-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.inventory-order-detail .order-num {
+  font-weight: var(--inv-weight-bold);
+}
+
+.inventory-order-detail .order-money {
+  display: grid;
+  gap: var(--inv-space-1);
+  max-width: 22rem;
+  margin: var(--inv-space-4) 0 0 auto;
+}
+
+.inventory-order-detail .order-money > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--inv-space-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-order-detail .order-money dd {
+  margin: 0;
+  text-align: right;
+}
+
+.inventory-order-detail .order-money .order-money-reason {
+  grid-column: 1 / -1;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+  text-align: left;
+}
+
+.inventory-order-detail .order-money-total {
+  margin-top: var(--inv-space-1);
+  padding-top: var(--inv-space-2);
+  border-top: 2px solid var(--inv-line);
+  font-size: var(--inv-text-lg);
+  font-weight: var(--inv-weight-bold);
+}
+
+/* Timeline, record details */
+.inventory-order-detail .inventory-timeline > li[data-pending] {
+  color: var(--inv-text-muted);
+}
+
+.inventory-order-detail .order-record[open] > summary {
+  margin-bottom: var(--inv-space-2);
+}
+
+.inventory-order-detail .order-record dl {
+  display: grid;
+  gap: var(--inv-space-3);
+  margin: 0;
+}
+
+.inventory-order-detail .order-record dt {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-xs);
+  font-weight: var(--inv-weight-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.inventory-order-detail .order-record dd {
+  margin: var(--inv-space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 64rem) {
+  .inventory-order-detail .order-body {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  /* The fixed action bar is outside the card, so the whole page (footer included) keeps clear of it. */
+  body:has(.inventory-order-detail[data-sticky-bar]) {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .inventory-order-detail .order-total {
+    text-align: left;
+  }
+
+  .inventory-order-detail .order-form-actions[data-order-sticky-bar] {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 15;
+    flex-wrap: nowrap;
+    margin: 0;
+    padding: var(--inv-space-3) var(--inventory-gutter, var(--inv-space-4))
+      calc(var(--inv-space-3) + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--inv-line);
+    background: var(--inv-surface);
+    box-shadow: var(--inv-shadow-2);
+  }
+
+  .inventory-order-detail .order-sticky-summary {
+    display: grid;
+    flex: none;
+    font-size: var(--inv-text-sm);
+    line-height: var(--inv-leading-tight);
+  }
+
+  .inventory-order-detail .order-sticky-summary strong {
+    font-size: var(--inv-text-base);
+  }
+
+  .inventory-order-detail
+    .order-form-actions[data-order-sticky-bar]
+    .inventory-btn {
+    flex: 1 1 auto;
+  }
+
+  .inventory-order-detail
+    .order-form-actions:not([data-order-sticky-bar])
+    .inventory-btn {
+    width: 100%;
+  }
+
+  .inventory-order-detail .order-lines,
+  .inventory-order-detail .order-lines tbody,
+  .inventory-order-detail .order-lines tr,
+  .inventory-order-detail .order-lines td {
+    display: block;
+  }
+
+  .inventory-order-detail .order-lines thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .inventory-order-detail .order-lines tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: var(--inv-space-1) var(--inv-space-4);
+    margin-bottom: var(--inv-space-2);
+    padding: var(--inv-space-2) var(--inv-space-3);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-control);
+  }
+
+  .inventory-order-detail .order-lines td {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .inventory-order-detail .order-lines td.order-line-item {
+    grid-column: 1 / -1;
+  }
+
+  .inventory-order-detail .order-lines td:is(:nth-child(2), :nth-child(3)) {
+    color: var(--inv-text-muted);
+    font-size: var(--inv-text-sm);
+  }
+
+  .inventory-order-detail .order-lines td[data-label]::before {
+    content: attr(data-label) " ";
+  }
+
+  .inventory-order-detail .order-lines td.order-num {
+    text-align: right;
+    font-size: var(--inv-text-base);
+  }
+
+  .inventory-order-detail .order-lines td.order-num::before {
+    content: none;
+  }
+
+  .inventory-order-detail .order-money {
+    max-width: none;
+  }
+}

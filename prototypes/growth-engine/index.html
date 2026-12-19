@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta
+      name="description"
+      content="Fictional memory-only Private Studio prototype for The True Hive Growth Engine: Soap Lines, QR Tester Feedback, Hybrid Hive Points Loyalty, Cart Quote Simulator, Studio Longevity Analytics, and 10-up Printable QR Business Cards."
+    />
+    <title>Growth Engine &amp; Loyalty Studio | The True Hive</title>
+    <link rel="icon" href="../assets/favicon.svg" />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to growth workspace</a>
+
+    <div class="studio-ribbon" role="region" aria-label="Prototype studio notice">
+      <div class="studio-ribbon-inner">
+        <div class="studio-ribbon-copy">
+          <span class="studio-pill">Prototype</span>
+          <span class="studio-note-long"
+            >Fictional memory-only Growth Engine studio. Zero live writes; reload resets.</span
+          >
+        </div>
+        <div class="studio-ribbon-actions">
+          <a href="../index.html">Studio</a>
+          <a href="../plan.html?doc=growth-ux">UX Spec</a>
+          <a href="../plan.html?doc=growth-architecture">Architecture</a>
+          <button type="button" id="btn-reset">Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <header class="growth-header">
+      <div class="growth-header-inner">
+        <a class="brand-mark" href="#main" data-go-view="lines">
+          <svg viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true">
+            <path d="m16 2.5 11.5 6.75v13.5L16 29.5 4.5 22.75V9.25Z" stroke="currentColor" stroke-width="2" />
+            <path
+              d="m16 8 6.5 3.8v7.6L16 23.2l-6.5-3.8v-7.6Z"
+              fill="#fae3b2"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+          </svg>
+          <span>
+            THE TRUE HIVE
+            <small>Growth Engine &amp; Loyalty Studio</small>
+          </span>
+        </a>
+
+        <nav id="growth-navigation" class="view-tabs" aria-label="Growth engine prototype views">
+          <button type="button" data-view-tab="lines" aria-current="page">Soap Lines</button>
+          <button type="button" data-view-tab="feedback">QR Feedback</button>
+          <button type="button" data-view-tab="rewards">Hive Rewards</button>
+          <button type="button" data-view-tab="cart">
+            Cart <span class="tab-count" id="nav-cart-count">2</span>
+          </button>
+          <button type="button" data-view-tab="studio">Studio Growth</button>
+          <button type="button" data-view-tab="cards">QR Cards</button>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" class="page-wrap" tabindex="-1">
+      <div id="global-toast" class="status-toast" role="status" aria-live="polite" hidden>
+        <span id="global-toast-text"></span>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-close-toast">Dismiss</button>
+      </div>
+
+      <!-- ============================================================= -->
+      <!-- VIEW 1: SOAP LINES -> SCENTS -> FORMATS                       -->
+      <!-- ============================================================= -->
+      <section data-view="lines" aria-labelledby="heading-lines">
+        <div id="referral-welcome-ribbon" class="referral-ribbon" role="region" aria-label="Referral welcome notice">
+          <p>
+            <strong>Welcome from a True Hive friend!</strong> 25% off your first bar is ready in your cart — and your
+            friend earns a free bar when you order.
+          </p>
+          <div class="referral-ribbon-actions">
+            <button type="button" class="btn-ribbon" id="btn-ribbon-apply">Apply Referral in Cart</button>
+            <button type="button" class="btn-ribbon-ghost" id="btn-ribbon-dismiss">Dismiss</button>
+          </div>
+        </div>
+
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">Golden Apothecary Storefront · /goods &amp; /goods/lines/[slug]</p>
+            <h1 id="heading-lines">Explore by Soap Line</h1>
+            <p class="page-lead">
+              Six base formulas organized cleanly as <strong>Soap Lines &rarr; Scents &rarr; Formats</strong> without
+              breaking private recipes, SKUs, or batch curing holds.
+            </p>
+          </div>
+          <div class="row-wrap">
+            <button type="button" class="btn btn-secondary" id="btn-lines-show-all">Show all 6 lines</button>
+            <button type="button" class="btn" data-go-view="cart">Open Cart &amp; Quote</button>
+          </div>
+        </div>
+
+        <div class="notice" style="margin-bottom: 1rem">
+          <strong>Mix &amp; Match Bundle:</strong> Any 3 full-size 4 oz bars (Bar or Wolf Mold) automatically price at
+          <strong>$25.00</strong> in your cart — saving $11.00 with zero coupon hunting.
+        </div>
+
+        <div id="lines-strip" class="lines-strip" role="group" aria-label="Six soap base lines"></div>
+
+        <form id="form-catalog-search" class="search-bar">
+          <div class="search-field">
+            <label for="catalog-search-input">Search line, scent, ingredient, or format</label>
+            <input
+              id="catalog-search-input"
+              type="search"
+              placeholder="Try mango butter, peppermint, tallow, or Wolf Mold"
+            />
+          </div>
+          <button type="button" class="btn btn-secondary" id="btn-catalog-clear">Clear filter</button>
+        </form>
+
+        <div id="active-line-story" class="card-tint" style="margin-bottom: 1rem" hidden></div>
+
+        <div class="storefront-split">
+          <div class="stack-md">
+            <div class="row-between">
+              <h2 id="catalog-results-heading">All Soaps</h2>
+              <span class="badge badge-muted" id="catalog-results-count"></span>
+            </div>
+            <div id="scent-grid" class="scent-grid"></div>
+          </div>
+
+          <aside id="scent-detail-panel" class="card detail-panel" aria-labelledby="detail-product-title">
+            <div id="scent-detail-body" class="stack-md"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ============================================================= -->
+      <!-- VIEW 2: MOBILE 60-SECOND QR TESTER FEEDBACK                   -->
+      <!-- ============================================================= -->
+      <section data-view="feedback" aria-labelledby="heading-feedback" hidden>
+        <div class="feedback-shell stack-lg">
+          <div class="page-heading" style="margin-bottom: 0">
+            <div>
+              <p class="eyebrow">Physical Card QR Landing · /feedback?s=SMP-4K9R</p>
+              <h1 id="heading-feedback">60-Second Tester Feedback</h1>
+              <p class="page-lead">
+                Honest bar longevity &amp; wash telemetry from real showers. Every valid submission unlocks
+                <strong>+50 Hive Points</strong> endowed progress regardless of rating (zero review-gating).
+              </p>
+            </div>
+          </div>
+
+          <div class="card-tint stack-sm">
+            <p class="small"><strong>Simulate scanning a sample card QR code:</strong></p>
+            <div id="sample-qr-pills" class="row-wrap"></div>
+          </div>
+
+          <div id="feedback-error" class="notice notice-alert" role="alert" hidden></div>
+
+          <div id="feedback-receipt" class="card stack-md" hidden>
+            <div class="row-between">
+              <span class="badge badge-gold">+50 Hive Points Added!</span>
+              <span class="badge badge-stock" id="receipt-balance-pill"></span>
+            </div>
+            <h2>Thank you for testing this small-batch bar</h2>
+            <p id="receipt-summary-copy"></p>
+            <div class="notice">
+              <strong>First-Bar Welcome Code:</strong> <code id="receipt-promo-code">FIRST25</code> (25% off your first
+              bar)
+              <div class="row-wrap" style="margin-top: 0.55rem">
+                <button type="button" class="btn btn-sm" id="btn-receipt-apply-promo">Apply FIRST25 in Cart</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-go-view="rewards">
+                  View 5-Cell Honeycomb Card
+                </button>
+              </div>
+            </div>
+            <div class="stack-sm">
+              <h3>Loved the bar? Share The True Hive with friends</h3>
+              <p class="small muted">
+                FTC Disclosure: Friends get 25% off their first bar — and you earn a free bar when they order.
+              </p>
+              <div class="share-box">
+                <code id="receipt-referral-url">https://thetruehive.com/r/HIVE-7K4M</code>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-receipt-link">Copy Link</button>
+              </div>
+            </div>
+          </div>
+
+          <form id="form-tester-feedback" class="card stack-lg" novalidate>
+            <div class="two-col-grid">
+              <div class="field">
+                <label for="fb-sample-code">Sample QR code (optional)</label>
+                <input id="fb-sample-code" type="text" value="SMP-4K9R" placeholder="SMP-4K9R" />
+              </div>
+              <div class="field">
+                <label for="fb-product-select">Soap scent &amp; format tested</label>
+                <select id="fb-product-select"></select>
+              </div>
+            </div>
+
+            <fieldset class="fieldset-clean">
+              <legend>1. How did you use the bar?</legend>
+              <div id="fb-wash-methods" class="radio-pill-group"></div>
+            </fieldset>
+
+            <div class="stack-md">
+              <div class="numeric-pair">
+                <div class="field">
+                  <label for="fb-days">2. How many days did it last?</label>
+                  <input id="fb-days" type="number" inputmode="numeric" min="1" max="365" value="28" required />
+                </div>
+                <div class="field">
+                  <label for="fb-washes">Estimated washes</label>
+                  <input id="fb-washes" type="number" inputmode="numeric" min="1" max="500" value="32" required />
+                </div>
+              </div>
+
+              <fieldset class="fieldset-clean">
+                <legend>Where did the bar rest between uses?</legend>
+                <div id="fb-storage-methods" class="radio-pill-group"></div>
+              </fieldset>
+            </div>
+
+            <div class="stack-md">
+              <fieldset class="fieldset-clean">
+                <legend>3. Skin comfort &amp; gentleness (1 = rough, 10 = great)</legend>
+                <div class="rating-scale" data-rating-group="comfortScore"></div>
+              </fieldset>
+
+              <fieldset class="fieldset-clean">
+                <legend>4. Lather richness (1 = thin, 10 = plush)</legend>
+                <div class="rating-scale" data-rating-group="latherScore"></div>
+              </fieldset>
+
+              <fieldset class="fieldset-clean">
+                <legend>5. Scent strength (1 = faint, 10 = bold)</legend>
+                <div class="rating-scale" data-rating-group="scentScore"></div>
+              </fieldset>
+
+              <fieldset class="fieldset-clean">
+                <legend>6. Overall satisfaction (1–10; same +50 pts at any score)</legend>
+                <div class="rating-scale" data-rating-group="overallScore"></div>
+              </fieldset>
+            </div>
+
+            <fieldset class="fieldset-clean">
+              <legend>7. Would you buy or recommend this bar?</legend>
+              <div class="radio-pill-group">
+                <label class="radio-pill">
+                  <input type="radio" name="wouldBuy" value="yes" checked />
+                  <span>Yes</span>
+                </label>
+                <label class="radio-pill">
+                  <input type="radio" name="wouldBuy" value="maybe" />
+                  <span>Maybe</span>
+                </label>
+                <label class="radio-pill">
+                  <input type="radio" name="wouldBuy" value="no" />
+                  <span>No</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="field">
+              <label for="fb-notes">Optional short note (up to 500 characters)</label>
+              <textarea
+                id="fb-notes"
+                maxlength="500"
+                placeholder="Share how the bar held up, rinsed, or smelled in everyday use..."
+              ></textarea>
+              <span class="small muted" id="fb-notes-counter">0 / 500 characters</span>
+            </div>
+
+            <div class="field">
+              <label for="fb-email">Optional email (to credit +50 Hive Points &amp; your referral link)</label>
+              <input id="fb-email" type="email" placeholder="avery@example.invalid" />
+            </div>
+
+            <label class="consent-row">
+              <input id="fb-public-consent" type="checkbox" />
+              <span class="small">
+                <strong>Optional quote consent (unchecked by default):</strong> You may quote my anonymous feedback on
+                thetruehive.com (always displayed with a <em>"Gifted evaluation bar"</em> disclosure badge).
+              </span>
+            </label>
+
+            <div class="notice small">
+              <strong>Immutable FTC record:</strong> <code>receivedFreeSample = true</code> is locked on every sample
+              feedback submission per FTC 16 CFR Part 255.
+            </div>
+
+            <button type="submit" class="btn" id="btn-submit-feedback">
+              Submit 60-Second Feedback (+50 Hive Points)
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ============================================================= -->
+      <!-- VIEW 3: HYBRID HIVE POINTS & 5-CELL HONEYCOMB CARD            -->
+      <!-- ============================================================= -->
+      <section data-view="rewards" aria-labelledby="heading-rewards" hidden>
+        <div class="stack-lg">
+          <div class="page-heading" style="margin-bottom: 0">
+            <div>
+              <p class="eyebrow">Evidence-Backed Loyalty · /rewards &amp; /checkout/return</p>
+              <h1 id="heading-rewards">Your Hive Rewards</h1>
+              <p class="page-lead">
+                Hybrid <strong>100 Hive Points per 4 oz bar &rarr; 500 pts = Free Bar</strong> paired with a 5-cell
+                Honeycomb visual for Endowed Progress (+50 pts) and Goal-Gradient clarity.
+              </p>
+            </div>
+          </div>
+
+          <div class="card-tint row-between">
+            <span class="small"><strong>Preview loyalty states:</strong></span>
+            <div class="row-wrap" role="group" aria-label="Loyalty point state presets">
+              <button type="button" class="chip-btn" data-loyalty-preset="0">0 pts (Fresh)</button>
+              <button type="button" class="chip-btn" data-loyalty-preset="50">50 pts (Endowed)</button>
+              <button type="button" class="chip-btn" data-loyalty-preset="250">250 pts (Halfway)</button>
+              <button type="button" class="chip-btn" data-loyalty-preset="500">500 pts (Ready!)</button>
+            </div>
+          </div>
+
+          <div class="honeycomb-card stack-md">
+            <div class="row-between">
+              <div>
+                <p class="eyebrow">5-Cell Honeycomb Progress</p>
+                <h2 id="rewards-balance-heading">50 / 500 Hive Points</h2>
+              </div>
+              <span class="badge badge-gold" id="rewards-status-badge">Endowed Progress Active</span>
+            </div>
+
+            <div id="honeycomb-svg-host" class="honeycomb-svg-wrap"></div>
+
+            <p class="small muted" id="rewards-progress-copy"></p>
+
+            <div class="row-wrap">
+              <button type="button" class="btn" id="btn-claim-free-bar">Claim Your Free Bar Voucher (500 pts)</button>
+              <button type="button" class="btn btn-secondary" data-go-view="feedback">
+                Earn +50 pts via Feedback
+              </button>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <div class="card stack-md">
+              <div class="row-between">
+                <h2>Earned Free Bar Vouchers</h2>
+                <span class="badge badge-muted" id="vouchers-count-pill">0 active</span>
+              </div>
+              <div id="vouchers-list" class="stack-sm"></div>
+            </div>
+
+            <div class="card stack-md">
+              <h2>Personal Ambassador Referral Link</h2>
+              <p class="small muted">
+                <strong>Double-sided reward (FTC disclosed):</strong> Friends get 25% off their first bar — and you
+                earn a free 4 oz bar voucher after their paid order settles.
+              </p>
+              <div class="share-box">
+                <code id="rewards-referral-url">https://thetruehive.com/r/HIVE-7K4M</code>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-rewards-link">Copy Link</button>
+              </div>
+              <div class="row-wrap">
+                <button type="button" class="btn btn-forest btn-sm" id="btn-simulate-referral">
+                  Simulate Friend Visit (/r/HIVE-7K4M)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card stack-md">
+            <h2>Append-Only Hive Points Ledger</h2>
+            <ul id="loyalty-ledger-list" class="ledger-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================= -->
+      <!-- VIEW 4: SERVER-STYLE CART QUOTE SIMULATOR                     -->
+      <!-- ============================================================= -->
+      <section data-view="cart" aria-labelledby="heading-cart" hidden>
+        <div class="stack-lg">
+          <div class="page-heading" style="margin-bottom: 0">
+            <div>
+              <p class="eyebrow">Server-Authoritative Pricing · POST /api/cart/quote</p>
+              <h1 id="heading-cart">Cart &amp; Quote Simulator</h1>
+              <p class="page-lead">
+                Integer-cent calculation for automatic <strong>3-for-$25</strong> bundles, <strong>25% off</strong>
+                first-order &amp; referral codes, strict single-promo anti-stacking, and standalone
+                <strong>$0.00 Free Bar</strong> local pickup.
+              </p>
+            </div>
+          </div>
+
+          <div id="cart-bundle-nudge" class="notice" hidden>
+            <div class="row-between">
+              <span id="cart-bundle-nudge-text"></span>
+              <button type="button" class="btn btn-sm" id="btn-nudge-add-bar">
+                + Add 1 Bar for 3-for-$25
+              </button>
+            </div>
+          </div>
+
+          <div id="cart-stacking-notice" class="notice notice-alert" role="status" hidden></div>
+          <div id="cart-invalid-promo" class="notice notice-alert" role="alert" hidden></div>
+          <div id="cart-pickup-receipt" class="notice notice-ok" role="status" hidden></div>
+
+          <div class="cart-split">
+            <div class="stack-md">
+              <div class="card stack-md">
+                <div class="row-between">
+                  <h2>Soap Bars in Cart</h2>
+                  <div class="row-wrap">
+                    <label for="cart-quick-add" class="sr-only">Choose soap format to add</label>
+                    <select id="cart-quick-add" style="min-height: 40px; padding: 0.35rem 0.6rem; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--white)">
+                    </select>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-cart-quick-add">+ Add</button>
+                  </div>
+                </div>
+                <div id="cart-items-host" class="stack-sm"></div>
+              </div>
+
+              <div class="card stack-md">
+                <h2>Promo, Referral, or Voucher Code</h2>
+                <form id="form-cart-promo" class="row-wrap">
+                  <label for="cart-promo-input" class="sr-only">Promo or referral code</label>
+                  <input
+                    id="cart-promo-input"
+                    type="text"
+                    placeholder="Enter FIRST25, HIVE-7K4M, or FREE-HIVE-01"
+                    style="flex: 1 1 13rem; min-height: 44px; padding: 0.5rem 0.75rem; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--white)"
+                  />
+                  <button type="submit" class="btn btn-sm" id="btn-apply-promo">Apply</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-promo">Clear</button>
+                </form>
+
+                <div class="row-wrap" id="cart-quick-codes">
+                  <button type="button" class="chip-btn" data-quick-code="FIRST25">Try FIRST25 (25% off)</button>
+                  <button type="button" class="chip-btn" data-quick-code="HIVE-7K4M">Try HIVE-7K4M (Referral)</button>
+                </div>
+
+                <label class="consent-row">
+                  <input id="cart-referral-cookie" type="checkbox" />
+                  <span class="small">
+                    <strong>Active Referral Cookie (<code>hive_ref=HIVE-7K4M</code>):</strong> Toggle on while entering
+                    <code>FIRST25</code> or holding 3 bars to inspect the single-promo anti-stacking block.
+                  </span>
+                </label>
+              </div>
+
+              <div class="card-tint stack-sm">
+                <div class="row-between">
+                  <div>
+                    <h2>Standalone $0 Free Bar Pickup (G-DEC-03)</h2>
+                    <p class="small muted">
+                      Redeem 1 eligible 4 oz bar with a Free Bar voucher for $0.00—skipping Stripe and scheduling local
+                      pickup directly.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn-forest"
+                    id="btn-standalone-free-bar"
+                    aria-pressed="false"
+                  >
+                    Enable $0 Free Bar Pickup
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <aside class="card stack-md detail-panel" aria-labelledby="heading-quote-summary">
+              <div class="row-between">
+                <h2 id="heading-quote-summary">Server Quote</h2>
+                <span class="badge badge-gold" id="quote-promo-badge">No discount</span>
+              </div>
+
+              <dl class="quote-dl">
+                <div class="quote-dl-row">
+                  <dt>Merchandise subtotal</dt>
+                  <dd id="quote-subtotal">$0.00</dd>
+                </div>
+                <div class="quote-dl-row">
+                  <dt id="quote-discount-label">Promotion / bundle</dt>
+                  <dd id="quote-discount">$0.00</dd>
+                </div>
+                <div class="quote-dl-row">
+                  <dt>Estimated tax</dt>
+                  <dd id="quote-tax">Calculated at checkout</dd>
+                </div>
+                <div class="quote-dl-row quote-total">
+                  <dt>Total</dt>
+                  <dd id="quote-total">$0.00</dd>
+                </div>
+              </dl>
+
+              <p class="small muted">
+                <strong>Guardrail:</strong> Maximum 1 promotional discount, bundle, referral, or voucher per cart.
+              </p>
+
+              <button type="button" class="btn" id="btn-cart-checkout" style="width: 100%">
+                Proceed to Checkout ($0.00)
+              </button>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================= -->
+      <!-- VIEW 5: PRIVATE STUDIO GROWTH & LONGEVITY TAB                 -->
+      <!-- ============================================================= -->
+      <section data-view="studio" aria-labelledby="heading-studio" hidden>
+        <div class="stack-lg">
+          <div class="page-heading" style="margin-bottom: 0">
+            <div>
+              <p class="eyebrow">Private Studio · Orders Sub-Tab (/inventory/growth)</p>
+              <h1 id="heading-studio">Growth, Retention &amp; Sample Longevity</h1>
+              <p class="page-lead">
+                Zero-tracker PostgreSQL cohort metrics and real-world bar wear telemetry nested cleanly inside the
+                existing 8-link <code>InventoryNavbar</code> without adding top-nav clutter.
+              </p>
+            </div>
+            <div class="row-wrap">
+              <button type="button" class="btn btn-secondary" data-go-view="feedback">Log New Tester Feedback</button>
+              <button type="button" class="btn" data-go-view="cards">Print QR Business Cards</button>
+            </div>
+          </div>
+
+          <div class="studio-subtabs" role="region" aria-label="Private Studio Orders sub-navigation preview">
+            <span>Online orders</span>
+            <span>Stand sales</span>
+            <span>Samples &amp; testers</span>
+            <span class="is-current">Growth &amp; loyalty</span>
+          </div>
+
+          <div id="studio-kpi-grid" class="kpi-grid"></div>
+
+          <div class="two-col-grid">
+            <div class="card stack-sm">
+              <h2>Sample Longevity by Wash Method</h2>
+              <p class="small muted">Aggregated across gifted evaluation bars (updates live when feedback submits).</p>
+              <div class="table-scroll" tabindex="0" role="region" aria-label="Sample longevity by wash method">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Wash method</th>
+                      <th scope="col" class="num">Samples</th>
+                      <th scope="col" class="num">Avg days</th>
+                      <th scope="col" class="num">Avg washes</th>
+                      <th scope="col" class="num">Avg rating</th>
+                    </tr>
+                  </thead>
+                  <tbody id="studio-wash-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card stack-sm">
+              <h2>Sample Longevity by Cure Age</h2>
+              <p class="small muted">Compare 4-, 5-, 6-, and 8-week batch curing impact on bar wear rate.</p>
+              <div class="table-scroll" tabindex="0" role="region" aria-label="Sample longevity by cure age">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Cure age</th>
+                      <th scope="col" class="num">Samples</th>
+                      <th scope="col" class="num">Avg days</th>
+                      <th scope="col" class="num">Avg washes</th>
+                      <th scope="col" class="num">Avg rating</th>
+                    </tr>
+                  </thead>
+                  <tbody id="studio-cure-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card stack-sm">
+            <h2>Gifted Sample Feedback Ledger (Append-Only)</h2>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Gifted sample feedback ledger">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Sample</th>
+                    <th scope="col">Soap &amp; scent</th>
+                    <th scope="col">Wash &amp; storage</th>
+                    <th scope="col" class="num">Cure</th>
+                    <th scope="col" class="num">Days / washes</th>
+                    <th scope="col" class="num">Overall</th>
+                    <th scope="col">FTC &amp; quote status</th>
+                  </tr>
+                </thead>
+                <tbody id="studio-ledger-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="row-between">
+              <div>
+                <h2>Approved Public Quote Preview (FTC Disclosed)</h2>
+                <p class="small muted">
+                  Only entries with explicit <code>publicQuoteConsent = true</code> appear here, always badged
+                  <em>"Gifted evaluation bar"</em>.
+                </p>
+              </div>
+              <span class="badge badge-stock" id="studio-quote-count"></span>
+            </div>
+            <div id="studio-quotes-grid" class="quote-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================= -->
+      <!-- VIEW 6: PRINTABLE 10-UP 3.5" x 2.0" QR BUSINESS CARDS         -->
+      <!-- ============================================================= -->
+      <section data-view="cards" aria-labelledby="heading-cards" hidden>
+        <div class="stack-lg">
+          <div class="page-heading no-print" style="margin-bottom: 0">
+            <div>
+              <p class="eyebrow">Physical Collateral · /inventory/growth/cards (Avery 8871 / 5371)</p>
+              <h1 id="heading-cards">Printable 10-Up 3.5&Prime; &times; 2.0&Prime; QR Cards</h1>
+              <p class="page-lead">
+                Three back-side templates rendered with <strong>100% local inline SVG QR codes</strong> (zero remote QR
+                APIs) and built-in FTC disclosures.
+              </p>
+            </div>
+            <button type="button" class="btn" id="btn-print-cards">Print 10-Up Sheet</button>
+          </div>
+
+          <div class="card stack-md no-print">
+            <fieldset class="fieldset-clean">
+              <legend>Select back-side card template</legend>
+              <div class="radio-pill-group">
+                <label class="radio-pill">
+                  <input type="radio" name="cardTemplate" value="general" checked />
+                  <span>1. General / FIRST25</span>
+                </label>
+                <label class="radio-pill">
+                  <input type="radio" name="cardTemplate" value="tester" />
+                  <span>2. Tester Feedback QR</span>
+                </label>
+                <label class="radio-pill">
+                  <input type="radio" name="cardTemplate" value="ambassador" />
+                  <span>3. Ambassador Referral QR</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="two-col-grid">
+              <div class="field">
+                <label for="card-code-input" id="card-code-label">Code embedded in QR URL</label>
+                <input id="card-code-input" type="text" value="FIRST25" />
+              </div>
+              <div class="field">
+                <label for="card-side-select">10-Up sheet side to preview / print</label>
+                <select id="card-side-select">
+                  <option value="back">Back side (QR code + offer &amp; FTC copy)</option>
+                  <option value="front">Front side (The True Hive brand mark)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="notice small">
+              <strong>Encoded local QR destination:</strong> <code id="card-target-url">https://thetruehive.com/goods</code>
+            </div>
+          </div>
+
+          <div class="stack-sm no-print">
+            <h2>Front &amp; Back Close-Up (3.5&Prime; &times; 2.0&Prime;)</h2>
+            <div id="card-closeup-pair" class="card-pair-grid"></div>
+          </div>
+
+          <div class="stack-sm">
+            <div class="row-between no-print">
+              <h2>10-Up US Letter Sheet Preview (2 &times; 5 Grid)</h2>
+              <span class="badge badge-muted">10 cards &middot; 3.5&Prime; &times; 2.0&Prime; &middot; Local SVG QR</span>
+            </div>
+            <div class="sheet-preview-frame">
+              <div id="card-sheet-10up" class="sheet-10up" role="group" aria-label="10-up printable QR business card sheet"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <span>The True Hive &middot; Madisonville, Tennessee &middot; Small-Batch Soaps &amp; Local Apiary</span>
+        <span>Private Studio Prototype &middot; Fictional memory-only data &middot; Zero remote assets</span>
+      </div>
+    </footer>
+  </body>
+</html>

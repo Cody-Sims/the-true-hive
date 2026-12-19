@@ -1,13 +1,28 @@
 ---
 import FormFeedback from "./FormFeedback.astro";
-import type { StoreSettings } from "../../domain/storefront.ts";
+import ConfirmDialog from "./ConfirmDialog.astro";
+import Button from "./Button.astro";
+import Notice from "./Notice.astro";
+import "../../styles/disclosure.css";
+import {
+  adminCheckoutCopy,
+  resolveCheckoutMode,
+  type CheckoutMode,
+  type StoreSettings,
+} from "../../domain/storefront.ts";
 import "../../styles/inventory-pages.css";
 
 interface Props {
   settings: StoreSettings;
   paymentReady?: boolean;
+  checkoutMode?: CheckoutMode;
 }
-const { settings, paymentReady = false } = Astro.props;
+const { settings, paymentReady = false, checkoutMode } = Astro.props;
+const mode = resolveCheckoutMode({
+  enabled: paymentReady,
+  mode: checkoutMode,
+});
+const copy = adminCheckoutCopy(mode);
 ---
 
 <form
@@ -15,31 +30,33 @@ const { settings, paymentReady = false } = Astro.props;
   data-endpoint="/api/admin/store"
   data-method="PUT"
   data-refresh="/api/admin/store"
+  data-confirm="Customers will not be able to start a new checkout. The catalog, prices and cart stay visible. Existing orders, stock holds and payments are not canceled, and checkouts already in progress may still finish. You can turn checkouts back on here at any time."
+  data-confirm-title="Turn off all new checkouts?"
+  data-confirm-label="Turn off checkouts"
+  data-confirm-cancel="Keep checkouts on"
+  data-confirm-tone="danger"
+  data-confirm-when-unchecked="purchasesEnabled"
+  data-confirm-restore="purchasesEnabled"
   class="admin-form inventory-pages inventory-store-form"
 >
   <section class="inventory-saved-setting" aria-label="Saved checkout setting">
-    <p class="admin-eyebrow">Current saved setting</p>
-    <strong data-store-status>
-      {settings.purchasesEnabled
-        ? "New checkouts allowed"
-        : "New checkouts paused"}
-    </strong>
-    <p>Changes below take effect only after a verified save.</p>
+    <div class="store-setting-status-row">
+      <strong data-store-status>
+        {settings.purchasesEnabled
+          ? "New checkouts allowed"
+          : "New checkouts paused"}
+      </strong>
+    </div>
   </section>
-  <p class="admin-notice">
-    {paymentReady
-      ? "The configured payment flow is Stripe TEST MODE only. No real charges are accepted."
-      : "Checkout is disabled by the runtime configuration. This switch cannot enable payments by itself."}
-    Sales tax is not calculated by the current test-only integration. Live sales
-    require separate payment and tax setup.
-  </p>
+  {mode === "disabled" && (
+    <Notice tone="warn" class="store-setting-notice">
+      {copy.storeNotice}
+    </Notice>
+  )}
   <input name="expectedRevision" type="hidden" value={settings.revision} />
   <fieldset data-intent-fields>
-    <legend>
-      Purchase availability · revision{" "}
-      <span data-store-revision>{settings.revision}</span>
-    </legend>
-    <label class="admin-check">
+    <legend>Purchase availability</legend>
+    <label class="admin-check store-setting-toggle">
       <input
         name="purchasesEnabled"
         type="checkbox"
@@ -47,14 +64,52 @@ const { settings, paymentReady = false } = Astro.props;
       />{" "}
       Allow new checkouts
     </label>
-    <p>
-      The catalog, prices and cart stay visible when purchases are paused.
-      Existing orders, stock holds and payment processing are not canceled.
-      Checkouts already admitted before closing may finish.
+    <details class="inventory-disclosure store-setting-policy">
+      <summary>What changes when checkouts are paused</summary>
+      {mode !== "disabled" && (
+        <Notice tone="info" class="store-setting-notice">
+          {copy.storeNotice}
+        </Notice>
+      )}
+      <p>
+        Changes take effect only after a verified save. The catalog, prices and
+        cart stay visible when purchases are paused. Existing orders, stock
+        holds and payment processing are not canceled. Checkouts already
+        admitted before closing may finish.
+      </p>
+    </details>
+    <p class="admin-muted store-setting-revision">
+      Setting revision <span data-store-revision>{settings.revision}</span>
     </p>
   </fieldset>
   <div class="inventory-form-actions">
-    <button type="submit">Save store setting</button>
+    <Button variant="primary" type="submit">
+      Save store setting
+    </Button>
   </div>
   <FormFeedback />
+  <ConfirmDialog />
 </form>
+
+<style>
+  .store-setting-status-row {
+    display: flex;
+    align-items: center;
+    gap: var(--inv-space-2);
+  }
+  .store-setting-notice {
+    margin-block: var(--inv-space-4) 0;
+  }
+  .store-setting-toggle {
+    margin-bottom: 0;
+  }
+  .store-setting-policy {
+    margin-top: var(--inv-space-3);
+    padding-top: var(--inv-space-2);
+    border-top: 1px solid var(--inv-line);
+  }
+  .store-setting-revision {
+    margin: var(--inv-space-2) 0 0;
+    font-size: var(--inv-text-sm);
+  }
+</style>

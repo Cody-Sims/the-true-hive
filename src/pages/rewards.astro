@@ -1,0 +1,479 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+import HoneycombRewardsCard from "../components/HoneycombRewardsCard.astro";
+import FormField from "../components/forms/FormField.astro";
+import FormSubmit from "../components/forms/FormSubmit.astro";
+import { readConfig } from "../server/config.ts";
+import { getAdminPool } from "../server/admin/pool.ts";
+import { readBuyerAccess } from "../server/pickup/access.ts";
+import {
+  getMemberFirebaseWebConfig,
+  readMemberSession,
+  type MemberSession,
+} from "../server/auth/member.ts";
+import {
+  getBuyerRewardsSummary,
+  getCustomerRewardsSummaryById,
+  type BuyerRewardsSummary,
+} from "../server/growth/loyalty.ts";
+import "../styles/rewards.css";
+
+Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+
+const config = readConfig();
+const firebaseWeb = getMemberFirebaseWebConfig();
+const showLocalPreviewLogin =
+  process.env["NODE_ENV"] === "test" &&
+  (config.siteOrigin.startsWith("http://127.0.0.1:") ||
+    config.siteOrigin.startsWith("http://localhost:"));
+
+let member: MemberSession | null = null;
+let hasBuyerCookie = false;
+let summary: BuyerRewardsSummary | null = null;
+let loadError = false;
+
+try {
+  member = await readMemberSession(
+    getAdminPool(),
+    Astro.request,
+    config.siteOrigin,
+  );
+} catch {
+  member = null;
+}
+
+if (member) {
+  try {
+    summary = await getCustomerRewardsSummaryById(
+      getAdminPool(),
+      member.customerId,
+      { siteOrigin: config.siteOrigin },
+    );
+  } catch {
+    loadError = true;
+    Astro.response.status = 503;
+  }
+} else {
+  try {
+    const buyer = readBuyerAccess(Astro.request, config.siteOrigin);
+    if (buyer) {
+      hasBuyerCookie = true;
+      try {
+        summary = await getBuyerRewardsSummary(getAdminPool(), buyer.hash, {
+          siteOrigin: config.siteOrigin,
+        });
+      } catch {
+        loadError = true;
+        Astro.response.status = 503;
+      }
+    }
+  } catch {
+    // Invalid or ambiguous buyer cookie fails closed to the non-PII guest view.
+    hasBuyerCookie = false;
+  }
+}
+
+const signupPts = summary?.policy.signupBonusPoints ?? 50;
+const feedbackPts = summary?.policy.feedbackBonusPoints ?? 50;
+const pointsPerBar = summary?.policy.pointsPerBar ?? 100;
+const freeBarPts = summary?.policy.pointsForFreeBar ?? 500;
+const referralExample = `${new URL(config.siteOrigin).host}/r/your-code`;
+const showCard = Boolean((member || hasBuyerCookie) && summary);
+---
+
+<SiteLayout
+  title="Hive Rewards"
+  description="Track your 5-cell Honeycomb Hive Points progress, earn +50 pts for signing up, claim Free 4 oz Bar vouchers, and share your referral link."
+  path="/rewards"
+  noIndex
+>
+  <section class="rewards-page" aria-labelledby="rewards-heading">
+    <div class="rewards-shell">
+      <header class="rewards-hero">
+        <p class="rewards-eyebrow-pill">
+          <svg
+            viewBox="0 0 20 20"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <polygon points="10 2 17 6 17 14 10 18 3 14 3 6" />
+          </svg>
+          <span>Small-Batch Loyalty &middot; Madisonville &amp; Vonore</span>
+        </p>
+        <h1 id="rewards-heading">Hive Rewards &amp; Referrals</h1>
+        <p class="rewards-lead">
+          Earn <strong>+{signupPts} pts</strong> for creating a free account,{" "}
+          <strong>+{feedbackPts} pts</strong> for verified soap feedback, and{" "}
+          <strong>{pointsPerBar} pts per 4 oz bar</strong>. Fill all 5 honeycomb
+          cells (<strong>{freeBarPts} pts</strong>) for a{" "}
+          <strong>Free 4 oz Bar</strong> — or share your personal referral link
+          to give friends <strong>25% off</strong> and earn a{" "}
+          <strong>Free Bar</strong> when they order.
+        </p>
+      </header>
+
+      {member && (
+        <div class="rewards-account-bar" data-member-account-bar>
+          <div class="rewards-account-info">
+            <span class="rewards-badge" data-tone="ready">
+              {member.role === "admin" ? "Store Admin" : "Hive Member"}
+            </span>
+            <p class="rewards-account-name">
+              Signed in as{" "}
+              <strong>{member.displayFirstName ?? member.email}</strong>
+              {member.displayFirstName && (
+                <span class="rewards-muted"> ({member.email})</span>
+              )}
+            </p>
+          </div>
+          <div class="rewards-account-actions action-row">
+            {member.role === "admin" && (
+              <a
+                class="rewards-btn rewards-btn-secondary"
+                href="/inventory/products"
+              >
+                Open Inventory Studio &rarr;
+              </a>
+            )}
+            <button
+              type="button"
+              class="rewards-btn rewards-btn-secondary"
+              data-member-logout
+              data-member-csrf={member.csrfToken}
+            >
+              Sign out
+            </button>
+          </div>
+          <p
+            class="rewards-auth-status"
+            data-member-logout-status
+            role="status"
+            hidden
+          ></p>
+        </div>
+      )}
+
+      {loadError ? (
+        <div class="rewards-panel" role="status">
+          <h2>Hive Rewards temporarily unavailable</h2>
+          <p class="rewards-muted">
+            We could not load your Hive Points ledger right now. Your points and
+            vouchers remain safely stored — please refresh shortly.
+          </p>
+        </div>
+      ) : showCard && summary ? (
+        <>
+          <HoneycombRewardsCard
+            summary={summary}
+            mode="portal"
+            headingLevel="h2"
+            clientHydrate
+          />
+          {!summary.enrolled && !member && (
+            <div class="rewards-panel">
+              <h2>Your Honeycomb card starts on your first settled order</h2>
+              <p class="rewards-muted">
+                This browser is connected for local pickup. Sign in below for an
+                immediate <strong>+{signupPts} Hive Points</strong> welcome
+                bonus and your personal referral link — or complete your first
+                paid order.
+              </p>
+            </div>
+          )}
+        </>
+      ) : null}
+
+      {!member && (
+        <section
+          class="rewards-panel rewards-auth-panel"
+          aria-labelledby="rewards-account-heading"
+          data-rewards-magic-link-boundary
+          data-member-auth
+          data-firebase-api-key={firebaseWeb.apiKey ?? ""}
+          data-firebase-auth-domain={firebaseWeb.authDomain ?? ""}
+          data-firebase-project-id={firebaseWeb.projectId ?? ""}
+        >
+          <div class="rewards-card-header">
+            <div>
+              <p class="eyebrow">Cross-Device Account · Free to Join</p>
+              <h2 id="rewards-account-heading">
+                Sign In or Create a Free Account (+{signupPts} Hive Points)
+              </h2>
+            </div>
+            <span class="rewards-badge" data-tone="gold">
+              +{signupPts} pt welcome bonus
+            </span>
+          </div>
+          <p class="rewards-muted">
+            Sync your Honeycomb card across your phone and laptop, combine
+            online and farm-stand points automatically, and unlock your personal{" "}
+            personal referral link. Guest checkout always remains available with
+            no account required.
+          </p>
+
+          <div class="rewards-auth-grid">
+            <div class="rewards-auth-col">
+              <h3>Quick Sign-In</h3>
+              <p class="rewards-muted">
+                Sign in with Google for instant verified access — no password to
+                remember.
+              </p>
+              <button
+                type="button"
+                class="rewards-btn rewards-btn-primary rewards-google-btn"
+                data-member-google
+                disabled={!firebaseWeb.enabled}
+              >
+                <svg
+                  class="rewards-google-icon"
+                  viewBox="0 0 24 24"
+                  width="17"
+                  height="17"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M12.24 10.285V14.4h6.806c-.275 1.765-2.056 5.174-6.806 5.174-4.095 0-7.439-3.389-7.439-7.574s3.345-7.574 7.439-7.574c2.33 0 3.891.989 4.785 1.849l3.254-3.138C18.189 1.186 15.479 0 12.24 0c-6.635 0-12 5.365-12 12s5.365 12 12 12c6.926 0 11.52-4.869 11.52-11.726 0-.788-.085-1.39-.189-1.989H12.24Z" />
+                </svg>
+                <span>Continue with Google</span>
+              </button>
+              {showLocalPreviewLogin && (
+                <a
+                  class="rewards-btn rewards-btn-secondary"
+                  href="/_local-preview/member-login?email=member.demo@example.com&name=Casey"
+                  data-local-preview-member-login
+                >
+                  Local Preview: Sign in as Demo Member (+50 pts)
+                </a>
+              )}
+              <p class="rewards-muted rewards-role-note">
+                Shoppers without an account browse and check out as guests.
+                Signing in here creates a free account for Hive Rewards only.
+              </p>
+            </div>
+
+            <div class="rewards-auth-col">
+              <div
+                class="rewards-auth-tabs"
+                role="group"
+                aria-label="Email account mode"
+              >
+                <button
+                  type="button"
+                  class="rewards-tab-btn"
+                  data-member-auth-mode="signup"
+                  aria-pressed="true"
+                >
+                  Create Free Account
+                </button>
+                <button
+                  type="button"
+                  class="rewards-tab-btn"
+                  data-member-auth-mode="signin"
+                  aria-pressed="false"
+                >
+                  Sign In
+                </button>
+              </div>
+              <form class="rewards-auth-form" data-member-email-form>
+                <FormField
+                  id="rewards-first-name"
+                  name="firstName"
+                  type="text"
+                  icon="user"
+                  label="First name (optional)"
+                  autocomplete="given-name"
+                  maxlength="60"
+                  placeholder="e.g. Jordan"
+                  wrapperAttrs={{ "data-member-name-field": "" }}
+                />
+                <FormField
+                  id="rewards-email"
+                  name="email"
+                  type="email"
+                  icon="mail"
+                  label="Email address"
+                  autocomplete="email"
+                  required
+                  maxlength="320"
+                  placeholder="you@example.com"
+                />
+                <FormField
+                  id="rewards-password"
+                  name="password"
+                  type="password"
+                  icon="lock"
+                  label="Password"
+                  autocomplete="current-password"
+                  required
+                  minlength="6"
+                  maxlength="128"
+                  placeholder="At least 6 characters"
+                />
+                <div class="rewards-actions action-row">
+                  <FormSubmit
+                    data-member-email-submit
+                    disabled={!firebaseWeb.enabled}
+                  >
+                    Create Free Account (+{signupPts} Hive Points)
+                  </FormSubmit>
+                  <button
+                    type="button"
+                    class="rewards-btn rewards-btn-secondary"
+                    data-member-reset-password
+                    hidden
+                  >
+                    Reset password
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          {!firebaseWeb.enabled && (
+            <p class="rewards-auth-status" data-rewards-signup-unavailable>
+              Online sign-up is not available right now, so these buttons are
+              turned off. You can still shop as a guest, or call{" "}
+              <a href={config.contact.phoneHref}>{config.contact.phone}</a> or{" "}
+              <a href="/contact">send us a message</a> and we will set up your
+              rewards.
+            </p>
+          )}
+
+          <p
+            class="rewards-auth-status"
+            data-member-auth-status
+            role="status"
+            aria-live="polite"
+            hidden
+          ></p>
+        </section>
+      )}
+
+      <div class="rewards-panel">
+        <h2>How Hive Points Work</h2>
+        <ol class="rewards-steps rewards-steps-4">
+          <li class="rewards-step">
+            <span class="rewards-step-num" aria-hidden="true">
+              1
+            </span>
+            <h3>+{signupPts} pts for signing up</h3>
+            <p class="rewards-muted">
+              Create a free verified account above to earn an immediate +
+              {signupPts} Hive Points head start and sync points across every
+              device.
+            </p>
+          </li>
+          <li class="rewards-step">
+            <span class="rewards-step-num" aria-hidden="true">
+              2
+            </span>
+            <h3>+{feedbackPts} pts tester feedback</h3>
+            <p class="rewards-muted">
+              Scan a verified sample card on{" "}
+              <a href="/feedback">60-Second Feedback</a> with your email for +
+              {feedbackPts} pts — every honest 1–10 rating earns the exact same
+              bonus.
+            </p>
+          </li>
+          <li class="rewards-step">
+            <span class="rewards-step-num" aria-hidden="true">
+              3
+            </span>
+            <h3>{pointsPerBar} pts per 4 oz bar</h3>
+            <p class="rewards-muted">
+              Every paid full-size bar online or at the farm stand adds{" "}
+              {pointsPerBar} Hive Points. Fill all 5 honeycomb cells (
+              {freeBarPts} pts) for a <strong>Free 4 oz Bar</strong> ($0.00
+              local pickup).
+            </p>
+          </li>
+          <li class="rewards-step">
+            <span class="rewards-step-num" aria-hidden="true">
+              4
+            </span>
+            <h3>Refer a friend → Free Bar</h3>
+            <p class="rewards-muted">
+              Share your personal referral link. Your friend gets{" "}
+              <strong>25% off</strong> their first bar automatically, and a{" "}
+              <strong>Free Bar voucher</strong> drops into your card once they
+              order.
+            </p>
+          </li>
+        </ol>
+        <div class="rewards-actions action-row">
+          <a class="rewards-btn rewards-btn-primary" href="/goods">
+            Shop small-batch soaps
+          </a>
+          <a class="rewards-btn rewards-btn-secondary" href="/feedback">
+            Submit 60-second feedback (+{feedbackPts} pts)
+          </a>
+        </div>
+      </div>
+
+      <section
+        class="rewards-panel"
+        aria-labelledby="referral-explainer-heading"
+        data-referral-explainer
+      >
+        <div class="rewards-card-header">
+          <div>
+            <p class="eyebrow">Give 25% Off · Get a Free Bar</p>
+            <h2 id="referral-explainer-heading">How Referrals Work</h2>
+          </div>
+          <span class="rewards-badge" data-tone="gold">
+            Personal Share Link
+          </span>
+        </div>
+        <ol class="rewards-steps">
+          <li class="rewards-step">
+            <span class="rewards-step-num" aria-hidden="true">
+              1
+            </span>
+            <h3>Get your personal link</h3>
+            <p class="rewards-muted">
+              Sign in above (or complete an order / feedback card) to get your
+              unique shareable link, which looks like{" "}
+              <strong>{referralExample}</strong>.
+            </p>
+          </li>
+          <li class="rewards-step">
+            <span class="rewards-step-num" aria-hidden="true">
+              2
+            </span>
+            <h3>Friend clicks &amp; saves 25%</h3>
+            <p class="rewards-muted">
+              When your friend opens your link, a 30-day referral cookie applies{" "}
+              <strong>25% off their first order</strong> in their cart
+              automatically (no code typing needed).
+            </p>
+          </li>
+          <li class="rewards-step">
+            <span class="rewards-step-num" aria-hidden="true">
+              3
+            </span>
+            <h3>You earn a Free 4 oz Bar</h3>
+            <p class="rewards-muted">
+              The moment their payment confirms, a single-use{" "}
+              <code>FREE-…</code> voucher appears right here on your Honeycomb
+              card — click <strong>Apply to cart</strong> for{" "}
+              <strong>$0.00 local pickup</strong>.
+            </p>
+          </li>
+        </ol>
+      </section>
+    </div>
+  </section>
+</SiteLayout>
+
+<script>
+  import "../client/member-auth.ts";
+</script>

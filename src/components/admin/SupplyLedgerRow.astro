@@ -1,0 +1,129 @@
+---
+import { formatDualMass } from "../../domain/mass.ts";
+import { resolveSupplyMovementType } from "../../domain/supply-movement-types.ts";
+import { actorLabel } from "../../domain/actor-label.ts";
+import type { SupplyHistoryMovement } from "../../server/inventory/maker.ts";
+import {
+  formatStamp,
+  relativeTime,
+  STATUS_ICON_PATHS,
+} from "./presentation.ts";
+import "../../styles/inventory-controls.css";
+
+interface Props {
+  movement: SupplyHistoryMovement;
+  now?: Date | string | undefined;
+}
+const { movement, now } = Astro.props;
+const type = resolveSupplyMovementType(movement.movementType);
+const up = movement.deltaMg > 0;
+const sign = movement.deltaMg === 0 ? "none" : up ? "in" : "out";
+const sizeMg = Math.abs(movement.deltaMg);
+const size = formatDualMass(sizeMg);
+const mark = up ? "+" : "\u2212";
+const deltaText = `${mark}${size.main} (${mark}${size.sub})`;
+const deltaLabel = `${up ? "increase" : "decrease"} of ${size.main} (${size.sub})`;
+const before = formatDualMass(movement.beforeMg);
+const after = formatDualMass(movement.afterMg);
+const relative = relativeTime(movement.createdAt, now);
+const batchHref = movement.batchId
+  ? `/inventory/batches#batch-${movement.batchId}`
+  : null;
+const batchLabel = movement.batchCode
+  ? `Batch ${movement.batchCode}`
+  : "Production batch";
+---
+
+<li
+  class="inventory-ledger-row"
+  data-ledger-row
+  data-supply-ledger-row
+  data-sign={sign}
+>
+  <div class="inventory-ledger-head">
+    <div class="inventory-ledger-title">
+      <h3>
+        <a
+          class="inventory-text-link"
+          href={`/inventory/supplies?supply=${encodeURIComponent(movement.supplyKey)}`}
+        >
+          {movement.supplyName}
+        </a>
+      </h3>
+    </div>
+    <div class="inventory-ledger-badges">
+      <span
+        class="inventory-badge"
+        data-tone={type.tone}
+        data-supply-movement-type={type.key}
+      >
+        {type.label}
+      </span>
+      <span
+        class="inventory-delta"
+        data-sign={sign}
+        data-tone={up ? "ok" : "warn"}
+        role="img"
+        aria-label={deltaLabel}
+      >
+        <svg
+          class="inventory-badge-icon"
+          viewBox="0 0 16 16"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d={STATUS_ICON_PATHS[up ? "arrow-up" : "arrow-down"]}></path>
+        </svg>
+        <span>{deltaText}</span>
+      </span>
+    </div>
+  </div>
+  <p class="inventory-ledger-balance">
+    On hand:{" "}
+    <strong>
+      {before.main} → {after.main}
+    </strong>
+    <span class="supply-ledger-sub">
+      ({before.sub} → {after.sub})
+    </span>
+  </p>
+  <p class="inventory-ledger-reason">
+    <span class="inventory-ledger-label">Reason</span>
+    {movement.reason}
+  </p>
+  <p class="inventory-ledger-foot">
+    <time datetime={movement.createdAt} title={movement.createdAt}>
+      {formatStamp(movement.createdAt, undefined, now)}
+    </time>
+    {relative && <span class="inventory-ledger-relative">{relative}</span>}
+    <span class="inventory-ledger-actor">
+      by {actorLabel(movement.actorId)}
+    </span>
+    {batchHref && movement.batchListed ? (
+      <a class="inventory-text-link" href={batchHref} data-batch-link>
+        {batchLabel}
+      </a>
+    ) : movement.batchId ? (
+      <span>{batchLabel}</span>
+    ) : null}
+  </p>
+  <details class="inventory-ledger-details">
+    <summary>Technical details</summary>
+    <dl class="inventory-ledger-ids">
+      {movement.reason && movement.reason.length > 70 && (
+        <div>
+          <dt>Full reason</dt>
+          <dd>{movement.reason}</dd>
+        </div>
+      )}
+      <div>
+        <dt>Operation</dt>
+        <dd>{movement.operationId}</dd>
+      </div>
+      <div>
+        <dt>Movement</dt>
+        <dd>{movement.id}</dd>
+      </div>
+    </dl>
+  </details>
+</li>

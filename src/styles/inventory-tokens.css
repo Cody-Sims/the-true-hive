@@ -1,0 +1,182 @@
+/*
+ * Inventory design tokens: the single source for colour, type, space, radius,
+ * elevation, motion and focus in /inventory. Loaded once by AdminLayout; every
+ * other stylesheet consumes these names and defines no colours of its own.
+ * Contract and usage: docs/26-inventory-design-contract.md.
+ *
+ * Contrast (WCAG 2.x, computed in tests/site/inventory-tokens.test.ts):
+ *   text and tone inks >= 4.5:1 on their surfaces, control outlines and the
+ *   focus ring >= 3:1. Hex values appear only on custom-property lines.
+ *
+ * Breakpoints cannot be custom properties inside @media, so CSS uses these
+ * literals and the --inv-bp-* properties below only document them for scripts:
+ *   phone  max-width: 40rem (640px)
+ *   tablet max-width: 64rem (1024px)
+ *   nav    max-width: 900px (menu collapse, shared with inventory-nav.ts)
+ *
+ * Light theme only: /inventory declares no dark theme (named exception, see
+ * the docs). forced-colors and prefers-contrast are supported below.
+ */
+:root {
+  /* Text */
+  --inv-text: #233b30;
+  --inv-text-muted: #596a52;
+  --inv-text-on-accent: #fffdf7;
+
+  /* Surfaces */
+  --inv-page: #f7f5ee;
+  --inv-surface: #fffdf7;
+  --inv-surface-tint: #fcfdf8;
+  --inv-surface-soft: #f5f7ef;
+  --inv-tray: #e9eee0;
+
+  /* Lines: --inv-line is decorative; --inv-line-control outlines controls */
+  --inv-line: #d9dece;
+  --inv-line-control: #7c8d68;
+  --inv-line-control-hover: #728563;
+
+  /* Accent and actions */
+  --inv-accent: #233b30;
+  --inv-accent-hover: #1a2d24;
+  --inv-danger: #a63226;
+  --inv-danger-hover: #8b2a20;
+
+  /* Tones: bg/line/ink triplets (ink on bg >= 4.5:1) plus a strong accent */
+  --inv-tone-ok-bg: #e2f0e6;
+  --inv-tone-ok-line: #a3c9b0;
+  --inv-tone-ok-ink: #184a2d;
+  --inv-tone-ok-strong: #1e6238;
+  --inv-tone-info-bg: #e6eef6;
+  --inv-tone-info-line: #b0c4d9;
+  --inv-tone-info-ink: #1b3a5a;
+  --inv-tone-info-strong: #2f5f8f;
+  --inv-tone-warn-bg: #faedcd;
+  --inv-tone-warn-line: #d6b260;
+  --inv-tone-warn-ink: #4f3404;
+  --inv-tone-warn-strong: #8a5712;
+  --inv-tone-bad-bg: #fbe9e5;
+  --inv-tone-bad-line: #e0a79d;
+  --inv-tone-bad-ink: #7a2216;
+  --inv-tone-bad-strong: #a63226;
+  --inv-tone-neutral-bg: #eef1e6;
+  --inv-tone-neutral-line: #c5ceb6;
+  --inv-tone-neutral-ink: #2f3d2a;
+  --inv-tone-neutral-strong: #596a52;
+
+  /* Focus: one ring everywhere (outline: var(--inv-focus-ring)) */
+  --inv-focus: #a63226;
+  --inv-focus-width: 2px;
+  --inv-focus-offset: 2px;
+  --inv-focus-ring: var(--inv-focus-width) solid var(--inv-focus);
+
+  /* Space scale 4/8/12/16/24/32px */
+  --inv-space-1: 0.25rem;
+  --inv-space-2: 0.5rem;
+  --inv-space-3: 0.75rem;
+  --inv-space-4: 1rem;
+  --inv-space-5: 1.5rem;
+  --inv-space-6: 2rem;
+
+  /* Type scale: xs 12 (captions only, never data on phone), sm 13, md 14, base 16, lg 20 */
+  --inv-text-xs: 0.75rem;
+  --inv-text-sm: 0.8125rem;
+  --inv-text-md: 0.875rem;
+  --inv-text-base: 1rem;
+  --inv-text-lg: 1.25rem;
+  --inv-text-xl: clamp(1.25rem, 2vw, 1.625rem);
+  --inv-text-title: clamp(1.875rem, 3.5vw, 2.75rem);
+  --inv-leading-tight: 1.25;
+  --inv-leading: 1.5;
+  --inv-weight-medium: 600;
+  --inv-weight-bold: 700;
+
+  /* Radius: control, card, pill; nothing else */
+  --inv-radius-control: 0.65rem;
+  --inv-radius-card: 0.95rem;
+  --inv-radius-pill: 999px;
+
+  /* Elevation: 0 flat, 1 card, 2 raised (plus control and inset helpers) */
+  --inv-shadow-0: none;
+  --inv-shadow-1: 0 8px 24px rgb(35 59 48 / 6%);
+  --inv-shadow-2: 0 6px 16px rgb(35 59 48 / 18%), 0 2px 4px rgb(35 59 48 / 10%);
+  --inv-shadow-control:
+    0 2px 6px rgb(35 59 48 / 14%), 0 1px 2px rgb(35 59 48 / 10%);
+  --inv-shadow-inset: inset 0 1px 2px rgb(35 59 48 / 5%);
+
+  /* Motion */
+  --inv-dur: 140ms;
+  --inv-ease: ease;
+
+  /* Targets and documented breakpoints (see header) */
+  --inv-control-min: 2.75rem;
+  --inv-bp-phone: 40rem;
+  --inv-bp-tablet: 64rem;
+  --inv-bp-nav: 900px;
+
+  /* Legacy names stay valid as aliases until the sweep removes their users */
+  --inventory-muted: var(--inv-text-muted);
+  --inventory-page-muted: var(--inv-text-muted);
+  --team-muted: var(--inv-text-muted);
+  --inventory-line: var(--inv-line);
+  --inventory-page-line: var(--inv-line);
+  --inventory-card-line: var(--inv-line);
+  --inventory-chip-line: var(--inv-line-control);
+  --inventory-chip-surface: var(--inv-surface-soft);
+  --inventory-tray: var(--inv-tray);
+  --inventory-focus: var(--inv-focus);
+  --inventory-control-min: var(--inv-control-min);
+  --inventory-status-surface: var(--inv-tone-neutral-bg);
+  --inventory-status-ink: var(--inv-tone-neutral-ink);
+  --inventory-status-line: var(--inv-tone-neutral-line);
+  --inventory-title-size: var(--inv-text-title);
+  --inventory-section-size: var(--inv-text-xl);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --inv-dur: 0ms;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --inv-text-muted: #3f5037;
+    --inv-line: #5d6e4a;
+    --inv-line-control: #4f6140;
+    --inv-line-control-hover: #3f5037;
+    --inv-tone-ok-line: #1e6238;
+    --inv-tone-info-line: #2f5f8f;
+    --inv-tone-warn-line: #8a5712;
+    --inv-tone-bad-line: #a63226;
+    --inv-tone-neutral-line: #596a52;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --inv-focus: Highlight;
+    --inv-line: CanvasText;
+    --inv-line-control: ButtonBorder;
+    --inv-line-control-hover: Highlight;
+    --inv-tone-ok-line: CanvasText;
+    --inv-tone-info-line: CanvasText;
+    --inv-tone-warn-line: CanvasText;
+    --inv-tone-bad-line: CanvasText;
+    --inv-tone-neutral-line: CanvasText;
+  }
+
+  /* Tint carries state in the normal theme; keep a border and marker without it */
+  .inventory-themed :is(.inventory-badge, .inventory-delta, .inventory-notice) {
+    border: 1px solid CanvasText;
+  }
+
+  .inventory-themed
+    :is(
+      [aria-current]:not([aria-current="false"]),
+      [aria-pressed="true"],
+      [aria-selected="true"]
+    ) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

@@ -1,0 +1,30 @@
+---
+import WorkspaceTabs from "./WorkspaceTabs.astro";
+import { STORE_TABS } from "./workspace-links.ts";
+interface Props {
+  current: "checkout" | "locations" | "cards";
+  promotionsJump?: boolean;
+}
+const { current, promotionsJump = false } = Astro.props;
+---
+
+<WorkspaceTabs
+  label="Store workspaces"
+  items={STORE_TABS.map((tab) => ({
+    href: tab.href,
+    label: tab.label,
+    current: tab.key === current,
+  }))}
+  attrs={{ "data-card-page-controls": current === "cards" ? "" : undefined }}
+/>
+{promotionsJump && (
+  <p class="store-section-jump">
+    <a
+      class="inventory-text-link"
+      href="#promotions-heading"
+      data-jump-focus="promotions-heading"
+    >
+      Jump to promotions
+    </a>
+  </p>
+)}

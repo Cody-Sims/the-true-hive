@@ -3,11 +3,30 @@ import type { HTMLAttributes } from "astro/types";
 
 interface Props extends Pick<HTMLAttributes<"div">, "id" | "role"> {
   class?: string;
+  variant?: "info" | "safety";
 }
 
-const { id, class: className, ...attributes } = Astro.props;
+const { id, class: className, variant = "info", ...attributes } = Astro.props;
 ---
 
-<div id={id} class:list={["notice", className]} {...attributes}>
+<div
+  id={id}
+  class:list={["notice", variant === "safety" && "notice-safety", className]}
+  {...attributes}
+>
   <slot />
 </div>
+
+<style is:global>
+  .notice-safety {
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--service-alert);
+    border-radius: 0.65rem;
+    background: var(--white);
+  }
+  .notice-safety p {
+    margin: 0;
+    font-size: 0.85rem;
+  }
+</style>

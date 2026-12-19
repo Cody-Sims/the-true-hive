@@ -1,6 +1,8 @@
 ---
 import type { AdminLocation } from "../../domain/admin.ts";
 import FormFeedback from "./FormFeedback.astro";
+import Button from "./Button.astro";
+import "../../styles/disclosure.css";
 interface Props {
   location?: AdminLocation;
 }
@@ -22,41 +24,64 @@ const endpoint = location
     type="hidden"
     value={location?.revision ?? ""}
   />
-  <fieldset data-intent-fields>
-    <legend>
-      {location
-        ? `Edit location · revision ${location.revision}`
-        : "Establish inventory storage"}
-    </legend>
-    <div class="admin-grid">
+  <fieldset data-intent-fields class="location-fieldset">
+    <legend>{location ? "Inventory record" : "New inventory location"}</legend>
+    <div class="admin-grid location-identity-grid">
       <label>
-        Stable location key{" "}
-        <input
-          name="key"
-          required
-          readonly={!!location}
-          value={location?.key ?? ""}
-          pattern="[a-z0-9][a-z0-9-]{0,79}"
-          maxlength="80"
-        />
-      </label>
-      <label>
-        Internal name{" "}
+        Name{" "}
         <input
           name="name"
           required
           maxlength="160"
           value={location?.name ?? ""}
+          placeholder={location ? undefined : "e.g. Main studio storage"}
+          data-location-name
         />
       </label>
-      <label>
+      <label class="location-public-label">
         Public label (optional, no private address){" "}
         <input
           name="publicLabel"
           maxlength="160"
           value={location?.publicLabel ?? ""}
+          placeholder="e.g. Local pickup area"
         />
       </label>
+      {location ? (
+        <label>
+          Location key (cannot be changed){" "}
+          <input
+            name="key"
+            required
+            readonly
+            value={location.key}
+            pattern="[a-z0-9][a-z0-9-]{0,79}"
+            maxlength="80"
+          />
+        </label>
+      ) : (
+        <details
+          class="inventory-disclosure location-key-details"
+          open
+          data-location-key-details
+        >
+          <summary>Location key (made from the name)</summary>
+          <label>
+            Lowercase letters, digits and hyphens{" "}
+            <input
+              name="key"
+              required
+              value=""
+              pattern="[a-z0-9][a-z0-9-]{0,79}"
+              maxlength="80"
+              placeholder="e.g. main-studio-storage"
+              data-location-key-input
+            />
+          </label>
+        </details>
+      )}
+    </div>
+    <div class="location-toggles-grid">
       <label class="admin-check">
         <input
           name="active"
@@ -74,15 +99,67 @@ const endpoint = location
         Can fulfill pickup orders
       </label>
     </div>
-    <p class="admin-muted">
-      New locations are inactive and non-pickup unless explicitly selected. No
-      stock or address is assumed. This record tracks stored goods, not a
-      customer meetup address. One inventory location can supply multiple pickup
-      points, managed separately.
+    <p class="admin-muted location-form-note">
+      {location
+        ? `Revision ${location.revision}. Changes save only after the server verifies them.`
+        : "New locations start inactive and unavailable for pickup orders until you turn those on. No stock or address is assumed."}
     </p>
   </fieldset>
-  <button type="submit">
-    {location ? "Save location" : "Create location"}
-  </button>
+  <p class="location-created" data-location-created role="status" hidden></p>
+  <div class="location-form-actions">
+    <Button variant="primary" type="submit">
+      {location ? "Save location" : "Create location"}
+    </Button>
+  </div>
   <FormFeedback />
 </form>
+
+<style>
+  .location-record-form > .location-fieldset {
+    padding: var(--inv-space-4);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-card);
+    background: var(--inv-surface-tint);
+    box-shadow: var(--inv-shadow-0);
+  }
+  .location-identity-grid {
+    gap: var(--inv-space-1) var(--inv-space-4);
+  }
+  .location-public-label,
+  .location-key-details {
+    grid-column: 1 / -1;
+  }
+  .location-toggles-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--inv-space-3);
+    margin-bottom: var(--inv-space-4);
+  }
+  .location-toggles-grid .admin-check {
+    margin-bottom: 0;
+  }
+  .location-form-note {
+    margin: 0;
+    padding-top: var(--inv-space-3);
+    border-top: 1px solid var(--inv-line);
+    line-height: var(--inv-leading);
+  }
+  .location-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--inv-space-3);
+  }
+  @media (max-width: 40rem) {
+    .location-toggles-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .location-form-actions .inventory-btn {
+      width: 100%;
+    }
+  }
+</style>
+
+<script>
+  import "../../client/location-create.ts";
+</script>

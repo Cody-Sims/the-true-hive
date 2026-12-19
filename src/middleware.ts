@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { defineMiddleware } from "astro:middleware";
 import { readAdminConfig } from "./server/admin/config.ts";
+import { normalizeAppHostingRequestHost } from "./server/apphosting.ts";
 import { getAdminBoundary } from "./server/auth/runtime.ts";
 import { isAdminPath, isInventoryRequest } from "./server/auth/http.ts";
 import { isStudioPath } from "../scripts/private-studio.mjs";
@@ -14,6 +15,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   let response: Response;
   try {
     const config = readAdminConfig();
+    normalizeAppHostingRequestHost(context.request, config.origin);
     inventory = isInventoryRequest(context.request, config);
     if (inventory) firebaseProject = config.projectId;
     // Missing fallback URLs contain no private resource; retain the public 404.
@@ -66,11 +68,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (!response.headers.get("Vary")?.includes("Cookie"))
       response.headers.append("Vary", "Cookie");
   }
+  const firebaseLoginPage =
+    context.url.pathname === "/inventory/login" ||
+    context.url.pathname === "/rewards" ||
+    context.url.pathname === "/rewards/";
   if (import.meta.env.PROD) {
     const authDomain =
-      inventory &&
-      firebaseProject &&
-      context.url.pathname === "/inventory/login"
+      inventory && firebaseProject && firebaseLoginPage
         ? `https://${firebaseProject}.firebaseapp.com`
         : null;
     const authConnections = authDomain
@@ -89,11 +93,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       `default-src 'self'; script-src 'self' 'nonce-${nonce}'${authDomain ? " https://apis.google.com" : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data:${photoPreview ? " blob:" : ""}; connect-src 'self'${authConnections}; ${authDomain ? `frame-src ${authDomain}; ` : ""}object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
     );
   }
-  if (
-    inventory &&
-    firebaseProject &&
-    context.url.pathname === "/inventory/login"
-  )
+  if (inventory && firebaseProject && firebaseLoginPage)
     response.headers.set(
       "Cross-Origin-Opener-Policy",
       "same-origin-allow-popups",

@@ -1,0 +1,123 @@
+---
+import {
+  SUPPLY_CATEGORIES,
+  SUPPLY_KEY_MESSAGE,
+  SUPPLY_KEY_PATTERN,
+  SUPPLY_UNITS,
+} from "../../domain/supply-catalog.ts";
+import AdminSelect from "./AdminSelect.astro";
+import Button from "./Button.astro";
+import Field from "./Field.astro";
+---
+
+<section
+  class="inventory-page-card maker-new"
+  aria-labelledby="supply-create-title"
+>
+  <form data-maker-form="create-supply">
+    <h2 id="supply-create-title">Add a raw supply</h2>
+    <p class="muted maker-hint">
+      Weigh the whole container and enter that total as the opening amount.
+    </p>
+    <div class="form-2">
+      <label class="f">
+        <span>Name</span>
+        <input
+          name="name"
+          required
+          maxlength="160"
+          placeholder="e.g. Olive oil"
+          autocomplete="off"
+          data-supply-name-input
+        />
+      </label>
+      <label class="f">
+        <span>Category</span>
+        <AdminSelect name="category">
+          {SUPPLY_CATEGORIES.map((category) => (
+            <option value={category.key}>{category.label}</option>
+          ))}
+        </AdminSelect>
+      </label>
+    </div>
+    <div class="form-3">
+      <label class="f">
+        <span>Opening amount</span>
+        <input
+          name="opening"
+          type="number"
+          min="0"
+          step="any"
+          inputmode="decimal"
+          placeholder="e.g. 32"
+          required
+        />
+      </label>
+      <label class="f">
+        <span>Reorder alert at</span>
+        <input
+          name="threshold"
+          type="number"
+          min="0"
+          step="any"
+          inputmode="decimal"
+          placeholder="e.g. 8"
+          required
+          aria-describedby="supply-threshold-hint"
+        />
+      </label>
+      <label class="f">
+        <span>Unit</span>
+        <AdminSelect name="unit">
+          {SUPPLY_UNITS.map((unit) => (
+            <option value={unit}>{unit}</option>
+          ))}
+        </AdminSelect>
+      </label>
+    </div>
+    <p class="muted maker-hint" id="supply-threshold-hint">
+      The supply shows as low when it falls to this amount. Enter 0 for no
+      alert.
+    </p>
+    <label class="f">
+      <span>Opening note</span>
+      <input
+        name="reason"
+        maxlength="500"
+        placeholder="Initial scale weigh-in"
+      />
+    </label>
+    <details class="maker-advanced" data-key-details>
+      <summary>Short ID (advanced)</summary>
+      <Field
+        id="supply-key"
+        label="Short ID"
+        help="Used in links and records. Suggested from the name; it cannot be changed later."
+      >
+        <input
+          id="supply-key"
+          name="key"
+          required
+          pattern={SUPPLY_KEY_PATTERN}
+          maxlength="80"
+          placeholder="Filled in from the name"
+          data-supply-key-input
+          data-key-message={SUPPLY_KEY_MESSAGE}
+          aria-describedby="supply-key-help supply-key-error"
+        />
+      </Field>
+      <p
+        class="maker-field-error"
+        id="supply-key-error"
+        data-key-error
+        role="alert"
+      ></p>
+    </details>
+    <div class="maker-form-actions">
+      <Button type="submit" variant="primary">
+        Save supply
+      </Button>
+      <Button href="/inventory/supplies">Cancel</Button>
+    </div>
+  </form>
+</section>

@@ -1,13 +1,15 @@
 import type { Pool, QueryResultRow } from "pg";
-import type {
-  Catalog,
-  Product,
-  Availability,
-  ProductVariant,
-  ProductStock,
+import {
+  projectProductMerchandising,
+  type Catalog,
+  type Product,
+  type Availability,
+  type ProductVariant,
+  type ProductStock,
 } from "../domain/catalog.ts";
 import type { SiteConfig } from "./config.ts";
 import { showcaseProducts } from "../content/showcase.ts";
+import { uatSoaps } from "../content/uat-soaps.ts";
 import { DatabaseConfigurationError } from "./db/connection.mjs";
 import { getPool } from "./db/pool.ts";
 import { readStoreSettings, storeSettingsQuery } from "./storefront.ts";
@@ -34,13 +36,16 @@ interface ProductRow extends QueryResultRow {
   kind: Product["kind"];
   variants: (ProductVariant & { internalStock?: StockRow })[];
   photo?: unknown;
+  merchandising?: unknown;
 }
 
+// Uses to_jsonb(p) for optional 013 columns so pre-013 schemas stay compatible.
 const productQuery = `
   SELECT p.product_key AS key, p.slug, p.title, p.summary, p.details, p.ingredients,
     p.category, p.image_key AS "imageKey", p.kind, p.photo,
+    to_jsonb(p)->'merchandising' AS merchandising,
     COALESCE(jsonb_agg(jsonb_build_object(
-      'key', v.variant_key, 'label', v.label, 'priceMinor', v.price_minor, 'currency', v.currency,
+      'key', v.variant_key, 'label', v.label, 'scent', to_jsonb(v)->>'scent', 'priceMinor', v.price_minor, 'currency', v.currency,
       'internalStock', jsonb_build_object(
         'active', l.active, 'pickup', l.pickup_enabled,
         'available', s.on_hand - s.held - s.committed - s.unavailable
@@ -84,6 +89,10 @@ function publicStock(row?: StockRow): ProductStock {
 
 function mapProduct(row: ProductRow, config: SiteConfig): Product {
   const photo = row.kind === "active" ? projectProductPhoto(row.photo) : null;
+  const merchandising =
+    row.kind === "active"
+      ? projectProductMerchandising(row.merchandising)
+      : null;
   const ingredients = row.ingredients === undefined ? [] : row.ingredients;
   if (
     !Array.isArray(row.details) ||
@@ -118,15 +127,23 @@ function mapProduct(row: ProductRow, config: SiteConfig): Product {
     imageKey: row.imageKey,
     ...(photo ? { photo } : {}),
     kind: row.kind,
-    variants: row.variants.map((variant) => ({
-      key: variant.key,
-      label: variant.label,
-      priceMinor: row.kind === "concept" ? null : variant.priceMinor,
-      currency: variant.currency,
-      ...(row.kind === "active" && config.storefrontLocationKey
-        ? { stock: publicStock(variant.internalStock) }
-        : {}),
-    })),
+    ...(merchandising ? { merchandising } : {}),
+    variants: row.variants.map((variant) => {
+      const scent =
+        typeof variant.scent === "string" && variant.scent.trim()
+          ? variant.scent.trim()
+          : null;
+      return {
+        key: variant.key,
+        label: variant.label,
+        ...(scent ? { scent } : {}),
+        priceMinor: row.kind === "concept" ? null : variant.priceMinor,
+        currency: variant.currency,
+        ...(row.kind === "active" && config.storefrontLocationKey
+          ? { stock: publicStock(variant.internalStock) }
+          : {}),
+      };
+    }),
   };
 }
 
@@ -149,6 +166,12 @@ function database(config: SiteConfig, pool?: Pool) {
   return pool ?? getPool(config);
 }
 
+function getShowcaseProducts(config: SiteConfig): readonly Product[] {
+  return config.uatShowcase
+    ? [...uatSoaps, ...showcaseProducts]
+    : showcaseProducts;
+}
+
 export async function getCatalog(
   config: SiteConfig,
   pool?: Pool,
@@ -156,14 +179,15 @@ export async function getCatalog(
   if (config.catalogSource === "showcase") {
     return {
       source: "showcase",
-      products: structuredClone([...showcaseProducts]),
+      products: structuredClone([...getShowcaseProducts(config)]),
     };
   }
   try {
-    const result = await database(config, pool).query<ProductRow>(
-      productQuery,
-      [null, config.storefrontLocationKey ?? null],
-    );
+    const connection = database(config, pool);
+    const result = await connection.query<ProductRow>(productQuery, [
+      null,
+      config.storefrontLocationKey ?? null,
+    ]);
     if (result.rows.length > 100)
       throw new CatalogUnavailableError("CATALOG_CAPACITY_REVIEW");
     return {
@@ -182,15 +206,19 @@ export async function getProduct(
 ): Promise<Product | null> {
   if (config.catalogSource === "showcase") {
     return structuredClone(
-      showcaseProducts.find((product) => product.slug === slug) ?? null,
+      getShowcaseProducts(config).find((product) => product.slug === slug) ??
+        null,
     );
   }
   try {
-    const result = await database(config, pool).query<ProductRow>(
-      productQuery,
-      [slug, config.storefrontLocationKey ?? null],
-    );
-    return result.rows[0] ? mapProduct(result.rows[0], config) : null;
+    const connection = database(config, pool);
+    const result = await connection.query<ProductRow>(productQuery, [
+      slug,
+      config.storefrontLocationKey ?? null,
+    ]);
+    const row = result.rows[0];
+    if (!row) return null;
+    return mapProduct(row, config);
   } catch (error) {
     return unavailable(error);
   }
@@ -207,11 +235,15 @@ export async function getAvailability(
   pool?: Pool,
 ): Promise<Availability | null> {
   if (config.catalogSource === "showcase") {
-    const product = showcaseProducts.find((entry) =>
+    const product = getShowcaseProducts(config).find((entry) =>
       entry.variants.some((entryVariant) => entryVariant.key === variant),
     );
     return product
-      ? { variantKey: variant, locationKey: location, state: "concept" }
+      ? {
+          variantKey: variant,
+          locationKey: location,
+          state: product.kind === "concept" ? "concept" : "unverified",
+        }
       : null;
   }
   try {

@@ -58,7 +58,24 @@ const id = topic === "services" ? "service-questions" : "common-questions";
   <div class="faq-list">
     {list.map(({ question, answer }, index) => (
       <details open={index < 2}>
-        <summary>{question}</summary>
+        <summary>
+          <span>{question}</span>
+          <svg
+            class="faq-chevron"
+            viewBox="0 0 20 20"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M5 7.5L10 12.5L15 7.5" />
+          </svg>
+        </summary>
         <p>{answer}</p>
       </details>
     ))}
@@ -73,24 +90,60 @@ const id = topic === "services" ? "service-questions" : "common-questions";
     margin-block: 0.75rem 2rem;
     font-size: clamp(1.75rem, 3.2vw, 2.55rem);
     line-height: 1.12;
+    text-wrap: balance;
   }
   .faq-list {
     display: grid;
-    gap: 0.75rem;
+    gap: 0.85rem;
   }
   details {
     border: 1px solid var(--line);
-    border-radius: 0.8rem;
+    border-radius: 0.95rem;
     background: var(--white);
+    box-shadow: var(--golden-shadow);
+  }
+  details:hover {
+    border-color: color-mix(in srgb, var(--tomato) 55%, var(--line));
+  }
+  details[open] {
+    border-color: color-mix(in srgb, var(--tomato) 45%, var(--line));
   }
   summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
     min-height: 44px;
-    padding: 1rem 1.25rem;
+    padding: 1.1rem 1.35rem;
+    border-radius: 0.95rem;
+    font-size: 1.02rem;
     font-weight: 650;
+    line-height: 1.35;
+    color: var(--forest);
+    list-style: none;
     cursor: pointer;
   }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  .faq-chevron {
+    flex: 0 0 auto;
+    color: var(--eyebrow-ink, var(--tomato));
+  }
+  details[open] .faq-chevron {
+    transform: rotate(180deg);
+  }
   details p {
-    padding: 0 1.25rem 1.25rem;
+    margin: 0;
+    padding: 0 1.35rem 1.25rem;
     color: var(--muted);
+    font-size: 0.95rem;
+    line-height: 1.65;
+    max-width: 66ch;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .faq-chevron {
+      transition: transform 180ms ease;
+    }
   }
 </style>

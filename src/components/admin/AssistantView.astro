@@ -1,0 +1,110 @@
+---
+import AdminSelect from "./AdminSelect.astro";
+import Button from "./Button.astro";
+import Notice from "./Notice.astro";
+import StatusBadge from "./StatusBadge.astro";
+import "../../styles/inventory-batches.css";
+
+interface Props {
+  aiEnabled?: boolean;
+}
+const { aiEnabled = false } = Astro.props;
+---
+
+<div
+  class="inventory-grid-wide assistant-layout"
+  data-ai-enabled={aiEnabled ? "true" : "false"}
+>
+  <section class="inventory-page-card" aria-labelledby="assistant-title">
+    <div class="card-heading">
+      <div>
+        <h2 id="assistant-title">Describe a batch or new soap</h2>
+        <p class="muted batches-lede">
+          Write what you made in your own words. The assistant turns it into a
+          draft you can check.
+        </p>
+      </div>
+    </div>
+    {aiEnabled ? (
+      <Notice tone="info" data-assistant-state="on">
+        AI only extracts a draft. You review every field and the exact
+        deductions, then confirm in the normal workspace.
+      </Notice>
+    ) : (
+      <Notice
+        tone="warn"
+        title="AI entry is turned off"
+        data-assistant-state="off"
+      >
+        No AI provider is set up on this server, so drafts can't be generated.
+        Nothing is lost: you can log the same batch by hand.
+        <span class="assistant-next">
+          <a
+            class="inventory-btn"
+            data-variant="primary"
+            data-size="compact"
+            data-assistant-manual
+            href="/inventory/batches"
+          >
+            Log a batch manually
+          </a>
+        </span>
+      </Notice>
+    )}
+    <form data-maker-form="assistant">
+      <fieldset class="batches-fieldset" disabled={!aiEnabled}>
+        <legend class="maker-sr-only">Draft request</legend>
+        <label class="f">
+          <span>Draft type</span>
+          <AdminSelect name="kind">
+            <option value="batch">Production batch</option>
+            <option value="product">New soap</option>
+          </AdminSelect>
+        </label>
+        <label class="f">
+          <span>What did you pour or create?</span>
+          <textarea
+            name="text"
+            rows="4"
+            maxlength="8000"
+            required
+            placeholder="I just made 10 loaves of The True Soap, 10 bars each"
+          ></textarea>
+        </label>
+        <Button
+          type="submit"
+          variant="primary"
+          block
+          disabled={!aiEnabled}
+          aria-describedby={aiEnabled ? undefined : "assistant-disabled-reason"}
+        >
+          Generate draft preview
+        </Button>
+        {!aiEnabled && (
+          <p id="assistant-disabled-reason" class="batches-help">
+            Drafting is off, so this button is disabled. Use "Log a batch
+            manually" above.
+          </p>
+        )}
+      </fieldset>
+    </form>
+  </section>
+  <aside
+    class="inventory-page-card assistant-preview"
+    aria-label="Draft and preview confirmation"
+  >
+    <div class="card-heading">
+      <div>
+        <h2>Draft &amp; Preview</h2>
+      </div>
+      <StatusBadge variant="count" label="Human approval" />
+    </div>
+    <div data-assistant-draft>
+      <p class="batches-help" data-assistant-empty>
+        {aiEnabled
+          ? "Nothing changes until you review the exact before → after counts and confirm."
+          : "No draft yet. Drafts appear here once AI entry is turned on."}
+      </p>
+    </div>
+  </aside>
+</div>

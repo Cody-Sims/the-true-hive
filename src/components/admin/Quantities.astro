@@ -3,8 +3,14 @@ import type { AdminInventoryLevel } from "../../domain/admin.ts";
 interface Props {
   level: AdminInventoryLevel;
   sellableLabel?: string;
+  /** The revision is an internal counter; hide it where operators do not need it. */
+  showRevision?: boolean;
 }
-const { level, sellableLabel = "Available / Sellable" } = Astro.props;
+const {
+  level,
+  sellableLabel = "Available / Sellable",
+  showRevision = true,
+} = Astro.props;
 ---
 
 <dl
@@ -33,8 +39,10 @@ const { level, sellableLabel = "Available / Sellable" } = Astro.props;
     <dt>{sellableLabel}</dt>
     <dd data-quantity="sellable">{level.sellable}</dd>
   </div>
-  <div>
-    <dt>Revision</dt>
-    <dd data-quantity="revision">{level.revision}</dd>
-  </div>
+  {showRevision && (
+    <div>
+      <dt>Revision</dt>
+      <dd data-quantity="revision">{level.revision}</dd>
+    </div>
+  )}
 </dl>

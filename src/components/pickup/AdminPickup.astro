@@ -1,15 +1,84 @@
 ---
-import "../../styles/pickup.css";
+import "../../styles/inventory-pickups.css";
+import ReadState from "../admin/ReadState.astro";
+import ConfirmDialog from "../admin/ConfirmDialog.astro";
+import PickupToolbar from "./PickupToolbar.astro";
+import StatusBadge from "../admin/StatusBadge.astro";
+import { itemsSummary, shortOrderId } from "../admin/presentation.ts";
+import type { AdminPickupDashboard } from "../../domain/pickup.ts";
+import {
+  appointmentWindow,
+  classifyOrder,
+  customerLabel,
+  deskFilterHref,
+  deskGroups,
+  isToday,
+  parseDeskFilter,
+  sortDeskOrders,
+} from "../../client/pickup-desk.ts";
 interface Props {
   view?: "locations" | "appointments";
   locationKey?: string;
   fixedLocation?: boolean;
+  /** Server-rendered desk shown before the script loads, or when it cannot run. */
+  initial?: AdminPickupDashboard | null;
+  /** The server could not read the desk. */
+  unavailable?: boolean;
 }
 const {
   view = "appointments",
   locationKey = "",
   fixedLocation = false,
+  initial = null,
+  unavailable = false,
 } = Astro.props;
+const desk = view === "appointments" ? initial : null;
+const filters = ["today", ...deskGroups.map((group) => group.key)];
+const classified = (desk?.orders ?? []).map((order) => ({
+  order,
+  status: classifyOrder(order),
+}));
+const todayCount = classified.filter(({ order }) => isToday(order)).length;
+const requested = parseDeskFilter(Astro.url.search, filters);
+const filter =
+  requested === "today" && !todayCount
+    ? "all"
+    : requested !== "all" &&
+        requested !== "today" &&
+        !classified.some(({ status }) => status.group === requested)
+      ? "all"
+      : requested;
+const chips: [string, string, number][] = [
+  ["all", "All", classified.length],
+  ...(todayCount
+    ? [["today", "Today", todayCount] as [string, string, number]]
+    : []),
+  ...deskGroups
+    .map(
+      (group) =>
+        [
+          group.key,
+          group.chip,
+          classified.filter(({ status }) => status.group === group.key).length,
+        ] as [string, string, number],
+    )
+    .filter(([key, , count]) => key !== "other" || count > 0),
+];
+const sections = deskGroups
+  .map((group) => ({
+    group,
+    orders: sortDeskOrders(
+      group.key,
+      classified
+        .filter(({ status }) => status.group === group.key)
+        .map(({ order }) => order),
+    ).filter(
+      (order) =>
+        filter === "all" ||
+        (filter === "today" ? isToday(order) : filter === group.key),
+    ),
+  }))
+  .filter(({ orders }) => orders.length);
 const authorized = Boolean(
   Astro.locals.admin?.uid &&
   Astro.locals.admin.actorId &&
@@ -25,51 +94,157 @@ const authorized = Boolean(
     data-pickup-view={view}
     data-pickup-location={locationKey}
     data-pickup-fixed-location={String(fixedLocation)}
-    aria-label={
-      view === "locations" ? "Pickup details and hours" : "Pickup scheduling"
-    }
+    aria-label={view === "locations" ? "Pickup details and hours" : "Pickups"}
   >
-    <header class="pickup-intro">
-      <p class="pickup-eyebrow">
-        {view === "locations"
-          ? "Customer collection"
-          : "Inventory / Pickup desk"}
-      </p>
-      <h2>
-        {view === "locations"
-          ? "Pickup details & hours"
-          : "Make room for a good handoff."}
-      </h2>
-      <p>
-        {view === "locations"
-          ? "Manage customer meetup points and their collection windows. Pickup locations do not hold inventory; several meetup points can be supplied from one inventory location. Changes affecting appointments require review."
-          : "Help paid orders find a time and review upcoming handoffs. Scheduling never records physical pickup, changes stock, or changes payment."}
-      </p>
-      <a
-        href={
-          view === "locations" ? "/inventory/pickups" : "/inventory/locations"
-        }
-      >
-        {view === "locations"
-          ? "View pickup appointments"
-          : "Manage locations & hours"}
-      </a>
-    </header>
-    <div class="pickup-toolbar">
-      <button type="button" data-pickup-refresh>
-        Refresh records
-      </button>
-      <button type="button" data-pickup-retry hidden>
-        Retry exact request
-      </button>
+    {view === "locations" && (
+      <header class="inventory-card-heading pickup-admin-intro">
+        <div>
+          <p class="admin-eyebrow">Customer collection</p>
+          <h2>Pickup details &amp; hours</h2>
+          <p class="admin-muted">
+            Manage customer meetup points and their collection windows. Meetup
+            points hold no stock, and one inventory location can supply several.
+            Changes that affect appointments need review.
+          </p>
+          <div class="pickup-admin-actions">
+            <a class="inventory-text-link" href="/inventory/pickups">
+              Open Pickups
+            </a>
+            <PickupToolbar loading />
+          </div>
+        </div>
+      </header>
+    )}
+    {view === "appointments" && (
+      <PickupToolbar search loading={!(desk || unavailable)} />
+    )}
+    <div data-pickup-content>
+      {unavailable && (
+        <ReadState
+          unavailable
+          body="Pickup records could not be verified, so nothing is shown. Unknown is not empty."
+        />
+      )}
+      {desk && (
+        <div data-pickup-ssr>
+          <section
+            class="inventory-page-card pickup-status-card"
+            aria-label="Online scheduling"
+          >
+            <header class="pickup-status-heading">
+              <h2>Online scheduling</h2>
+              <StatusBadge
+                tone={desk.settings.enabled ? "ok" : "neutral"}
+                label={desk.settings.enabled ? "On" : "Off"}
+                icon={desk.settings.enabled ? "check" : "minus"}
+              />
+            </header>
+            <p class="pickup-muted">
+              Turn scheduling on or off, reschedule and revoke access once the
+              page has loaded.
+            </p>
+          </section>
+          <nav
+            class="inventory-chips is-scrollable pickup-chips"
+            aria-label="Filter pickup records"
+          >
+            {chips.map(([key, label, count]) => (
+              <a
+                href={deskFilterHref(key)}
+                aria-current={key === filter ? "true" : undefined}
+              >
+                {label} ({count})
+              </a>
+            ))}
+          </nav>
+          {sections.length === 0 && (
+            <p class="pickup-card">
+              No pickup orders in this queue. Paid orders appear here until
+              their pickup is recorded.
+            </p>
+          )}
+          {sections.map(({ group, orders }) => (
+            <section
+              class="inventory-page-card pickup-desk-group"
+              aria-label={group.title}
+              data-pickup-group={group.key}
+            >
+              <header class="pickup-desk-heading">
+                <h3>{group.title}</h3>
+                <span class="pickup-count">{orders.length}</span>
+                <p class="pickup-muted">{group.description}</p>
+              </header>
+              <div class="pickup-rows">
+                {orders.map((order) => {
+                  const status = classifyOrder(order);
+                  return (
+                    <article
+                      class="pickup-row"
+                      id={`order-${order.id}`}
+                      data-pickup-order={order.id}
+                    >
+                      <a
+                        class="pickup-row-link"
+                        href={`/inventory/orders/${encodeURIComponent(order.id)}`}
+                      >
+                        <span class="pickup-row-when">
+                          {order.booking ? (
+                            <>
+                              <time datetime={order.booking.startsAt}>
+                                {appointmentWindow(order.booking)}
+                              </time>
+                              <span class="pickup-row-site">
+                                {order.booking.siteLabel}
+                              </span>
+                            </>
+                          ) : (
+                            <span class="pickup-row-time-empty">
+                              No time booked
+                            </span>
+                          )}
+                        </span>
+                        <span class="pickup-row-who">
+                          <strong>{customerLabel(order)}</strong>
+                          <span class="pickup-row-items">
+                            {itemsSummary(order.lines)}
+                          </span>
+                          <span class="pickup-row-id">
+                            {shortOrderId(order.id)}
+                          </span>
+                        </span>
+                        <StatusBadge
+                          tone={status.tone}
+                          label={status.label}
+                          icon={status.icon}
+                        />
+                        <span class="pickup-row-open">
+                          <span class="pickup-row-open-label">Open order</span>
+                          <span class="pickup-row-chevron" aria-hidden="true">
+                            ›
+                          </span>
+                        </span>
+                      </a>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
     </div>
-    <p class="pickup-feedback" data-pickup-status role="status" tabindex="-1">
-      Loading pickup records…
-    </p>
-    <div data-pickup-content></div>
+    {view === "appointments" && (
+      <p class="pickup-footnote">
+        Availability is not a reservation; only confirming a booking reserves a
+        time.
+      </p>
+    )}
+    <ConfirmDialog />
     <noscript>
-      JavaScript is required to manage pickup scheduling. Physical pickup
-      remains available from orders.
+      <p class="pickup-footnote">
+        JavaScript is required to reschedule, change scheduling or revoke
+        access. Physical pickup is recorded on the order itself.
+      </p>
     </noscript>
   </section>
 ) : (

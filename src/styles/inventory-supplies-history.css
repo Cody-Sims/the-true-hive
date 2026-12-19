@@ -1,0 +1,50 @@
+/* Supplies ledger page: day groups and the dual-unit balance line (filters come from FilterBar). */
+.supplies-history-day {
+  margin-bottom: var(--inv-space-5);
+}
+
+.supplies-history-day-heading {
+  margin: 0 0 0.6rem;
+  font-size: var(--inv-text-base);
+  letter-spacing: 0.02em;
+}
+
+.supplies-history .supply-ledger-sub {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+}
+
+.supplies-history .inventory-ledger-row {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Phone: same two-line reason clamp as the product ledger; the full text is in the details. */
+@media (max-width: 40rem) {
+  .supplies-history .inventory-ledger-reason {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+/* Large text or a 320px screen: chips and the balance wrap instead of being cut off. */
+.supplies-history :is(.inventory-ledger-head, .inventory-ledger-title) {
+  min-width: 0;
+}
+
+.supplies-history .inventory-ledger-badges {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.supplies-history .inventory-ledger-badges > * {
+  max-width: 100%;
+}
+
+.supplies-history .inventory-delta {
+  white-space: normal;
+  text-align: left;
+}
