@@ -225,7 +225,7 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
     <noscript>
       Enable JavaScript to use your cart, or contact us for help.
     </noscript>
-    <script is:inline>
+    <script is:inline nonce={Astro.locals.nonce}>
       setTimeout(() => {
         const status = document.querySelector("[data-cart-status]");
         const stalled = /** @type {HTMLElement | null} */ (
