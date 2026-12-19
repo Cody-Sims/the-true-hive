@@ -115,8 +115,10 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
       in-process timer; see section 6).
 - [ ] Keep the existing `CHECKOUT_MODE`. Do not switch to `stripe-live` in this release unless a
       separate live-payments rollout is approved (docs/14 and docs/26-live-payments).
-- [ ] `SITE_URL=https://thetruehive.com`, `SITE_INDEXABLE=true`, `HIVE_HOSTING_ENV=production`
-      (App Hosting only), `CATALOG_SOURCE=database`. No UAT values, UAT Firebase project, UAT
+- [ ] `SITE_URL=https://thetruehive.com`, `CATALOG_SOURCE=database`, and (App Hosting only)
+      `HIVE_HOSTING_ENV=production`. **Keep the current `SITE_INDEXABLE` value** (render.yaml sets
+      `"false"`, so production is noindex today); turning indexing on is a separate launch decision, and
+      a dashboard override is reset by a Blueprint sync, so change render.yaml deliberately. No UAT values, UAT Firebase project, UAT
       Neon URLs or Stripe test keys may appear in production configuration.
 - [ ] Secrets only by Secret Manager/Render secret reference. Do not paste values anywhere.
 - [ ] Stripe webhook endpoint (production): subscribed to `checkout.session.completed`,
