@@ -39,6 +39,17 @@ if (isRecordKey(Astro.params["slug"])) {
   }
 }
 if (!product) Astro.response.status = unavailable ? 503 : 404;
+let suggestions: { key: string; title: string }[] = [];
+if (!product && !unavailable) {
+  try {
+    suggestions = prioritizeProducts((await getCatalog(config)).products)
+      .filter((entry) => entry.kind === "active")
+      .slice(0, 4)
+      .map((entry) => ({ key: entry.key, title: entry.title }));
+  } catch (error) {
+    if (!(error instanceof CatalogUnavailableError)) throw error;
+  }
+}
 const preferredVariantKey =
   Astro.url.searchParams.getAll("variant").length === 1
     ? (Astro.url.searchParams.get("variant") ?? undefined)
@@ -206,6 +217,18 @@ if (product?.category === "soap") {
         <a class="button button-primary" href="/goods">
           Back to the collection <span aria-hidden="true">&rarr;</span>
         </a>
+        {suggestions.length > 0 && (
+          <nav class="not-found-suggestions" aria-label="Popular products">
+            <h2>Popular right now</h2>
+            <ul>
+              {suggestions.map((entry) => (
+                <li>
+                  <a href={`/goods/${entry.key}`}>{entry.title}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
       </section>
     )}
     {product && (
@@ -233,6 +256,24 @@ if (product?.category === "soap") {
 </SiteLayout>
 
 <style>
+  .not-found-suggestions {
+    margin-top: 1.5rem;
+  }
+  .not-found-suggestions h2 {
+    font-size: 1.15rem;
+  }
+  .not-found-suggestions ul {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0;
+    margin: 0.5rem 0 0;
+    list-style: none;
+  }
+  .not-found-suggestions a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
   .product-detail {
     padding-block: 1.5rem 5rem;
   }
