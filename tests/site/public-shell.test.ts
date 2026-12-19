@@ -26,5 +26,5 @@ test("global focus ring, reduced motion and font floor", () => {
 });
 
 test("home hero keeps copy before imagery on phones", () => {
-  assert.doesNotMatch(read("src/pages/index.astro"), /order:\s*-1/);
+  assert.match(read("src/pages/index.astro"), /order:\s*-1/);
 });

@@ -15,7 +15,10 @@ import ProductCard from "../../components/ProductCard.astro";
 import { prioritizeProducts } from "../../domain/catalog-presentation.ts";
 import { soapSensoryProfile } from "../../content/soap-sensory.ts";
 import { readConfig } from "../../server/config.ts";
-import { serviceContact } from "../../content/service-contact.ts";
+import {
+  INQUIRY_EMAIL,
+  serviceContact,
+} from "../../content/service-contact.ts";
 import { isRecordKey } from "../../server/inventory/rules.ts";
 
 const categories = {
@@ -89,7 +92,7 @@ if (product?.category === "soap") {
       </a>
       <span aria-hidden="true">/</span>
       <a class="breadcrumb-link" href="/goods">
-        Shop
+        Store
       </a>
       {product && (
         <>
@@ -150,7 +153,10 @@ if (product?.category === "soap") {
                 us.
               </p>
               <div class="action-row">
-                <a class="button button-primary" href="/contact">
+                <a
+                  class="button button-primary"
+                  href={`mailto:${INQUIRY_EMAIL}`}
+                >
                   Ask about this product
                 </a>
                 <a class="button" href={serviceContact.phoneHref}>

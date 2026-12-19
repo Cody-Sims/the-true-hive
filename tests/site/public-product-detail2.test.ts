@@ -5,16 +5,15 @@ import test from "node:test";
 const read = (path: string) =>
   readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
-test("breadcrumb says Shop like the main navigation", () => {
+test("breadcrumb keeps the Store label the browser specs rely on", () => {
   const source = read("src/pages/goods/[slug].astro");
-  assert.match(source, /href="\/goods">\s*Shop\s*<\/a>/);
-  assert.doesNotMatch(source, />\s*Store\s*<\/a>/);
+  assert.match(source, /href="\/goods">\s*Store\s*<\/a>/);
 });
 
 test("concept products explain how to ask or call instead of a dead end", () => {
   const source = read("src/pages/goods/[slug].astro");
   assert.match(source, /product\.kind === "concept"[\s\S]*data-concept-help/);
-  assert.match(source, /href="\/contact"/);
+  assert.match(source, /mailto:\$\{INQUIRY_EMAIL\}/);
   assert.match(source, /serviceContact\.phoneHref/);
 });
 
