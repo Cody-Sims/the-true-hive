@@ -4,6 +4,7 @@ import {
   orderStateView,
   reconciliationView,
 } from "../../domain/order-states.ts";
+import { evidenceDeadline } from "./order-detail.ts";
 import type { StatusView } from "../../domain/order-states.ts";
 import StatusBadge from "./StatusBadge.astro";
 
@@ -13,9 +14,18 @@ interface Props {
   /** True when the order carries a reconciliation reason; hidden when `state` already says so. */
   reconciliation?: boolean | undefined;
   compact?: boolean | undefined;
+  /** ISO deadline shown as "Respond by ..." while the dispute needs a response. */
+  evidenceDueAt?: string | null | undefined;
 }
 
-const { state, dispute, reconciliation = false, compact = false } = Astro.props;
+const {
+  state,
+  dispute,
+  reconciliation = false,
+  compact = false,
+  evidenceDueAt,
+} = Astro.props;
+const deadline = evidenceDeadline(dispute, evidenceDueAt);
 const stateView = orderStateView(state);
 const flags: { view: StatusView; attrs: Record<string, string | true> }[] = [];
 if (reconciliation && state !== "reconciliation_required")
@@ -49,4 +59,12 @@ if (dispute)
     title={stateView.summary}
     data-order-state={state}
   />
+  {deadline && (
+    <StatusBadge
+      tone={deadline.tone}
+      label={deadline.text}
+      compact={compact}
+      data-order-list-deadline
+    />
+  )}
 </span>

@@ -6,7 +6,7 @@ import type {
   OrderDisputeState,
 } from "../../domain/admin.ts";
 import type { StatusTone } from "../../domain/order-states.ts";
-import { formatStamp } from "./presentation.ts";
+import { STORE_TIME_ZONE, formatStamp } from "./presentation.ts";
 
 export type OrderViewLine = AdminOrderLine & {
   productKey?: string | null | undefined;
@@ -275,3 +275,33 @@ export const DISPUTE_COPY: Record<OrderDisputeState, DisputeCopy> = {
     dashboard: false,
   },
 };
+
+export interface EvidenceDeadline {
+  text: string;
+  tone: StatusTone;
+  daysLeft: number;
+}
+
+/** "Respond by Dec 20, 5:00 PM (2 days left)" for a dispute that still needs a response. */
+export function evidenceDeadline(
+  disputeState: string | null | undefined,
+  dueAt: string | null | undefined,
+  now: Date = new Date(),
+): EvidenceDeadline | null {
+  if (disputeState !== "needs_response" || !dueAt) return null;
+  const due = new Date(dueAt);
+  if (Number.isNaN(due.getTime())) return null;
+  const remaining = due.getTime() - now.getTime();
+  const daysLeft = Math.max(0, Math.ceil(remaining / 86_400_000));
+  const left =
+    remaining <= 0
+      ? "past due"
+      : daysLeft === 1
+        ? "1 day left"
+        : `${daysLeft} days left`;
+  return {
+    text: `Respond by ${formatStamp(dueAt, STORE_TIME_ZONE, now)} (${left})`,
+    tone: daysLeft <= 2 ? "bad" : daysLeft <= 7 ? "warn" : "neutral",
+    daysLeft,
+  };
+}

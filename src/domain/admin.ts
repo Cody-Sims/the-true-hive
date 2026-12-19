@@ -109,6 +109,7 @@ export interface AdminOrder {
   totalMinor: number;
   paymentChannel?: PaymentChannel;
   disputeState?: OrderDisputeState | null;
+  evidenceDueAt?: string | null;
   currency: "USD";
   revision: number;
   createdAt: string;

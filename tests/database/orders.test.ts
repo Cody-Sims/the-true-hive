@@ -920,6 +920,7 @@ test("admin and reconciliation lists are bounded safe DTOs with null lifecycle f
       "totalMinor",
       "paymentChannel",
       "disputeState",
+      "evidenceDueAt",
       "currency",
       "revision",
       "createdAt",

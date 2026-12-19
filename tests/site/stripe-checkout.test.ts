@@ -1898,6 +1898,7 @@ test("charge.dispute.created and charge.dispute.closed map all Stripe statuses a
       currency: "usd",
       amount: 1500,
       status: stripeStatus,
+      ...(index === 0 ? { evidence_details: { due_by: 1_798_156_740 } } : {}),
       payment_intent:
         index % 2 === 0
           ? "pi_offlineFixture"
@@ -1918,6 +1919,7 @@ test("charge.dispute.created and charge.dispute.closed map all Stripe statuses a
         paymentIntentId: "pi_offlineFixture",
         disputeState: expectedState,
         disputeId: `dp_${index}`,
+        evidenceDueAt: index === 0 ? "2026-12-24T23:59:00.000Z" : null,
       },
     ]);
     assert.deepEqual(

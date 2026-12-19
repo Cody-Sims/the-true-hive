@@ -185,6 +185,7 @@ test("014 backfills only verified order-driven legacy movements, keeps history a
 
     assert.deepEqual(await migrateDatabase(pool), [
       "014_movement_order_key.sql",
+      "015_dispute_evidence_due.sql",
     ]);
     assert.deepEqual(await migrateDatabase(pool), []);
     assert.deepEqual(await snapshot(), before);

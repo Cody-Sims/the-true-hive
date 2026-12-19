@@ -78,6 +78,8 @@ export interface OrderDisputeReceipt {
   paymentIntentId: string;
   disputeState: OrderDisputeState;
   disputeId?: string;
+  /** ISO time Stripe needs evidence by; omitted when the event did not carry it. */
+  evidenceDueAt?: string | null;
 }
 
 export type OrderDisputeSettlement =

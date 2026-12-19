@@ -387,6 +387,7 @@ function rowView(order: (typeof orders)[number]) {
                       <OrderStatusBadge
                         state={order.state}
                         dispute={order.disputeState}
+                        evidenceDueAt={order.evidenceDueAt}
                         reconciliation={Boolean(order.reconciliationReason)}
                       />
                     </td>
@@ -440,6 +441,7 @@ function rowView(order: (typeof orders)[number]) {
                     <OrderStatusBadge
                       state={order.state}
                       dispute={order.disputeState}
+                      evidenceDueAt={order.evidenceDueAt}
                       reconciliation={Boolean(order.reconciliationReason)}
                       compact
                     />

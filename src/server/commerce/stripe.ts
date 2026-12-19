@@ -1151,6 +1151,14 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
           /^[a-zA-Z0-9_-]{1,255}$/.test(dispute["id"])
             ? dispute["id"]
             : undefined;
+        const dueBy = record(dispute["evidence_details"])?.["due_by"];
+        const evidenceDueAt =
+          typeof dueBy === "number" &&
+          Number.isSafeInteger(dueBy) &&
+          dueBy > 1_000_000_000 &&
+          dueBy < 4_102_444_800
+            ? new Date(dueBy * 1000).toISOString()
+            : null;
         try {
           const result = await persistence.applyOrderDispute(pool, {
             eventId: event.id,
@@ -1158,6 +1166,7 @@ export function createCheckoutServices(dependencies: CheckoutDependencies) {
             paymentIntentId: pi.id,
             disputeState,
             ...(disputeId !== undefined ? { disputeId } : {}),
+            evidenceDueAt,
           });
           if (result === "ignored") {
             await retryIfUnsettledOrder(record(dispute["metadata"]), pi.id);

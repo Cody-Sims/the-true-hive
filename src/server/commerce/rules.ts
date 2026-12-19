@@ -520,12 +520,22 @@ export function validateDispute(input: unknown): OrderDisputeReceipt {
   const rawDisputeId = value["disputeId"];
   const disputeId =
     rawDisputeId === undefined ? undefined : providerId(rawDisputeId);
+  const rawDue = value["evidenceDueAt"];
+  let evidenceDueAt: string | null | undefined;
+  if (rawDue === null) evidenceDueAt = null;
+  else if (rawDue !== undefined) {
+    const due = typeof rawDue === "string" ? new Date(rawDue) : null;
+    if (!due || Number.isNaN(due.getTime()))
+      throw new OrderInputError("A valid evidence deadline is required.");
+    evidenceDueAt = due.toISOString();
+  }
   return {
     eventId: providerId(value["eventId"]),
     eventType: eventType as OrderDisputeReceipt["eventType"],
     paymentIntentId: providerId(value["paymentIntentId"]),
     disputeState: disputeState as OrderDisputeState,
     ...(disputeId !== undefined ? { disputeId } : {}),
+    ...(evidenceDueAt !== undefined ? { evidenceDueAt } : {}),
   };
 }
 

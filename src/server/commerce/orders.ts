@@ -85,6 +85,7 @@ interface OrderRow extends QueryResultRow {
   customer_email_hash: string | null;
   receipt_reference: string | null;
   dispute_state: OrderDisputeState | null;
+  evidence_due_at?: Date | null;
   currency: "USD";
   checkout_session_id: string | null;
   payment_intent_id: string | null;
@@ -277,6 +278,7 @@ function toAdminOrder(row: OrderRow, lines: AdminOrderLine[]): AdminOrder {
     totalMinor: row.total_minor,
     paymentChannel: row.payment_channel,
     disputeState: row.dispute_state,
+    evidenceDueAt: row.evidence_due_at?.toISOString() ?? null,
     currency: row.currency,
     revision: row.revision,
     createdAt: row.created_at.toISOString(),
@@ -2122,7 +2124,9 @@ export async function applyOrderDispute(
   input: OrderDisputeReceipt,
 ): Promise<OrderDisputeSettlement> {
   const receipt = validateDispute(input);
-  const hash = requestHash({ type: receipt.eventType, ...receipt });
+  // The deadline is excluded so a redelivery of an event stored before it was captured still matches.
+  const { evidenceDueAt: _due, ...identity } = receipt;
+  const hash = requestHash({ type: receipt.eventType, ...identity });
   return transaction(pool, async (client) => {
     await lockIdentity(client, `event:${receipt.eventId}`);
     const previous = (
@@ -2188,17 +2192,31 @@ export async function applyOrderDispute(
     ) {
       return recordEvent("already_processed");
     }
-    if (row.dispute_state === receipt.disputeState) {
+    const closed =
+      receipt.disputeState === "won" || receipt.disputeState === "lost";
+    const currentDue = row.evidence_due_at ?? null;
+    const nextDue = closed
+      ? null
+      : receipt.evidenceDueAt === undefined
+        ? currentDue
+        : receipt.evidenceDueAt === null
+          ? null
+          : new Date(receipt.evidenceDueAt);
+    if (
+      row.dispute_state === receipt.disputeState &&
+      (nextDue?.getTime() ?? null) === (currentDue?.getTime() ?? null)
+    ) {
       return recordEvent("already_processed");
     }
     nextRevision(row.revision);
     await client.query(
       `UPDATE orders
        SET dispute_state=$2,
+           evidence_due_at=$3,
            revision=revision+1,
            updated_at=CURRENT_TIMESTAMP
        WHERE order_key=$1`,
-      [row.order_key, receipt.disputeState],
+      [row.order_key, receipt.disputeState, nextDue],
     );
     return recordEvent("dispute_updated");
   });

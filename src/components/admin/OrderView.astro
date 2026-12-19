@@ -16,6 +16,7 @@ import {
 import {
   DISPUTE_COPY,
   canReleaseStock,
+  evidenceDeadline,
   channelLabel,
   discountReasonOf,
   isPickupEligible,
@@ -61,6 +62,7 @@ const dispute = order.disputeState ? DISPUTE_COPY[order.disputeState] : null;
 const disputeOpen =
   order.disputeState === "needs_response" ||
   order.disputeState === "under_review";
+const deadline = evidenceDeadline(order.disputeState, order.evidenceDueAt);
 const notice = noticeOf(order, commitmentReleased);
 const reason = discountReasonOf(order);
 const zeroNote = zeroTotalNote(order);
@@ -197,6 +199,15 @@ for (const [key, title] of productLinks)
       aria-label="Order dispute notice"
     >
       <p>{dispute.action}</p>
+      {deadline && (
+        <p>
+          <StatusBadge
+            tone={deadline.tone}
+            label={deadline.text}
+            data-order-dispute-deadline
+          />
+        </p>
+      )}
       {dispute.dashboard && (
         <p>
           <a
