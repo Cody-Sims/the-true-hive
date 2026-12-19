@@ -974,3 +974,14 @@ if (page) {
   render();
   void refreshCatalog(true);
 }
+
+window.setTimeout(() => {
+  const status = document.querySelector("[data-cart-status]");
+  const stalled = document.querySelector<HTMLElement>("[data-cart-stalled]");
+  if (status && stalled && /^Loading/.test(status.textContent?.trim() ?? "")) {
+    stalled.hidden = false;
+    stalled
+      .querySelector("[data-cart-reload]")
+      ?.addEventListener("click", () => location.reload());
+  }
+}, 8000);

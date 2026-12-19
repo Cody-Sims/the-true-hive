@@ -225,20 +225,6 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
     <noscript>
       Enable JavaScript to use your cart, or contact us for help.
     </noscript>
-    <script is:inline nonce={Astro.locals.nonce}>
-      setTimeout(() => {
-        const status = document.querySelector("[data-cart-status]");
-        const stalled = /** @type {HTMLElement | null} */ (
-          document.querySelector("[data-cart-stalled]")
-        );
-        if (status && stalled && /^Loading/.test(status.textContent.trim())) {
-          stalled.hidden = false;
-          stalled
-            .querySelector("[data-cart-reload]")
-            ?.addEventListener("click", () => location.reload());
-        }
-      }, 8000);
-    </script>
   </section>
 </SiteLayout>
 
