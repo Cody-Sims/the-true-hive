@@ -7,6 +7,7 @@ import { transform } from "@astrojs/compiler-rs";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { parse } from "es-module-lexer";
 import type { Pool, PoolClient, QueryResult } from "pg";
+import type { MemberSession } from "../../src/server/auth/member.ts";
 import {
   DEFAULT_LOYALTY_POLICY,
   computeHoneycombProgress,
@@ -436,37 +437,28 @@ function createFakeLoyaltyDb(options?: {
       return ok([]);
     }
 
-    if (/FROM orders o JOIN customer_accounts c/i.test(text)) {
+    if (/COALESCE\(SUM\(l\.points_delta\)/i.test(text)) {
       const buyerHash = String(params[0]);
       const nowDate = params[1] as Date;
-      const matchedOrders = orders
+      const orderKeys = new Set(
+        orders
+          .filter(
+            (o) =>
+              o.buyer_hash === buyerHash &&
+              o.buyer_access_expires_at.getTime() > nowDate.getTime() &&
+              !o.revoked,
+          )
+          .map((o) => o.order_key),
+      );
+      const total = ledger
         .filter(
-          (o) =>
-            o.buyer_hash === buyerHash &&
-            o.buyer_access_expires_at.getTime() > nowDate.getTime() &&
-            !o.revoked,
+          (l) =>
+            l.entry_type === "order_earn" &&
+            l.order_key !== null &&
+            orderKeys.has(l.order_key),
         )
-        .sort((a, b) => b.created_at.localeCompare(a.created_at));
-      for (const o of matchedOrders) {
-        const c = customers.find(
-          (cand) =>
-            (o.customer_id !== null && cand.customer_id === o.customer_id) ||
-            (o.customer_id === null &&
-              o.customer_email_hash !== null &&
-              cand.email_hash === o.customer_email_hash),
-        );
-        if (c) {
-          return ok([
-            {
-              customer_id: c.customer_id,
-              referral_code: c.referral_code,
-              points_balance: c.points_balance,
-              revision: c.revision,
-            },
-          ]);
-        }
-      }
-      return ok([]);
+        .reduce((sum, l) => sum + l.points_delta, 0);
+      return ok([{ points_earned: String(total) }]);
     }
 
     if (/FROM customer_accounts WHERE email_hash = \$1/i.test(text)) {
@@ -971,7 +963,7 @@ test("clawbackOrderLoyaltyPoints recovers full points, clamps partial shortfalls
   assert.equal(zero.unrecoveredShortfall, 200);
 });
 
-test("getBuyerRewardsSummary resolves non-expired non-revoked buyer customer without leaking PII, and claimFreeBarVoucher atomically redeems 500 pts with replay", async () => {
+test("getBuyerRewardsSummary is order-scoped without leaking PII or account data, and claimFreeBarVoucher atomically redeems 500 pts with replay", async () => {
   const db = createFakeLoyaltyDb({ loyaltyEnabled: true });
   const buyerHash = "b".repeat(64);
   const orderId = randomUUID();
@@ -1005,7 +997,7 @@ test("getBuyerRewardsSummary resolves non-expired non-revoked buyer customer wit
   await assert.rejects(
     () =>
       claimFreeBarVoucher(db.pool, {
-        buyerHash,
+        customerId: db.customers[0]!.customer_id,
         operationId: randomUUID(),
         siteOrigin: origin,
       }),
@@ -1039,7 +1031,7 @@ test("getBuyerRewardsSummary resolves non-expired non-revoked buyer customer wit
   // Claim 500-pt Free Bar voucher atomically
   const claimOp = randomUUID();
   const claimed = await claimFreeBarVoucher(db.pool, {
-    buyerHash,
+    customerId: db.customers[0]!.customer_id,
     operationId: claimOp,
     siteOrigin: origin,
   });
@@ -1053,7 +1045,7 @@ test("getBuyerRewardsSummary resolves non-expired non-revoked buyer customer wit
 
   // Replay with same operationId returns exact voucher without second debit
   const replayed = await claimFreeBarVoucher(db.pool, {
-    buyerHash,
+    customerId: db.customers[0]!.customer_id,
     operationId: claimOp,
     siteOrigin: origin,
   });
@@ -1062,14 +1054,15 @@ test("getBuyerRewardsSummary resolves non-expired non-revoked buyer customer wit
   assert.equal(replayed.pointsBalance, 50);
   assert.equal(db.customers[0]!.points_balance, 50);
 
-  // Summary returns active voucher & 50-pt endowed-like balance with ZERO PII
+  // The buyer-cookie summary is order-scoped: no balance, vouchers, or ledger.
   const summary = await getBuyerRewardsSummary(db.pool, buyerHash, {
     siteOrigin: origin,
   });
-  assert.equal(summary.enrolled, true);
-  assert.equal(summary.pointsBalance, 50);
-  assert.equal(summary.activeVouchers.length, 1);
-  assert.equal(summary.activeVouchers[0]!.code, claimed.voucher.code);
+  assert.equal(summary.enrolled, false);
+  assert.equal(summary.pointsBalance, 0);
+  assert.deepEqual(summary.activeVouchers, []);
+  assert.deepEqual(summary.recentLedger, []);
+  assert.equal(summary.referralCode, null);
   const serialized = JSON.stringify(summary);
   assert.doesNotMatch(serialized, /secret\.buyer@example\.com/i);
   assert.doesNotMatch(
@@ -1173,8 +1166,13 @@ test("GET /api/rewards/summary returns 401 without buyer cookie, enforces origin
   assert.equal(body.csrfToken.length, 43);
 });
 
-test("POST /api/rewards/claim enforces buyer cookie + X-Pickup-CSRF, returns 409 on insufficient points, mints FREE-... voucher on 500 pts, and replays cleanly", async () => {
-  const headers = buyerHeaders(origin);
+test("POST /api/rewards/claim rejects buyer cookies, requires a member session, returns 409 on insufficient points, mints FREE-... voucher on 500 pts, and replays cleanly", async () => {
+  const buyer = buyerHeaders(origin);
+  const memberSession = {
+    customerId: randomUUID(),
+    csrfToken: "M".repeat(43),
+  } as MemberSession;
+  const headers = { "X-Member-CSRF": memberSession.csrfToken };
   let balance = 250;
   const claimedOps = new Map<string, ClaimFreeBarVoucherResult>();
 
@@ -1182,7 +1180,11 @@ test("POST /api/rewards/claim enforces buyer cookie + X-Pickup-CSRF, returns 409
     getOrigin: () => origin,
     allowAttempt: () => true,
     readJsonBody,
-    async claim({ operationId }) {
+    async requireMember() {
+      return memberSession;
+    },
+    async claim({ customerId, operationId }) {
+      assert.equal(customerId, memberSession.customerId);
       const existing = claimedOps.get(operationId);
       if (existing) return { ...existing, replayed: true };
       if (balance < 500) {
@@ -1218,34 +1220,26 @@ test("POST /api/rewards/claim enforces buyer cookie + X-Pickup-CSRF, returns 409
   const handler = createRewardsClaimHandler(deps);
   const opId = randomUUID();
 
-  // Missing cookie -> 428
-  const noCookie = await handler(
-    new Request(`${origin}/api/rewards/claim`, {
-      method: "POST",
-      headers: { Origin: origin, "Content-Type": "application/json" },
-      body: JSON.stringify({ operationId: opId }),
-    }),
-  );
-  assert.equal(noCookie.status, 428);
-
-  // Missing / bad CSRF -> 403 INVALID_PICKUP_CSRF
-  const badCsrf = await handler(
-    new Request(`${origin}/api/rewards/claim`, {
-      method: "POST",
-      headers: {
-        Origin: origin,
-        "Content-Type": "application/json",
-        Cookie: headers.Cookie!,
-        "X-Pickup-CSRF": "B".repeat(43),
-      },
-      body: JSON.stringify({ operationId: opId }),
-    }),
-  );
-  assert.equal(badCsrf.status, 403);
-  assert.equal(
-    ((await badCsrf.json()) as { error: { code: string } }).error.code,
-    "INVALID_PICKUP_CSRF",
-  );
+  // Missing member CSRF header or buyer cookie alone -> 403 MEMBER_REQUIRED
+  for (const extra of [{}, buyer]) {
+    const denied = await handler(
+      new Request(`${origin}/api/rewards/claim`, {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          ...extra,
+        },
+        body: JSON.stringify({ operationId: opId }),
+      }),
+    );
+    assert.equal(denied.status, 403);
+    assert.equal(
+      ((await denied.json()) as { error: { code: string } }).error.code,
+      "MEMBER_REQUIRED",
+    );
+  }
+  assert.equal(balance, 250);
 
   // Invalid operationId -> 400
   const badOp = await handler(

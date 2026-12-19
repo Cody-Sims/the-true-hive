@@ -291,7 +291,7 @@ test("clawbackOrderLoyaltyPoints deducts full earn, clamps partial shortfalls at
   );
 });
 
-test("getBuyerRewardsSummary enforces buyer access expiry & revocation, and claimFreeBarVoucher serializes concurrent 500-pt claims atomically", async () => {
+test("getBuyerRewardsSummary is order-scoped and honors revocation, and claimFreeBarVoucher serializes concurrent 500-pt claims atomically", async () => {
   await seedCatalogAndOrderFixture({ loyaltyEnabled: true });
   const buyerHash = sha256("buyer-claim");
   const order1 = await insertOrder({ buyerHash });
@@ -315,12 +315,27 @@ test("getBuyerRewardsSummary enforces buyer access expiry & revocation, and clai
     client.release();
   }
 
+  const danaId = (
+    await pool.query<{ customer_id: string }>(
+      "SELECT customer_id FROM customer_accounts WHERE email_normalized = $1",
+      ["dana@example.com"],
+    )
+  ).rows[0]!.customer_id;
+
   // Balance is exactly 500 pts (250 + 250). Launch two concurrent distinct claims — ONLY ONE may succeed!
   const opA = randomUUID();
   const opB = randomUUID();
   const outcomes = await Promise.allSettled([
-    claimFreeBarVoucher(pool, { buyerHash, operationId: opA, siteOrigin }),
-    claimFreeBarVoucher(pool, { buyerHash, operationId: opB, siteOrigin }),
+    claimFreeBarVoucher(pool, {
+      customerId: danaId,
+      operationId: opA,
+      siteOrigin,
+    }),
+    claimFreeBarVoucher(pool, {
+      customerId: danaId,
+      operationId: opB,
+      siteOrigin,
+    }),
   ]);
   const fulfilled = outcomes.filter(
     (
@@ -344,19 +359,20 @@ test("getBuyerRewardsSummary enforces buyer access expiry & revocation, and clai
   // Replaying winning operationId returns identical voucher
   const winningId = outcomes[0]!.status === "fulfilled" ? opA : opB;
   const replay = await claimFreeBarVoucher(pool, {
-    buyerHash,
+    customerId: danaId,
     operationId: winningId,
     siteOrigin,
   });
   assert.equal(replay.replayed, true);
   assert.equal(replay.voucher.code, winnerOp);
 
-  // Summary returns active voucher and zero PII
+  // Buyer-cookie summary is order-scoped: points earned by these orders only
   const summary = await getBuyerRewardsSummary(pool, buyerHash, { siteOrigin });
-  assert.equal(summary.enrolled, true);
+  assert.equal(summary.enrolled, false);
   assert.equal(summary.pointsBalance, 0);
-  assert.equal(summary.activeVouchers.length, 1);
-  assert.equal(summary.activeVouchers[0]!.code, winnerOp);
+  assert.deepEqual(summary.activeVouchers, []);
+  assert.deepEqual(summary.recentLedger, []);
+  assert.equal(summary.orderPointsEarned, 500);
   assert.doesNotMatch(JSON.stringify(summary), /dana@example\.com/i);
 
   // Revoking pickup access on both orders cuts off buyer summary access cleanly
@@ -371,6 +387,7 @@ test("getBuyerRewardsSummary enforces buyer access expiry & revocation, and clai
     siteOrigin,
   });
   assert.equal(afterRevoke.enrolled, false);
+  assert.equal(afterRevoke.orderPointsEarned, 0);
   assert.deepEqual(afterRevoke.activeVouchers, []);
 });
 
@@ -535,14 +552,6 @@ test("security regression (#1/#2): unpaid reservations and $0 bearer voucher ord
     client.release();
   }
 
-  // Victim claims a voucher, leaving 600 -> 100 points
-  const claimed = await claimFreeBarVoucher(pool, {
-    buyerHash: victimHash,
-    operationId: randomUUID(),
-  });
-  assert.equal(claimed.pointsBalance, 100);
-
-  // Attacker inserts an unpaid 'open' order AND a $0 'reward_voucher' order linked to victim's customer_id
   const victimCustomerId = (
     await pool.query<{ customer_id: string }>(
       "SELECT customer_id FROM customer_accounts WHERE email_normalized = $1",
@@ -550,6 +559,14 @@ test("security regression (#1/#2): unpaid reservations and $0 bearer voucher ord
     )
   ).rows[0]!.customer_id;
 
+  // Victim (member) claims a voucher, leaving 600 -> 100 points
+  const claimed = await claimFreeBarVoucher(pool, {
+    customerId: victimCustomerId,
+    operationId: randomUUID(),
+  });
+  assert.equal(claimed.pointsBalance, 100);
+
+  // Attacker inserts an unpaid 'open' order AND a $0 'reward_voucher' order linked to victim's customer_id
   await insertOrder({
     buyerHash: attackerHash,
     state: "open",

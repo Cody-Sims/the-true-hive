@@ -73,6 +73,8 @@ export interface BuyerRewardsSummary {
   referralUrl: string | null;
   activeVouchers: LoyaltyVoucherSummary[];
   recentLedger: LoyaltyLedgerEntrySummary[];
+  /** Points earned by the buyer's own orders; set only for buyer-cookie summaries. */
+  orderPointsEarned?: number;
 }
 
 export interface AwardLoyaltyPointsResult {
@@ -403,24 +405,20 @@ async function resolveLineBarEquivalents(
   });
 }
 
-async function resolveBuyerCustomer(
+async function readBuyerOrderPoints(
   db: Pick<Pool, "query">,
   buyerHash: string,
-  now = Date.now(),
-): Promise<CustomerRow | null> {
-  // Strictly mirrors readBuyerOrders: only non-expired, non-revoked orders matching buyer_hash.
-  // Never selects email_normalized, email_hash, or alias_guard_hash.
+  now: number,
+): Promise<{ pointsEarned: number }> {
+  // Buyer-cookie access is scoped to the buyer's own non-expired, non-revoked
+  // orders. It never resolves a customer account, so an email typed at checkout
+  // cannot reach another member's balance, vouchers, or ledger.
   const row = (
-    await db.query<CustomerRow>(
-      `SELECT c.customer_id, c.referral_code, c.points_balance, c.revision
+    await db.query<{ points_earned: string }>(
+      `SELECT COALESCE(SUM(l.points_delta), 0) AS points_earned
        FROM orders o
-       JOIN customer_accounts c
-         ON (o.customer_id IS NOT NULL AND c.customer_id = o.customer_id)
-         OR (
-           o.customer_id IS NULL
-           AND o.customer_email_hash IS NOT NULL
-           AND c.email_hash = o.customer_email_hash
-         )
+       LEFT JOIN loyalty_ledger l
+         ON l.order_key = o.order_key AND l.entry_type = 'order_earn'
        WHERE o.buyer_hash = $1
          AND o.buyer_access_expires_at > $2
          AND o.payment_channel = 'stripe'
@@ -429,13 +427,11 @@ async function resolveBuyerCustomer(
            SELECT 1 FROM admin_operations a
            WHERE a.action = 'revoke_pickup_access'
              AND a.resource_key = o.order_key::text
-         )
-       ORDER BY o.created_at DESC, o.order_key
-       LIMIT 1`,
+         )`,
       [buyerHash, new Date(now)],
     )
   ).rows[0];
-  return row ?? null;
+  return { pointsEarned: Number(row?.points_earned ?? 0) };
 }
 
 export async function awardOrderLoyaltyPoints(
@@ -1216,14 +1212,15 @@ export async function getBuyerRewardsSummary(
     pool,
     async (client) => {
       const settings = await readLoyaltySettings(client);
-      const customer = await resolveBuyerCustomer(client, hash, now);
-      return buildCustomerRewardsSummary(
+      const scoped = await readBuyerOrderPoints(client, hash, now);
+      const summary = await buildCustomerRewardsSummary(
         client,
-        customer,
+        null,
         settings,
         cleanOrigin,
         now,
       );
+      return { ...summary, orderPointsEarned: scoped.pointsEarned };
     },
     true,
   );
@@ -1232,22 +1229,17 @@ export async function getBuyerRewardsSummary(
 export async function claimFreeBarVoucher(
   pool: Pool,
   input: {
-    buyerHash?: string | undefined;
-    customerId?: string | undefined;
+    customerId: string;
     operationId: string;
     siteOrigin?: string | undefined;
     now?: number | undefined;
     randomBytesFn?: (size: number) => Uint8Array;
   },
 ): Promise<ClaimFreeBarVoucherResult> {
-  const directCustomerId = input.customerId
-    ? requireUuid(input.customerId, "customerId")
-    : null;
-  const hash = directCustomerId
-    ? null
-    : requireBuyerHash(input.buyerHash ?? "");
+  // Spending points requires an authenticated member's customerId; a buyer
+  // order cookie never identifies an account.
+  const directCustomerId = requireUuid(input.customerId, "customerId");
   const operationId = requireUuid(input.operationId, "operationId");
-  const now = input.now ?? Date.now();
   const rng = input.randomBytesFn ?? randomBytes;
 
   return runTransaction(pool, async (client) => {
@@ -1257,22 +1249,21 @@ export async function claimFreeBarVoucher(
     );
 
     const settings = await readLoyaltySettings(client);
-    const resolved = directCustomerId
-      ? ((
-          await client.query<CustomerRow>(
-            `SELECT customer_id, email_normalized, email_hash, alias_guard_hash,
-                    referral_code, points_balance, revision
-             FROM customer_accounts
-             WHERE customer_id = $1`,
-            [directCustomerId],
-          )
-        ).rows[0] ?? null)
-      : await resolveBuyerCustomer(client, hash!, now);
+    const resolved =
+      (
+        await client.query<CustomerRow>(
+          `SELECT customer_id, email_normalized, email_hash, alias_guard_hash,
+                  referral_code, points_balance, revision
+           FROM customer_accounts
+           WHERE customer_id = $1`,
+          [directCustomerId],
+        )
+      ).rows[0] ?? null;
     if (!resolved) {
       throw new LoyaltyBoundaryError(
         404,
         "LOYALTY_ACCOUNT_NOT_FOUND",
-        "No Hive Rewards account is linked to this browser yet.",
+        "No Hive Rewards account was found for this member.",
       );
     }
 
@@ -1356,7 +1347,7 @@ export async function claimFreeBarVoucher(
       throw new LoyaltyBoundaryError(
         404,
         "LOYALTY_ACCOUNT_NOT_FOUND",
-        "No Hive Rewards account is linked to this browser yet.",
+        "No Hive Rewards account was found for this member.",
       );
     }
 
