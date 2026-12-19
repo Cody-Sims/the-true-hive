@@ -629,7 +629,7 @@
 .feedback-preset-chip {
   min-height: 2.75rem;
   min-width: 2.75rem;
-  padding: 0.25rem 0.85rem;
+  padding: 0.25rem 0.72rem;
   border-radius: 999px;
   border: 1px solid var(--hive-input-border, var(--line));
   background: var(--white);
