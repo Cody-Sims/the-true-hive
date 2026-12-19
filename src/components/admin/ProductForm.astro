@@ -6,6 +6,7 @@ import FieldHelp from "./FieldHelp.astro";
 import IngredientTools from "./IngredientTools.astro";
 import ProductPreview from "./ProductPreview.astro";
 import AdminSelect from "./AdminSelect.astro";
+import ConfirmDialog from "./ConfirmDialog.astro";
 import { createHash } from "node:crypto";
 interface Props {
   product?: AdminProduct;
@@ -39,13 +40,12 @@ const storageKey =
 >
   <header class="workbench-intro">
     <div>
-      <p class="admin-eyebrow">
-        Product workbench / {product ? "Edit record" : "Start something good"}
-      </p>
-      <h2>{product ? "Everything in reach." : "Make room on the shelf."}</h2>
+      <p class="admin-eyebrow">{product ? "Edit product" : "New product"}</p>
+      <h2>{product ? "Product details" : "Add a product"}</h2>
       <p>
-        Shape the product, review the customer view, then save deliberately.
-        Stock is managed separately.
+        {product
+          ? "Edit the product, review the customer view, then save. Stock is managed separately."
+          : "Enter a name, a variant and a price. Identifiers are filled in for you; nothing is published or added to stock."}
       </p>
     </div>
     <button
@@ -178,17 +178,7 @@ const storageKey =
     </p>
     <section id="workbench-essentials" class="workbench-section" tabindex="-1">
       <header class="pf-section-head">
-        <p class="admin-eyebrow">01 / The essentials</p>
-        <h2>A name, a place, a first impression.</h2>
-        {!product && (
-          <p class="admin-muted">
-            Start with the product name. We suggest the two identifiers below;
-            review them and change them if needed. Select an (i) for help;
-            select it again or press Escape to close. Nothing is published or
-            added to stock when you create a draft. Examples inside empty fields
-            are hints, not saved values.
-          </p>
-        )}
+        <h2>Basics</h2>
       </header>
       <div class="pf-group">
         <p class="pf-group-title">Product identity</p>
@@ -203,55 +193,110 @@ const storageKey =
             placeholder="e.g. Lavender soap (4 oz)"
           />
         </label>
-        <div class="admin-grid pf-id-grid">
-          <div class="admin-field pf-field">
-            <FieldHelp label="Product key">
-              A permanent internal identifier for the whole product, such as
-              <code>lavender-soap-4oz</code>. Use a unique combination of
-              lowercase letters, numbers and hyphens, up to 80 characters. It is
-              suggested from the name for new products and cannot change after
-              saving.
-            </FieldHelp>
-            <label>
-              <span>Product key</span>
-              <input
-                name="key"
-                required
-                value={product?.key ?? ""}
-                readonly={!!product}
-                pattern="[a-z0-9][a-z0-9-]{0,79}"
-                maxlength="80"
-                placeholder="e.g. lavender-soap-4oz"
-              />
-            </label>
-            <p class="pf-cue">
-              {product
-                ? "Read-only after saving."
-                : "Suggested from name; permanent once saved."}
-            </p>
+        {product ? (
+          <div class="admin-grid pf-id-grid">
+            <div class="admin-field pf-field">
+              <FieldHelp label="Product key">
+                A permanent internal identifier for the whole product, such as
+                <code>lavender-soap-4oz</code>. Use a unique combination of
+                lowercase letters, numbers and hyphens, up to 80 characters. It
+                is suggested from the name for new products and cannot change
+                after saving.
+              </FieldHelp>
+              <label>
+                <span>Product key</span>
+                <input
+                  name="key"
+                  required
+                  value={product?.key ?? ""}
+                  readonly={!!product}
+                  pattern="[a-z0-9][a-z0-9-]{0,79}"
+                  maxlength="80"
+                  placeholder="e.g. lavender-soap-4oz"
+                />
+              </label>
+              <p class="pf-cue">
+                {product
+                  ? "Read-only after saving."
+                  : "Suggested from name; permanent once saved."}
+              </p>
+            </div>
+            <div class="admin-field pf-field">
+              <FieldHelp label="Store URL name">
+                Also called a slug: the readable part of a product's storefront
+                link. For example, <code>/goods/lavender-soap-4oz</code>. Use
+                unique lowercase letters, numbers and hyphens, up to 80
+                characters. Changing an existing slug changes its link; old
+                links are not automatically redirected.
+              </FieldHelp>
+              <label>
+                <span>Store URL name (slug)</span>
+                <input
+                  name="slug"
+                  required
+                  value={product?.slug ?? ""}
+                  pattern="[a-z0-9][a-z0-9-]{0,79}"
+                  maxlength="80"
+                  placeholder="e.g. lavender-soap-4oz"
+                />
+              </label>
+              <p class="pf-cue">Appears in /goods/[slug].</p>
+            </div>
           </div>
-          <div class="admin-field pf-field">
-            <FieldHelp label="Store URL name">
-              Also called a slug: the readable part of a product's storefront
-              link. For example, <code>/goods/lavender-soap-4oz</code>. Use
-              unique lowercase letters, numbers and hyphens, up to 80
-              characters. Changing an existing slug changes its link; old links
-              are not automatically redirected.
-            </FieldHelp>
-            <label>
-              <span>Store URL name (slug)</span>
-              <input
-                name="slug"
-                required
-                value={product?.slug ?? ""}
-                pattern="[a-z0-9][a-z0-9-]{0,79}"
-                maxlength="80"
-                placeholder="e.g. lavender-soap-4oz"
-              />
-            </label>
-            <p class="pf-cue">Appears in /goods/[slug].</p>
-          </div>
-        </div>
+        ) : (
+          <details class="pf-advanced">
+            <summary>Advanced identifiers (suggested automatically)</summary>
+            <div class="admin-grid pf-id-grid">
+              <div class="admin-field pf-field">
+                <FieldHelp label="Product key">
+                  A permanent internal identifier for the whole product, such as
+                  <code>lavender-soap-4oz</code>. Use a unique combination of
+                  lowercase letters, numbers and hyphens, up to 80 characters.
+                  It is suggested from the name for new products and cannot
+                  change after saving.
+                </FieldHelp>
+                <label>
+                  <span>Product key</span>
+                  <input
+                    name="key"
+                    required
+                    value=""
+                    pattern="[a-z0-9][a-z0-9-]{0,79}"
+                    maxlength="80"
+                    placeholder="e.g. lavender-soap-4oz"
+                  />
+                </label>
+                <p class="pf-cue">
+                  {product
+                    ? "Read-only after saving."
+                    : "Suggested from name; permanent once saved."}
+                </p>
+              </div>
+              <div class="admin-field pf-field">
+                <FieldHelp label="Store URL name">
+                  Also called a slug: the readable part of a product's
+                  storefront link. For example,{" "}
+                  <code>/goods/lavender-soap-4oz</code>. Use unique lowercase
+                  letters, numbers and hyphens, up to 80 characters. Changing an
+                  existing slug changes its link; old links are not
+                  automatically redirected.
+                </FieldHelp>
+                <label>
+                  <span>Store URL name (slug)</span>
+                  <input
+                    name="slug"
+                    required
+                    value=""
+                    pattern="[a-z0-9][a-z0-9-]{0,79}"
+                    maxlength="80"
+                    placeholder="e.g. lavender-soap-4oz"
+                  />
+                </label>
+                <p class="pf-cue">Appears in /goods/[slug].</p>
+              </div>
+            </div>
+          </details>
+        )}
       </div>
       <div class="pf-group">
         <p class="pf-group-title">Collection description</p>
@@ -278,8 +323,7 @@ const storageKey =
     </section>
     <section id="workbench-story" class="workbench-section" tabindex="-1">
       <header class="pf-section-head">
-        <p class="admin-eyebrow">02 / Photo &amp; details</p>
-        <h2>Tell the real product story.</h2>
+        <h2>Photo &amp; details</h2>
       </header>
       <aside class="admin-notice pf-photo-callout" aria-label="Product photo">
         <div class="pf-photo-callout-body">
@@ -556,8 +600,7 @@ const storageKey =
     </section>
     <section id="workbench-variants" class="workbench-section" tabindex="-1">
       <header class="pf-section-head">
-        <p class="admin-eyebrow">03 / Formats &amp; prices</p>
-        <h2>Variants</h2>
+        <h2>Variants and prices</h2>
         <p class="admin-muted">
           A variant is one sellable size, scent or format of this product. Even
           a product sold in just one format needs one variant. Enter your own
@@ -583,8 +626,7 @@ const storageKey =
     </section>
     <section id="workbench-record" class="workbench-section" tabindex="-1">
       <header class="pf-section-head">
-        <p class="admin-eyebrow">04 / A deliberate decision</p>
-        <h2>Record &amp; publication</h2>
+        <h2>Publish</h2>
       </header>
       <div class="pf-group">
         <p class="pf-group-title">Tax configuration (optional)</p>
@@ -639,13 +681,13 @@ const storageKey =
       </div>
       <div class="pf-state-card">
         <p class="workbench-record-status">
-          Server state:{" "}
+          Status:{" "}
           <strong data-workbench-record-status>
             {product?.status ?? "Not created"}
           </strong>
           {product && (
             <span class="pf-revision-chip">
-              revision{" "}
+              version{" "}
               <span data-workbench-record-revision>{product.revision}</span>
             </span>
           )}
@@ -696,9 +738,7 @@ const storageKey =
     <div data-workbench-dialog-content></div>
   </dialog>
   <footer class="admin-actions workbench-action-dock">
-    <span>
-      Server save / <strong>not local autosave</strong>
-    </span>
+    <span>Saves to the server</span>
     <button type="submit" name="action" value="save">
       {product ? "Save changes" : "Create unpublished product"}
     </button>
@@ -724,6 +764,10 @@ const storageKey =
           value="archive"
           formnovalidate
           class="admin-danger"
+          data-confirm="The product disappears from the storefront right away. Stock, orders and history are kept, and you can restore it to draft later."
+          data-confirm-title="Archive this product?"
+          data-confirm-label="Archive product"
+          data-confirm-tone="danger"
         >
           Archive product
         </button>
@@ -731,9 +775,20 @@ const storageKey =
     )}
   </footer>
   <FormFeedback />
+  {product && product.status !== "archived" && <ConfirmDialog />}
 </form>
 
 <style>
+  [data-workbench-record-status] {
+    text-transform: capitalize;
+  }
+  .pf-advanced > summary {
+    cursor: pointer;
+    min-height: 2.75rem;
+    display: flex;
+    align-items: center;
+    font-weight: 600;
+  }
   .workbench-sections {
     margin-block: 0.25rem 1rem;
   }

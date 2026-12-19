@@ -247,7 +247,12 @@ domTest(
       );
       assert.match(
         await page.locator(".label-controls").innerText(),
-        /browser's Print.*JavaScript off/s,
+        /browser's Print command to print these labels/,
+      );
+      // The longer guidance is folded into "Before you print" but stays in the page.
+      assert.match(
+        (await page.locator(".label-notes").textContent()) ?? "",
+        /browser's Print\s+command even with JavaScript off/,
       );
       await page.emulateMedia({ media: "print" });
       assert.equal(await page.locator(".admin-header").isVisible(), false);

@@ -87,6 +87,7 @@ if (root) {
       secret = null;
       pendingUser = null;
       secretOutput!.textContent = "";
+      root!.querySelector("[data-admin-copy-secret]")?.remove();
       enrollment!.hidden = true;
       enrollForm!.reset();
     }
@@ -162,8 +163,26 @@ if (root) {
         secret = await TotpMultiFactorGenerator.generateSecret(
           await multiFactor(credential.user).getSession(),
         );
-        secretOutput.textContent = secret.secretKey;
+        const rawKey = secret.secretKey;
+        secretOutput.textContent = rawKey.replace(/(.{4})(?=.)/g, "$1 ");
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.className = "admin-copy-secret";
+        copy.dataset.adminCopySecret = "";
+        copy.textContent = "Copy key";
+        copy.addEventListener("click", () => {
+          navigator.clipboard
+            .writeText(rawKey)
+            .then(() => announce("Key copied."))
+            .catch(() =>
+              announce("Could not copy. Select the key to copy it."),
+            );
+        });
+        secretOutput.after(copy);
         enrollment.hidden = false;
+        enrollForm
+          .querySelector<HTMLInputElement>('[name="enrollmentCode"]')
+          ?.focus();
         announce(
           "Add this key to your authenticator, then enter its code. The key is not stored by this application.",
         );

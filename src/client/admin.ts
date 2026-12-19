@@ -1139,8 +1139,11 @@ function setup(form: HTMLFormElement) {
       if (template && list && list.childElementCount < 50) {
         list.append(template.content.cloneNode(true));
         form.dispatchEvent(new Event("input", { bubbles: true }));
-        list.lastElementChild
-          ?.querySelector<HTMLInputElement>("input")
+        // The identifier fields sit in a closed "Advanced identifiers" panel, so
+        // focus goes to the first visible field: the variant name.
+        [...list.querySelectorAll(":scope > [data-admin-variant]")]
+          .at(-1)
+          ?.querySelector<HTMLInputElement>('[name="label"]')
           ?.focus();
       }
     });

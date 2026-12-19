@@ -55,6 +55,9 @@ domTest(
       await page.waitForFunction(
         () => (window as unknown as { skuReady?: boolean }).skuReady,
       );
+      // New products keep their codes behind "Advanced identifiers"; open them to type.
+      await page.locator("details.pf-advanced > summary").click();
+      await page.locator("details.vf-advanced > summary").first().click();
       await page.locator('[name="key"]').fill("fixture-soap");
       const first = page.locator("[data-admin-variant]").first();
       await first.locator('[name="label"]').fill("Oval mold");

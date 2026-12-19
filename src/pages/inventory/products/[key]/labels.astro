@@ -22,7 +22,12 @@ if (!product) Astro.response.status = unavailable ? 503 : 404;
 ---
 
 <AdminLayout title={product ? `Labels for ${product.title}` : "Product labels"}>
-  <p data-label-page-controls slot="page-actions">
+  <nav
+    data-label-page-controls
+    slot="page-actions"
+    class="admin-actions"
+    aria-label="Product actions"
+  >
     <a
       href={
         product
@@ -32,7 +37,7 @@ if (!product) Astro.response.status = unavailable ? 503 : 404;
     >
       {product ? "Back to product editor" : "Back to products"}
     </a>
-  </p>
+  </nav>
   {product ? (
     <BarcodeLabels product={product} />
   ) : (

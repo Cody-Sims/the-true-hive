@@ -313,6 +313,19 @@ test("Workbench drafts require a verified actor and use an opaque account and re
   assert.match(html, /<dialog[^>]+data-workbench-dialog/);
 });
 
+test("archiving a live product asks for confirmation that states the storefront effect", async () => {
+  const live = await render("src/components/admin/ProductForm.astro", {
+    product,
+  });
+  const archive = live.match(/<button[^>]*value="archive"[^>]*>/)?.[0] ?? "";
+  assert.match(archive, /data-confirm="[^"]*storefront[^"]*"/);
+  assert.match(archive, /data-confirm-tone="danger"/);
+  const archived = await render("src/components/admin/ProductForm.astro", {
+    product: { ...product, status: "archived" },
+  });
+  assert.doesNotMatch(archived, /value="archive"/);
+});
+
 domTest(
   "Workbench bounds device recovery to twelve records per account without evicting unresolved operations",
   async () => {
@@ -500,7 +513,12 @@ async function fixturePage(
         }
       : {},
   );
-  const { clientModules, entrypoints } = await loadBrowserClients(client);
+  // VariantFields ships an inline script that pairs the dollar input with its
+  // hidden cents field; static component HTML omits it, so load the same behavior.
+  const clients = Array.isArray(client) ? [...client] : [client];
+  if (/\/(ProductForm|VariantFields)\.astro$/.test(component))
+    clients.push("money-field.ts");
+  const { clientModules, entrypoints } = await loadBrowserClients(clients);
   const nonce =
     options.headers?.["content-security-policy"]?.match(/'nonce-([^']+)'/)?.[1];
   await page.route("**/*", async (route) => {
@@ -554,6 +572,16 @@ async function fixturePage(
   return page;
 }
 
+async function openIdentifiers(page: Page) {
+  // New products and variants keep their internal codes behind "Advanced identifiers".
+  await page.evaluate(() => {
+    for (const details of document.querySelectorAll<HTMLDetailsElement>(
+      "details.pf-advanced, details.vf-advanced",
+    ))
+      details.open = true;
+  });
+}
+
 async function waitPhase(
   page: Page,
   phase: string,
@@ -582,8 +610,12 @@ domTest(
       await page
         .getByLabel("Product name", { exact: true })
         .fill("Changed only on this device");
-      // Text input is deliberate: incomplete cents must not be coerced to zero.
-      await page.locator('[name="priceMinor"]').fill("45");
+      // Dollars are typed in the visible field; the draft carries integer cents.
+      await page.getByLabel("Price (USD)", { exact: true }).fill("0.45");
+      assert.equal(
+        await page.locator('[name="priceMinor"]').inputValue(),
+        "45",
+      );
       await page.waitForFunction(() => localStorage.length === 1);
       const stored = await page.evaluate(() =>
         localStorage.getItem(localStorage.key(0)!)!,
@@ -612,6 +644,10 @@ domTest(
       assert.equal(
         await page.locator('[name="priceMinor"]').inputValue(),
         "45",
+      );
+      assert.equal(
+        await page.getByLabel("Price (USD)", { exact: true }).inputValue(),
+        "0.45",
       );
     } finally {
       await page.context().close();
@@ -736,7 +772,7 @@ domTest(
       await page
         .getByLabel("Details (one paragraph per line)", { exact: true })
         .fill("Confirmed detail\n<script>no execution</script>");
-      await page.locator('[name="priceMinor"]').fill("725");
+      await page.getByLabel("Price (USD)", { exact: true }).fill("7.25");
       await page
         .getByRole("button", { name: "Open full product preview", exact: true })
         .click();
@@ -921,14 +957,22 @@ domTest(
       const row = page
         .locator("[data-admin-variants] > [data-admin-variant]")
         .last();
+      await row.locator("details.vf-advanced > summary").click();
       await row
         .locator('[name="variantKey"]')
         .fill("never-persist-this-variant");
       await row.locator('[name="sku"]').fill("NEVER-PERSIST-THIS-SKU");
       await row.locator('[name="label"]').fill("New reviewed format");
-      await row.locator('[name="priceMinor"]').fill("12.");
+      // A trailing dot is still dollars: it is stored as 1200 cents, never 12.
+      await row.getByLabel("Price (USD)", { exact: true }).fill("12.");
+      assert.equal(
+        await row.locator('[name="priceMinor"]').inputValue(),
+        "1200",
+      );
       await page.waitForFunction(() =>
-        Object.values(localStorage).some((raw) => raw.includes("12.")),
+        Object.values(localStorage).some((raw) =>
+          raw.includes('"price":"1200"'),
+        ),
       );
       await page.reload();
       await page
@@ -939,7 +983,18 @@ domTest(
         .last();
       assert.equal(
         await restored.locator('[name="priceMinor"]').inputValue(),
-        "12.",
+        "1200",
+      );
+      // The visible dollars follow the restored cents on a later tick.
+      await page.waitForFunction(
+        () =>
+          document.querySelector<HTMLInputElement>(
+            "[data-admin-variants] > [data-admin-variant]:last-child input[inputmode='decimal']",
+          )?.value === "12.00",
+      );
+      assert.equal(
+        await restored.getByLabel("Price (USD)", { exact: true }).inputValue(),
+        "12.00",
       );
       assert.equal(
         await restored.locator('[name="label"]').inputValue(),
@@ -1173,10 +1228,10 @@ domTest(
         .click();
       await waitPhase(page, "idle");
       assert.equal(requests[0]!.action, "save");
-      assert.equal(
-        await page.locator("[data-workbench-record-status]").innerText(),
-        "archived",
-      );
+      const recordStatus = page.locator("[data-workbench-record-status]");
+      // The DOM keeps the server token; CSS presents it capitalised.
+      assert.equal(await recordStatus.textContent(), "archived");
+      assert.equal(await recordStatus.innerText(), "Archived");
       await page
         .getByRole("button", { name: "Restore to draft", exact: true })
         .click();
@@ -1982,6 +2037,7 @@ domTest(
       await page
         .getByRole("combobox", { name: /^Record type/ })
         .selectOption("concept");
+      await openIdentifiers(page);
       await page
         .getByLabel("Store URL name (slug)", { exact: true })
         .fill("honey-jar");
@@ -3756,6 +3812,7 @@ domTest(
       {},
     );
     try {
+      await openIdentifiers(page);
       const help = page.getByLabel("Help: Product key", { exact: true });
       await help.focus();
       await page.keyboard.press("Enter");
@@ -3782,7 +3839,9 @@ domTest(
       await page.keyboard.press("Enter");
       await page.getByLabel("Help: Price", { exact: true }).click();
       assert.equal(
-        await page.getByText(/1500 means \$15\.00/).isVisible(),
+        await page
+          .getByText(/Enter the price in dollars, such as 4\.50/)
+          .isVisible(),
         true,
       );
       assert.deepEqual(
@@ -3791,13 +3850,17 @@ domTest(
       );
       await page.keyboard.press("Escape");
       assert.equal(
-        await page.getByText(/1500 means \$15\.00/).isVisible(),
+        await page
+          .getByText(/Enter the price in dollars, such as 4\.50/)
+          .isVisible(),
         false,
       );
       await page.getByLabel("Help: Price", { exact: true }).click();
       await page.getByLabel("Variant name", { exact: true }).click();
       assert.equal(
-        await page.getByText(/1500 means \$15\.00/).isVisible(),
+        await page
+          .getByText(/Enter the price in dollars, such as 4\.50/)
+          .isVisible(),
         false,
       );
     } finally {
@@ -3830,9 +3893,17 @@ domTest(
         "label",
         "priceMinor",
       ]) {
-        const field = page.locator(`[name="${name}"]`);
+        const field = page.locator(
+          name === "priceMinor" ? "[data-money-display]" : `[name="${name}"]`,
+        );
         assert.equal(await field.inputValue(), "", name);
         assert.ok((await field.getAttribute("placeholder"))?.trim(), name);
+        if (name === "priceMinor")
+          assert.equal(
+            await page.locator(`[name="${name}"]`).inputValue(),
+            "",
+            "hidden cents start empty",
+          );
       }
       await page
         .getByRole("button", { name: "Create unpublished product" })
@@ -3844,11 +3915,24 @@ domTest(
       );
       await page.getByRole("button", { name: "Add another variant" }).click();
       for (const name of ["variantKey", "sku", "label", "priceMinor"]) {
+        // The price hint lives on the visible dollar input; the named field is hidden cents.
         const field = page
-          .locator(`[data-admin-variant] [name="${name}"]`)
+          .locator(
+            name === "priceMinor"
+              ? "[data-admin-variant] [data-money-display]"
+              : `[data-admin-variant] [name="${name}"]`,
+          )
           .last();
         assert.equal(await field.inputValue(), "");
         assert.ok((await field.getAttribute("placeholder"))?.trim());
+        if (name === "priceMinor")
+          assert.equal(
+            await page
+              .locator(`[data-admin-variant] [name="${name}"]`)
+              .last()
+              .inputValue(),
+            "",
+          );
       }
     } finally {
       await page.context().close();
@@ -3864,6 +3948,7 @@ domTest(
       {},
     );
     try {
+      await openIdentifiers(page);
       const name = page.getByLabel("Product name", { exact: true });
       const key = page.getByLabel("Product key", { exact: true });
       const slug = page.getByLabel("Store URL name (slug)", { exact: true });
@@ -3930,6 +4015,7 @@ domTest(
       });
     });
     try {
+      await openIdentifiers(page);
       await page
         .getByLabel("Product name", { exact: true })
         .fill("Lavender soap");
@@ -4063,7 +4149,7 @@ domTest(
         /<script>bad\(\)<\/script>/,
       );
       assert.equal(await page.locator("[data-admin-errors] script").count(), 0);
-      await page.getByLabel("Price (USD cents)").fill("725");
+      await page.getByLabel("Price (USD)").fill("7.25");
       await page.getByLabel("Active variant", { exact: true }).check();
       await page.getByRole("button", { name: "Publish product" }).click();
       await waitPhase(page, "idle");
@@ -4491,9 +4577,10 @@ domTest(
         await page.getByLabel("SKU (stock code)", { exact: true }).count(),
         2,
       );
+      // The new row's identifiers are collapsed, so focus lands on its first visible field.
       assert.equal(
         await page
-          .getByLabel("Variant key", { exact: true })
+          .getByLabel("Variant name", { exact: true })
           .nth(1)
           .evaluate((node) => node === document.activeElement),
         true,
