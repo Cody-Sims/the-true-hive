@@ -25,7 +25,7 @@ const publicConfig = JSON.stringify({
   class="admin-panel admin-login-card"
 >
   <header class="admin-login-header">
-    <p class="admin-eyebrow">A private place to keep things moving</p>
+    <p class="admin-eyebrow">Team sign-in</p>
     <h2>Welcome to your workspace.</h2>
     <p class="admin-login-lead">
       Use your authorized Google identity, then verify an authenticator code.
@@ -130,9 +130,10 @@ const publicConfig = JSON.stringify({
       </section>
     </div>
   ) : (
-    <p class="admin-notice">
-      Administrator sign-in is unavailable. No inventory access or enrollment
-      bypass is enabled.
+    <p class="admin-notice" data-login-unavailable>
+      Administrator sign-in is unavailable right now, so the workspace stays
+      closed. Try again in a few minutes. If it keeps happening, ask the site
+      owner to check the sign-in settings.
     </p>
   )}
   <p

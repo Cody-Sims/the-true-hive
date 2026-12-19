@@ -37,7 +37,13 @@ if (isRecordKey(Astro.params.key)) {
 if (!product) Astro.response.status = unavailable ? 503 : 404;
 ---
 
-<AdminLayout title={product ? `Edit ${product.title}` : "Product record"}>
+<AdminLayout
+  title={product ? `Edit ${product.title}` : "Product record"}
+  crumbs={[
+    { label: "Products", href: "/inventory/products" },
+    { label: product ? product.title : "Product record" },
+  ]}
+>
   <nav slot="page-actions" class="admin-actions" aria-label="Product actions">
     <a href="/inventory/products">Back to products</a>
     {product && (

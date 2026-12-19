@@ -24,7 +24,21 @@ if (isRecordKey(Astro.params.key)) {
 if (!product) Astro.response.status = unavailable ? 503 : 404;
 ---
 
-<AdminLayout title={product ? `Photo for ${product.title}` : "Product photo"}>
+<AdminLayout
+  title={product ? `Photo for ${product.title}` : "Product photo"}
+  crumbs={[
+    { label: "Products", href: "/inventory/products" },
+    ...(product
+      ? [
+          {
+            label: product.title,
+            href: `/inventory/products/${encodeURIComponent(product.key)}`,
+          },
+        ]
+      : []),
+    { label: "Photo" },
+  ]}
+>
   <a
     slot="page-actions"
     href={
