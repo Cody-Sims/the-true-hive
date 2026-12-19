@@ -46,22 +46,22 @@ node scripts/check-inventory-drift.mjs --write-baseline
 
 Scope: admin/inventory/maker/pickup/locations/growth/feedback/print CSS, `components/admin/*.astro` except `TeamBoard.astro`, `pages/inventory/**/*.astro` (`<style>` bodies only for `.astro`).
 
-| Rule | Checks |
-|---|---|
-| R1 / R1b | raw hex in declarations / hex on `--token:` lines (allowed, tracked) |
-| R2 | `var(--x, #hex)` fallbacks |
-| R3, R4 | literal `border-radius`, literal `font-size` |
-| R5 | `min-height`/`min-width` literal 16-43px |
-| R6 | distinct `outline` values (except `transparent`) |
-| R7 | `@media (max-width)` values |
-| R8 | `!important` outside `cards-print.css` |
-| R9 | `Georgia` in `font-family`/`font` |
-| R10 | badge/pill base classes used in markup (and `inventory-state`) |
-| R11 | notice-like rules with their own `border-left` plus background |
-| R12 | `<style>` blocks (scoped / `is:global`) |
-| R13 | badge/pill/notice/chip/tag/status-like classes in markup with no CSS definition |
-| R14 | `components/admin/*.astro` with no importer under `src/` |
-| R15 | literal rem/px/em in padding/margin/gap |
-| R16 | transition durations other than 140ms |
+| Rule     | Checks                                                                          |
+| -------- | ------------------------------------------------------------------------------- |
+| R1 / R1b | raw hex in declarations / hex on `--token:` lines (allowed, tracked)            |
+| R2       | `var(--x, #hex)` fallbacks                                                      |
+| R3, R4   | literal `border-radius`, literal `font-size`                                    |
+| R5       | `min-height`/`min-width` literal 16-43px                                        |
+| R6       | distinct `outline` values (except `transparent`)                                |
+| R7       | `@media (max-width)` values                                                     |
+| R8       | `!important` outside `cards-print.css`                                          |
+| R9       | `Georgia` in `font-family`/`font`                                               |
+| R10      | badge/pill base classes used in markup (and `inventory-state`)                  |
+| R11      | notice-like rules with their own `border-left` plus background                  |
+| R12      | `<style>` blocks (scoped / `is:global`)                                         |
+| R13      | badge/pill/notice/chip/tag/status-like classes in markup with no CSS definition |
+| R14      | `components/admin/*.astro` with no importer under `src/`                        |
+| R15      | literal rem/px/em in padding/margin/gap                                         |
+| R16      | transition durations other than 140ms                                           |
 
 Identity is `rule|file|selector|value`. NEW means the identity is absent from the baseline, so moving a violation to another selector is NEW even when totals are flat. Rebaseline only deliberately (`--write-baseline`), never to silence a failing run. The baseline was measured on `develop`; counts differ from the earlier audit because identities are per file, selector and value.
