@@ -9,6 +9,7 @@ const { current, promotionsJump = false } = Astro.props;
 ---
 
 <WorkspaceTabs
+  section
   label="Store workspaces"
   items={STORE_TABS.map((tab) => ({
     href: tab.href,

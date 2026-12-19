@@ -9,35 +9,41 @@ interface Props {
   label: string;
   items: Item[];
   attrs?: Record<string, string | undefined>;
+  /** Section tabs pin to the top of the page on phones (see inventory-shell.css). */
+  section?: boolean;
 }
-const { label, items, attrs = {} } = Astro.props;
+const { label, items, attrs = {}, section = false } = Astro.props;
+const Frame = section ? "div" : Fragment;
+const frameProps = section ? { class: "workspace-subnav" } : {};
 ---
 
-<div class="workspace-tabs" data-workspace-tabs>
-  <nav class="segmented-nav" aria-label={label} {...attrs}>
-    {items.map((item) => (
-      <a href={item.href} aria-current={item.current ? "page" : undefined}>
-        {item.label}
-        {item.count !== undefined && item.count !== 0 && (
-          <span class="seg-count">{item.count}</span>
-        )}
-      </a>
-    ))}
-  </nav>
-  <span
-    class="workspace-tabs-cue"
-    data-cue="start"
-    aria-hidden="true"
-    style="position: absolute; top: 50%; translate: 0 -50%; z-index: 2; opacity: 0; pointer-events: none; color: var(--inv-text-muted); font-weight: var(--inv-weight-bold); line-height: 1; left: var(--inv-space-2);"
-  >
-    ‹
-  </span>
-  <span
-    class="workspace-tabs-cue"
-    data-cue="end"
-    aria-hidden="true"
-    style="position: absolute; top: 50%; translate: 0 -50%; z-index: 2; opacity: 0; pointer-events: none; color: var(--inv-text-muted); font-weight: var(--inv-weight-bold); line-height: 1; right: var(--inv-space-2);"
-  >
-    ›
-  </span>
-</div>
+<Frame {...frameProps}>
+  <div class="workspace-tabs" data-workspace-tabs>
+    <nav class="segmented-nav" aria-label={label} {...attrs}>
+      {items.map((item) => (
+        <a href={item.href} aria-current={item.current ? "page" : undefined}>
+          {item.label}
+          {item.count !== undefined && item.count !== 0 && (
+            <span class="seg-count">{item.count}</span>
+          )}
+        </a>
+      ))}
+    </nav>
+    <span
+      class="workspace-tabs-cue"
+      data-cue="start"
+      aria-hidden="true"
+      style="position: absolute; top: 50%; translate: 0 -50%; z-index: 2; opacity: 0; pointer-events: none; color: var(--inv-text-muted); font-weight: var(--inv-weight-bold); line-height: 1; left: var(--inv-space-2);"
+    >
+      ‹
+    </span>
+    <span
+      class="workspace-tabs-cue"
+      data-cue="end"
+      aria-hidden="true"
+      style="position: absolute; top: 50%; translate: 0 -50%; z-index: 2; opacity: 0; pointer-events: none; color: var(--inv-text-muted); font-weight: var(--inv-weight-bold); line-height: 1; right: var(--inv-space-2);"
+    >
+      ›
+    </span>
+  </div>
+</Frame>

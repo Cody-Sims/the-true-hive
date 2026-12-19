@@ -72,6 +72,28 @@ if (stickyHeader) {
   new ResizeObserver(publishHeight).observe(stickyHeader);
 }
 
+const subnav = document.querySelector<HTMLElement>(".workspace-subnav");
+if (subnav) {
+  let frame = 0;
+  const measure = () => {
+    frame = 0;
+    const box = subnav.getBoundingClientRect();
+    // Zero height means the bar is not pinned (desktop): keep the last value.
+    if (box.height > 0)
+      document.documentElement.style.setProperty(
+        "--inventory-subnav-height",
+        `${box.height}px`,
+      );
+    subnav.toggleAttribute("data-stuck", box.height > 0 && box.top <= 0.5);
+  };
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(measure);
+  };
+  window.addEventListener("scroll", schedule, { passive: true });
+  new ResizeObserver(schedule).observe(subnav);
+  measure();
+}
+
 if (window.matchMedia("(max-width: 40rem)").matches)
   for (const details of document.querySelectorAll<HTMLDetailsElement>(
     "details[data-collapse-on-phone]",
