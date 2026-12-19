@@ -24,6 +24,8 @@ test("404 offers shop, services, contact and rewards links", async () => {
   for (const href of ["/goods", "/services", "/contact", "/rewards"]) {
     assert.ok(page.includes(`href="${href}"`), href);
   }
+  assert.match(page, /href="\/goods">\s*Explore the goods\s*</);
+  assert.match(page, /href="\/services">\s*Beekeeping\s*</);
   assert.ok(page.includes("noindex") || page.includes("notFound"));
 });
 
