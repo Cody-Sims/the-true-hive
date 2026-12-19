@@ -5483,6 +5483,20 @@ domTest(
       workspaceProps(),
     );
     try {
+      // The real filter chips are 44px targets from the shared controls sheet; without it
+      // they are bare 18px inline links that fail target-size once a wider font wraps them.
+      const controls = await readFile(
+        new URL("src/styles/inventory-controls.css", root),
+        "utf8",
+      );
+      await page.evaluate((css) => {
+        const style = document.createElement("style");
+        style.textContent = css;
+        document.head.append(style);
+      }, controls);
+      await page.evaluate(() =>
+        document.body.classList.add("inventory-themed"),
+      );
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 1000 });
         if (width === 390)

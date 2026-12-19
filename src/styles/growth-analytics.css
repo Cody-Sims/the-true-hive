@@ -556,9 +556,10 @@
 
   .inventory-table.growth-data-table :is(th, td) {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: var(--inv-space-4);
+    gap: var(--inv-space-1) var(--inv-space-4);
     padding: var(--inv-space-1) 0;
     border: 0;
     text-align: right;
@@ -584,6 +585,14 @@
 
   .inventory-table.growth-data-table .growth-code-cell {
     align-items: flex-end;
+    max-width: 100%;
+  }
+
+  /* A long code wraps inside its card instead of being clipped on a wide fallback font. */
+  .inventory-table.growth-data-table code {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .inventory-table.growth-data-table .growth-action-cell {
