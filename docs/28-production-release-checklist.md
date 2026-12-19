@@ -23,10 +23,11 @@ release carries:
 | Growth engine | Sampling, QR cards, promotions, referrals, loyalty, member accounts | Migration **013** (new tables) plus **manual grants** for the runtime role |
 | Inventory UI redesign | Orders, History and every private inventory page; design tokens and kit | Migration **014** (`inventory_movements.order_key`, owner-only backfill) |
 | Dispute deadline | "Respond by" date from Stripe `evidence_details.due_by` | Migration **015** (nullable `orders.evidence_due_at`) |
+| Tax snapshot | Order lines keep the tax behavior used at checkout | Migration **016** (nullable `order_lines.tax_behavior`) |
 | Public site polish | Footer, cart, product, 404, rewards, feedback, accessibility copy, header Call link | None |
 | App Hosting support | `apphosting.yaml`, `scripts/check-apphosting-env.mjs`, UAT rehearsal scripts | Only matters when production moves to App Hosting |
 
-Migrations present on `develop` but not on `main`: `012`, `013`, `014`, `015`. Confirm with
+Migrations present on `develop` but not on `main`: `012` to `016`. Confirm with
 `git diff --name-only origin/main origin/develop -- migrations`.
 
 ## 1. Gate: develop must be green and accepted on UAT
@@ -42,7 +43,7 @@ Migrations present on `develop` but not on `main`: `012`, `013`, `014`, `015`. C
       `npm run format:check`, `npm run check`, `npm run check:links`,
       `node scripts/check-inventory-drift.mjs --strict`, `npm test`,
       `INVENTORY_UI_BROWSER_TESTS=1 INQUIRY_BROWSER_TESTS=1 node --test tests/site/*.test.ts`,
-      `npm run test:db` against a disposable local database (`true_hive_test`),
+      `npm run test:db` against a disposable local database (`true_hive_test`, created like CI: `CREATE ROLE true_hive_test WITH LOGIN CREATEROLE`, not superuser),
       `npm run build:site && npm run check:site-artifact`, `npx playwright test`,
       `npm run test:e2e:workflows`. Playwright uses fixed ports 4325 to 4327: nothing else
       may be running on them.
@@ -83,7 +84,7 @@ The new application checks the schema at startup (`checkAdminDatabaseAccess` exp
 migrations makes the inventory runtime fail to start. **Order is: migrate, then deploy.**
 
 - [ ] Take a fresh Neon backup of production (a named branch such as
-      `backup-pre-prod-012-015-YYYYMMDD`) and verify it exists and is ready.
+      `backup-pre-prod-012-016-YYYYMMDD`) and verify it exists and is ready.
 - [ ] Rehearse on a disposable branch created from production data:
       `MIGRATION_DATABASE_URL=<owner url of the rehearsal branch> npm run db:migrate`, then
       verify: columns exist (`orders.subtotal_minor`, `tax_minor`, `refunded_minor`,
@@ -178,7 +179,7 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 
 - **Application:** restore the previous known-good commit/revision. Do not overwrite inventory data
   with an old build, and never roll back to the old public-content Pages artifact.
-- **Schema is forward-only.** Migrations 012 to 015 add columns and tables and are not reversed.
+- **Schema is forward-only.** Migrations 012 to 016 add columns and tables and are not reversed.
   After `012`, the previous application version cannot create orders (`orders.subtotal_minor` is
   `NOT NULL` without a default), so an old release is only safe while checkout stays disabled.
   Prefer rolling forward with a fix, or set `CHECKOUT_MODE=disabled`.

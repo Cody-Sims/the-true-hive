@@ -81,8 +81,9 @@ test("legacy lines without a snapshot use the current product value", async () =
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("SET LOCAL session_replication_role=replica");
+    await client.query("ALTER TABLE order_lines DISABLE TRIGGER USER");
     await client.query("UPDATE order_lines SET tax_behavior=NULL");
+    await client.query("ALTER TABLE order_lines ENABLE TRIGGER USER");
     await client.query("COMMIT");
   } finally {
     client.release();
