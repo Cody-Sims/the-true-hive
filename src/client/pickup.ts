@@ -1028,6 +1028,7 @@ export function initPickup(root: HTMLElement) {
 
     const settings = el("section", "", "pickup-card");
     settings.id = "pickup-scheduling-settings";
+    const activeCount = value.sites.filter((site) => site.active).length;
     settings.append(
       el(
         "h3",
@@ -1037,9 +1038,7 @@ export function initPickup(root: HTMLElement) {
       ),
       el(
         "p",
-        value.sites.length
-          ? `${value.sites.filter((site) => site.active).length} active pickup points. Policies, mappings and hours are explicit per point.`
-          : "Not configured. Create a pickup point, map stock locations, and set approved policies and collection windows before enabling customer scheduling.",
+        `${activeCount} active pickup ${activeCount === 1 ? "point" : "points"}. Policies, mappings and hours are explicit per point.`,
       ),
       el(
         "p",
@@ -1047,6 +1046,24 @@ export function initPickup(root: HTMLElement) {
         "pickup-muted",
       ),
     );
+    if (!value.settings.enabled && activeCount === 0) {
+      const location =
+        value.stockLocations.length === 1 ? value.stockLocations[0] : undefined;
+      settings.append(
+        el(
+          "p",
+          "Before enabling customer scheduling, save an active pickup point with a fulfillment-stock location and collection windows. If a point already exists, edit it and mark it active.",
+        ),
+        link(
+          "Configure pickup points",
+          location
+            ? `/inventory/locations/${encodeURIComponent(location.key)}#pickup-points`
+            : "/inventory/locations",
+        ),
+      );
+      content.append(settings);
+      return;
+    }
     settings.append(
       button(
         value.settings.enabled
