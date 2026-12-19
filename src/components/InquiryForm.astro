@@ -116,6 +116,9 @@ const { compact = false, headingLevel: Heading = "h3" } = Astro.props;
     <a data-inquiry-draft class="inquiry-reopen" hidden>
       Reopen the prepared email draft
     </a>
+    <button type="button" data-inquiry-copy class="inquiry-reopen" hidden>
+      Email app didn't open? Copy message
+    </button>
   </form>
   <p class="inquiry-fallback">
     {compact ? (
@@ -228,6 +231,13 @@ const { compact = false, headingLevel: Heading = "h3" } = Astro.props;
     background: transparent;
   }
   .inquiry-reopen {
+    min-height: 2.75rem;
+    border: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+    font-family: inherit;
+    cursor: pointer;
     display: inline-flex;
     align-items: center;
     font-size: 0.88rem;

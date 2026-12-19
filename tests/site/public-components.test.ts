@@ -581,14 +581,14 @@ test("accessibility intro keeps the original unbroken text-node guidance", async
   assert.match(description, /not.*certification/i);
   assert.equal(
     description.trim(),
-    "WCAG 2.2 AA is the target for this website. This guidance is not a certification or a promise of universal accessibility across every browser, device, and assistive technology.",
+    "WCAG 2.2 AA is the target for this website. Last reviewed: December 2026. This guidance is not a certification or a promise of universal accessibility across every browser, device, and assistive technology.",
   );
 });
 
 for (const page of [
   {
     path: "privacy",
-    title: "Privacy and contact",
+    title: "Privacy, refunds and terms",
     description:
       "How The True Hive handles website browsing, collection searches and contact links.",
     intro: `<section class="page-intro wrap" aria-labelledby="privacy-title">
@@ -609,7 +609,7 @@ for (const page of [
     intro: `<section class="page-intro wrap" aria-labelledby="accessibility-title">
       <p class="eyebrow">Make yourself at home</p>
       <h1 id="accessibility-title">Accessibility, <br /><em>at your pace.</em></h1>
-      <p>WCAG 2.2 AA is the target for this website. This guidance is not a
+      <p>WCAG 2.2 AA is the target for this website. Last reviewed: December 2026. This guidance is not a
         certification or a promise of universal accessibility across every
         browser, device, and assistive technology.</p>
     </section>`,

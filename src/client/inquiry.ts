@@ -9,11 +9,13 @@ for (const form of document.querySelectorAll<HTMLFormElement>(
   const message = form.querySelector<HTMLTextAreaElement>('[name="message"]');
   const status = form.querySelector<HTMLElement>("[data-inquiry-status]");
   const draft = form.querySelector<HTMLAnchorElement>("[data-inquiry-draft]");
+  const copy = form.querySelector<HTMLButtonElement>("[data-inquiry-copy]");
   if (!name || !email || !type || !message || !status || !draft) continue;
 
   const fields = { name, email, type, message };
   const clearDraft = () => {
     draft.hidden = true;
+    if (copy) copy.hidden = true;
     draft.removeAttribute("href");
     status.textContent = "";
   };
@@ -51,6 +53,19 @@ for (const form of document.querySelectorAll<HTMLFormElement>(
     }
     draft.href = result.url;
     draft.hidden = false;
+    if (copy && navigator.clipboard) {
+      copy.hidden = false;
+      copy.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(result.text);
+          status.textContent =
+            "Message copied. Paste it into an email to the address below.";
+        } catch {
+          status.textContent =
+            "Copy was blocked. Select your message and copy it manually.";
+        }
+      };
+    }
     status.textContent =
       "Email draft requested, not sent. Review and send it in your email app. If nothing opens, use the email address below to write manually. No booking or availability is confirmed.";
     draft.click();

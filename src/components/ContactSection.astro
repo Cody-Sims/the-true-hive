@@ -23,7 +23,8 @@ const { contact, headingLevel: Heading = "h2" } = Astro.props;
       </Heading>
       <p>
         Questions about colony rescue, farm pollination or the collection? Give
-        us a call or prepare an email draft below.
+        us a call or prepare an email draft below. You can also{" "}
+        <a href="/goods">browse the soaps</a>.
       </p>
       <aside
         class="home-connect-channels"
@@ -69,9 +70,6 @@ const { contact, headingLevel: Heading = "h2" } = Astro.props;
         approach it for a photograph. Leave out home addresses and sensitive
         details from web drafts.
       </p>
-      <a class="text-link" href="/goods">
-        Browse the soaps <span aria-hidden="true">&rarr;</span>
-      </a>
     </div>
     <div data-contact-draft>
       <InquiryForm compact headingLevel="h2" />

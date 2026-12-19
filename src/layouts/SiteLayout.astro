@@ -5,6 +5,7 @@ import "../styles/golden.css";
 import favicon from "../assets/favicon.svg?url";
 import shareImage from "../assets/social-card.png?url";
 import { readConfig } from "../server/config.ts";
+import { getCatalog } from "../server/catalog.ts";
 import { getCheckoutPresentation } from "../server/commerce/config.ts";
 import { pickupLocations } from "../content/pickup.ts";
 import {
@@ -40,6 +41,18 @@ if (admin) {
   Astro.response.headers.set("Cache-Control", "private, no-store");
   Astro.response.headers.set("Vary", "Cookie");
 }
+const slimFooter = path.startsWith("/cart") || path.startsWith("/checkout/");
+const footerProducts = slimFooter
+  ? []
+  : await getCatalog(config)
+      .then((catalog) =>
+        [...catalog.products]
+          .sort(
+            (a, b) => Number(b.kind === "active") - Number(a.kind === "active"),
+          )
+          .slice(0, 2),
+      )
+      .catch(() => []);
 const cartPage = path === "/cart" || path === "/cart/";
 const storePage =
   path === "/goods" ||
@@ -202,7 +215,7 @@ const schema = JSON.stringify({
               href="/services"
               aria-current={path === "/services" ? "page" : undefined}
             >
-              Services
+              Bee services
             </a>
             <a
               href="/about"
@@ -281,51 +294,50 @@ const schema = JSON.stringify({
     <main id="main" tabindex="-1">
       <slot />
     </main>
-    <footer class="site-footer">
-      <div class="wrap footer-inner">
-        <div class="footer-brand">
-          <strong>The True Hive</strong>
-          <p>
-            Small-batch soaps, $0 honeybee colony rescue, and farm pollination
-            in Madisonville, Tennessee.
-          </p>
-        </div>
-        <div class="footer-group">
-          <h2>Shop</h2>
-          <a href="/goods">All Goods</a>
-          <a href="/goods/coconut-milk-delight">Coconut Milk Delight</a>
-          <a href="/goods/the-true-soap">The True Soap</a>
-          <a href="/rewards">Hive Rewards</a>
-          <a href="/cart#pickup">Cart &amp; Pickup</a>
-        </div>
-        <div class="footer-group">
-          <h2>Beekeeping</h2>
-          <a href="/services#colony-removal">No-Cost Colony Rescue</a>
-          <a href="/services#farm-pollination">Farm Pollination</a>
-          <a href="/about">Our Story</a>
-          <a href="/contact">Contact</a>
-        </div>
-        <div class="footer-group">
-          <h2>US-411 Pickup Spots</h2>
-          {pickupLocations.map((location) => (
+    <footer class:list={["site-footer", { "site-footer-slim": slimFooter }]}>
+      {!slimFooter && (
+        <div class="wrap footer-inner">
+          <div class="footer-brand">
+            <strong>The True Hive</strong>
             <p>
-              <strong>{location.name}</strong>
-              <small>
-                {location.street}, {location.city}
-              </small>
+              Small-batch soaps, $0 honeybee colony rescue, and farm pollination
+              in Madisonville, Tennessee.
             </p>
-          ))}
+          </div>
+          <div class="footer-group">
+            <h2>Shop</h2>
+            <a href="/goods">All Goods</a>
+            {footerProducts.map((product) => (
+              <a href={`/goods/${encodeURIComponent(product.slug)}`}>
+                {product.title}
+              </a>
+            ))}
+            <a href="/rewards">Hive Rewards</a>
+            <a href="/cart#pickup">Cart &amp; Pickup</a>
+          </div>
+          <div class="footer-group">
+            <h2>Beekeeping</h2>
+            <a href="/services#colony-removal">No-Cost Colony Rescue</a>
+            <a href="/services#farm-pollination">Farm Pollination</a>
+            <a href="/about">Our Story</a>
+            <a href="/contact">Contact</a>
+          </div>
+          <div class="footer-group">
+            <h2>US-411 Pickup Spots</h2>
+            {pickupLocations.map((location) => (
+              <p>
+                <strong>{location.name}</strong>
+                <small>
+                  {location.street}, {location.city}
+                </small>
+              </p>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
       <div class="wrap footer-colophon">
         <span>The True Hive &middot; Madisonville, Tennessee</span>
         <nav aria-label="Footer navigation">
-          <a
-            href="/contact"
-            aria-current={path === "/contact" ? "page" : undefined}
-          >
-            Contact us
-          </a>
           <a
             href="/privacy"
             aria-current={path === "/privacy" ? "page" : undefined}
