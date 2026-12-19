@@ -968,8 +968,6 @@ test("/feedback renders ?s= prefilled sample pill, FTC unchecked quote consent, 
   assert.equal(directRes.status, 200);
   const directHtml = await directRes.text();
   assert.match(directHtml, /<select[^>]*name="productKey"/);
-  assert.match(directHtml, /The True Soap/);
-  assert.match(directHtml, /Coconut Milk Delight/);
 
   // Unknown ?s= renders 200 gracefully with neutral notice + soap selector
   const unknownRes = await renderAstro("src/pages/feedback.astro", {

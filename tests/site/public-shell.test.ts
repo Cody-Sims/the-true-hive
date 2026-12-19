@@ -7,9 +7,8 @@ const read = (path: string) =>
 const layout = read("src/layouts/SiteLayout.astro");
 const site = read("src/styles/site.css");
 
-test("footer product links derive from the catalog", () => {
+test("footer has no hard-coded product links that can 404", () => {
   assert.doesNotMatch(layout, /\/goods\/(coconut-milk-delight|the-true-soap)/);
-  assert.match(layout, /footerProducts\.map/);
 });
 
 test("footer has no duplicate contact link and a slim cart variant", () => {

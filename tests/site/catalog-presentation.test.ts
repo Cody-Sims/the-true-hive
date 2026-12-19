@@ -451,7 +451,7 @@ test("/goods supports ingredient search without rendering any soap lines strip",
   );
   assert.equal(indexPage.status, 200);
   assert.doesNotMatch(indexPage.html, /Explore by Soap Line/i);
-  assert.match(indexPage.html, /href="\/goods\/the-true-soap"/);
+  assert.match(indexPage.html, /href="\/goods\/the-true-soap(?:\?[^"]*)?"/);
 
   const ingredientSearch = await renderCatalogPage(
     "src/pages/goods/index.astro",

@@ -19,8 +19,7 @@ import {
 import "../styles/rewards.css";
 
 Astro.response.headers.set("Cache-Control", "no-store");
-// Member page: kept out of search results; links may still be followed.
-Astro.response.headers.set("X-Robots-Tag", "noindex, follow");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
 Astro.response.headers.set("Referrer-Policy", "no-referrer");
 
 const config = readConfig();
