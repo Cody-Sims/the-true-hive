@@ -6,6 +6,8 @@ import FormSubmit from "../components/forms/FormSubmit.astro";
 import { getCheckoutPresentation } from "../server/commerce/config.ts";
 import { readConfig } from "../server/config.ts";
 import { getStorefrontStatus } from "../server/storefront.ts";
+import { serviceContact } from "../content/service-contact.ts";
+import { INQUIRY_EMAIL } from "../client/inquiry-draft.ts";
 import { checkoutCartCopy } from "../domain/storefront.ts";
 const storefront = await getStorefrontStatus(
   readConfig(),
@@ -41,6 +43,13 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
     <p class="cart-status-line" data-cart-storage role="status"></p>
     <p class="cart-status-line" data-cart-status role="status">
       Loading your saved selections…
+    </p>
+    <p class="cart-status-line" data-cart-stalled hidden>
+      Your cart is taking longer than expected to load.
+      <button type="button" class="button" data-cart-reload>
+        Try again
+      </button>
+      Or call <a href={serviceContact.phoneHref}>{serviceContact.phone}</a>.
     </p>
     <div
       data-cart-content
@@ -145,10 +154,10 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
           </p>
           <p class="cart-rewards-note">
             <strong>Hive Rewards:</strong> Earn 100 pts per paid 4 oz bar (500
-            pts = Free Bar).{" "}
-            <a href="/rewards">
-              Sign in (+50 pts) or view your Honeycomb card &rarr;
-            </a>
+            pts = Free Bar).
+          </p>
+          <p class="cart-rewards-link">
+            <a href="/rewards">See how Hive Rewards works &rarr;</a>
           </p>
         </div>
         {paymentReady ? (
@@ -186,10 +195,21 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
             <p data-cart-checkout-status role="status" tabindex="-1"></p>
           </section>
         ) : (
-          <aside class="cart-checkout" aria-label="Checkout availability">
-            <button type="button" class="button button-primary" disabled>
-              Checkout unavailable
-            </button>
+          <aside
+            class="cart-checkout cart-checkout-unavailable"
+            aria-labelledby="cart-checkout-title"
+          >
+            <h2 id="cart-checkout-title">Online checkout isn't open here</h2>
+            <p>
+              Payment can't be taken on this site right now. Contact us to
+              reserve your items for pickup.
+            </p>
+            <a class="button button-primary" href={serviceContact.phoneHref}>
+              Call {serviceContact.phone}
+            </a>
+            <p>
+              Or <a href={`mailto:${INQUIRY_EMAIL}`}>email {INQUIRY_EMAIL}</a>.
+            </p>
           </aside>
         )}
       </aside>
@@ -197,6 +217,18 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
     <noscript>
       Enable JavaScript to use your cart, or contact us for help.
     </noscript>
+    <script is:inline>
+      setTimeout(() => {
+        const status = document.querySelector("[data-cart-status]");
+        const stalled = document.querySelector("[data-cart-stalled]");
+        if (status && stalled && /^Loading/.test(status.textContent.trim())) {
+          stalled.hidden = false;
+          stalled
+            .querySelector("[data-cart-reload]")
+            .addEventListener("click", () => location.reload());
+        }
+      }, 8000);
+    </script>
   </section>
 </SiteLayout>
 
@@ -469,6 +501,59 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
   .cart-page .cart-total {
     font-size: 1.35rem;
     margin-block: 0.5rem 0;
+  }
+  .cart-page[data-cart-empty-state="true"] [data-cart-clear],
+  .cart-page[data-cart-empty-state="true"] [data-cart-pickup-column] {
+    display: none;
+  }
+  .cart-page[data-cart-empty-state="true"] .cart-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cart-page .cart-line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 1rem;
+  }
+  .cart-page .cart-line > :not(.cart-line-thumb) {
+    grid-column: 2;
+  }
+  .cart-page .cart-line .cart-line-thumb {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    width: 64px;
+    height: 64px;
+    object-fit: cover;
+    border-radius: 0.6rem;
+  }
+  .cart-page .cart-line h2 a {
+    display: inline-block;
+    padding-block: 0.4rem;
+  }
+  .cart-page .cart-stepper {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+  }
+  .cart-page .cart-stepper .cart-step {
+    min-width: 2.75rem;
+    padding-inline: 0;
+  }
+  .cart-page .cart-stepper input {
+    width: 4rem;
+    text-align: center;
+  }
+  .cart-page .cart-rewards-link {
+    margin-block: 0.4rem 0;
+    font-size: 0.88rem;
+  }
+  .cart-page .cart-checkout-unavailable .button {
+    display: inline-flex;
+  }
+  @media (min-width: 701px) {
+    [data-cart-pickup-column] {
+      position: sticky;
+      top: 1rem;
+    }
   }
   .cart-page .cart-rewards-note {
     margin-block: 0.95rem 0;

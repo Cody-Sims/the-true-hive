@@ -358,6 +358,16 @@ function render() {
     const item = document.createElement("li");
     item.className = "cart-line";
     const heading = document.createElement("h2");
+    if (line.product?.photo?.id) {
+      const thumb = document.createElement("img");
+      thumb.className = "cart-line-thumb";
+      thumb.src = `/media/products/${encodeURIComponent(line.product.photo.id)}`;
+      thumb.alt = line.product.photo.alt ?? "";
+      thumb.width = 64;
+      thumb.height = 64;
+      thumb.loading = "lazy";
+      item.append(thumb);
+    }
     if (line.product) {
       const link = document.createElement("a");
       link.href = `/goods/${encodeURIComponent(line.product.slug)}`;
@@ -379,7 +389,7 @@ function render() {
           : `${money(line.unitMinor)} each · ${money(line.lineMinor!)} for this line`,
       ),
     );
-    if (line.product?.kind === "active" && line.variant)
+    if (line.product?.kind === "active" && line.variant && !line.issue)
       item.append(text("p", stockLabel(line.variant)));
     if (line.issue) item.append(text("p", line.issue, "cart-issue"));
 
@@ -398,13 +408,35 @@ function render() {
       "aria-label",
       `Quantity for ${line.product?.title ?? line.variantKey} ${line.variant ? (line.variant.scent ? `${line.variant.scent} ${line.variant.label}` : line.variant.label) : ""}`,
     );
-    label.append(input);
-    const update = document.createElement("button");
-    update.type = "submit";
-    update.className = "button";
-    update.textContent = "Update quantity";
-    update.disabled = busy;
-    form.append(label, update);
+    const stepButton = (delta: number, symbol: string, name: string) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button cart-step";
+      button.textContent = symbol;
+      button.setAttribute("aria-label", `${name} quantity`);
+      button.disabled = busy;
+      button.addEventListener("click", () => {
+        const next = Math.min(
+          100,
+          Math.max(1, (Number(input.value) || line.quantity) + delta),
+        );
+        input.value = String(next);
+        form.requestSubmit();
+      });
+      return button;
+    };
+    const stepper = document.createElement("div");
+    stepper.className = "cart-stepper";
+    stepper.append(
+      stepButton(-1, "\u2212", "Decrease"),
+      input,
+      stepButton(1, "+", "Increase"),
+    );
+    label.append(stepper);
+    form.append(label);
+    input.addEventListener("change", () => {
+      if (input.value !== String(line.quantity)) form.requestSubmit();
+    });
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       if (cartLocked() || !form.reportValidity()) return;
@@ -414,7 +446,9 @@ function render() {
         persist();
         render();
         void refreshQuote();
-        announce("Cart quantity updated. No stock has been reserved.");
+        announce(
+          `Quantity updated to ${Number(input.value)}. No stock has been reserved.`,
+        );
         focusHeading();
       } catch (error) {
         announce(
@@ -448,6 +482,7 @@ function render() {
     list.append(item);
   }
   empty.hidden = displayedLines.length > 0;
+  page.dataset.cartEmptyState = String(displayedLines.length === 0);
   const verifiedSubtotal = quote?.subtotalMinor ?? resolved.subtotalMinor;
   subtotal.textContent =
     verifiedSubtotal === null
@@ -525,6 +560,15 @@ function displaySignature() {
   );
 }
 
+function cartReadyMessage() {
+  const resolved = resolveCart(lines, catalog);
+  if (!resolved.lines.length) return "";
+  const open = resolved.lines.filter((line) => line.issue).length;
+  return open
+    ? `Prices refreshed. ${open === 1 ? "1 item needs" : `${open} items need`} attention before checkout.`
+    : "Prices and availability refreshed. Nothing needs attention.";
+}
+
 async function refreshCatalog(initialRead = false) {
   if (cartLocked() && !initialRead) return false;
   refreshing = true;
@@ -536,7 +580,7 @@ async function refreshCatalog(initialRead = false) {
         ? "Current catalog prices loaded. These do not confirm the existing order total, payment or stock release. Pending checkout recovery is still required."
         : saved.recovered
           ? "Invalid saved cart data was removed. Current catalog prices are loaded; review your selections. No stock has been reserved."
-          : "Your cart is up to date.",
+          : cartReadyMessage(),
     );
     return true;
   } catch {
