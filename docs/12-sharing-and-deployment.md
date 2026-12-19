@@ -208,6 +208,47 @@ cannot release an unlinked source backend.
    serving before retrying. Do not change production or repeat an upload whose
    rollout status is unknown.
 
+### Private pickup rehearsal
+
+Use the private Cloud Run worker for synthetic pickup on
+`uat.thetruehive.com`. Human Inventory sign-in still requires MFA. The
+`true-hive-uat-rehearsal` service account is keyless and can invoke only the
+specific jobs granted to it; it does not receive database secrets or permission
+to update jobs or run them with overrides.
+
+1. Build the reviewed worker commit with
+   `scripts/uat-pickup-worker.Dockerfile` in the UAT project. Pin both jobs to
+   the resulting image digest. The private worker uses the existing UAT runtime
+   identity and the `DATABASE_URL`, `ADMIN_DATABASE_URL`, `STRIPE_SECRET_KEY`,
+   and `STRIPE_WEBHOOK_SECRET` Secret Manager references from the verified
+   serving revision. Never export these values into a job manifest. Set
+   `UAT_REHEARSAL_DB_HOST` to the verified Neon host without `-pooler` and
+   `UAT_REHEARSAL_DB_PATH` to its database path (including the leading `/`).
+   Preserve the UAT origin, noindex, `stripe-test`, and both stock location
+   bindings to `uat-test-stock`. Configure one task, no automatic retries,
+   and a bounded timeout. Grant `roles/run.invoker` on these jobs only, not at
+   project level.
+2. Invoke the setup job with `UAT_PICKUP_STEP=setup`. It creates or reuses the
+   active `uat-test-pickup` point and enables customer scheduling, but refuses
+   if it finds an active point outside the rehearsal. Use Playwright with a
+   fresh synthetic buyer to pay by Stripe Sandbox card, return to the
+   storefront, book a slot, and verify the booking persists after reload.
+3. Pin the collection job to that one paid order with
+   `UAT_PICKUP_STEP=collect`, `UAT_PICKUP_ORDER` (the order UUID), and
+   `UAT_PICKUP_BUYER_EMAIL` (the same `truehive-uat-*` address at
+   `example.com` used at checkout). Only the deployment operator can pin a new
+   order. The worker verifies the booking, Stripe state, buyer, and stock
+   location before recording collection. Its success means the audited
+   physical and committed balances changed once and an exact replay made no
+   additional change. Reload the buyer return page to confirm **Pickup
+   complete**.
+4. Record the source revision, image digest, and execution IDs in the rehearsal
+   evidence. If an execution is interrupted, read its terminal status and
+   inspect the audited receipt before retrying. Do not remove ledger entries.
+   To stop access, remove the job-level runner binding; use the authenticated
+   Pickup Desk to disable scheduling if the rehearsal environment needs to
+   close. Do not touch production IAM, checkout, or stock.
+
 ### Rollout and cutover checks
 
 Render remains the production origin until hosted UAT passes and the domain
