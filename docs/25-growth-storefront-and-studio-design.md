@@ -20,7 +20,7 @@ Every customer and operator screen extends the approved **Golden Apothecary** pa
 - **Mobile-first for real-world touchpoints**: Most tester feedback questionnaires and ambassador referrals start from a **physical soap bar or business card QR code scanned on a phone** in a bathroom, kitchen, or farmers market! Every public flow must feel effortless in under 60 seconds on a `390px` viewport.
 - **Zero navigation bloat**:
   - Public header preserves the owner-approved compact **Store / Services / About us** structure (`AP-21`), adding a single subtle **Rewards** link inside the Store section / footer rather than crowding the top header!
-  - Private Studio preserves the **8-link `InventoryNavbar.astro` desktop budget** (`1180px` breakpoint) by nesting new operator tools under existing `.inventory-stock-filters` sub-tabs!
+  - Private Studio preserves the **8-link `InventoryNavbar.astro` desktop budget** (`1180px` breakpoint) by nesting new operator tools under existing `.segmented-nav` sub-tabs!
 
 ---
 
@@ -147,8 +147,9 @@ Upgrades `src/pages/cart.astro` cleanly without clutter:
 The original design used eight top-level links. `InventoryNavbar.astro` now groups
 pickup appointments under Orders and location setup under Store settings, leaving
 six top-level links (`Products | Supplies | Orders | History | Store settings |
-Team board`). Operator workspaces use the `.inventory-stock-filters` sub-tab
-pattern established in `docs/23-two-tier-inventory-plan.md`:
+Team board`). Operator workspaces use the shared `.segmented-nav` sub-tab
+pattern (styled once in `src/styles/inventory-controls.css`) established in
+`docs/23-two-tier-inventory-plan.md`:
 
 | Existing Top Nav | New / Extended Sub-Tabs & Routes | Operator Capabilities |
 |---|---|---|

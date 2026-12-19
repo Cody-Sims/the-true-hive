@@ -575,6 +575,7 @@ async function open(page: Page, html: string, handler?: Handler) {
         "inventory-pages.css",
         "hive-type.css",
         "inventory-theme.css",
+        "inventory-controls.css",
       ].map((file) => readFile(new URL(`src/styles/${file}`, root), "utf8")),
     )
   ).join("\n");
@@ -880,6 +881,116 @@ domTest(
         await page.locator("[data-team-feedback]").innerText(),
         /0 of 1/,
       );
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+domTest(
+  "workspace tabs, filter chips and page actions stay one touch-sized row at phone width",
+  { timeout: 30000 },
+  async () => {
+    const page = await browser.newPage();
+    try {
+      for (const [route, url] of [
+        ["pages/inventory/orders/index", "/inventory/orders"],
+        ["pages/inventory/history/index", "/inventory/history"],
+      ] as const) {
+        const html = await (await render(route, {}, {}, url)).text();
+        for (const scale of ["100%", "200%"]) {
+          await page.setViewportSize({ width: 320, height: 900 });
+          await page.unrouteAll();
+          await open(page, html);
+          await page.evaluate((size) => {
+            document.documentElement.style.fontSize = size;
+          }, scale);
+          const layout = await page.evaluate(() => {
+            const measure = (selector: string) => {
+              const rects = [
+                ...document.querySelectorAll<HTMLElement>(selector),
+              ].map((item) => item.getBoundingClientRect());
+              return {
+                count: rects.length,
+                rows: new Set(rects.map((rect) => Math.round(rect.top))).size,
+                shortest: Math.min(...rects.map((rect) => rect.height)),
+              };
+            };
+            return {
+              tabs: measure(".segmented-nav > a"),
+              chips: measure(".inventory-chips > a"),
+              actions: measure(".admin-page-actions > a"),
+              overflow:
+                document.documentElement.scrollWidth >
+                document.documentElement.clientWidth,
+            };
+          });
+          const label = `${url} at ${scale} text`;
+          assert.ok(layout.tabs.count > 1, `${label} has no tabs`);
+          assert.equal(layout.tabs.rows, 1, `${label} wraps its tabs`);
+          assert.ok(layout.tabs.shortest >= 44, `${label} tabs are too short`);
+          if (layout.chips.count) {
+            assert.equal(layout.chips.rows, 1, `${label} wraps its chips`);
+            assert.ok(layout.chips.shortest >= 44, `${label} chips are small`);
+          }
+          if (layout.actions.count)
+            assert.ok(layout.actions.shortest >= 44, `${label} actions small`);
+          assert.equal(layout.overflow, false, `${label} overflows the page`);
+        }
+      }
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+domTest(
+  "product editor section tabs follow the scroll position and phone-only details collapse",
+  { timeout: 20000 },
+  async () => {
+    const page = await browser.newPage();
+    try {
+      const ids = ["essentials", "photo", "variants"];
+      const html = `<nav class="segmented-nav" data-section-tabs aria-label="Editor sections">${ids
+        .map((id) => `<a href="#${id}">${id}</a>`)
+        .join("")}</nav>${ids
+        .map(
+          (id) =>
+            `<section id="${id}" style="min-height:1200px">${id}</section>`,
+        )
+        .join(
+          "",
+        )}<details open data-collapse-on-phone><summary>Setup</summary><p>Steps</p></details>`;
+      for (const [width, expectOpen] of [
+        [390, false],
+        [1024, true],
+      ] as const) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.unrouteAll();
+        await open(page, html);
+        assert.equal(
+          await page
+            .locator("details")
+            .evaluate((item) => (item as HTMLDetailsElement).open),
+          expectOpen,
+          `details open state at ${width}px`,
+        );
+      }
+      const tab = (id: string) => page.locator(`a[href="#${id}"]`);
+      assert.equal(
+        await tab("essentials").getAttribute("aria-current"),
+        "location",
+      );
+      await page.evaluate(() =>
+        document.getElementById("variants")!.scrollIntoView(),
+      );
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector('a[href="#variants"]')
+            ?.getAttribute("aria-current") === "location",
+      );
+      assert.equal(await tab("essentials").getAttribute("aria-current"), null);
     } finally {
       await page.close();
     }

@@ -551,7 +551,7 @@ test("/inventory/growth renders truthful null empty-DB state without NaN or fake
   assert.equal((navMatch[1]!.match(/<a\b/g) ?? []).length, 6);
 
   // Sub-tab nav under Orders -> Growth & loyalty
-  assert.match(html, /class="inventory-stock-filters"/);
+  assert.match(html, /class="segmented-nav"/);
   assert.match(
     html,
     /href="\/inventory\/orders"[^>]*>\s*Online orders\s*<\/a>/,

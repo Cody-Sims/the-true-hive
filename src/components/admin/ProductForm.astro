@@ -56,7 +56,11 @@ const storageKey =
       Preview product
     </button>
   </header>
-  <nav class="workbench-sections" aria-label="Product sections">
+  <nav
+    class="segmented-nav workbench-sections"
+    aria-label="Product sections"
+    data-section-tabs
+  >
     <a href="#workbench-essentials">
       <span class="pf-nav-num" aria-hidden="true">
         01
@@ -165,7 +169,10 @@ const storageKey =
       {product ? "Edit product content" : "Create an unpublished product"}
     </legend>
     <p class="workbench-desktop-preview-link">
-      <a href={`#product-preview-${product?.key ?? "new"}`}>
+      <a
+        class="inventory-text-link"
+        href={`#product-preview-${product?.key ?? "new"}`}
+      >
         Jump to storefront preview
       </a>
     </p>
@@ -728,34 +735,25 @@ const storageKey =
 
 <style>
   .workbench-sections {
-    gap: 0.45rem;
-    padding-block: 0.6rem;
-    border-block: 1px solid #dce2d0;
+    margin-block: 0.25rem 1rem;
   }
 
-  .workbench-sections a {
-    gap: 0.45rem;
-    padding: 0.35rem 0.75rem;
-    border: 1px solid #d5dcc7;
-    border-radius: 999px;
-    background: var(--surface, #fffdf7);
-    color: var(--forest, #233b30);
-    font-size: 0.78rem;
-    font-weight: 650;
-    transition:
-      background-color 120ms ease,
-      border-color 120ms ease;
+  .workbench-section {
+    scroll-margin-top: calc(var(--inventory-header-height, 4.9rem) + 4.75rem);
   }
 
-  .workbench-sections a:hover {
-    background: #edf2e3;
-    border-color: #9cad87;
-    text-decoration: none;
+  @media (max-width: 960px) {
+    .workbench-sections {
+      position: sticky;
+      top: calc(var(--inventory-header-height, 4.9rem) + 0.5rem);
+      z-index: 5;
+      box-shadow: 0 0.4rem 1rem rgb(35 59 48 / 10%);
+    }
   }
 
   .pf-nav-num {
     color: var(--muted, #596a52);
-    font-size: 0.7rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     font-weight: 750;
     font-variant-numeric: tabular-nums;
   }
@@ -872,7 +870,7 @@ const storageKey =
   .pf-cue {
     grid-column: 1 / -1;
     margin: 0.32rem 0 0;
-    font-size: 0.74rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     line-height: 1.35;
     color: var(--muted, #596a52);
   }
@@ -1038,7 +1036,7 @@ const storageKey =
     border-radius: 999px;
     background: var(--surface, #fffdf7);
     color: #465842;
-    font-size: 0.74rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     font-weight: 650;
     font-variant-numeric: tabular-nums;
   }
@@ -1078,7 +1076,6 @@ const storageKey =
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .workbench-sections a,
     .pf-chevron,
     .pf-add-variant {
       transition: none;

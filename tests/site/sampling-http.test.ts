@@ -209,7 +209,7 @@ test("MovementHistory displays structured movement_type badges and falls back to
   assert.doesNotMatch(html, /<img/);
 });
 
-test("/inventory/sales renders Samples & testers sub-tab link inside .inventory-stock-filters and denies unauthenticated requests", async () => {
+test("/inventory/sales renders Samples & testers sub-tab link inside the shared segmented tabs and denies unauthenticated requests", async () => {
   const overrides: RenderOverrides = {
     modules: {
       "/server/admin/pool.ts": "export const getAdminPool = () => ({});",
@@ -247,7 +247,7 @@ test("/inventory/sales renders Samples & testers sub-tab link inside .inventory-
   const html = await allowed.text();
   assert.match(
     html,
-    /<nav[^>]*class="inventory-stock-filters"[^>]*>[\s\S]*?href="\/inventory\/sales\/samples"[^>]*>[\s\S]*?Samples &amp; testers[\s\S]*?<\/nav>/,
+    /<nav[^>]*class="segmented-nav"[^>]*>[\s\S]*?href="\/inventory\/sales\/samples"[^>]*>[\s\S]*?Samples &amp; testers[\s\S]*?<\/nav>/,
   );
   assert.match(html, /href="\/inventory\/sales"[^>]*aria-current="page"/);
 });

@@ -1,0 +1,195 @@
+/*
+ * Shared inventory controls. One vocabulary for every private workspace:
+ *   .segmented-nav      tabs that switch between sibling views or pages
+ *   .inventory-chips    filters that narrow the list below them
+ *   .admin-page-actions header actions (laid out in AdminPageHeader)
+ * All interactive targets are at least 44px tall and no copy drops below 12px.
+ */
+.inventory-themed {
+  --inventory-control-min: 2.75rem;
+  --inventory-micro-size: 0.75rem;
+  --inventory-tray: #e9eee0;
+  --inventory-chip-line: #cfd6c2;
+  --inventory-chip-surface: #f7f8f2;
+  -webkit-tap-highlight-color: rgb(35 59 48 / 12%);
+}
+
+/* Tabs */
+.inventory-themed .segmented-nav {
+  position: relative;
+  display: flex;
+  gap: 0.25rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.28rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  border: 1px solid var(--line, #d9dece);
+  border-radius: 0.8rem;
+  background: var(--inventory-tray);
+  box-shadow: inset 0 1px 2px rgb(35 59 48 / 5%);
+}
+
+.inventory-themed .segmented-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.inventory-themed .segmented-nav > :is(a, button) {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  min-height: var(--inventory-control-min);
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 0.58rem;
+  background: transparent;
+  color: var(--muted, #596a52);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  scroll-snap-align: center;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.inventory-themed
+  .segmented-nav
+  > :is(a:not([aria-current]), button:not([aria-pressed="true"])):hover {
+  background: rgb(255 253 247 / 65%);
+  color: var(--forest, #233b30);
+}
+
+.inventory-themed .segmented-nav > :is(a, button)[aria-current],
+.inventory-themed .segmented-nav > button[aria-pressed="true"] {
+  border-color: #c7d2ba;
+  background: var(--surface, #fffdf7);
+  color: var(--forest, #233b30);
+  font-weight: 700;
+  box-shadow:
+    0 1px 3px rgb(35 59 48 / 10%),
+    0 1px 1px rgb(35 59 48 / 4%);
+}
+
+.inventory-themed .inventory-pages > .segmented-nav {
+  margin: 0.25rem 0 1.15rem;
+}
+
+@media (max-width: 40rem) {
+  .inventory-themed .segmented-nav {
+    width: 100%;
+  }
+
+  .inventory-themed .segmented-nav > :is(a, button) {
+    flex: 1 0 auto;
+    padding-inline: 0.85rem;
+  }
+}
+
+/* Filter chips */
+.inventory-themed .inventory-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.inventory-themed .inventory-chips > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--inventory-control-min);
+  padding: 0.38rem 0.95rem;
+  border: 1px solid var(--inventory-chip-line);
+  border-radius: 999px;
+  background: var(--inventory-chip-surface);
+  color: var(--forest, #233b30);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.inventory-themed .inventory-chips > a:hover {
+  border-color: #9cad87;
+  background: #eaf0df;
+}
+
+.inventory-themed .inventory-chips > a[aria-current] {
+  border-color: var(--forest, #233b30);
+  background: var(--forest, #233b30);
+  color: var(--surface, #fffdf7);
+  font-weight: 700;
+}
+
+.inventory-themed .inventory-chips > a.inventory-clear {
+  margin-left: auto;
+  border-color: transparent;
+  background: transparent;
+  color: #465842;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+@media (max-width: 40rem) {
+  .inventory-themed .inventory-chips {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  }
+
+  .inventory-themed .inventory-chips > a {
+    white-space: normal;
+  }
+
+  .inventory-themed .inventory-chips > a.inventory-clear {
+    grid-column: 1 / -1;
+    margin-left: 0;
+  }
+
+  .inventory-themed .inventory-chips.is-scrollable {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .inventory-themed .inventory-chips.is-scrollable::-webkit-scrollbar {
+    display: none;
+  }
+
+  .inventory-themed .inventory-chips.is-scrollable > a {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
+/* Standalone text links and inline actions get a full-size touch target. */
+.inventory-themed .inventory-text-link,
+.inventory-themed .inspector-links :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--inventory-control-min, 2.75rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inventory-themed .segmented-nav > :is(a, button),
+  .inventory-themed .inventory-chips > a {
+    transition: none;
+  }
+}

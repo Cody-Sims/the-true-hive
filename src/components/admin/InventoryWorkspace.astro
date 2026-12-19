@@ -106,10 +106,7 @@ const photoSource = (product: AdminProduct) =>
       <input type="hidden" name="stock" value={query.stock} />
       <button type="submit">Apply filters</button>
     </form>
-    <nav
-      class="inventory-stock-filters iw-stock-pills"
-      aria-label="Stock filters"
-    >
+    <nav class="inventory-chips iw-stock-pills" aria-label="Stock filters">
       {stockFilters.map(([key, name]) => (
         <a
           href={inventoryHref(query, { stock: key, offset: 0 })}
@@ -488,7 +485,7 @@ const photoSource = (product: AdminProduct) =>
     flex-direction: column;
     margin: 0;
     min-width: 0;
-    font-size: 0.74rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     font-weight: 700;
     color: var(--forest, #233b30);
   }
@@ -519,60 +516,9 @@ const photoSource = (product: AdminProduct) =>
   }
 
   .inventory-workspace .iw-stock-pills {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
     margin: 0.9rem 0 0;
     padding-top: 0.85rem;
     border-top: 1px solid #e6ebdc;
-    border-bottom: 0;
-  }
-
-  .inventory-workspace .iw-stock-pills > a {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 2.75rem;
-    padding: 0.38rem 0.85rem;
-    border: 1px solid #cfd6c2;
-    border-radius: 999px;
-    background: #f7f8f2;
-    color: var(--forest, #233b30);
-    font-size: 0.78rem;
-    font-weight: 650;
-    text-decoration: none;
-    white-space: nowrap;
-    transition:
-      background-color 120ms ease,
-      border-color 120ms ease,
-      color 120ms ease;
-  }
-
-  .inventory-workspace .iw-stock-pills > a:hover {
-    background: #eaf0df;
-    border-color: #9cad87;
-  }
-
-  .inventory-workspace .iw-stock-pills > a[aria-current="page"] {
-    background: var(--forest, #233b30);
-    border-color: var(--forest, #233b30);
-    color: var(--surface, #fffdf7);
-    font-weight: 700;
-  }
-
-  .inventory-workspace .iw-stock-pills > a.inventory-clear {
-    margin-left: auto;
-    border-color: transparent;
-    background: transparent;
-    color: #465842;
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-
-  .inventory-workspace .iw-stock-pills > a.inventory-clear:hover {
-    background: #eff3e6;
-    color: var(--forest, #233b30);
   }
 
   .inventory-workspace .inventory-workspace-status,
@@ -626,7 +572,7 @@ const photoSource = (product: AdminProduct) =>
     border-radius: 999px;
     border: 1px solid #d3dcc5;
     background: var(--surface, #fffdf7);
-    font-size: 0.72rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     font-weight: 600;
     color: #465842;
   }
@@ -634,7 +580,7 @@ const photoSource = (product: AdminProduct) =>
   @media (min-width: 1151px) {
     .inventory-workspace .inventory-stock-table th {
       padding: 0.55rem 0.75rem;
-      font-size: 0.68rem;
+      font-size: var(--inventory-micro-size, 0.75rem);
       font-weight: 700;
       letter-spacing: 0.05em;
       text-transform: uppercase;
@@ -652,7 +598,7 @@ const photoSource = (product: AdminProduct) =>
     border: 1px solid #bcd4c0;
     background: #e5f1e7;
     color: #1f4f2f;
-    font-size: 0.72rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     font-weight: 700;
   }
 
@@ -685,7 +631,7 @@ const photoSource = (product: AdminProduct) =>
   .inventory-workspace .inventory-inspector-heading {
     padding-bottom: 0.6rem;
     border-bottom: 1px solid #e6ebdc;
-    font-size: 0.66rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     font-weight: 750;
     letter-spacing: 0.1em;
   }
@@ -742,7 +688,6 @@ const photoSource = (product: AdminProduct) =>
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .inventory-workspace .iw-stock-pills > a,
     .iw-shelf-chevron,
     .inventory-workspace .inventory-inspector-links a {
       transition: none;
@@ -770,12 +715,16 @@ const photoSource = (product: AdminProduct) =>
       font-size: 1rem;
     }
 
-    .inventory-workspace .iw-stock-pills > a.inventory-clear {
-      margin-left: 0;
-    }
-
     .inventory-workspace .inventory-inspector :global(.admin-form fieldset) {
       padding: 0.75rem;
+    }
+
+    .inventory-workspace .inventory-mobile-dialog .inventory-inspector {
+      padding: 1rem;
+    }
+
+    .inventory-workspace .inventory-mobile-dialog .inventory-inspector-art {
+      margin: 0.75rem 0 0.5rem 1rem;
     }
   }
 

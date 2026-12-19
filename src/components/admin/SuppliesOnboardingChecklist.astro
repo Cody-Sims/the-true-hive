@@ -95,6 +95,7 @@ const allCoreMakerReady = steps.slice(0, 4).every((step) => step.done);
 <details
   class="inventory-page-card onboarding-checklist"
   data-supplies-onboarding
+  data-collapse-on-phone
   open={!allCoreMakerReady}
 >
   <summary class="onboarding-summary">
@@ -142,11 +143,31 @@ const allCoreMakerReady = steps.slice(0, 4).every((step) => step.done);
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
+    min-height: 2.75rem;
     cursor: pointer;
     list-style: none;
   }
   .onboarding-summary::-webkit-details-marker {
     display: none;
+  }
+  .onboarding-summary::after {
+    content: "";
+    flex: none;
+    width: 0.55rem;
+    height: 0.55rem;
+    margin-inline: 0.25rem;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    transition: transform 140ms ease;
+  }
+  .onboarding-checklist[open] > .onboarding-summary::after {
+    transform: rotate(-135deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .onboarding-summary::after {
+      transition: none;
+    }
   }
   .onboarding-summary h2 {
     margin: 0.15rem 0 0;

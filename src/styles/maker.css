@@ -1,56 +1,5 @@
 @import "../../prototypes/two-tier-inventory/styles.css";
 
-/* Segmented navigation pills */
-.maker-workspace .segmented-nav {
-  padding: 0.28rem;
-  background: #e9eee0;
-  border: 1px solid var(--line);
-  border-radius: 0.8rem;
-  box-shadow: inset 0 1px 2px rgba(35, 59, 48, 0.05);
-}
-.segmented-nav a,
-.segmented-nav button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.38rem;
-  min-height: 2.75rem;
-  padding: 0.52rem 1rem;
-  color: var(--muted);
-  text-decoration: none;
-  font-size: 0.85rem;
-  font-weight: 650;
-  border: 1px solid transparent;
-  border-radius: 0.58rem;
-  transition:
-    background-color 140ms ease,
-    color 140ms ease,
-    border-color 140ms ease,
-    box-shadow 140ms ease;
-}
-.segmented-nav a:hover:not([aria-current]),
-.segmented-nav button:hover:not([aria-pressed="true"]) {
-  background: rgba(255, 253, 247, 0.65);
-  color: var(--forest);
-}
-.segmented-nav a[aria-current],
-.segmented-nav button[aria-pressed="true"] {
-  background: var(--surface);
-  color: var(--forest);
-  border-color: #c7d2ba;
-  font-weight: 700;
-  box-shadow:
-    0 1px 3px rgba(35, 59, 48, 0.1),
-    0 1px 1px rgba(35, 59, 48, 0.04);
-}
-.segmented-nav.is-full {
-  width: 100%;
-  display: flex;
-}
-.segmented-nav.is-full button {
-  flex: 1;
-}
-
 /* Studio form controls: rounded 0.65rem inputs, crisp hover/focus halos */
 .maker-workspace {
   min-width: 0;
@@ -371,8 +320,13 @@
   font-weight: 700;
 }
 .maker-stepper .btn {
+  min-width: 2.75rem;
   padding-inline: 0.75rem;
   border-radius: 0.6rem;
+}
+.maker-workspace .unit-toggle button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
 }
 .maker-curing {
   border-top: 1px solid var(--line);
@@ -421,16 +375,6 @@
   }
 }
 @media (max-width: 640px) {
-  .admin-page-heading .admin-page-actions {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
-  }
-  .admin-page-heading .admin-page-actions > a {
-    width: 100%;
-    justify-content: center;
-  }
   .maker-supply-search {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.65rem;
@@ -438,12 +382,6 @@
   }
   .maker-supply-search > :first-child {
     grid-column: 1 / -1;
-  }
-  .segmented-nav a,
-  .segmented-nav button {
-    flex: 1;
-    padding-inline: 0.55rem;
-    font-size: 0.8rem;
   }
   .maker-workspace .item-card-top {
     flex-wrap: wrap;
@@ -456,8 +394,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .segmented-nav a,
-  .segmented-nav button,
   .maker-workspace
     :is(
       input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),

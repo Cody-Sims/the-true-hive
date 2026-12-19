@@ -47,6 +47,81 @@ for (const header of document.querySelectorAll<HTMLElement>(
   setOpen(false);
 }
 
+const stickyHeader = document.querySelector<HTMLElement>(
+  "[data-inventory-navbar]",
+);
+if (stickyHeader) {
+  const publishHeight = () =>
+    document.documentElement.style.setProperty(
+      "--inventory-header-height",
+      `${stickyHeader.getBoundingClientRect().height}px`,
+    );
+  publishHeight();
+  new ResizeObserver(publishHeight).observe(stickyHeader);
+}
+
+if (window.matchMedia("(max-width: 40rem)").matches)
+  for (const details of document.querySelectorAll<HTMLDetailsElement>(
+    "details[data-collapse-on-phone]",
+  ))
+    details.open = false;
+
+const centerTab = (
+  tabs: HTMLElement,
+  tab: HTMLElement,
+  behavior: ScrollBehavior,
+) => {
+  if (tabs.scrollWidth <= tabs.clientWidth) return;
+  const offset =
+    tab.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
+  tabs.scrollTo({
+    left: tabs.scrollLeft + offset - (tabs.clientWidth - tab.offsetWidth) / 2,
+    behavior,
+  });
+};
+
+for (const tabs of document.querySelectorAll<HTMLElement>(".segmented-nav")) {
+  const current = tabs.querySelector<HTMLElement>(
+    '[aria-current], [aria-pressed="true"]',
+  );
+  if (current) centerTab(tabs, current, "instant");
+}
+
+for (const tabs of document.querySelectorAll<HTMLElement>(
+  "[data-section-tabs]",
+)) {
+  const links = [...tabs.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')];
+  const sections = links
+    .map((link) => document.getElementById(link.hash.slice(1)))
+    .filter((section): section is HTMLElement => !!section);
+  if (!sections.length) continue;
+  let frame = 0;
+  let last: HTMLElement | undefined;
+  const update = () => {
+    frame = 0;
+    let active = sections[0]!;
+    for (const section of sections)
+      if (section.getBoundingClientRect().top <= window.innerHeight * 0.35)
+        active = section;
+    if (active === last) return;
+    last = active;
+    for (const link of links) {
+      const current = link.hash === `#${active.id}`;
+      if (current) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+      if (current) centerTab(tabs, link, "smooth");
+    }
+  };
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    },
+    { passive: true },
+  );
+  update();
+}
+
 for (const account of document.querySelectorAll<HTMLDetailsElement>(
   "[data-inventory-account]",
 )) {

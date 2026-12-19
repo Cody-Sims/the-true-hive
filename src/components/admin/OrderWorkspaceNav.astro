@@ -12,7 +12,7 @@ const links = [
 ] as const;
 ---
 
-<nav class="inventory-stock-filters" aria-label="Order workspaces">
+<nav class="segmented-nav" aria-label="Order workspaces">
   {links.map(([key, href, label]) => (
     <a href={href} aria-current={current === key ? "page" : undefined}>
       {label}
