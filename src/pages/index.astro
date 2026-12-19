@@ -58,7 +58,7 @@ const hasReferences = selection.hero.some(
 ---
 
 <SiteLayout
-  title="Small-batch soaps, a little everyday luxury"
+  title="Small-batch soap in Madisonville, TN"
   description="Explore The True Hive's soaps and ingredients with local pickup in Madisonville and Vonore, Tennessee. Discover no-cost honeybee rescue and farm pollination."
 >
   <section class="home-hero wrap" aria-labelledby="home-title">
@@ -187,7 +187,16 @@ const hasReferences = selection.hero.some(
     ) : catalog?.products.length ? (
       <div class="product-shelf">
         {selection.featured.map((product) => (
-          <ProductCard product={product} />
+          <ProductCard
+            product={{
+              ...product,
+              variants: product.variants.map((variant) =>
+                variant.stock?.state === "low_stock"
+                  ? { ...variant, stock: { state: "available" } }
+                  : variant,
+              ),
+            }}
+          />
         ))}
       </div>
     ) : (

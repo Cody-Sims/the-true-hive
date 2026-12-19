@@ -1,6 +1,8 @@
 import { serviceContact } from "../content/service-contact.ts";
 import { isRecordKey } from "./inventory/rules.ts";
 
+export const publicSiteOrigin = "https://thetruehive.com";
+
 export class ConfigurationError extends Error {}
 
 export interface SiteConfig {
@@ -65,7 +67,7 @@ export function readConfig(
   }
   let site: URL;
   try {
-    site = new URL(environment["SITE_URL"] ?? "https://thetruehive.com");
+    site = new URL(environment["SITE_URL"] ?? publicSiteOrigin);
   } catch {
     throw new ConfigurationError("SITE_URL must be a valid site origin.");
   }
@@ -116,7 +118,10 @@ export function readConfig(
     environment["HIVE_HOSTING_ENV"] === "uat"
       ? { uatShowcase: true }
       : {}),
-    indexable,
+    indexable:
+      indexable &&
+      environment["HIVE_HOSTING_ENV"] !== "uat" &&
+      (site.origin === publicSiteOrigin || loopback),
     databaseUrl: environment["DATABASE_URL"]?.trim() || null,
     databaseTls,
     storefrontLocationKey,
