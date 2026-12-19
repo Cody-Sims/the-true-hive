@@ -26,10 +26,12 @@ const isLive = checkoutMode === "stripe-live";
 
 let rewardsSummary: BuyerRewardsSummary | null = null;
 let showRewardsCard = false;
+let noBuyerSession = false;
 
 try {
   const { siteOrigin } = readConfig();
   const buyer = readBuyerAccess(Astro.request, siteOrigin);
+  noBuyerSession = !buyer;
   if (buyer) {
     const pool = getAdminPool();
     const [summary, orders] = await Promise.all([
@@ -56,6 +58,7 @@ try {
       <section
         class="pickup-app pickup-customer"
         data-pickup-mode="customer"
+        data-pickup-session={noBuyerSession ? "none" : undefined}
         data-checkout-mode={checkoutMode}
         aria-labelledby="pickup-title"
       >
@@ -97,7 +100,7 @@ try {
         <noscript>{copy.noscript}</noscript>
       </section>
     ) : (
-      <CustomerPickup />
+      <CustomerPickup noBuyerSession={noBuyerSession} />
     )}
     {showRewardsCard && rewardsSummary && (
       <div class="checkout-rewards-section">

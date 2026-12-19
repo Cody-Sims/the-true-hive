@@ -49,7 +49,9 @@ const storePage =
   path.startsWith("/checkout/");
 const shoppingPage = path === "/" || storePage;
 const checkoutMode = getCheckoutPresentation().mode;
-const testCheckout = checkoutMode === "stripe-test";
+// Checkout pages carry their own test-mode eyebrow, so the banner is not repeated there.
+const testCheckout =
+  checkoutMode === "stripe-test" && !path.startsWith("/checkout/");
 const isErrorDocument = notFound || (Astro.response.status ?? 200) >= 400;
 const isSearchResults =
   (Astro.url.pathname === "/goods" || Astro.url.pathname === "/goods/") &&

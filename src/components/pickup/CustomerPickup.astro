@@ -1,10 +1,16 @@
 ---
 import "../../styles/pickup.css";
+
+interface Props {
+  noBuyerSession?: boolean;
+}
+const { noBuyerSession = false } = Astro.props;
 ---
 
 <section
   class="pickup-app pickup-customer"
   data-pickup-mode="customer"
+  data-pickup-session={noBuyerSession ? "none" : undefined}
   aria-labelledby="pickup-title"
 >
   <header class="pickup-intro">

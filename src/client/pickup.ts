@@ -40,6 +40,7 @@ import {
   siteDate,
 } from "./pickup-state.ts";
 import type { WriteResult } from "./pickup-state.ts";
+import { NO_BUYER_SESSION_MESSAGE } from "./pickup-state.ts";
 
 type Order = CustomerPickupOrder | OperatorPickupOrder;
 const weekdays = [
@@ -1946,6 +1947,15 @@ export function initPickup(root: HTMLElement) {
     panel.scrollIntoView({ block: "start" });
     acknowledge.input.focus({ preventScroll: true });
     refresh.disabled = true;
+  }
+  if (!admin && root.dataset["pickupSession"] === "none") {
+    // No buyer session: explain calmly instead of firing a fetch that fails with a visible 401.
+    status.dataset["tone"] = "normal";
+    status.textContent = NO_BUYER_SESSION_MESSAGE;
+    root
+      .querySelector<HTMLElement>(".pickup-notice p")
+      ?.setAttribute("hidden", "");
+    return;
   }
   void load();
 }
