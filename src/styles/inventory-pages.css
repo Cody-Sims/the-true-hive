@@ -138,7 +138,7 @@
 
 .inventory-pages .inventory-record-table thead {
   background: #f0f3e9;
-  font-size: 0.7rem;
+  font-size: var(--inventory-micro-size, 0.75rem);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -285,7 +285,7 @@
   dt {
   margin-bottom: 0.3rem;
   color: var(--inventory-page-muted);
-  font-size: 0.7rem;
+  font-size: var(--inventory-micro-size, 0.75rem);
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;

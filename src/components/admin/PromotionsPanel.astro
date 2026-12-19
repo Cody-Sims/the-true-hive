@@ -371,7 +371,7 @@ function summarizePromotion(promo: AdminPromotion): string {
   .inventory-promotion-badges .inventory-state {
     padding: 0.24rem 0.65rem;
     border-radius: 999px;
-    font-size: 0.74rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     line-height: 1.3;
   }
   .inventory-promotion-badges [data-promo-state-badge] {
@@ -414,7 +414,7 @@ function summarizePromotion(promo: AdminPromotion): string {
   }
   .inventory-promotions-presets-label {
     color: #5b4818;
-    font-size: 0.74rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     font-weight: 750;
     letter-spacing: 0.08em;
     text-transform: uppercase;

@@ -347,7 +347,7 @@ code {
 .admin-eyebrow {
   margin: 0 0 0.25rem;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--inventory-micro-size, 0.75rem);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -702,7 +702,7 @@ label.f > span {
 }
 
 .search-toolbar label {
-  font-size: 0.74rem;
+  font-size: var(--inventory-micro-size, 0.75rem);
   font-weight: 700;
   color: var(--muted);
   min-width: 0;
@@ -874,7 +874,7 @@ dialog.mobile-sheet-dialog::backdrop {
 }
 
 .stock-table th {
-  font-size: 0.7rem;
+  font-size: var(--inventory-micro-size, 0.75rem);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -909,7 +909,7 @@ dialog.mobile-sheet-dialog::backdrop {
 
 .sub-line {
   display: block;
-  font-size: 0.74rem;
+  font-size: var(--inventory-micro-size, 0.75rem);
   color: var(--muted);
   margin-top: 0.14rem;
 }
@@ -1027,7 +1027,7 @@ dialog.mobile-sheet-dialog::backdrop {
   .stock-table.is-card-mobile td.cell-metric-b::before {
     content: attr(data-label);
     display: block;
-    font-size: 0.65rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -1106,7 +1106,7 @@ dialog.mobile-sheet-dialog::backdrop {
 }
 
 .admin-quantities dt {
-  font-size: 0.65rem;
+  font-size: var(--inventory-micro-size, 0.75rem);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1223,7 +1223,7 @@ dialog.mobile-sheet-dialog::backdrop {
   border-radius: 999px;
   background: #f7f2e4;
   color: #464e36;
-  font-size: 0.74rem;
+  font-size: var(--inventory-micro-size, 0.75rem);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1324,7 +1324,7 @@ dialog.mobile-sheet-dialog::backdrop {
   grid-template-columns: minmax(9rem, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: 0.75rem;
   padding: 0 0.85rem 0.35rem;
-  font-size: 0.68rem;
+  font-size: var(--inventory-micro-size, 0.75rem);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1387,7 +1387,7 @@ dialog.mobile-sheet-dialog::backdrop {
     overflow: visible;
     clip-path: none;
     white-space: normal;
-    font-size: 0.65rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;

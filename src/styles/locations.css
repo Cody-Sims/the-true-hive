@@ -76,7 +76,7 @@
 }
 .location-key {
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--inventory-micro-size, 0.75rem);
   overflow-wrap: anywhere;
 }
 .location-label {
@@ -125,6 +125,6 @@
     padding: 0.85rem;
   }
   .location-overview dt {
-    font-size: 0.68rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
   }
 }

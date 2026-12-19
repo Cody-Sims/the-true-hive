@@ -1280,7 +1280,7 @@
 .samples-kpi-card dt {
   margin: 0 0 0.4rem;
   color: var(--inventory-page-muted, #596851);
-  font-size: 0.72rem;
+  font-size: var(--inventory-micro-size, 0.75rem);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1475,7 +1475,7 @@
   background: #f0f3e9;
   color: #364a3e;
   border-bottom: 1.5px solid #c6d0ba;
-  font-size: 0.72rem;
+  font-size: var(--inventory-micro-size, 0.75rem);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1537,7 +1537,7 @@
   align-items: center;
   padding: 0.2rem 0.58rem;
   border-radius: 999px;
-  font-size: 0.74rem;
+  font-size: var(--inventory-micro-size, 0.75rem);
   font-weight: 700;
   border: 1px solid #cbd3be;
   background: #f1f4ea;

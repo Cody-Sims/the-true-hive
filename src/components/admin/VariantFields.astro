@@ -316,7 +316,7 @@ const { variant, baselineIndex } = Astro.props;
     display: inline-flex;
     align-items: center;
     gap: 0.32rem;
-    font-size: 0.73rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     font-weight: 600;
     color: #465842;
   }
@@ -327,7 +327,7 @@ const { variant, baselineIndex } = Astro.props;
 
   .vf-section-label {
     margin: 0 0 0.65rem;
-    font-size: 0.68rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     font-weight: 750;
     letter-spacing: 0.11em;
     text-transform: uppercase;
@@ -362,7 +362,7 @@ const { variant, baselineIndex } = Astro.props;
   .vf-cue {
     grid-column: 1 / -1;
     margin: 0.32rem 0 0;
-    font-size: 0.74rem;
+    font-size: var(--inventory-micro-size, 0.75rem);
     line-height: 1.35;
     color: var(--muted, #596a52);
   }

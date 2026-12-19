@@ -80,6 +80,7 @@ if (!product) Astro.response.status = unavailable ? 503 : 404;
               </p>
             )}
             <a
+              class="inventory-text-link"
               href={`/inventory/history?variantKey=${encodeURIComponent(variant.key)}`}
             >
               Review this variant's history
