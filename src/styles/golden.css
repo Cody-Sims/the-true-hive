@@ -98,7 +98,7 @@
 }
 
 :root[data-site-design="golden-apothecary"] .wrap {
-  width: min(1180px, calc(100% - 2rem));
+  width: min(1180px, calc(100% - var(--gutter, 1rem) * 2));
 }
 
 :root[data-site-design="golden-apothecary"] .product-shelf {
