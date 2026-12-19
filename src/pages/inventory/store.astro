@@ -51,7 +51,7 @@ if (settings) {
   ]}
 >
   <div class="inventory-pages store-page" data-checkout-mode={checkoutMode}>
-    <StoreWorkspaceNav current="checkout" />
+    <StoreWorkspaceNav current="checkout" promotionsJump={!!settings} />
     <p class="admin-page-intro">
       One deliberate switch for new checkouts. Existing orders and their stock
       commitments remain separate.

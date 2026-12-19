@@ -78,12 +78,15 @@ if (window.matchMedia("(max-width: 40rem)").matches)
   ))
     details.open = false;
 
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
 const centerTab = (
   tabs: HTMLElement,
   tab: HTMLElement,
-  behavior: ScrollBehavior,
+  requested: ScrollBehavior,
 ) => {
   if (tabs.scrollWidth <= tabs.clientWidth) return;
+  const behavior = reducedMotion.matches ? "instant" : requested;
   const offset =
     tab.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
   tabs.scrollTo({
@@ -95,11 +98,14 @@ const centerTab = (
 const watchFade = (scroller: HTMLElement, host: HTMLElement = scroller) => {
   const update = () => {
     const max = scroller.scrollWidth - scroller.clientWidth;
-    host.toggleAttribute("data-fade-start", max > 1 && scroller.scrollLeft > 1);
-    host.toggleAttribute(
-      "data-fade-end",
-      max > 1 && scroller.scrollLeft < max - 1,
-    );
+    const start = max > 1 && scroller.scrollLeft > 1;
+    const end = max > 1 && scroller.scrollLeft < max - 1;
+    host.toggleAttribute("data-fade-start", start);
+    host.toggleAttribute("data-fade-end", end);
+    for (const cue of host.querySelectorAll<HTMLElement>("[data-cue]"))
+      cue.style.opacity = (cue.dataset["cue"] === "start" ? start : end)
+        ? "1"
+        : "0";
   };
   scroller.addEventListener("scroll", update, { passive: true });
   new ResizeObserver(update).observe(scroller);
@@ -171,5 +177,26 @@ for (const account of document.querySelectorAll<HTMLDetailsElement>(
     event.preventDefault();
     account.open = false;
     account.querySelector<HTMLElement>("summary")?.focus();
+  });
+}
+
+for (const jump of document.querySelectorAll<HTMLAnchorElement>(
+  "a[data-jump-focus]",
+)) {
+  const target = document.getElementById(jump.dataset["jumpFocus"] ?? "");
+  if (!target) {
+    jump.closest("p")?.setAttribute("hidden", "");
+    continue;
+  }
+  jump.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+    target.style.scrollMarginTop = "6rem";
+    target.scrollIntoView({
+      behavior: reducedMotion.matches ? "instant" : "smooth",
+      block: "start",
+    });
+    target.focus({ preventScroll: true });
+    history.replaceState(null, "", `#${target.id}`);
   });
 }
