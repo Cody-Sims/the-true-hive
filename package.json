@@ -24,7 +24,7 @@
     "test": "npm run test:prototypes && npm run test:site",
     "test:prototypes": "node --test prototypes/tests/*.test.mjs",
     "test:site": "node --test tests/site/*.test.ts",
-    "test:db": "node --test --test-concurrency=1 tests/database/*.test.ts",
+    "test:db": "node --import ./scripts/guard-test-database-env.mjs --test --test-concurrency=1 tests/database/*.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:workflows": "playwright test --config playwright.workflows.config.ts",
     "preview:local-stack": "NODE_ENV=test PORT=4321 SEED_DEMO=1 node tests/browser/fixtures/full-stack-harness.mjs --seed-demo",
