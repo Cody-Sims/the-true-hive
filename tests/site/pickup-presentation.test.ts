@@ -253,6 +253,17 @@ type Handler = (
   method: string,
   body: string | null,
 ) => Promise<{ status?: number; body?: unknown; abort?: boolean }>;
+// A lone pickup point is shown open; several start collapsed.
+async function openPoint(page: Page, label: string) {
+  const summary = page
+    .locator("summary")
+    .filter({ has: page.getByText(label, { exact: true }) });
+  const open = await summary.evaluate(
+    (node) => (node.parentElement as HTMLDetailsElement).open,
+  );
+  if (!open) await summary.click();
+}
+
 async function open(
   page: Page,
   mode: "customer" | "admin",
@@ -473,14 +484,8 @@ domTest(
         },
       };
     });
-    await page
-      .getByText(`${site.label} · Active · ${site.timezone}`, { exact: true })
-      .click();
-    await page
-      .getByText(`${otherSite.label} · Active · ${site.timezone}`, {
-        exact: true,
-      })
-      .click();
+    await openPoint(page, site.label);
+    await openPoint(page, otherSite.label);
     await page
       .getByRole("button", { name: `Edit ${site.label}`, exact: true })
       .click();
@@ -552,9 +557,7 @@ for (const intent of ["add", "discard", "refresh"] as const) {
       await page
         .getByLabel("Public point name")
         .fill("Live draft before the later intent");
-      await page
-        .getByText(`${site.label} · Active · ${site.timezone}`, { exact: true })
-        .click();
+      await openPoint(page, site.label);
       await page
         .getByRole("button", { name: `Edit ${site.label}`, exact: true })
         .click();
@@ -1211,9 +1214,8 @@ domTest(
         .selectOption("other-stock");
       assert.equal(
         await page
-          .getByText(`${site.label} · Active · ${site.timezone}`, {
-            exact: true,
-          })
+          .locator("summary")
+          .filter({ has: page.getByText(site.label, { exact: true }) })
           .count(),
         0,
       );
@@ -1376,9 +1378,7 @@ domTest(
       "",
     );
     await page.getByRole("button", { name: "Discard editor" }).click();
-    await page
-      .getByText(`${site.label} · Active · ${site.timezone}`, { exact: true })
-      .click();
+    await openPoint(page, site.label);
     await page.getByRole("button", { name: `Edit ${site.label}` }).click();
     await page
       .getByRole("button", { name: "Wednesday remove window 1" })

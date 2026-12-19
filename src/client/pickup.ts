@@ -28,6 +28,7 @@ import {
   shortOrderId,
 } from "../components/admin/presentation.ts";
 import { confirmDialog } from "./confirm-dialog.ts";
+import { describePolicy, summarizeWeek, windowsLabel } from "./pickup-hours.ts";
 import type { StatusIcon } from "../components/admin/presentation.ts";
 import type { DeskGroupKey, DeskStatus } from "./pickup-desk.ts";
 import {
@@ -1442,10 +1443,13 @@ export function initPickup(root: HTMLElement) {
         .querySelector<HTMLSelectElement>("select")
         ?.focus({ preventScroll: true });
     });
-    sites.append(
-      field("Inventory location", filter),
-      el("h3", "Customer pickup points"),
-    );
+    const add = button("Add pickup point", () => openSiteEditor());
+    add.disabled = value.sites.length >= 50;
+    const heading = el("div", "", "pickup-card-heading");
+    heading.append(el("h3", "Customer pickup points"), add);
+    if (value.stockLocations.length > 1 || fixedLocation)
+      sites.append(field("Inventory location", filter));
+    sites.append(heading);
     const related = value.sites.filter(
       (site) =>
         !selectedStock || site.stockLocationKeys.includes(selectedStock),
@@ -1457,63 +1461,73 @@ export function initPickup(root: HTMLElement) {
           selectedStock
             ? "No pickup details added for this inventory location yet."
             : "No pickup points configured.",
+          "pickup-empty",
         ),
       );
     for (const site of related) {
-      const detail = el("details");
-      detail.append(
-        el(
-          "summary",
-          `${site.label} · ${site.active ? "Active" : "Inactive"} · ${site.timezone}`,
-        ),
+      const detail = el("details", "", "pickup-point");
+      detail.open = related.length === 1;
+      const summary = el("summary");
+      summary.append(
+        el("span", site.label, "pickup-point-name"),
+        site.active
+          ? statusBadge("Active", "ok", "check")
+          : statusBadge("Inactive", "neutral", "minus"),
+        el("span", site.timezone, "pickup-point-zone"),
       );
-      detail.append(
-        el(
-          "p",
-          `Pickup address or area: ${site.area || "Not set"}. Supplied from inventory: ${site.stockLocationKeys.map((key) => value.stockLocations.find((location) => location.key === key)?.label ?? key).join(", ")}.`,
-        ),
-        el(
-          "p",
-          `${site.slotMinutes}-minute slots · capacity ${site.capacity} · notice ${site.noticeHours}h · horizon ${site.horizonDays} days · reschedule cutoff ${site.rescheduleCutoffHours}h · travel buffer ${site.travelBufferMinutes}m.`,
-        ),
+      const facts = el("dl", "", "pickup-point-facts");
+      const fact = (label: string, ...values: (string | HTMLElement)[]) => {
+        const row = el("div");
+        const term = el("dt", label);
+        const description = el("dd");
+        description.append(...values);
+        row.append(term, description);
+        facts.append(row);
+      };
+      fact("Pickup area", site.area || "Not set");
+      fact(
+        "Supplied from",
+        site.stockLocationKeys
+          .map(
+            (key) =>
+              value.stockLocations.find((location) => location.key === key)
+                ?.label ?? key,
+          )
+          .join(", ") || "No inventory location",
       );
-      const hours = el("ul");
-      for (let day = 0; day < 7; day++)
-        hours.append(
-          el(
-            "li",
-            `${weekdays[day]}: ${windowLabel(site.weekly[day as keyof typeof site.weekly])}`,
-          ),
-        );
-      detail.append(hours, el("h4", "Dated exceptions"));
+      const hours = el("ul", "", "pickup-point-hours");
+      for (const line of summarizeWeek(site.weekly)) {
+        const item = el("li");
+        item.append(el("span", line.days), el("span", line.hours));
+        hours.append(item);
+      }
+      fact("Hours", hours);
+      for (const row of describePolicy(site)) fact(row.label, row.value);
       const dates = Object.entries(site.exceptions).sort(([a], [b]) =>
         a.localeCompare(b),
       );
-      if (!dates.length)
-        detail.append(el("p", "No dated closures or alternate windows."));
-      else
-        for (const [date, windows] of dates)
-          detail.append(el("p", `${date}: ${windowLabel(windows)}`));
-      detail.append(
-        button(
-          `Edit ${site.label}`,
-          () => {
-            void editSite(site.key);
-          },
-          true,
-        ),
+      fact(
+        "Dated exceptions",
+        dates.length
+          ? dates
+              .map(([date, windows]) => `${date}: ${windowsLabel(windows)}`)
+              .join("; ")
+          : "None",
       );
+      const edit = button(
+        "Edit",
+        () => {
+          void editSite(site.key);
+        },
+        true,
+      );
+      edit.setAttribute("aria-label", `Edit ${site.label}`);
+      const actions = el("div", "", "pickup-point-actions");
+      actions.append(edit);
+      detail.append(summary, facts, actions);
       sites.append(detail);
     }
-    const add = button("Add pickup point", () => openSiteEditor());
-    add.disabled = value.sites.length >= 50;
-    sites.append(add);
     content.append(sites);
-  }
-  function windowLabel(windows: PickupWindow[]) {
-    return windows.length
-      ? windows.map((window) => `${window.start}–${window.end}`).join(", ")
-      : "Closed";
   }
   async function editSite(key: string) {
     if (pending || reading || writer.frozen || reviewPanel) return;
