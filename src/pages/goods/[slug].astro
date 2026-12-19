@@ -217,6 +217,27 @@ if (product?.category === "soap") {
         <a class="button button-primary" href="/goods">
           Back to the collection <span aria-hidden="true">&rarr;</span>
         </a>
+        {!unavailable && (
+          <form
+            class="not-found-search"
+            action="/goods"
+            method="get"
+            role="search"
+          >
+            <label for="missing-product-q">Search the goods</label>
+            <div>
+              <input
+                id="missing-product-q"
+                type="search"
+                name="q"
+                autocomplete="off"
+              />
+              <button class="button" type="submit">
+                Search
+              </button>
+            </div>
+          </form>
+        )}
         {suggestions.length > 0 && (
           <nav class="not-found-suggestions" aria-label="Popular products">
             <h2>Popular right now</h2>
@@ -256,6 +277,29 @@ if (product?.category === "soap") {
 </SiteLayout>
 
 <style>
+  .not-found-search {
+    margin-top: 1.25rem;
+    max-width: 28rem;
+  }
+  .not-found-search label {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-weight: 600;
+  }
+  .not-found-search div {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .not-found-search input {
+    flex: 1;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding-inline: 0.75rem;
+    border: 1px solid var(--forest);
+    background: var(--paper);
+    color: inherit;
+    font: inherit;
+  }
   .not-found-suggestions {
     margin-top: 1.5rem;
   }

@@ -991,7 +991,39 @@ figcaption {
   align-items: center;
 }
 
+.top-strips {
+  display: contents;
+}
+
 @media (max-width: 700px) {
+  /* One compact row: notice (truncating) beside "Local Pickup Only". */
+  .top-strips {
+    display: flex;
+    align-items: stretch;
+    color: var(--paper);
+    background: var(--forest);
+  }
+  .top-strips > .opening-note {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .top-strips > .fulfillment-bar {
+    flex: 0 0 auto;
+  }
+  .top-strips > .opening-note .wrap,
+  .top-strips > .fulfillment-bar .wrap {
+    width: auto;
+    margin-inline: 0;
+  }
+  .top-strips > .opening-note .wrap {
+    padding-left: var(--gutter);
+  }
+  .top-strips > .fulfillment-bar .wrap {
+    padding-right: var(--gutter);
+  }
+  .top-strips > .fulfillment-bar .wrap > span {
+    display: none;
+  }
   .opening-note .wrap,
   .fulfillment-bar .wrap {
     flex-wrap: nowrap;
