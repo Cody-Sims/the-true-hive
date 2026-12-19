@@ -19,7 +19,8 @@ import {
 import "../styles/rewards.css";
 
 Astro.response.headers.set("Cache-Control", "no-store");
-Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+// Member page: kept out of search results; links may still be followed.
+Astro.response.headers.set("X-Robots-Tag", "noindex, follow");
 Astro.response.headers.set("Referrer-Policy", "no-referrer");
 
 const config = readConfig();
@@ -79,6 +80,7 @@ const signupPts = summary?.policy.signupBonusPoints ?? 50;
 const feedbackPts = summary?.policy.feedbackBonusPoints ?? 50;
 const pointsPerBar = summary?.policy.pointsPerBar ?? 100;
 const freeBarPts = summary?.policy.pointsForFreeBar ?? 500;
+const referralExample = `${new URL(config.siteOrigin).host}/r/your-code`;
 const showCard = Boolean((member || hasBuyerCookie) && summary);
 ---
 
@@ -214,8 +216,8 @@ const showCard = Boolean((member || hasBuyerCookie) && summary);
           <p class="rewards-muted">
             Sync your Honeycomb card across your phone and laptop, combine
             online and farm-stand points automatically, and unlock your personal{" "}
-            <code>/r/HIVE-…</code> referral link. Guest checkout always remains
-            available with no account required.
+            personal referral link. Guest checkout always remains available with
+            no account required.
           </p>
 
           <div class="rewards-auth-grid">
@@ -254,11 +256,8 @@ const showCard = Boolean((member || hasBuyerCookie) && summary);
                 </a>
               )}
               <p class="rewards-muted rewards-role-note">
-                <strong>Roles:</strong> Shoppers without an account browse and
-                check out as <strong>Guests</strong>. Signing in here creates a{" "}
-                <strong>Customer Member</strong> account for Hive Rewards only —
-                store administrators (Cody &amp; Logan) access Private Inventory
-                through separate 2FA sign-in.
+                Shoppers without an account browse and check out as guests.
+                Signing in here creates a free account for Hive Rewards only.
               </p>
             </div>
 
@@ -340,6 +339,16 @@ const showCard = Boolean((member || hasBuyerCookie) && summary);
             </div>
           </div>
 
+          {!firebaseWeb.enabled && (
+            <p class="rewards-auth-status" data-rewards-signup-unavailable>
+              Online sign-up is not available right now, so these buttons are
+              turned off. You can still shop as a guest, or call{" "}
+              <a href={config.contact.phoneHref}>{config.contact.phone}</a> or{" "}
+              <a href="/contact">send us a message</a> and we will set up your
+              rewards.
+            </p>
+          )}
+
           <p
             class="rewards-auth-status"
             data-member-auth-status
@@ -394,7 +403,7 @@ const showCard = Boolean((member || hasBuyerCookie) && summary);
             </span>
             <h3>Refer a friend → Free Bar</h3>
             <p class="rewards-muted">
-              Share your personal <code>/r/HIVE-…</code> link. Your friend gets{" "}
+              Share your personal referral link. Your friend gets{" "}
               <strong>25% off</strong> their first bar automatically, and a{" "}
               <strong>Free Bar voucher</strong> drops into your card once they
               order.
@@ -433,8 +442,8 @@ const showCard = Boolean((member || hasBuyerCookie) && summary);
             <h3>Get your personal link</h3>
             <p class="rewards-muted">
               Sign in above (or complete an order / feedback card) to get your
-              unique shareable link like{" "}
-              <code>{`${config.siteOrigin}/r/HIVE-XXXX`}</code>.
+              unique shareable link, which looks like{" "}
+              <strong>{referralExample}</strong>.
             </p>
           </li>
           <li class="rewards-step">

@@ -552,7 +552,7 @@
 
 @media (max-width: 480px) {
   .rewards-shell {
-    width: min(100% - 1rem, 64rem);
+    width: min(100% - 2rem, 64rem);
   }
 
   .rewards-voucher-actions,
