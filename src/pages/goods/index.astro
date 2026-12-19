@@ -105,6 +105,16 @@ function radarAvailability(product: Catalog["products"][number]): string {
     return "Currently unavailable";
   return "Availability unverified";
 }
+const stockedCount = catalog?.products.filter(isStockedSoap).length ?? 0;
+const buyableCount =
+  catalog?.products.filter((product) => !isRadar(product)).length ?? 0;
+const headline = !catalog?.products.length
+  ? "Small-batch soaps from The True Hive."
+  : stockedCount > 0
+    ? "Small-batch soaps, ready for local pickup."
+    : buyableCount > 0
+      ? "Choose a soap; we confirm availability at pickup."
+      : "Small-batch soaps, coming soon.";
 const matching = filtersInvalid
   ? []
   : prioritizeProducts(catalog?.products ?? []).filter((product) => {
@@ -178,7 +188,7 @@ const collectionHref = (nextView: string) => {
       <p class="eyebrow">
         The True Hive Apothecary / <span>Local Pickup Only</span>
       </p>
-      <h1>Small-batch soaps, ready along US-411.</h1>
+      <h1>{headline}</h1>
       <p>
         Everyday bars and sculpted gift molds, with full ingredient transparency
         and current catalog availability.
@@ -186,17 +196,13 @@ const collectionHref = (nextView: string) => {
     </div>
     <nav class="collection-pills" aria-label="Apothecary collections">
       {[
-        ["all", "All Goods", catalog?.products.length],
+        ["all", "All goods", catalog?.products.length],
         [
           "in-stock",
-          "In-Stock Soaps",
+          "In-stock soaps",
           catalog?.products.filter(isStockedSoap).length,
         ],
-        [
-          "seasonal",
-          "Seasonal Radar",
-          catalog?.products.filter(isRadar).length,
-        ],
+        ["seasonal", "Coming soon", catalog?.products.filter(isRadar).length],
       ].map(([key, label, count]) => (
         <a
           class:list={["button", { "button-primary": view === key }]}
@@ -311,7 +317,7 @@ const collectionHref = (nextView: string) => {
         <h3>Let's try those filters again.</h3>
         {viewInvalid && (
           <p>
-            Choose All Goods, In-Stock Soaps, or Seasonal Radar. Repeated or
+            Choose All goods, In-stock soaps, or Coming soon. Repeated or
             unknown collection views cannot be applied.
           </p>
         )}
@@ -346,18 +352,24 @@ const collectionHref = (nextView: string) => {
       </NoticePanel>
     ) : filtersInvalid ? null : products.length || radar.length ? (
       <>
-        <div class="product-shelf">
+        <div class="product-shelf goods-shelf">
           {products.map((product) => (
             <ProductCard product={product} />
           ))}
         </div>
+        {products.some((product) => !isStockedSoap(product)) && (
+          <p class="fine-print availability-note">
+            "Availability confirmed at pickup" means stock is checked when your
+            local pickup is arranged.
+          </p>
+        )}
         {radar.length > 0 && (
           <section
             class="seasonal-radar"
             data-seasonal-radar
             aria-labelledby="radar-title"
           >
-            <p class="eyebrow">Seasonal &amp; next-batch radar</p>
+            <p class="eyebrow">Coming soon</p>
             <h2 id="radar-title">Beyond the everyday bars.</h2>
             <p>
               Read each listing for current availability. A future batch or
@@ -368,7 +380,7 @@ const collectionHref = (nextView: string) => {
                 <article class="shelf-product radar-card">
                   <p class="eyebrow">
                     {product.kind === "concept"
-                      ? "Concept product"
+                      ? "Not yet available"
                       : "Seasonal listing"}
                   </p>
                   <h3>
@@ -385,9 +397,16 @@ const collectionHref = (nextView: string) => {
                   <ProductPrices product={product} compact />
                   <a
                     class="text-link"
-                    href={`/goods/${encodeURIComponent(product.slug)}`}
+                    href={
+                      product.kind === "concept"
+                        ? "/contact"
+                        : `/goods/${encodeURIComponent(product.slug)}`
+                    }
                   >
-                    View product details &rarr;
+                    {product.kind === "concept"
+                      ? "Ask about this item"
+                      : "View product details"}{" "}
+                    &rarr;
                   </a>
                 </article>
               ))}
@@ -440,6 +459,18 @@ const collectionHref = (nextView: string) => {
 </SiteLayout>
 
 <style>
+  .availability-note {
+    margin-top: 0.75rem;
+  }
+  @media (max-width: 40rem) {
+    .goods-shelf {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+    .goods-shelf :global(.shelf-description) {
+      display: none;
+    }
+  }
   .referral-welcome-wrap {
     padding-top: 1.25rem;
   }

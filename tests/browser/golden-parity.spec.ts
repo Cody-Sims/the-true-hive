@@ -362,11 +362,11 @@ test("the shop exposes prototype collection pills and keeps real server filterin
   const filters = page.getByRole("navigation", {
     name: "Apothecary collections",
   });
-  await expect(filters.getByRole("link", { name: /^All Goods/ })).toBeVisible();
-  await filters.getByRole("link", { name: /^In-Stock Soaps/ }).click();
+  await expect(filters.getByRole("link", { name: /^All goods/ })).toBeVisible();
+  await filters.getByRole("link", { name: /^In-stock soaps/ }).click();
   await expect(page).toHaveURL(/view=in-stock/);
   await expect(page.locator(".shelf-product")).toHaveCount(0);
-  await filters.getByRole("link", { name: /^Seasonal Radar/ }).click();
+  await filters.getByRole("link", { name: /^Coming soon/ }).click();
   await expect(page.locator("[data-seasonal-radar]")).toBeVisible();
   await expect(page.locator("[data-seasonal-radar] img")).toHaveCount(0);
   await expect(

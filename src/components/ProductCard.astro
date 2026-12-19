@@ -47,7 +47,7 @@ const cardStockLabel = ["available", "low_stock"].includes(
   ? "In Stock"
   : ["out_of_stock", "not_offered"].includes(selectedStock?.state ?? "")
     ? "Unavailable"
-    : "Check Stock";
+    : "Confirmed at pickup";
 const scentCount = new Set(
   variants
     .map((variant) => variant.scent?.trim() ?? "")
