@@ -492,4 +492,26 @@ const alertLabel =
       padding-inline: 0.65rem;
     }
   }
+  /* Narrowest phones: keep brand, Menu and account on one row instead of orphaning the avatar. */
+  @media (max-width: 22.5rem) {
+    :global(.inventory-themed) .admin-navbar-inner {
+      column-gap: var(--inv-space-2);
+    }
+    :global(.inventory-themed) .admin-brand {
+      min-width: 0;
+      gap: var(--inv-space-2);
+    }
+    :global(.inventory-themed) .admin-brand small,
+    .admin-account summary > svg {
+      display: none;
+    }
+    .admin-account summary {
+      justify-content: center;
+      min-width: var(--inv-control-min);
+      padding-inline: var(--inv-space-1);
+    }
+    .admin-menu-toggle {
+      padding-inline: var(--inv-space-2);
+    }
+  }
 </style>

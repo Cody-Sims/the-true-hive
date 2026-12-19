@@ -458,6 +458,22 @@
   }
 }
 
+/* Phone-width lists: the badge drops under the customer so the item summary keeps the full row. */
+@container pickup-rows (max-width: 32rem) {
+  .inventory-themed .pickup-row-who {
+    grid-column: 1 / 3;
+  }
+
+  .inventory-themed .pickup-row-link .inventory-badge {
+    grid-column: 1 / 3;
+    grid-row: 3;
+  }
+
+  .pickup-row-open {
+    grid-row: 1 / 4;
+  }
+}
+
 /* Pickup point list inside Locations */
 .inventory-themed .pickup-card > label {
   max-width: 26rem;
@@ -594,6 +610,12 @@
   .inventory-themed .pickup-point-actions > button {
     width: 100%;
   }
+
+  /* Day and hours stack together so "Sunday  Closed" does not sit beside a stacked "Mon-Fri". */
+  .inventory-themed .pickup-point-hours li {
+    display: grid;
+    gap: 0;
+  }
 }
 
 /* phone (<= 40rem) */
@@ -603,9 +625,46 @@
   }
 
   .pickup-status-card .pickup-actions > :is(button, a) {
-    flex: 1 1 0;
+    flex: 1 1 10rem;
     justify-content: center;
     text-align: center;
+  }
+}
+
+/*
+ * Point editor on phones: one field per row, and each start/end window pair
+ * stacks on the narrowest screens so the time inputs and Remove button never
+ * overlap or shrink below a readable width.
+ */
+@media (max-width: 40rem) {
+  .inventory-themed .pickup-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inventory-themed .pickup-window {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventory-themed .pickup-window button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+@media (max-width: 26rem) {
+  .inventory-themed .pickup-window {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On the narrowest phones the order search keeps the full row so its placeholder is not cut off. */
+@media (max-width: 21rem) {
+  .inventory-themed .pickup-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .inventory-themed .pickup-search {
+    flex-basis: 100%;
   }
 }
 

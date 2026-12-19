@@ -772,22 +772,42 @@ const storageKey =
     min-height: 2.75rem;
     display: flex;
     align-items: center;
+    margin-bottom: var(--inv-space-2);
     font-weight: 600;
   }
   .workbench-sections {
     margin-block: 0.25rem 1rem;
   }
 
+  /* The tab strip is sticky and the header is not: anchors and focus land below it. */
+  :global(html:has(.admin-product-form)) {
+    scroll-padding-top: 4.5rem;
+    scroll-padding-bottom: 9rem;
+  }
+
   .workbench-section {
-    scroll-margin-top: calc(var(--inventory-header-height, 4.9rem) + 4.75rem);
+    scroll-margin-top: 0.5rem;
   }
 
   @media (max-width: 960px) {
     .workbench-sections {
       position: sticky;
-      top: calc(var(--inventory-header-height, 4.9rem) + 0.5rem);
+      top: 0.5rem;
       z-index: 5;
       box-shadow: 0 0.4rem 1rem rgb(35 59 48 / 10%);
+    }
+  }
+
+  /* Short viewports (landscape phones) cannot spare room for two sticky bars. */
+  @media (max-height: 30rem) {
+    :global(html:has(.admin-product-form)) {
+      scroll-padding-top: 0;
+      scroll-padding-bottom: 0;
+    }
+
+    .workbench-sections,
+    .workbench-action-dock {
+      position: static;
     }
   }
 
@@ -889,6 +909,10 @@ const storageKey =
   .pf-merch-grid,
   .pf-tax-grid {
     gap: 0.9rem 1.1rem;
+  }
+
+  .pf-merch-grid {
+    margin-bottom: var(--inv-space-4);
   }
 
   .pf-class-grid {
@@ -1093,6 +1117,7 @@ const storageKey =
   }
 
   .workbench-action-dock {
+    z-index: 6;
     padding: 0.95rem 1.15rem;
     border: 1px solid var(--line, #d9dece);
     border-radius: var(--radius-fieldset, 0.9rem);
@@ -1104,6 +1129,19 @@ const storageKey =
     .pf-chevron,
     .pf-add-variant {
       transition: none;
+    }
+  }
+
+  /* Phones: one row of equal buttons keeps the sticky dock short enough to leave fields visible. */
+  @media (max-width: 40rem) {
+    .workbench-action-dock > span {
+      margin-right: 0;
+    }
+
+    :global(.admin-form) .workbench-action-dock button {
+      flex: 1 1 0;
+      min-width: 0;
+      padding-inline: var(--inv-space-2);
     }
   }
 

@@ -45,6 +45,10 @@
   margin-block: var(--inv-space-3);
 }
 
+.stand-sale-card [data-sale-photo-field] {
+  margin-top: var(--inv-space-3);
+}
+
 .stand-sale-list,
 .stand-sale-history {
   display: grid;
@@ -125,11 +129,11 @@
 }
 
 .stand-sale-stepper label {
-  flex: none;
+  flex: 0 0 4.5rem;
 }
 
 .stand-sale-stepper input {
-  width: 4.25rem;
+  width: 100%;
   min-height: var(--inv-control-min);
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -201,8 +205,10 @@
 }
 
 /* On a phone the total, both actions and the reason Confirm is locked stay
-   in view while the long product list scrolls. */
-@media (max-width: 40rem) {
+   in view while the long product list scrolls. Short screens (small or
+   landscape phones) would lose a third or more of the viewport to the dock,
+   so there the actions simply follow the list. */
+@media (max-width: 40rem) and (min-height: 40rem) {
   .stand-sale-actions {
     position: sticky;
     bottom: 0;
@@ -212,6 +218,13 @@
     box-shadow: var(--inv-shadow-2);
   }
 
+  /* A control that receives focus scrolls clear of the docked actions. */
+  .stand-sale-form :is(input, select, textarea, button) {
+    scroll-margin-block-end: 13rem;
+  }
+}
+
+@media (max-width: 40rem) {
   .stand-sale-buttons .inventory-btn {
     flex: 1 1 8rem;
   }
@@ -415,12 +428,16 @@
 }
 
 .samples-insights > summary {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--inv-space-3);
   padding: var(--inv-space-2) var(--inv-space-4);
   font-size: var(--inv-text-lg);
 }
 
 .samples-insights-count {
+  white-space: nowrap;
   color: var(--inv-text-muted);
   font-size: var(--inv-text-md);
   font-weight: var(--inv-weight-medium);
@@ -439,6 +456,20 @@
 /* Phone cards come from the DataTable kit (labels are the cells' data-label,
    written by the page and by samples-admin.ts). Only sample-specific tweaks here. */
 @media (max-width: 40rem) {
+  /* Cells hold several blocks (code + alias, title + format): keep them all in
+     the value column instead of letting the second one fall under the label. */
+  .inventory-table.samples-data-table td[data-label] {
+    row-gap: 0;
+  }
+
+  .inventory-table.samples-data-table td[data-label]::before {
+    grid-row: 1 / span 4;
+  }
+
+  .inventory-table.samples-data-table td[data-label] > * {
+    grid-column: 2;
+  }
+
   .inventory-table.samples-data-table .num {
     min-width: 0;
     text-align: left;
@@ -454,6 +485,21 @@
     tbody
     td:last-child:has(> a)::before {
     content: none;
+  }
+
+  .samples-workspace
+    .inventory-table.samples-data-table
+    tbody
+    td:last-child:has(> a) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .samples-workspace
+    .inventory-table.samples-data-table
+    tbody
+    td:last-child:has(> a)
+    > a {
+    grid-column: 1;
   }
 
   .samples-workspace [data-sample-distributions-body] .samples-print-link {

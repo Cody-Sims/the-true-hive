@@ -331,6 +331,7 @@ const { variant, baselineIndex } = Astro.props;
     min-height: 2.75rem;
     display: flex;
     align-items: center;
+    margin-bottom: var(--inv-space-2);
     font-weight: 600;
   }
   .vf-money-echo {
@@ -446,6 +447,19 @@ const { variant, baselineIndex } = Astro.props;
 
   .vf-field {
     margin-bottom: 0;
+  }
+
+  /* The price control spans the help button's column; only its label row makes room for it. */
+  .vf-field > [data-money-field] {
+    grid-area: 1 / 1 / 2 / -1;
+    min-width: 0;
+  }
+
+  .vf-field [data-money-field] label > span {
+    display: flex;
+    align-items: center;
+    min-height: var(--inv-control-min);
+    padding-right: 3rem;
   }
 
   .vf-body :global(.inventory-field input) {

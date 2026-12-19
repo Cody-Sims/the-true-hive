@@ -1,6 +1,8 @@
 /* Field help popover: the help button overlays the label row; its body spans the field. */
 .inventory-field[data-has-help-popover] {
   position: relative;
+  /* One column: the label and the help button share row 1, everything else stacks below. */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .inventory-field[data-has-help-popover] > .inventory-field-popover {
@@ -9,7 +11,7 @@
 }
 
 .inventory-field[data-has-help-popover] > .inventory-field-label {
-  grid-row: 1;
+  grid-area: 1 / 1;
 }
 
 .inventory-field[data-has-help-popover] .inventory-field-label-text {

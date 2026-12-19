@@ -151,6 +151,30 @@
 }
 
 /*
+ * Phone-width rows: the location gets its own line, so it is not squeezed to
+ * an ellipsis between the type badge and the on-hand balance.
+ */
+@container (max-width: 22rem) {
+  .history-days .inventory-ledger-meta {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .history-days .inventory-ledger-balance {
+    grid-column: 2 / 4;
+    justify-self: end;
+  }
+
+  .history-days .inventory-ledger-reason {
+    grid-row: 4;
+  }
+
+  .history-days :is(.inventory-ledger-foot, .inventory-ledger-details) {
+    grid-row: 5;
+  }
+}
+
+/*
  * Narrow rows (a 320px phone, or larger text that leaves little room): stack
  * the blocks in one column and let everything wrap instead of overflowing.
  */

@@ -227,6 +227,23 @@
 .maker-workspace .item-card-meta strong {
   color: var(--inv-text);
 }
+.maker-workspace .item-card-meta a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--inv-control-min);
+}
+/* Assistant draft lines are built by script as strong + quantity + pill siblings; lay them out so they never run together. */
+.maker-workspace [data-assistant-draft] .item-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-1) var(--inv-space-3);
+  margin-bottom: var(--inv-space-3);
+}
+.maker-workspace [data-assistant-draft] .item-card > strong {
+  flex: 1 1 100%;
+  overflow-wrap: anywhere;
+}
 .maker-workspace .movement-list {
   display: grid;
   gap: var(--inv-space-3);
@@ -291,6 +308,13 @@
   align-items: end;
 }
 .maker-workspace :is(.form-2, .form-3) > label.f {
+  margin-bottom: 0;
+}
+/* Paired labels can wrap differently; bottom alignment keeps both controls level. */
+.maker-workspace .form-2.keep-pair > label.f {
+  align-self: end;
+}
+.maker-workspace .form-2.keep-pair > label.f > .admin-select {
   margin-bottom: 0;
 }
 .maker-workspace .form-2 > .check-box {
@@ -416,7 +440,7 @@
 }
 .maker-supply-search {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(10.5rem, 1fr));
   gap: 0.85rem;
   align-items: end;
   padding: 0.9rem 1.05rem;
@@ -642,6 +666,10 @@
   .maker-supply-search > :first-child {
     grid-column: 1 / -1;
   }
+  /* Status messages sit in the flow on phones so they never cover the control that raised them. */
+  .maker-toast {
+    position: static;
+  }
   .maker-workspace .item-card-top {
     flex-wrap: wrap;
   }
@@ -650,6 +678,13 @@
   }
   .maker-form-actions .inventory-btn {
     width: 100%;
+  }
+}
+
+/* Single column below 30rem so select text such as "All categories" is not clipped. */
+@media (max-width: 30rem) {
+  .maker-supply-search {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -768,6 +803,14 @@
     font-weight: var(--inv-weight-bold);
     letter-spacing: 0.05em;
     text-transform: uppercase;
+  }
+}
+
+/* Nested pairs lose too much width inside a card on the narrowest phones (22rem), so they stack. */
+@media (max-width: 22rem) {
+  .maker-workspace .item-card .form-2.keep-pair,
+  .maker-workspace .maker-edit-supply .form-2.keep-pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
