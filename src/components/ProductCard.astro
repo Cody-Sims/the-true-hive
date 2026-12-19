@@ -144,17 +144,10 @@ const productHref = `/goods/${encodeURIComponent(product.slug)}${offered[0] ? `?
         </span>
       </div>
     )}
-    {!preview && product.kind === "active" && multiOption && (
-      <div class="card-choose-options">
-        <a class="button button-primary" href={productHref}>
-          Choose options
-          <span class="card-choose-count">
-            {optionSummary ? ` — ${optionSummary}` : ""}
-          </span>
-        </a>
-      </div>
+    {!preview && product.kind === "active" && multiOption && optionSummary && (
+      <p class="card-choose-count">{optionSummary}</p>
     )}
-    {!preview && product.kind === "active" && !multiOption && (
+    {!preview && product.kind === "active" && (
       <AddToCart
         product={product}
         preferredVariantKey={selected?.key}
@@ -225,13 +218,9 @@ const productHref = `/goods/${encodeURIComponent(product.slug)}${offered[0] ? `?
 </article>
 
 <style>
-  .card-choose-options {
-    margin-top: auto;
-  }
-  .card-choose-options .button {
-    width: 100%;
-    min-height: 44px;
-    justify-content: center;
+  .card-choose-count {
+    margin: 0;
+    font-size: 0.85rem;
   }
   .shelf-product.golden-product,
   .shelf-product.golden-product + .shelf-product.golden-product {

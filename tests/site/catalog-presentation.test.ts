@@ -285,6 +285,7 @@ test("sensory guide scores are not invented for unrelated products or concepts",
 test("public cards expose clean 1-click quick add for the featured offered variant while delegating full format selection to product details", async () => {
   const soap = product("quick-soap", [
     variant("quick-bar", "available"),
+    { ...variant("quick-wolf", "available"), priceMinor: 1250 },
     variant("quick-sold", "out_of_stock"),
   ]);
   const card = await render("src/components/ProductCard.astro", {

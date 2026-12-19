@@ -24,12 +24,12 @@ function product(variantKeys: string[]): Product {
   } as unknown as Product;
 }
 
-test("multi-variant cards link to options instead of a single add button", async () => {
+test("multi-variant cards keep quick add controls", async () => {
   const multi = await render("src/components/ProductCard.astro", {
     product: product(["a", "b"]),
   });
-  assert.match(multi, /Choose options/);
-  assert.doesNotMatch(multi, /data-quick-add/);
+  assert.match(multi, /data-quick-add/);
+  assert.doesNotMatch(multi, /Choose options/);
   const single = await render("src/components/ProductCard.astro", {
     product: product(["a"]),
   });
