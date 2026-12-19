@@ -41,8 +41,8 @@
    "occurrences": 293
   },
   "R5": {
-   "identities": 8,
-   "occurrences": 8
+   "identities": 9,
+   "occurrences": 9
   },
   "R6": {
    "identities": 20,
@@ -81,8 +81,8 @@
    "occurrences": 0
   },
   "R15": {
-   "identities": 999,
-   "occurrences": 1047
+   "identities": 1001,
+   "occurrences": 1049
   },
   "R16": {
    "identities": 10,
@@ -471,6 +471,7 @@
   "R15|src/components/admin/VariantFields.astro|.vf-active-check|0.45rem": 1,
   "R15|src/components/admin/VariantFields.astro|.vf-active-check|0.65rem": 1,
   "R15|src/components/admin/VariantFields.astro|.vf-active-check|0.85rem": 1,
+  "R15|src/components/admin/VariantFields.astro|.vf-advanced|0.75rem": 1,
   "R15|src/components/admin/VariantFields.astro|.vf-body|0.9rem": 1,
   "R15|src/components/admin/VariantFields.astro|.vf-body|1.15rem": 1,
   "R15|src/components/admin/VariantFields.astro|.vf-body|1.1rem": 1,
@@ -489,6 +490,7 @@
   "R15|src/components/admin/VariantFields.astro|.vf-header|0.9rem": 1,
   "R15|src/components/admin/VariantFields.astro|.vf-header|1.15rem": 1,
   "R15|src/components/admin/VariantFields.astro|.vf-lock-indicator|0.32rem": 1,
+  "R15|src/components/admin/VariantFields.astro|.vf-money-echo|0.25rem": 1,
   "R15|src/components/admin/VariantFields.astro|.vf-price-note|0.55rem": 1,
   "R15|src/components/admin/VariantFields.astro|.vf-price-row|0.65rem": 1,
   "R15|src/components/admin/VariantFields.astro|.vf-price-row|1.1rem": 1,
@@ -2356,6 +2358,7 @@
   "R5|src/components/admin/InventoryNavbar.astro|.inventory-nav-alert|1.25rem": 1,
   "R5|src/components/admin/ProductPhotoEditor.astro|.pe-file-field input[type=\"file\"]::file-selector-button|2.15rem": 1,
   "R5|src/components/admin/SuppliesOnboardingChecklist.astro|.onboarding-link|2.5rem": 1,
+  "R5|src/components/admin/VariantFields.astro|.vf-money-echo|1.2em": 1,
   "R5|src/styles/admin.css|.workbench-drafts button|2.5rem": 1,
   "R5|src/styles/admin.css|input[type=\"file\"]::file-selector-button|2rem": 1,
   "R5|src/styles/feedback.css|.feedback-preset-chip|2.15rem": 1,

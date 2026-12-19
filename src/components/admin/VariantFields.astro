@@ -131,8 +131,7 @@ const { variant, baselineIndex } = Astro.props;
               <span>Variant key</span>
               <input
                 name="variantKey"
-                value={variant?.key ?? ""}
-                readonly={!!variant}
+                value=""
                 required
                 pattern="[a-z0-9][a-z0-9-]{0,79}"
                 maxlength="80"
@@ -156,8 +155,7 @@ const { variant, baselineIndex } = Astro.props;
               <span>SKU (stock code)</span>
               <input
                 name="sku"
-                value={variant?.sku ?? ""}
-                readonly={!!variant}
+                value=""
                 required
                 maxlength="128"
                 placeholder="e.g. SOAP-LAV-4"
