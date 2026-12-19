@@ -15,6 +15,7 @@ import ProductCard from "../../components/ProductCard.astro";
 import { prioritizeProducts } from "../../domain/catalog-presentation.ts";
 import { soapSensoryProfile } from "../../content/soap-sensory.ts";
 import { readConfig } from "../../server/config.ts";
+import { serviceContact } from "../../content/service-contact.ts";
 import { isRecordKey } from "../../server/inventory/rules.ts";
 
 const categories = {
@@ -83,9 +84,13 @@ if (product?.category === "soap") {
 >
   <div class="wrap product-detail">
     <nav class="breadcrumbs" aria-label="Breadcrumb">
-      <a href="/">Home</a>
+      <a class="breadcrumb-link" href="/">
+        Home
+      </a>
       <span aria-hidden="true">/</span>
-      <a href="/goods">Store</a>
+      <a class="breadcrumb-link" href="/goods">
+        Shop
+      </a>
       {product && (
         <>
           <span aria-hidden="true">/</span>
@@ -132,6 +137,28 @@ if (product?.category === "soap") {
             <ProductPrices product={product} compact showStock={false} />
           )}
           <p class="detail-summary">{sensory?.story ?? product.summary}</p>
+          {product.kind === "concept" && (
+            <section
+              class="concept-help"
+              aria-labelledby="concept-help-title"
+              data-concept-help
+            >
+              <h2 id="concept-help-title">Not for sale yet</h2>
+              <p>
+                This is a concept we are developing, so there is no price or
+                cart option. Want it made, or want to hear when it is ready? Ask
+                us.
+              </p>
+              <div class="action-row">
+                <a class="button button-primary" href="/contact">
+                  Ask about this product
+                </a>
+                <a class="button" href={serviceContact.phoneHref}>
+                  Call {serviceContact.phone}
+                </a>
+              </div>
+            </section>
+          )}
           <AddToCart
             product={product}
             preferredVariantKey={preferredVariantKey}
@@ -143,7 +170,7 @@ if (product?.category === "soap") {
               aria-labelledby="product-notes-title"
             >
               <h2 id="product-notes-title">Product details</h2>
-              <ul>
+              <ul class="spec-list">
                 {product.details.map((detail) => (
                   <li>{detail}</li>
                 ))}
@@ -207,6 +234,29 @@ if (product?.category === "soap") {
     gap: 0.3rem 0.65rem;
     margin-bottom: clamp(1.5rem, 3vw, 3rem);
     font-size: 0.75rem;
+  }
+  .breadcrumb-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding-inline: 0.35rem;
+  }
+  .concept-help {
+    margin-top: 1.25rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background: var(--surface);
+  }
+  .concept-help h2 {
+    margin: 0 0 0.4rem;
+    font-family: var(--font-body);
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+  .concept-help p {
+    margin: 0 0 0.9rem;
+    font-size: 0.92rem;
   }
   .breadcrumbs > span[aria-current] {
     min-width: 0;
@@ -276,7 +326,7 @@ if (product?.category === "soap") {
     padding: 0.4rem 0.65rem;
     border-color: var(--line);
     border-radius: 0.15rem;
-    font-size: 0.62rem;
+    font-size: 0.75rem;
   }
   .detail-copy > .detail-summary {
     margin-top: 1.5rem;
@@ -293,16 +343,21 @@ if (product?.category === "soap") {
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .product-notes ul {
+  .product-notes .spec-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
     margin-block: 1rem 0;
-    padding-left: 1rem;
-    font-size: 0.88rem;
+    padding: 0;
+    list-style: none;
+    font-size: 0.82rem;
   }
-  .product-notes li {
-    padding-left: 0.3rem;
-  }
-  .product-notes li::marker {
-    color: var(--tomato);
+  .product-notes .spec-list li {
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--forest);
   }
   .detail-links {
     display: flex;
