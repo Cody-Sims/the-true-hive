@@ -15,7 +15,7 @@ directions, refund rules, live payments or new paid providers.
 
 The subsequent owner-requested inventory UI revision combines stock-location
 records and pickup-detail/hour management under **Store settings → Locations &
-pickup**. The appointment desk is **Orders → Pickup appointments**, where
+pickup**. The Pickups desk is **Orders → Pickups**, where
 records are grouped by attention needed, scheduled appointments, and other
 pickup records. Both workspaces retain their established URLs. This changes
 navigation and presentation, not inventory authority or an automatic merge of
