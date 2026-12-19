@@ -971,6 +971,27 @@ test("DataTable renders a native table without redundant roles and a scroller ho
   assert.match(visible, /inventory-table-caption/);
 });
 
+test("DataTable passes id, hidden and scroller data hooks through", async () => {
+  const html = await render("src/components/admin/DataTable.astro", {
+    caption: "Stock",
+    id: "stock-table",
+    hidden: true,
+    class: "stock-data",
+    scrollAttrs: { "data-stock-wrap": true },
+  });
+  assert.match(html, /<div[^>]*class="inventory-table-scroll"[^>]*>/);
+  assert.match(html, /<div[^>]*\shidden[\s>]/);
+  assert.match(html, /<div[^>]*\sdata-stock-wrap/);
+  assert.match(
+    html,
+    /<table id="stock-table" class="inventory-table stock-data"/,
+  );
+  const plain = await render("src/components/admin/DataTable.astro", {
+    caption: "Stock",
+  });
+  assert.doesNotMatch(plain, /\shidden[\s>=]|\sid=/);
+});
+
 domTest(
   "FilterBar collapses on phones, DataTable becomes labelled cards and the scroller is focusable only when it overflows",
   async () => {

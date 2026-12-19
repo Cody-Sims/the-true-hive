@@ -4,6 +4,7 @@ import OrderWorkspaceNav from "../../../components/admin/OrderWorkspaceNav.astro
 import WorkspaceTabs from "../../../components/admin/WorkspaceTabs.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
 import Button from "../../../components/admin/Button.astro";
+import DataTable from "../../../components/admin/DataTable.astro";
 import Field from "../../../components/admin/Field.astro";
 import FieldHelp from "../../../components/admin/FieldHelp.astro";
 import MoneyField from "../../../components/admin/MoneyField.astro";
@@ -424,65 +425,58 @@ const longevityTables = analytics
                       emptyDetail="It appears here once customers return the feedback form."
                     />
                   ) : (
-                    <div
-                      class="table-scroll"
-                      tabindex="0"
-                      role="region"
-                      aria-label={table.label}
-                    >
-                      <table class="growth-data-table">
-                        <thead>
+                    <DataTable caption={table.label} class="growth-data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">{table.firstColumn}</th>
+                          <th scope="col" class="num">
+                            Responses
+                          </th>
+                          <th scope="col" class="num">
+                            Median days
+                          </th>
+                          <th scope="col" class="num">
+                            Average days
+                          </th>
+                          <th scope="col" class="num">
+                            Median washes
+                          </th>
+                          <th scope="col" class="num">
+                            Average washes
+                          </th>
+                          <th scope="col" class="num">
+                            Score
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {table.rows.map((bucket) => (
                           <tr>
-                            <th scope="col">{table.firstColumn}</th>
-                            <th scope="col" class="num">
-                              Responses
+                            <th scope="row" data-label={table.firstColumn}>
+                              {table.format(bucket.groupKey)}
                             </th>
-                            <th scope="col" class="num">
-                              Median days
-                            </th>
-                            <th scope="col" class="num">
-                              Average days
-                            </th>
-                            <th scope="col" class="num">
-                              Median washes
-                            </th>
-                            <th scope="col" class="num">
-                              Average washes
-                            </th>
-                            <th scope="col" class="num">
-                              Score
-                            </th>
+                            <td class="num" data-label="Responses">
+                              {bucket.count}
+                            </td>
+                            <td class="num" data-label="Median days">
+                              {bucket.medianDaysLasted}
+                            </td>
+                            <td class="num" data-label="Average days">
+                              {bucket.meanDaysLasted}
+                            </td>
+                            <td class="num" data-label="Median washes">
+                              {bucket.medianWashesLasted}
+                            </td>
+                            <td class="num" data-label="Average washes">
+                              {bucket.meanWashesLasted}
+                            </td>
+                            <td class="num" data-label="Score">
+                              {formatScore(bucket.meanOverallScore)}
+                            </td>
                           </tr>
-                        </thead>
-                        <tbody>
-                          {table.rows.map((bucket) => (
-                            <tr>
-                              <th scope="row" data-label={table.firstColumn}>
-                                {table.format(bucket.groupKey)}
-                              </th>
-                              <td class="num" data-label="Responses">
-                                {bucket.count}
-                              </td>
-                              <td class="num" data-label="Median days">
-                                {bucket.medianDaysLasted}
-                              </td>
-                              <td class="num" data-label="Average days">
-                                {bucket.meanDaysLasted}
-                              </td>
-                              <td class="num" data-label="Median washes">
-                                {bucket.medianWashesLasted}
-                              </td>
-                              <td class="num" data-label="Average washes">
-                                {bucket.meanWashesLasted}
-                              </td>
-                              <td class="num" data-label="Score">
-                                {formatScore(bucket.meanOverallScore)}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                        ))}
+                      </tbody>
+                    </DataTable>
                   )}
                 </article>
               ))}
@@ -587,70 +581,63 @@ const longevityTables = analytics
                   />
                 </div>
               ) : (
-                <div
-                  class="table-scroll"
-                  tabindex="0"
-                  role="region"
-                  aria-label="Top ambassadors"
-                >
-                  <table class="growth-data-table">
-                    <thead>
+                <DataTable caption="Top ambassadors" class="growth-data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Ambassador</th>
+                      <th scope="col">Code</th>
+                      <th scope="col" class="num">
+                        Qualified referrals
+                      </th>
+                      <th scope="col" class="num">
+                        Free bars issued
+                      </th>
+                      <th scope="col" class="num">
+                        Active vouchers
+                      </th>
+                      <th scope="col" class="num">
+                        Points
+                      </th>
+                      <th scope="col">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {analytics.referrals.topAmbassadors.map((amb) => (
                       <tr>
-                        <th scope="col">Ambassador</th>
-                        <th scope="col">Code</th>
-                        <th scope="col" class="num">
-                          Qualified referrals
+                        <th scope="row" data-label="Ambassador">
+                          <strong>{amb.displayName}</strong>
+                          {amb.displayFirstName && (
+                            <div class="growth-muted">{amb.maskedEmail}</div>
+                          )}
                         </th>
-                        <th scope="col" class="num">
-                          Free bars issued
-                        </th>
-                        <th scope="col" class="num">
-                          Active vouchers
-                        </th>
-                        <th scope="col" class="num">
-                          Points
-                        </th>
-                        <th scope="col">Actions</th>
+                        <td data-label="Code">
+                          <code>{amb.referralCode}</code>
+                        </td>
+                        <td class="num" data-label="Qualified referrals">
+                          {amb.qualifiedReferralsCount}
+                        </td>
+                        <td class="num" data-label="Free bars issued">
+                          {amb.issuedFreeBarsCount}
+                        </td>
+                        <td class="num" data-label="Active vouchers">
+                          {amb.activeFreeBarVouchersCount}
+                        </td>
+                        <td class="num" data-label="Points">
+                          {amb.pointsBalance}
+                        </td>
+                        <td class="growth-action-cell">
+                          <Button href={amb.cardPrintUrl} size="compact">
+                            Print QR cards
+                            <span class="inventory-sr-only">
+                              {" "}
+                              for {amb.displayName}
+                            </span>
+                          </Button>
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {analytics.referrals.topAmbassadors.map((amb) => (
-                        <tr>
-                          <th scope="row" data-label="Ambassador">
-                            <strong>{amb.displayName}</strong>
-                            {amb.displayFirstName && (
-                              <div class="growth-muted">{amb.maskedEmail}</div>
-                            )}
-                          </th>
-                          <td data-label="Code">
-                            <code>{amb.referralCode}</code>
-                          </td>
-                          <td class="num" data-label="Qualified referrals">
-                            {amb.qualifiedReferralsCount}
-                          </td>
-                          <td class="num" data-label="Free bars issued">
-                            {amb.issuedFreeBarsCount}
-                          </td>
-                          <td class="num" data-label="Active vouchers">
-                            {amb.activeFreeBarVouchersCount}
-                          </td>
-                          <td class="num" data-label="Points">
-                            {amb.pointsBalance}
-                          </td>
-                          <td class="growth-action-cell">
-                            <Button href={amb.cardPrintUrl} size="compact">
-                              Print QR cards
-                              <span class="inventory-sr-only">
-                                {" "}
-                                for {amb.displayName}
-                              </span>
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                  </tbody>
+                </DataTable>
               )}
             </div>
           </article>
@@ -910,76 +897,72 @@ const longevityTables = analytics
                 />
               </div>
             ) : (
-              <div
-                class="table-scroll"
-                tabindex="0"
-                role="region"
-                aria-label="Customer lookup results"
+              <DataTable
+                caption="Customer lookup results"
+                class="growth-data-table"
               >
-                <table class="growth-data-table">
-                  <thead>
+                <thead>
+                  <tr>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Referral code</th>
+                    <th scope="col" class="num">
+                      Hive Points
+                    </th>
+                    <th scope="col" class="num">
+                      Active vouchers
+                    </th>
+                    <th scope="col" class="num">
+                      Paid orders
+                    </th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody data-customer-lookup-body>
+                  {analytics.customerLookup.results.map((cust) => (
                     <tr>
-                      <th scope="col">Customer</th>
-                      <th scope="col">Referral code</th>
-                      <th scope="col" class="num">
-                        Hive Points
+                      <th scope="row" data-label="Customer">
+                        <strong>
+                          {cust.displayFirstName || cust.maskedEmail}
+                        </strong>
+                        {cust.displayFirstName && (
+                          <div class="growth-muted">{cust.maskedEmail}</div>
+                        )}
                       </th>
-                      <th scope="col" class="num">
-                        Active vouchers
-                      </th>
-                      <th scope="col" class="num">
-                        Paid orders
-                      </th>
-                      <th scope="col">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody data-customer-lookup-body>
-                    {analytics.customerLookup.results.map((cust) => (
-                      <tr>
-                        <th scope="row" data-label="Customer">
-                          <strong>
-                            {cust.displayFirstName || cust.maskedEmail}
-                          </strong>
-                          {cust.displayFirstName && (
-                            <div class="growth-muted">{cust.maskedEmail}</div>
+                      <td data-label="Referral code">
+                        <div class="growth-code-cell">
+                          <code>{cust.referralCode}</code>
+                          {cust.isAmbassador && (
+                            <StatusBadge
+                              tone="info"
+                              icon="flag"
+                              label="Ambassador"
+                              compact
+                            />
                           )}
-                        </th>
-                        <td data-label="Referral code">
-                          <div class="growth-code-cell">
-                            <code>{cust.referralCode}</code>
-                            {cust.isAmbassador && (
-                              <StatusBadge
-                                tone="info"
-                                icon="flag"
-                                label="Ambassador"
-                                compact
-                              />
-                            )}
-                          </div>
-                        </td>
-                        <td class="num" data-label="Hive Points">
-                          {cust.pointsBalance}
-                        </td>
-                        <td class="num" data-label="Active vouchers">
-                          {cust.activeVouchersCount}
-                        </td>
-                        <td class="num" data-label="Paid orders">
-                          {cust.paidOrdersCount}
-                        </td>
-                        <td class="growth-action-cell">
-                          <Button href={cust.cardPrintUrl} size="compact">
-                            Print QR cards
-                            <span class="inventory-sr-only">
-                              {" "}
-                              for {cust.displayFirstName || cust.maskedEmail}
-                            </span>
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        </div>
+                      </td>
+                      <td class="num" data-label="Hive Points">
+                        {cust.pointsBalance}
+                      </td>
+                      <td class="num" data-label="Active vouchers">
+                        {cust.activeVouchersCount}
+                      </td>
+                      <td class="num" data-label="Paid orders">
+                        {cust.paidOrdersCount}
+                      </td>
+                      <td class="growth-action-cell">
+                        <Button href={cust.cardPrintUrl} size="compact">
+                          Print QR cards
+                          <span class="inventory-sr-only">
+                            {" "}
+                            for {cust.displayFirstName || cust.maskedEmail}
+                          </span>
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
             )}
           </article>
         </section>

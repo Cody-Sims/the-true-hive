@@ -605,10 +605,10 @@ test("/inventory/growth renders populated metrics, masked emails, print-card lin
   assert.match(html, /\$1\.00/);
   assert.match(html, /1,250 pts/);
 
-  // Keyboard-scrollable .table-scroll regions: three longevity tables, ambassadors, lookup
+  // DataTable scrollers (focusable by client script only when they overflow): three longevity tables, ambassadors, lookup
   const scrollRegions =
     html.match(
-      /<div[^>]*class="table-scroll"[^>]*tabindex="0"[^>]*role="region"[^>]*aria-label="[^"]+"/g,
+      /<div[^>]*class="inventory-table-scroll"[^>]*data-table-scroll[^>]*data-table-label="[^"]+"/g,
     ) ?? [];
   assert.equal(scrollRegions.length, 5);
 
@@ -667,12 +667,11 @@ test("/inventory/growth returns 503 ReadState when database analytics query fail
   assert.match(html, /Records temporarily unavailable/);
 });
 
-test("growth-analytics.css enforces responsive zero-overflow containers and focusable .table-scroll", async () => {
+test("growth-analytics.css enforces responsive zero-overflow containers and DataTable scrollers", async () => {
   const css = await readFile(
     new URL("src/styles/growth-analytics.css", root),
     "utf8",
   );
-  assert.match(css, /\.table-scroll\s*\{[\s\S]*?overflow-x:\s*auto/);
-  assert.match(css, /\.table-scroll:focus-visible/);
+  assert.match(css, /\.inventory-table-scroll\s*\{[\s\S]*?overflow-x:\s*auto/);
   assert.match(css, /@media\s*\(max-width:/);
 });

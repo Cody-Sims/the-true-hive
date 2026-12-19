@@ -549,7 +549,7 @@ test("Samples cells carry the label of their column header (PGB-24)", async () =
   samplesData = samplesWorkspace(true);
   const html = await renderPage(SAMPLES, "/inventory/sales/samples");
   const tables = html.match(
-    /<table class="samples-data-table">[\s\S]*?<\/table>/g,
+    /<table[^>]*samples-data-table[^>]*>[\s\S]*?<\/table>/g,
   );
   assert.equal(tables?.length, 5);
   for (const table of tables ?? []) {
@@ -628,7 +628,7 @@ domTest(
               }),
               wraps: [
                 ...document.querySelectorAll<HTMLElement>(
-                  ".samples-table-wrap",
+                  "[data-table-scroll]",
                 ),
               ]
                 .filter(shown)
@@ -649,10 +649,17 @@ domTest(
           assert.deepEqual(phone.narrow, [], `${label}: cells under 64px wide`);
           if (populated) {
             assert.equal(phone.badgeWrap, "nowrap");
-            assert.ok(
-              phone.labels.some((content) => /Soap & format/.test(content)),
-              `${label}: cards show their data-label text`,
-            );
+            // Cards (and their ::before labels) only exist below the kit breakpoint.
+            if (width <= 640)
+              assert.ok(
+                phone.labels.some((content) => /Soap & format/.test(content)),
+                `${label}: cards show their data-label text`,
+              );
+            else
+              assert.ok(
+                phone.labels.every((content) => content === "none"),
+                `${label}: real table, no card labels`,
+              );
           }
           for (const link of phone.links) {
             assert.ok(link.height >= 44, `${label}: link under 44px tall`);

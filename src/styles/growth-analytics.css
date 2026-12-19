@@ -31,12 +31,6 @@
   line-height: var(--inv-leading-tight);
 }
 
-.growth-workspace :is(h2, h3, h4)[tabindex="-1"]:focus-visible,
-.growth-workspace .table-scroll:focus-visible {
-  outline: var(--inv-focus-ring);
-  outline-offset: var(--inv-focus-offset);
-}
-
 .growth-workspace .inventory-page-card {
   min-width: 0;
 }
@@ -273,7 +267,7 @@
 }
 
 /* Tables: a real table from tablet width up, labelled cards on phones. */
-.growth-workspace .table-scroll {
+.growth-workspace .inventory-table-scroll {
   width: 100%;
   max-width: 100%;
   overflow-x: auto;
@@ -301,15 +295,15 @@
   background-color: var(--inv-surface);
 }
 
-.growth-data-table {
+.inventory-table.growth-data-table {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--inv-text-md);
   font-variant-numeric: tabular-nums;
 }
 
-.growth-data-table th,
-.growth-data-table td {
+.inventory-table.growth-data-table th,
+.inventory-table.growth-data-table td {
   padding: var(--inv-space-3);
   border-bottom: 1px solid var(--inv-line);
   /* The inventory theme breaks words anywhere, which would squeeze columns into stacked letters. */
@@ -318,15 +312,15 @@
   vertical-align: top;
 }
 
-.growth-data-table code {
+.inventory-table.growth-data-table code {
   white-space: nowrap;
 }
 
-.growth-data-table tbody tr:last-child :is(th, td) {
+.inventory-table.growth-data-table tbody tr:last-child :is(th, td) {
   border-bottom: 0;
 }
 
-.growth-data-table thead th {
+.inventory-table.growth-data-table thead th {
   background: var(--inv-tray);
   color: var(--inv-text);
   font-size: var(--inv-text-sm);
@@ -334,22 +328,22 @@
   white-space: nowrap;
 }
 
-.growth-data-table tbody th {
+.inventory-table.growth-data-table tbody th {
   color: var(--inv-text);
   font-weight: 400;
 }
 
-.growth-data-table .num {
+.inventory-table.growth-data-table .num {
   text-align: right;
   white-space: nowrap;
 }
 
-.growth-data-table .growth-action-cell {
+.inventory-table.growth-data-table .growth-action-cell {
   text-align: right;
   white-space: nowrap;
 }
 
-.growth-data-table .growth-action-cell .inventory-btn {
+.inventory-table.growth-data-table .growth-action-cell .inventory-btn {
   white-space: nowrap;
 }
 
@@ -540,27 +534,13 @@
     flex: 1 1 auto;
   }
 
-  .growth-workspace .table-scroll {
+  .growth-workspace .inventory-table-scroll {
     overflow: visible;
     border: 0;
     background: none;
   }
 
-  .growth-data-table,
-  .growth-data-table tbody {
-    display: block;
-  }
-
-  .growth-data-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .growth-data-table tbody tr {
+  .inventory-table.growth-data-table tbody tr {
     display: grid;
     gap: var(--inv-space-1);
     margin-bottom: var(--inv-space-3);
@@ -570,11 +550,11 @@
     background: var(--inv-surface);
   }
 
-  .growth-data-table tbody tr:last-child {
+  .inventory-table.growth-data-table tbody tr:last-child {
     margin-bottom: 0;
   }
 
-  .growth-data-table :is(th, td) {
+  .inventory-table.growth-data-table :is(th, td) {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
@@ -586,7 +566,7 @@
     overflow-wrap: anywhere;
   }
 
-  .growth-data-table td[data-label]::before {
+  .inventory-table.growth-data-table td[data-label]::before {
     content: attr(data-label);
     flex: none;
     color: var(--inv-text-muted);
@@ -594,7 +574,7 @@
     text-align: left;
   }
 
-  .growth-data-table tbody th {
+  .inventory-table.growth-data-table tbody th {
     display: block;
     padding-bottom: var(--inv-space-2);
     border-bottom: 1px solid var(--inv-line);
@@ -602,16 +582,16 @@
     text-align: left;
   }
 
-  .growth-data-table .growth-code-cell {
+  .inventory-table.growth-data-table .growth-code-cell {
     align-items: flex-end;
   }
 
-  .growth-data-table .growth-action-cell {
+  .inventory-table.growth-data-table .growth-action-cell {
     justify-content: flex-start;
     padding-top: var(--inv-space-2);
   }
 
-  .growth-data-table .growth-action-cell .inventory-btn {
+  .inventory-table.growth-data-table .growth-action-cell .inventory-btn {
     width: 100%;
   }
 }

@@ -7,16 +7,31 @@ interface Props {
   /** Show the caption instead of hiding it visually. */
   captionVisible?: boolean;
   class?: string | undefined;
+  /** Hides the whole table (scroller included), for client-side toggling. */
+  hidden?: boolean;
+  /** id of the table element. */
+  id?: string | undefined;
+  /** Extra attributes (data hooks) for the scroller element. */
+  scrollAttrs?: Record<string, string | boolean | undefined>;
 }
-const { caption, captionVisible = false, class: className } = Astro.props;
+const {
+  caption,
+  captionVisible = false,
+  class: className,
+  hidden = false,
+  id,
+  scrollAttrs = {},
+} = Astro.props;
 ---
 
 <div
   class="inventory-table-scroll"
   data-table-scroll
   data-table-label={caption}
+  hidden={hidden}
+  {...scrollAttrs}
 >
-  <table class:list={["inventory-table", className]}>
+  <table id={id} class:list={["inventory-table", className]}>
     <caption
       class={
         captionVisible ? "inventory-table-caption" : "inventory-visually-hidden"

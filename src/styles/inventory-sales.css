@@ -366,52 +366,30 @@
   }
 }
 
-.samples-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--inv-line);
-  border-radius: var(--inv-radius-control);
-  background: var(--inv-surface);
-}
-
-.samples-data-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--inv-text-md);
+.inventory-table.samples-data-table {
   font-variant-numeric: tabular-nums;
 }
 
-.samples-data-table th,
-.samples-data-table td {
-  padding: var(--inv-space-3);
-  border-bottom: 1px solid var(--inv-line);
-  text-align: left;
-  vertical-align: top;
+/* Keep words whole on the real table; the scroller absorbs any extra width. */
+.inventory-table.samples-data-table :is(th, td) {
+  overflow-wrap: normal;
 }
 
-.samples-data-table thead th {
+.inventory-table.samples-data-table thead th {
   border-bottom-color: var(--inv-line-control);
-  background: var(--inv-surface-soft);
   color: var(--inv-text);
-  font-size: var(--inv-text-xs);
-  font-weight: var(--inv-weight-bold);
   letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
-.samples-data-table tbody tr:hover {
+.inventory-table.samples-data-table tbody tr:hover {
   background: var(--inv-surface-tint);
 }
 
-.samples-data-table tbody tr:focus-within {
+.inventory-table.samples-data-table tbody tr:focus-within {
   background: var(--inv-surface-soft);
 }
 
-.samples-data-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.samples-data-table code {
+.inventory-table.samples-data-table code {
   padding: var(--inv-space-1);
   border: 1px solid var(--inv-line);
   border-radius: var(--inv-radius-control);
@@ -420,13 +398,13 @@
   font-weight: var(--inv-weight-bold);
 }
 
-.samples-data-table .num {
+.inventory-table.samples-data-table .num {
   min-width: 4rem;
   text-align: right;
   white-space: nowrap;
 }
 
-.samples-data-table .inventory-badge {
+.inventory-table.samples-data-table .inventory-badge {
   white-space: nowrap;
 }
 
@@ -458,76 +436,24 @@
   padding: var(--inv-space-4);
 }
 
-/* Below the tablet breakpoint each table row becomes a label/value card. The
-   labels are the cells' data-label attributes, written by the page and by
-   samples-admin.ts from the column headers. */
-@media (max-width: 64rem) {
-  .samples-workspace .samples-table-wrap {
-    overflow: visible;
-    border: 0;
-    background: transparent;
-  }
-
-  .samples-workspace .samples-data-table,
-  .samples-workspace .samples-data-table tbody {
-    display: grid;
-    gap: var(--inv-space-3);
-  }
-
-  .samples-workspace .samples-data-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .samples-workspace .samples-data-table tbody tr {
-    display: grid;
-    gap: var(--inv-space-2);
-    padding: var(--inv-space-3);
-    border: 1px solid var(--inv-line);
-    border-radius: var(--inv-radius-control);
-    background: var(--inv-surface);
-  }
-
-  .samples-workspace .samples-data-table tbody td {
-    display: block;
-    padding: 0;
-    border: 0;
+/* Phone cards come from the DataTable kit (labels are the cells' data-label,
+   written by the page and by samples-admin.ts). Only sample-specific tweaks here. */
+@media (max-width: 40rem) {
+  .inventory-table.samples-data-table .num {
+    min-width: 0;
     text-align: left;
     white-space: normal;
   }
 
-  .samples-workspace .samples-data-table tbody td[data-label]::before {
-    display: block;
-    content: attr(data-label);
-    color: var(--inv-text-muted);
-    font-size: var(--inv-text-xs);
-    font-weight: var(--inv-weight-bold);
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-
-  .samples-workspace .samples-data-table tbody td:first-child {
+  .samples-workspace .inventory-table.samples-data-table tbody td:first-child {
     font-weight: var(--inv-weight-bold);
   }
 
-  .samples-workspace .samples-data-table tbody td:first-child::before,
-  .samples-workspace .samples-data-table tbody td:last-child:has(> a)::before {
+  .samples-workspace
+    .inventory-table.samples-data-table
+    tbody
+    td:last-child:has(> a)::before {
     content: none;
-  }
-
-  .samples-workspace .samples-data-table tbody tr:has(> td[colspan]) {
-    padding: var(--inv-space-1) 0;
-    border: 0;
-    background: transparent;
-  }
-
-  .samples-workspace .samples-data-table tbody td[colspan] {
-    display: block;
-    font-weight: 400;
   }
 
   .samples-workspace [data-sample-distributions-body] .samples-print-link {

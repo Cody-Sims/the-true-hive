@@ -468,7 +468,9 @@ test("customer lookup uses plain wording and still accepts hashes without naming
 
 test("ambassador and lookup tables use separate labelled columns and unique link names", async () => {
   const { html } = await renderGrowth("/inventory/growth?q=casey");
-  const table = html.match(/aria-label="Top ambassadors"[\s\S]*?<\/table>/)![0];
+  const table = html.match(
+    /data-table-label="Top ambassadors"[\s\S]*?<\/table>/,
+  )![0];
   const headers = [
     ...table.matchAll(/<th scope="col"[^>]*>\s*([^<]+?)\s*<\/th>/g),
   ].map((m) => m[1]);
@@ -727,6 +729,7 @@ const GROWTH_SCRIPTS = [
   "/src/client/money-field.ts",
   "/src/client/growth-admin.ts",
   "/src/client/growth-sections.ts",
+  "/src/client/table-scroll.ts",
 ];
 
 const renderGrowthRoute = async (url: URL) =>
@@ -917,6 +920,11 @@ domTest(
           );
           for (const cell of cells) {
             if (!cell.offsetParent) continue;
+            // The header row is visually hidden (still announced) in card layout.
+            if (
+              (cell.closest("thead")?.getBoundingClientRect().width ?? 2) <= 1
+            )
+              continue;
             const box = cell.getBoundingClientRect();
             const style = getComputedStyle(cell);
             const lineHeight =
