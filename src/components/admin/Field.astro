@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from "astro/types";
 import { STATUS_ICON_PATHS, describedBy } from "./presentation.ts";
 import "../../styles/inventory-primitives.css";
+import "../../styles/inventory-field.css";
 
 interface OwnProps {
   /** Control id; help and error ids derive from it (`<id>-help`, `<id>-error`). Defaults to `name`. */
@@ -10,6 +11,18 @@ interface OwnProps {
   help?: string | undefined;
   error?: string | undefined;
   required?: boolean | undefined;
+  /**
+   * Wraps the control in its label instead of linking by id. Use inside rows
+   * that are cloned from a template (variants), where a fixed id would repeat.
+   * No help/error ids are wired in this mode.
+   */
+  wrap?: boolean | undefined;
+  /** Built-in control: a single-line input (default) or a textarea. */
+  as?: "input" | "textarea" | undefined;
+  rows?: number | undefined;
+  minlength?: number | undefined;
+  /** Set false to omit the "*" when the label text itself is a test/AT contract. */
+  requiredMark?: boolean | undefined;
   /** Shows "(optional)" after the label. */
   optional?: boolean | undefined;
   /** Built-in control used when the default slot is empty. */
@@ -46,6 +59,11 @@ const {
   error,
   required = false,
   optional = false,
+  requiredMark = true,
+  wrap = false,
+  as: control = "input",
+  rows,
+  minlength,
   name,
   type = "text",
   value,
@@ -66,56 +84,87 @@ const id =
   suppliedId ??
   name ??
   `field-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-const describedby = describedBy(id, { help, error });
+const describedby = wrap ? undefined : describedBy(id, { help, error });
 const builtIn = !Astro.slots.has("default");
+const Wrapper = wrap ? "label" : Fragment;
+const wrapperProps = wrap ? { class: "inventory-field-label" } : {};
+const hasHelpSlot = Astro.slots.has("help");
 ---
 
 <div
   {...attributes}
   class:list={["inventory-field", className]}
   data-invalid={error ? "true" : undefined}
+  data-has-help-popover={hasHelpSlot ? "" : undefined}
 >
-  <label class="inventory-field-label" for={id}>
-    {label}
-    {required && (
-      <span class="inventory-field-required" aria-hidden="true">
-        *
-      </span>
-    )}
-    {optional && !required && (
-      <span class="inventory-field-optional">(optional)</span>
-    )}
-  </label>
-  {builtIn ? (
-    <input
-      id={id}
-      name={name ?? id}
-      type={type}
-      value={value}
-      inputmode={inputmode}
-      autocomplete={autocomplete}
-      placeholder={placeholder}
-      maxlength={maxlength}
-      min={min}
-      max={max}
-      step={step}
-      pattern={pattern}
-      required={required}
-      disabled={disabled}
-      readonly={readonly}
-      aria-describedby={describedby}
-      aria-invalid={error ? "true" : undefined}
-    />
-  ) : (
-    <slot />
+  {hasHelpSlot && (
+    <div class="inventory-field-popover">
+      <slot name="help" />
+    </div>
   )}
+  {!wrap && (
+    <label class="inventory-field-label" for={id}>
+      <span class="inventory-field-label-text">{label}</span>
+      {required && requiredMark && (
+        <span class="inventory-field-required" aria-hidden="true">
+          *
+        </span>
+      )}
+      {optional && !required && (
+        <span class="inventory-field-optional">(optional)</span>
+      )}
+    </label>
+  )}
+  <Wrapper {...wrapperProps}>
+    {wrap && <span class="inventory-field-label-text">{label}</span>}
+    {builtIn ? (
+      control === "textarea" ? (
+        <textarea
+          id={wrap ? undefined : id}
+          name={name ?? id}
+          rows={rows}
+          placeholder={placeholder}
+          maxlength={maxlength}
+          minlength={minlength}
+          required={required}
+          disabled={disabled}
+          readonly={readonly}
+          aria-describedby={describedby}
+          aria-invalid={error ? "true" : undefined}
+        >{value ?? ""}</textarea>
+      ) : (
+        <input
+          id={wrap ? undefined : id}
+          name={name ?? id}
+          type={type}
+          value={value}
+          inputmode={inputmode}
+          autocomplete={autocomplete}
+          placeholder={placeholder}
+          maxlength={maxlength}
+          minlength={minlength}
+          min={min}
+          max={max}
+          step={step}
+          pattern={pattern}
+          required={required}
+          disabled={disabled}
+          readonly={readonly}
+          aria-describedby={describedby}
+          aria-invalid={error ? "true" : undefined}
+        />
+      )
+    ) : (
+      <slot />
+    )}
+  </Wrapper>
   {help && (
-    <p class="inventory-field-help" id={`${id}-help`}>
+    <p class="inventory-field-help" id={wrap ? undefined : `${id}-help`}>
       {help}
     </p>
   )}
   {error && (
-    <p class="inventory-field-error" id={`${id}-error`}>
+    <p class="inventory-field-error" id={wrap ? undefined : `${id}-error`}>
       <svg
         class="inventory-badge-icon"
         viewBox="0 0 16 16"

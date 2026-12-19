@@ -1,5 +1,6 @@
 ---
 import type { AdminVariant } from "../../domain/admin.ts";
+import Field from "./Field.astro";
 import FieldHelp from "./FieldHelp.astro";
 import { formatCentsAsDollars } from "./money-input.ts";
 interface Props {
@@ -64,55 +65,51 @@ const { variant, baselineIndex } = Astro.props;
       <>
         <div class="vf-section-label">Identifiers</div>
         <div class="vf-grid">
-          <div class="admin-field vf-field">
-            <FieldHelp label="Variant key">
+          <Field
+            wrap
+            label="Variant key"
+            help={
+              variant
+                ? "Read-only after saving."
+                : "Lowercase letters, numbers, and hyphens."
+            }
+            name="variantKey"
+            value={variant?.key ?? ""}
+            readonly={!!variant}
+            required
+            pattern="[a-z0-9][a-z0-9-]{0,79}"
+            maxlength={80}
+            placeholder="e.g. lavender-soap-4oz-single"
+          >
+            <FieldHelp slot="help" label="Variant key">
               A permanent ID for this particular size, scent or format, such as
               <code>lavender-soap-4oz-single</code>. Use unique lowercase
               letters, numbers and hyphens. It cannot change after saving;
               retire a variant rather than reusing its ID.
             </FieldHelp>
-            <label>
-              <span>Variant key</span>
-              <input
-                name="variantKey"
-                value={variant?.key ?? ""}
-                readonly={!!variant}
-                required
-                pattern="[a-z0-9][a-z0-9-]{0,79}"
-                maxlength="80"
-                placeholder="e.g. lavender-soap-4oz-single"
-              />
-            </label>
-            <p class="vf-cue">
-              {variant
+          </Field>
+          <Field
+            wrap
+            label="SKU (stock code)"
+            help={
+              variant
                 ? "Read-only after saving."
-                : "Lowercase letters, numbers, and hyphens."}
-            </p>
-          </div>
-          <div class="admin-field vf-field">
-            <FieldHelp label="SKU">
+                : "Internal code matching your packaging or sheet."
+            }
+            name="sku"
+            value={variant?.sku ?? ""}
+            readonly={!!variant}
+            required
+            maxlength={128}
+            placeholder="e.g. SOAP-LAV-4"
+          >
+            <FieldHelp slot="help" label="SKU">
               Your unique stock code for this variant, such as{" "}
               <code>SOAP-LAV-4</code>. It can match a code on your packaging or
               spreadsheet. It is not a stock quantity. Suggestions fill only
               blank new fields for your review. Existing SKUs stay fixed.
             </FieldHelp>
-            <label>
-              <span>SKU (stock code)</span>
-              <input
-                name="sku"
-                value={variant?.sku ?? ""}
-                readonly={!!variant}
-                required
-                maxlength="128"
-                placeholder="e.g. SOAP-LAV-4"
-              />
-            </label>
-            <p class="vf-cue">
-              {variant
-                ? "Read-only after saving."
-                : "Internal code matching your packaging or sheet."}
-            </p>
-          </div>
+          </Field>
         </div>
       </>
     ) : (
@@ -120,53 +117,41 @@ const { variant, baselineIndex } = Astro.props;
         <summary>Advanced identifiers (suggested automatically)</summary>
         <div class="vf-section-label">Identifiers</div>
         <div class="vf-grid">
-          <div class="admin-field vf-field">
-            <FieldHelp label="Variant key">
+          <Field
+            wrap
+            label="Variant key"
+            help="Lowercase letters, numbers, and hyphens."
+            name="variantKey"
+            value=""
+            required
+            pattern="[a-z0-9][a-z0-9-]{0,79}"
+            maxlength={80}
+            placeholder="e.g. lavender-soap-4oz-single"
+          >
+            <FieldHelp slot="help" label="Variant key">
               A permanent ID for this particular size, scent or format, such as
               <code>lavender-soap-4oz-single</code>. Use unique lowercase
               letters, numbers and hyphens. It cannot change after saving;
               retire a variant rather than reusing its ID.
             </FieldHelp>
-            <label>
-              <span>Variant key</span>
-              <input
-                name="variantKey"
-                value=""
-                required
-                pattern="[a-z0-9][a-z0-9-]{0,79}"
-                maxlength="80"
-                placeholder="e.g. lavender-soap-4oz-single"
-              />
-            </label>
-            <p class="vf-cue">
-              {variant
-                ? "Read-only after saving."
-                : "Lowercase letters, numbers, and hyphens."}
-            </p>
-          </div>
-          <div class="admin-field vf-field">
-            <FieldHelp label="SKU">
+          </Field>
+          <Field
+            wrap
+            label="SKU (stock code)"
+            help="Internal code matching your packaging or sheet."
+            name="sku"
+            value=""
+            required
+            maxlength={128}
+            placeholder="e.g. SOAP-LAV-4"
+          >
+            <FieldHelp slot="help" label="SKU">
               Your unique stock code for this variant, such as{" "}
               <code>SOAP-LAV-4</code>. It can match a code on your packaging or
               spreadsheet. It is not a stock quantity. Suggestions fill only
               blank new fields for your review. Existing SKUs stay fixed.
             </FieldHelp>
-            <label>
-              <span>SKU (stock code)</span>
-              <input
-                name="sku"
-                value=""
-                required
-                maxlength="128"
-                placeholder="e.g. SOAP-LAV-4"
-              />
-            </label>
-            <p class="vf-cue">
-              {variant
-                ? "Read-only after saving."
-                : "Internal code matching your packaging or sheet."}
-            </p>
-          </div>
+          </Field>
         </div>
       </details>
     )}
@@ -175,40 +160,36 @@ const { variant, baselineIndex } = Astro.props;
       Format, scent &amp; pricing
     </div>
     <div class="vf-grid">
-      <div class="admin-field vf-field">
-        <FieldHelp label="Variant name">
+      <Field
+        wrap
+        label="Variant name"
+        name="label"
+        value={variant?.label ?? ""}
+        required
+        maxlength={160}
+        placeholder="e.g. Single 4 oz bar"
+      >
+        <FieldHelp slot="help" label="Variant name">
           The customer-facing name of this option, such as{" "}
           <code>Single 4 oz bar</code>. Describe the actual format so it can be
           distinguished from other variants.
         </FieldHelp>
-        <label>
-          <span>Variant name</span>
-          <input
-            name="label"
-            value={variant?.label ?? ""}
-            required
-            maxlength="160"
-            placeholder="e.g. Single 4 oz bar"
-          />
-        </label>
-      </div>
-      <div class="admin-field vf-field">
-        <FieldHelp label="Scent (optional)">
+      </Field>
+      <Field
+        wrap
+        label="Scent (optional)"
+        name="scent"
+        value={variant?.scent ?? ""}
+        maxlength={80}
+        placeholder="e.g. Peppermint"
+      >
+        <FieldHelp slot="help" label="Scent (optional)">
           Optional scent option for this variant (such as{" "}
           <code>Vanilla &amp; Tonka</code>, <code>Peppermint</code>, or{" "}
           <code>Cinnamon</code>). When a product has two or more scents,
           customers see a Scent selector right above Format.
         </FieldHelp>
-        <label>
-          <span>Scent (optional)</span>
-          <input
-            name="scent"
-            value={variant?.scent ?? ""}
-            maxlength="80"
-            placeholder="e.g. Peppermint"
-          />
-        </label>
-      </div>
+      </Field>
     </div>
 
     <div class="vf-price-row">
@@ -467,20 +448,12 @@ const { variant, baselineIndex } = Astro.props;
     margin-bottom: 0;
   }
 
-  .vf-field input {
+  .vf-body :global(.inventory-field input) {
     border-radius: var(--radius-control, 0.65rem);
   }
 
-  .vf-field input[readonly] {
+  .vf-body :global(.inventory-field input[readonly]) {
     border-style: dashed;
-  }
-
-  .vf-cue {
-    grid-column: 1 / -1;
-    margin: 0.32rem 0 0;
-    font-size: var(--inventory-micro-size, 0.75rem);
-    line-height: 1.35;
-    color: var(--muted, #596a52);
   }
 
   .vf-price-row {

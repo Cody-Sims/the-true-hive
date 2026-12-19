@@ -525,6 +525,33 @@ test("Field wires label, help and error to its control", async () => {
   assert.doesNotMatch(plain, /aria-describedby|aria-invalid|-error/);
 });
 
+test("Field wrap mode links by nesting (no ids) and textarea renders its value", async () => {
+  const wrapped = await render("src/components/admin/Field.astro", {
+    wrap: true,
+    label: "Variant key",
+    name: "variantKey",
+    help: "Hint.",
+  });
+  assert.match(
+    wrapped,
+    /<label[^>]*>\s*<span[^>]*>Variant key<\/span>\s*<input/,
+  );
+  assert.doesNotMatch(wrapped, /\sid=|\sfor=|aria-describedby/);
+  const area = await render("src/components/admin/Field.astro", {
+    as: "textarea",
+    id: "summary-x",
+    name: "summary",
+    label: "Summary",
+    rows: 3,
+    value: "Hello",
+  });
+  assert.match(
+    area,
+    /<textarea[^>]*id="summary-x"[^>]*rows="3"[^>]*>Hello<\/textarea>/,
+  );
+  assert.match(area, /<label[^>]*for="summary-x"/);
+});
+
 test("AdminPageHeader styles buttons and forms in the action slot and drops the serif title", async () => {
   const html = await render("src/components/admin/AdminPageHeader.astro", {
     title: "Products",
