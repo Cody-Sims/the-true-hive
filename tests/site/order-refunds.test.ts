@@ -316,10 +316,15 @@ function createOrderDbFixture(orderOverrides: Partial<FakeOrderRow> = {}) {
       }
 
       // order_lines select
-      if (normalized.includes("FROM order_lines WHERE order_key=$1")) {
+      if (
+        normalized.includes(
+          "FROM order_lines ol JOIN product_variants v ON v.variant_key=ol.variant_key WHERE ol.order_key=$1",
+        )
+      ) {
         const found = state.lines
           .filter((row) => row.order_key === params[0])
-          .sort((a, b) => (a.variant_key < b.variant_key ? -1 : 1));
+          .sort((a, b) => (a.variant_key < b.variant_key ? -1 : 1))
+          .map((row) => ({ ...row, product_key: "soap" }));
         return { rows: structuredClone(found), rowCount: found.length };
       }
 
@@ -1252,9 +1257,10 @@ test("OrderView renders prominent dispute banners, refund status, and audited re
   assert.match(refundedHtml, /data-csrf-token="signed-csrf-fixture"/);
   assert.doesNotMatch(refundedHtml, /name="csrfToken"/);
   assert.match(refundedHtml, /value="release_to_sellable"/);
-  assert.match(refundedHtml, /Release unpicked bars back to sellable/);
+  assert.match(refundedHtml, /Release to sellable stock/);
   assert.match(refundedHtml, /value="write_off"/);
-  assert.match(refundedHtml, /Write off damaged\/unsellable bars/);
+  assert.match(refundedHtml, /Write off stock/);
+  assert.match(refundedHtml, /This can't be undone/);
   assert.match(refundedHtml, /<textarea[^>]*name="reason"[^>]*required/);
 
   // Dispute warning banners render for every dispute_state

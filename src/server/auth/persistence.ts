@@ -252,7 +252,7 @@ export async function checkAdminDatabaseAccess(pool: Pick<Pool, "query">) {
     "EXPLAIN SELECT signup_bonus_points FROM public.growth_settings WHERE false",
   );
   await pool.query(
-    "EXPLAIN SELECT movement_type, sample_id, voucher_id FROM public.inventory_movements WHERE false",
+    "EXPLAIN SELECT movement_type, sample_id, voucher_id, order_key FROM public.inventory_movements WHERE false",
   );
   await pool.query(
     `EXPLAIN SELECT customer_id, applied_promotion_key, applied_voucher_id, applied_referral_code

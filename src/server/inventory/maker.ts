@@ -41,6 +41,8 @@ export interface MakerRecipe extends Recipe {
 }
 export interface MakerBatch {
   id: string;
+  /** ISO instant the batch was recorded. */
+  createdAt?: string;
   code: string;
   productKey: string;
   productTitle: string;
@@ -65,6 +67,10 @@ export interface MakerWorkspace {
   recipes: MakerRecipe[];
   batches: MakerBatch[];
   curingBatches?: MakerBatch[];
+  /** Product keys that have a recipe; set instead of `recipes` on the supplies scope. */
+  recipeProductKeys?: string[];
+  /** Batches still curing; set on the supplies scope, which does not load batches. */
+  curingBatchCount?: number;
   sales: {
     id: string;
     channel: string;
@@ -72,15 +78,6 @@ export interface MakerWorkspace {
     source: string;
     totalUnits: number;
     lines: { title: string; label: string; quantity: number }[];
-  }[];
-  movements: {
-    id: string;
-    supplyName: string;
-    deltaMg: number;
-    afterMg: number;
-    reason: string;
-    createdAt: string;
-    batchId: string | null;
   }[];
 }
 
@@ -258,19 +255,54 @@ async function readRecipe(
   const recipe = { ...header, ingredients } as Omit<MakerRecipe, "capacity">;
   return { ...recipe, capacity: recipeCapacity(recipe, stock) };
 }
-export async function getMakerWorkspace(pool: Pool): Promise<MakerWorkspace> {
+/**
+ * "supplies" loads only what the supplies page needs (stock, the product and
+ * location counts for the setup checklist, and which products have a recipe),
+ * so recipe formulas, batches and sales are not read or sent to that page.
+ */
+export type MakerScope = "all" | "supplies";
+export async function getMakerWorkspace(
+  pool: Pool,
+  scope: MakerScope = "all",
+): Promise<MakerWorkspace> {
   return transaction(
     pool,
     async (db) => {
       const stock = await supplies(db);
-      const variants = (
-        await db.query<MakerVariant>(
-          `SELECT v.variant_key AS key,v.product_key AS "productKey",p.title,v.label,v.sku,v.recipe_bar_equivalent::float8 AS "recipeBarEquivalent" FROM product_variants v JOIN products p USING(product_key) WHERE NOT p.archived AND v.active ORDER BY p.display_order,v.display_order,v.variant_key`,
-        )
-      ).rows;
       const products = (
         await db.query(
           `SELECT product_key AS key,title FROM products WHERE NOT archived AND category='soap' ORDER BY display_order,product_key`,
+        )
+      ).rows;
+      const locations = (
+        await db.query(
+          `SELECT location_key AS key,name FROM inventory_locations WHERE active ORDER BY name,location_key`,
+        )
+      ).rows;
+      if (scope === "supplies") {
+        return {
+          supplies: stock,
+          variants: [],
+          products,
+          recipes: [],
+          recipeProductKeys: (
+            await db.query(
+              `SELECT product_key FROM product_recipes ORDER BY product_key`,
+            )
+          ).rows.map((row) => row.product_key as string),
+          curingBatchCount: (
+            await db.query(
+              `SELECT count(*)::int AS total FROM production_batches WHERE curing_status='curing'`,
+            )
+          ).rows[0].total as number,
+          locations,
+          batches: [],
+          sales: [],
+        };
+      }
+      const variants = (
+        await db.query<MakerVariant>(
+          `SELECT v.variant_key AS key,v.product_key AS "productKey",p.title,v.label,v.sku,v.recipe_bar_equivalent::float8 AS "recipeBarEquivalent" FROM product_variants v JOIN products p USING(product_key) WHERE NOT p.archived AND v.active ORDER BY p.display_order,v.display_order,v.variant_key`,
         )
       ).rows;
       const recipes: MakerRecipe[] = [];
@@ -283,24 +315,16 @@ export async function getMakerWorkspace(pool: Pool): Promise<MakerWorkspace> {
         variants,
         products,
         recipes,
-        locations: (
-          await db.query(
-            `SELECT location_key AS key,name FROM inventory_locations WHERE active ORDER BY name,location_key`,
-          )
-        ).rows,
+        locations,
         batches: await readBatches(db),
         curingBatches: await readBatches(db, undefined, "curing"),
         sales: await readSales(db),
-        movements: (
-          await db.query(
-            `SELECT m.movement_id AS id,s.name AS "supplyName",m.delta_mg::float8 AS "deltaMg",m.after_mg::float8 AS "afterMg",m.reason,m.created_at AS "createdAt",m.batch_id AS "batchId" FROM supply_movements m JOIN supply_items s USING(supply_key) ORDER BY m.created_at DESC,m.movement_id DESC LIMIT 50`,
-          )
-        ).rows,
       };
     },
     true,
   );
 }
+const BATCHES_PAGE_LIMIT = 50;
 async function readBatches(
   db: DB,
   id?: string,
@@ -311,11 +335,11 @@ async function readBatches(
     : curingStatus
       ? "WHERE b.curing_status=$1"
       : "";
-  const limitClause = curingStatus ? "" : "LIMIT 50";
+  const limitClause = curingStatus ? "" : `LIMIT ${BATCHES_PAGE_LIMIT}`;
   const params = id ? [uuid(id)] : curingStatus ? [curingStatus] : [];
   const rows = (
     await db.query(
-      `SELECT b.batch_id AS id,b.batch_code AS code,b.product_key AS "productKey",p.title AS "productTitle",b.location_key AS "locationKey",b.loaves::float8 AS loaves,b.total_units AS "totalUnits",b.curing_status AS "curingStatus",b.cure_target_date::text AS "cureTargetDate",b.revision FROM production_batches b JOIN products p USING(product_key) ${where} ORDER BY b.created_at DESC,b.batch_id DESC ${limitClause}`,
+      `SELECT b.batch_id AS id,b.batch_code AS code,b.product_key AS "productKey",p.title AS "productTitle",b.location_key AS "locationKey",b.loaves::float8 AS loaves,b.total_units AS "totalUnits",b.curing_status AS "curingStatus",to_char(b.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt",b.cure_target_date::text AS "cureTargetDate",b.revision FROM production_batches b JOIN products p USING(product_key) ${where} ORDER BY b.created_at DESC,b.batch_id DESC ${limitClause}`,
       params,
     )
   ).rows;
@@ -341,7 +365,7 @@ async function readSales(
 ): Promise<MakerWorkspace["sales"]> {
   const rows = (
     await db.query(
-      `SELECT sale_id AS id,channel,sold_at AS "soldAt",source FROM stand_sales ${id ? "WHERE sale_id=$1" : ""} ORDER BY created_at DESC,sale_id DESC LIMIT 50`,
+      `SELECT sale_id AS id,channel,sold_at AS "soldAt",source FROM stand_sales ${id ? "WHERE sale_id=$1" : ""} ORDER BY sold_at DESC,created_at DESC,sale_id DESC LIMIT 50`,
       id ? [uuid(id)] : [],
     )
   ).rows;
@@ -358,6 +382,86 @@ async function readSales(
     );
   }
   return rows as MakerWorkspace["sales"];
+}
+export interface SupplyHistoryMovement {
+  id: string;
+  operationId: string;
+  supplyKey: string;
+  supplyName: string;
+  movementType: string;
+  deltaMg: number;
+  beforeMg: number;
+  afterMg: number;
+  reason: string;
+  actorId: string;
+  createdAt: string;
+  batchId: string | null;
+  batchCode: string | null;
+  /** Total paid in minor units on restocks; null when none was entered. */
+  unitCostMinor: number | null;
+  enteredQuantity: number | null;
+  enteredUnit: string | null;
+  /** False when the batch is older than the batches page lists, so a link would miss. */
+  batchListed: boolean;
+}
+export interface SupplyHistoryPage {
+  movements: SupplyHistoryMovement[];
+  total: number;
+}
+const SUPPLY_MOVEMENT_TYPES = [
+  "initial_stock",
+  "restock",
+  "correction",
+  "waste",
+  "batch_consumption",
+] as const;
+async function readSupplyHistory(
+  db: DB,
+  query: Value,
+): Promise<SupplyHistoryPage> {
+  only(query, ["supplyKey", "movementType", "limit", "offset"]);
+  const supplyKey = query.supplyKey === undefined ? null : key(query.supplyKey);
+  const type =
+    query.movementType === undefined
+      ? null
+      : choice(query.movementType, SUPPLY_MOVEMENT_TYPES);
+  const limit = int(query.limit ?? 25, "Limit", 1, 100);
+  const offset = int(query.offset ?? 0, "Offset", 0, 1000000);
+  const where = `WHERE ($1::text IS NULL OR m.supply_key=$1) AND ($2::text IS NULL OR m.movement_type=$2)`;
+  const total = (
+    await db.query(
+      `SELECT count(*)::int AS total FROM supply_movements m ${where}`,
+      [supplyKey, type],
+    )
+  ).rows[0].total as number;
+  const movements = (
+    await db.query<SupplyHistoryMovement>(
+      `SELECT m.movement_id AS id,m.operation_id AS "operationId",m.supply_key AS "supplyKey",s.name AS "supplyName",m.movement_type AS "movementType",m.delta_mg::float8 AS "deltaMg",m.before_mg::float8 AS "beforeMg",m.after_mg::float8 AS "afterMg",m.reason,m.actor_id AS "actorId",to_char(m.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt",m.batch_id AS "batchId",b.batch_code AS "batchCode",m.unit_cost_minor AS "unitCostMinor",m.entered_quantity::float8 AS "enteredQuantity",m.entered_unit AS "enteredUnit",(b.batch_id IS NOT NULL AND (b.curing_status='curing' OR b.batch_id IN (SELECT batch_id FROM production_batches ORDER BY created_at DESC,batch_id DESC LIMIT ${BATCHES_PAGE_LIMIT}))) AS "batchListed" FROM supply_movements m JOIN supply_items s USING(supply_key) LEFT JOIN production_batches b USING(batch_id) ${where} ORDER BY m.created_at DESC,m.movement_id DESC LIMIT $3 OFFSET $4`,
+      [supplyKey, type, limit, offset],
+    )
+  ).rows;
+  return { movements, total };
+}
+export async function listSupplyHistory(
+  pool: Pool,
+  query: Value = {},
+): Promise<SupplyHistoryPage> {
+  return transaction(pool, (db) => readSupplyHistory(db, query), true);
+}
+/** Supplies offered in the history filter, archived ones included because their ledgers persist. */
+export async function listSupplyHistorySupplies(
+  pool: Pool,
+): Promise<{ key: string; name: string; archived: boolean }[]> {
+  return transaction(
+    pool,
+    async (db) =>
+      (
+        await db.query(
+          `SELECT supply_key AS key,name,archived FROM supply_items ORDER BY archived,name,supply_key LIMIT 500`,
+        )
+      ).rows,
+    true,
+  );
 }
 export async function makerRead(
   pool: Pool,
@@ -434,31 +538,7 @@ export async function makerRead(
         };
       }
       if (resource === "supply-history") {
-        only(query, ["supplyKey", "movementType", "limit", "offset"]);
-        const supplyKey =
-          query.supplyKey === undefined ? null : key(query.supplyKey);
-        const type =
-          query.movementType === undefined
-            ? null
-            : choice(query.movementType, [
-                "initial_stock",
-                "restock",
-                "correction",
-                "waste",
-                "batch_consumption",
-              ] as const);
-        const movements = (
-          await db.query(
-            `SELECT m.*,s.name AS supply_name,b.batch_code FROM supply_movements m JOIN supply_items s USING(supply_key) LEFT JOIN production_batches b USING(batch_id) WHERE ($1::text IS NULL OR m.supply_key=$1) AND ($2::text IS NULL OR m.movement_type=$2) ORDER BY m.created_at DESC,m.movement_id DESC LIMIT $3 OFFSET $4`,
-            [
-              supplyKey,
-              type,
-              int(query.limit ?? 25, "Limit", 1, 100),
-              int(query.offset ?? 0, "Offset", 0, 1000000),
-            ],
-          )
-        ).rows;
-        return { movements };
+        return { ...(await readSupplyHistory(db, query)) };
       }
       if (resource === "recipe") {
         const productKey = key(recordKey);

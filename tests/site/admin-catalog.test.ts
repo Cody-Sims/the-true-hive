@@ -222,6 +222,7 @@ test("paging and movement filters are bounded, typed and cannot become arbitrary
     { locationKey: "" },
     { limit: 101 },
     { search: "not a movement filter" },
+    { q: "bad\0term" },
   ])
     await assert.rejects(listAdminHistory(pool, query), invalid);
 });

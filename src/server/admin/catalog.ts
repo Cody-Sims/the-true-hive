@@ -4,6 +4,8 @@ import type {
   AdminInventoryLevel,
   AdminLocation,
   AdminMovement,
+  AdminHistoryFilterOptions,
+  AdminHistoryPage,
   AdminProduct,
   AdminVariant,
   AdminDeletionReceipt,
@@ -12,6 +14,9 @@ import type {
 import type { ProductMerchandising } from "../../domain/catalog.ts";
 import { adjustStock, type AdjustmentResult } from "../inventory/adjust.ts";
 import { isRecordKey, validateAdjustment } from "../inventory/rules.ts";
+import { actorLabel } from "../../domain/actor-label.ts";
+import { MOVEMENT_TYPE_KEYS } from "../../domain/movement-types.ts";
+import { STORE_TIME_ZONE } from "../../components/admin/presentation.ts";
 import { AdminError, adminError } from "./errors.ts";
 import { projectProductPhoto } from "../media/photo.ts";
 
@@ -28,7 +33,6 @@ type Database = Pool | PoolClient;
 type ProductRow = AdminProduct & QueryResultRow;
 type LocationRow = AdminLocation & QueryResultRow;
 type LevelRow = AdminInventoryLevel & QueryResultRow;
-type MovementRow = AdminMovement & QueryResultRow;
 
 function invalid(field: string, message: string): never {
   throw new AdminError(400, "INVALID_INPUT", message, { [field]: message });
@@ -1294,83 +1298,193 @@ export async function adjustAdminStock(
   });
 }
 
-const HISTORY_MOVEMENT_TYPES = new Set([
-  "adjustment",
-  "order_pickup",
-  "stand_sale",
-  "batch_output",
-  "curing_discard",
-  "gifted_sample",
-  "referral_redemption",
-  "loyalty_redemption",
-]);
+const HISTORY_MOVEMENT_TYPES = MOVEMENT_TYPE_KEYS;
+
+// The history date filters are whole days in the store's time zone. The admin UI formats
+// timestamps in the same zone, so a "from/to" day matches what the operator reads.
+const HISTORY_TIME_ZONE = STORE_TIME_ZONE;
+const HISTORY_SEARCH_MAX = 100;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function invalidHistory(message: string): never {
+  throw new AdminError(400, "INVALID_HISTORY_FILTER", message);
+}
+
+function historyDate(value: unknown, field: string): string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    invalidHistory(`Use a ${field} date like 2026-12-18.`);
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== value
+  )
+    invalidHistory(`Use a real ${field} date.`);
+  return value;
+}
 
 export async function listAdminHistory(
   pool: Pool,
   query?: unknown,
-): Promise<AdminMovement[]> {
+): Promise<AdminHistoryPage> {
   const { value, limit, offset } = page(query, [
     "variantKey",
     "locationKey",
     "movementType",
+    "orderId",
+    "from",
+    "to",
+    "q",
   ]);
-  const variantKey =
-    value["variantKey"] === undefined
-      ? null
-      : key(value["variantKey"], "variantKey");
-  const locationKey =
-    value["locationKey"] === undefined
-      ? null
-      : key(value["locationKey"], "locationKey");
-  let movementType: string | null = null;
+  const filters: { sql: string; param: unknown; modern: boolean }[] = [];
+  const bind = (sql: string, param: unknown, modern = false) => {
+    filters.push({ sql, param, modern });
+  };
+  if (value["variantKey"] !== undefined)
+    bind("m.variant_key=?", key(value["variantKey"], "variantKey"));
+  if (value["locationKey"] !== undefined)
+    bind("m.location_key=?", key(value["locationKey"], "locationKey"));
   if (value["movementType"] !== undefined) {
     if (
       typeof value["movementType"] !== "string" ||
-      !HISTORY_MOVEMENT_TYPES.has(value["movementType"])
-    ) {
-      throw new AdminError(
-        400,
-        "INVALID_HISTORY_FILTER",
-        "Choose a valid movement type filter.",
-      );
-    }
-    movementType = value["movementType"];
+      !(HISTORY_MOVEMENT_TYPES as readonly string[]).includes(
+        value["movementType"],
+      )
+    )
+      invalidHistory("Choose a valid movement type filter.");
+    bind("m.movement_type=?", value["movementType"], true);
   }
-  return safe(async () => {
-    let result;
-    try {
-      result = await pool.query<MovementRow>(
-        `
-        SELECT operation_id AS "operationId",variant_key AS "variantKey",location_key AS "locationKey",
-          delta,actor_id AS "actorId",reason,movement_type AS "movementType",before_on_hand AS "beforeOnHand",after_on_hand AS "onHand",created_at AS "createdAt"
-        FROM inventory_movements
-        WHERE ($1::text IS NULL OR variant_key=$1)
-          AND ($2::text IS NULL OR location_key=$2)
-          AND ($3::text IS NULL OR movement_type=$3)
-        ORDER BY created_at DESC,operation_id DESC LIMIT $4 OFFSET $5
-      `,
-        [variantKey, locationKey, movementType, limit, offset],
+  if (value["orderId"] !== undefined) {
+    if (
+      typeof value["orderId"] !== "string" ||
+      !UUID_PATTERN.test(value["orderId"])
+    )
+      invalidHistory("Use a valid order id.");
+    bind("m.order_key=?", value["orderId"].toLowerCase(), true);
+  }
+  const from =
+    value["from"] === undefined ? null : historyDate(value["from"], "from");
+  const to = value["to"] === undefined ? null : historyDate(value["to"], "to");
+  if (from && to && from > to)
+    invalidHistory("The from date must not be after the to date.");
+  if (from)
+    bind(
+      `m.created_at >= (?::date)::timestamp AT TIME ZONE '${HISTORY_TIME_ZONE}'`,
+      from,
+    );
+  if (to)
+    bind(
+      `m.created_at < ((?::date + 1))::timestamp AT TIME ZONE '${HISTORY_TIME_ZONE}'`,
+      to,
+    );
+  if (value["q"] !== undefined) {
+    if (
+      typeof value["q"] !== "string" ||
+      value["q"].length > 400 ||
+      value["q"].includes("\0")
+    )
+      invalidHistory("Use a shorter search.");
+    const search = value["q"].trim().slice(0, HISTORY_SEARCH_MAX);
+    if (search)
+      bind(
+        "m.reason ILIKE '%' || ? || '%' ESCAPE '\\'",
+        search.replace(/[\\%_]/g, "\\$&"),
       );
+  }
+  const run = async (legacy: boolean): Promise<AdminHistoryPage> => {
+    // A database that has not applied migrations 013/014 only holds manual adjustments
+    // with no order links, so typed filters can match nothing but plain adjustments.
+    const active = legacy
+      ? filters.filter((filter) => !filter.modern)
+      : filters;
+    const params = active.map((filter) => filter.param);
+    const where = active.length
+      ? `WHERE ${active.map((filter, index) => filter.sql.replaceAll("?", `$${index + 1}`)).join(" AND ")}`
+      : "";
+    const columns = legacy
+      ? `'adjustment' AS "movementType",NULL::uuid AS "orderId",NULL::uuid AS "batchId",
+          NULL::uuid AS "saleId",NULL::uuid AS "sampleId",NULL::uuid AS "voucherId"`
+      : `m.movement_type AS "movementType",m.order_key AS "orderId",m.batch_id AS "batchId",
+          m.sale_id AS "saleId",m.sample_id AS "sampleId",m.voucher_id AS "voucherId"`;
+    const [rows, count] = await Promise.all([
+      pool.query<Omit<AdminMovement, "actorLabel"> & QueryResultRow>(
+        `
+        SELECT m.operation_id AS "operationId",m.variant_key AS "variantKey",m.location_key AS "locationKey",
+          m.delta,m.actor_id AS "actorId",m.reason,
+          m.before_on_hand AS "beforeOnHand",m.after_on_hand AS "onHand",m.created_at AS "createdAt",
+          ${columns},
+          v.label AS "variantLabel",p.title AS "productTitle",l.name AS "locationName"
+        FROM inventory_movements m
+        LEFT JOIN product_variants v ON v.variant_key=m.variant_key
+        LEFT JOIN products p ON p.product_key=v.product_key
+        LEFT JOIN inventory_locations l ON l.location_key=m.location_key
+        ${where}
+        ORDER BY m.created_at DESC,m.operation_id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+      `,
+        [...params, limit, offset],
+      ),
+      pool.query<{ total: number }>(
+        `SELECT count(*)::int AS total FROM inventory_movements m ${where}`,
+        params,
+      ),
+    ]);
+    return {
+      movements: rows.rows.map((row) => ({
+        ...row,
+        createdAt: new Date(row.createdAt).toISOString(),
+        actorLabel: actorLabel(row.actorId),
+      })),
+      total: count.rows[0]?.total ?? 0,
+    };
+  };
+  return safe(async () => {
+    try {
+      return await run(false);
     } catch (error) {
       if ((error as { code?: string })?.code !== "42703") throw error;
-      if (movementType !== null && movementType !== "adjustment") {
-        return [];
-      }
-      result = await pool.query<MovementRow>(
-        `
-        SELECT operation_id AS "operationId",variant_key AS "variantKey",location_key AS "locationKey",
-          delta,actor_id AS "actorId",reason,before_on_hand AS "beforeOnHand",after_on_hand AS "onHand",created_at AS "createdAt"
-        FROM inventory_movements
-        WHERE ($1::text IS NULL OR variant_key=$1) AND ($2::text IS NULL OR location_key=$2)
-        ORDER BY created_at DESC,operation_id DESC LIMIT $3 OFFSET $4
-      `,
-        [variantKey, locationKey, limit, offset],
+      const impossible = filters.some(
+        (filter) =>
+          filter.modern &&
+          !(
+            filter.param === "adjustment" &&
+            filter.sql.includes("movement_type")
+          ),
       );
+      return impossible ? { movements: [], total: 0 } : run(true);
     }
-    return result.rows.map((row) => ({
-      ...row,
-      createdAt: new Date(row.createdAt).toISOString(),
-    }));
+  });
+}
+
+export async function listHistoryFilterOptions(
+  pool: Pool,
+): Promise<AdminHistoryFilterOptions> {
+  return safe(async () => {
+    const [locations, variants] = await Promise.all([
+      pool.query<{ key: string; name: string }>(
+        `SELECT location_key AS key,name FROM inventory_locations ORDER BY lower(name),location_key LIMIT 200`,
+      ),
+      pool.query<{ key: string; label: string; productTitle: string }>(
+        `SELECT v.variant_key AS key,v.label,p.title AS "productTitle"
+         FROM product_variants v JOIN products p ON p.product_key=v.product_key
+         ORDER BY lower(p.title),v.display_order,lower(v.label),v.variant_key LIMIT 500`,
+      ),
+    ]);
+    return { locations: locations.rows, variants: variants.rows };
+  });
+}
+
+export async function countOrderMovements(
+  pool: Pool,
+  orderId: unknown,
+): Promise<number> {
+  if (typeof orderId !== "string" || !UUID_PATTERN.test(orderId))
+    invalidHistory("Use a valid order id.");
+  return safe(async () => {
+    const result = await pool.query<{ total: number }>(
+      "SELECT count(*)::int AS total FROM inventory_movements WHERE order_key=$1",
+      [orderId.toLowerCase()],
+    );
+    return result.rows[0]?.total ?? 0;
   });
 }
 

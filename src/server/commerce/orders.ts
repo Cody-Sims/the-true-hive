@@ -1,13 +1,20 @@
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { lockPickupScheduling } from "../pickup/lock.ts";
-import type {
-  AdminOrder,
-  AdminOrderLine,
-  AdminOrderState,
-  OrderDisputeState,
-  PaymentChannel,
-  StripeTaxBehavior,
+import {
+  ADMIN_ORDER_STATES,
+  STORE_TIME_ZONE,
+  type AdminOrder,
+  type AdminOrderCounts,
+  type AdminOrderDetail,
+  type AdminOrderEvent,
+  type AdminOrderLine,
+  type AdminOrderPickup,
+  type AdminOrderState,
+  type AdminOrderSummary,
+  type OrderDisputeState,
+  type PaymentChannel,
+  type StripeTaxBehavior,
 } from "../../domain/admin.ts";
 import type {
   CheckoutReservation,
@@ -45,7 +52,9 @@ import {
   expiryDate,
   reconciliationReason,
   positiveInteger,
+  orderFilters,
   orderQuery,
+  type OrderFilters,
   validatePayment,
   validateExpiry,
   validatePickup,
@@ -53,6 +62,7 @@ import {
   validateDispute,
   validateOrderRelease,
 } from "./rules.ts";
+import { ORDER_ATTENTION_SQL } from "./order-attention.ts";
 import { evaluateCheckoutQuoteWithClient } from "./promotions.ts";
 
 export interface ReserveCheckoutOptions {
@@ -99,6 +109,7 @@ interface LineRow extends QueryResultRow {
   price_minor: number;
   title: string;
   label: string;
+  product_key?: string;
 }
 
 interface StockRow extends QueryResultRow {
@@ -170,17 +181,24 @@ async function orderLines(
 ): Promise<AdminOrderLine[]> {
   const rows = (
     await client.query<LineRow>(
-      'SELECT variant_key,quantity,price_minor,title,label FROM order_lines WHERE order_key=$1 ORDER BY variant_key COLLATE "C"',
+      `SELECT ol.variant_key,ol.quantity,ol.price_minor,ol.title,ol.label,v.product_key
+       FROM order_lines ol JOIN product_variants v ON v.variant_key=ol.variant_key
+       WHERE ol.order_key=$1 ORDER BY ol.variant_key COLLATE "C"`,
       [id],
     )
   ).rows;
-  return rows.map((row) => ({
+  return rows.map(toLine);
+}
+
+function toLine(row: LineRow): AdminOrderLine {
+  return {
     variantKey: row.variant_key,
     quantity: row.quantity,
     priceMinor: row.price_minor,
     title: row.title,
     label: row.label,
-  }));
+    ...(row.product_key ? { productKey: row.product_key } : {}),
+  };
 }
 
 async function reservationLines(
@@ -244,6 +262,10 @@ async function adminOrder(
   client: PoolClient,
   row: OrderRow,
 ): Promise<AdminOrder> {
+  return toAdminOrder(row, await orderLines(client, row.order_key));
+}
+
+function toAdminOrder(row: OrderRow, lines: AdminOrderLine[]): AdminOrder {
   return {
     id: row.order_key,
     state: row.state,
@@ -261,7 +283,7 @@ async function adminOrder(
     paidAt: row.paid_at?.toISOString() ?? null,
     pickedUpAt: row.picked_up_at?.toISOString() ?? null,
     reconciliationReason: row.reconciliation_reason,
-    lines: await orderLines(client, row.order_key),
+    lines,
   };
 }
 
@@ -1322,46 +1344,421 @@ export async function listPendingCheckoutReservations(
     return reservations;
   });
 }
+interface SummaryExtras extends QueryResultRow {
+  location_name: string;
+  pickup_site_key: string | null;
+  pickup_site_label: string | null;
+  pickup_starts_at: Date | null;
+  pickup_ends_at: Date | null;
+  pickup_timezone: string | null;
+  pickup_status: "scheduled" | "needs_review" | null;
+  promo_kind: string | null;
+  promo_title: string | null;
+  promo_bundle_qty: number | null;
+  promo_bundle_price_minor: number | null;
+  voucher_kind: "free_bar" | "percent_off" | null;
+  voucher_source: string | null;
+}
+
+const PICKUP_COLUMNS = `pb.site_key AS pickup_site_key,pb.site_label AS pickup_site_label,
+       pb.starts_at AS pickup_starts_at,pb.ends_at AS pickup_ends_at,
+       pb.timezone AS pickup_timezone,pb.status AS pickup_status`;
+
+const DISCOUNT_COLUMNS = `pr.kind AS promo_kind,pr.title AS promo_title,
+       pr.bundle_qty AS promo_bundle_qty,pr.bundle_price_minor AS promo_bundle_price_minor,
+       rv.kind AS voucher_kind,rv.source AS voucher_source`;
+
+const VOUCHER_SOURCE_LABELS: Record<string, string> = {
+  referral_reward: "Referral reward",
+  loyalty_500: "Loyalty reward",
+  feedback_promo: "Feedback reward",
+  admin_comp: "Complimentary reward",
+};
+
+function money(minor: number): string {
+  return `$${(minor / 100).toFixed(minor % 100 === 0 ? 0 : 2)}`;
+}
+
+// Labels only: promotion codes and voucher codes are never exposed.
+function discountReason(row: OrderRow, extras: SummaryExtras): string | null {
+  if (row.discount_minor <= 0) return null;
+  if (extras.promo_kind === "bundle_fixed_price")
+    return `${extras.promo_bundle_qty}-for-${money(extras.promo_bundle_price_minor!)} bundle`;
+  if (extras.promo_title) return extras.promo_title;
+  if (extras.voucher_source === "referral_reward") return "Referral reward";
+  if (extras.voucher_kind === "free_bar") return "Free bar";
+  if (extras.voucher_source)
+    return VOUCHER_SOURCE_LABELS[extras.voucher_source] ?? "Reward voucher";
+  if (row.applied_referral_code) return "Referral discount";
+  return "Discount";
+}
+
+function toPickup(row: SummaryExtras): AdminOrderPickup | null {
+  if (!row.pickup_site_key) return null;
+  return {
+    siteKey: row.pickup_site_key,
+    siteLabel: row.pickup_site_label!,
+    startsAt: row.pickup_starts_at!.toISOString(),
+    endsAt: row.pickup_ends_at!.toISOString(),
+    timezone: row.pickup_timezone!,
+    status: row.pickup_status!,
+  };
+}
+
+function orderWhere(filters: OrderFilters, includeState = true) {
+  const values: unknown[] = [];
+  const parts: string[] = [];
+  const bind = (value: unknown) => `$${values.push(value)}`;
+  if (includeState && filters.state === "attention")
+    parts.push(`(${ORDER_ATTENTION_SQL})`);
+  else if (includeState && filters.state)
+    parts.push(`state=${bind(filters.state)}::text`);
+  if (filters.locationKey)
+    parts.push(`location_key=${bind(filters.locationKey)}::text`);
+  if (filters.idRange)
+    parts.push(
+      `order_key BETWEEN ${bind(filters.idRange.from)}::uuid AND ${bind(filters.idRange.to)}::uuid`,
+    );
+  if (filters.from || filters.to) {
+    const zone = bind(STORE_TIME_ZONE);
+    if (filters.from)
+      parts.push(
+        `created_at >= (${bind(filters.from)}::date)::timestamp AT TIME ZONE ${zone}::text`,
+      );
+    if (filters.to)
+      parts.push(
+        `created_at < ((${bind(filters.to)}::date + 1)::timestamp AT TIME ZONE ${zone}::text)`,
+      );
+  }
+  return {
+    sql: parts.length ? `WHERE ${parts.join(" AND ")}` : "",
+    values,
+  };
+}
+
 export async function listAdminOrders(
   pool: Pool,
   query?: unknown,
-): Promise<{ orders: AdminOrder[]; total: number }> {
+): Promise<{ orders: AdminOrderSummary[]; total: number }> {
   const params = orderQuery(query);
   return transaction(
     pool,
     async (client) => {
-      const where =
-        "WHERE ($1::text IS NULL OR state=$1) AND ($2::text IS NULL OR location_key=$2)";
-      const values = [params.state, params.locationKey];
+      const where = orderWhere(params);
       const total = (
         await client.query<{ total: number }>(
-          `SELECT count(*)::int AS total FROM orders ${where}`,
-          values,
+          `SELECT count(*)::int AS total FROM orders ${where.sql}`,
+          where.values,
         )
       ).rows[0]!.total;
+      const n = where.values.length;
       const rows = (
-        await client.query<OrderRow>(
-          `SELECT * FROM orders ${where} ORDER BY created_at DESC,order_key DESC LIMIT $3 OFFSET $4`,
-          [...values, params.limit, params.offset],
+        await client.query<OrderRow & SummaryExtras>(
+          `SELECT o.*,l.name AS location_name,${PICKUP_COLUMNS},${DISCOUNT_COLUMNS}
+           FROM (SELECT * FROM orders ${where.sql}
+                 ORDER BY created_at DESC,order_key DESC LIMIT $${n + 1} OFFSET $${n + 2}) o
+           JOIN inventory_locations l ON l.location_key=o.location_key
+           LEFT JOIN pickup_bookings pb ON pb.order_key=o.order_key
+           LEFT JOIN promotions pr ON pr.promo_key=o.applied_promotion_key
+           LEFT JOIN reward_vouchers rv ON rv.voucher_id=o.applied_voucher_id
+           ORDER BY o.created_at DESC,o.order_key DESC`,
+          [...where.values, params.limit, params.offset],
         )
       ).rows;
-      const orders: AdminOrder[] = [];
-      for (const row of rows) orders.push(await adminOrder(client, row));
-      return { orders, total };
+      const lines = new Map<string, AdminOrderLine[]>();
+      if (rows.length) {
+        const lineRows = (
+          await client.query<LineRow & { order_key: string }>(
+            `SELECT ol.order_key,ol.variant_key,ol.quantity,ol.price_minor,ol.title,ol.label,v.product_key
+             FROM order_lines ol JOIN product_variants v ON v.variant_key=ol.variant_key
+             WHERE ol.order_key=ANY($1::uuid[]) ORDER BY ol.order_key,ol.variant_key COLLATE "C"`,
+            [rows.map((row) => row.order_key)],
+          )
+        ).rows;
+        for (const line of lineRows) {
+          const list = lines.get(line.order_key) ?? [];
+          list.push(toLine(line));
+          lines.set(line.order_key, list);
+        }
+      }
+      return {
+        orders: rows.map((row) => ({
+          ...toAdminOrder(row, lines.get(row.order_key) ?? []),
+          locationName: row.location_name,
+          pickup: toPickup(row),
+          discountReason: discountReason(row, row),
+        })),
+        total,
+      };
     },
     true,
   );
 }
+
+export async function countOrdersByState(
+  pool: Pick<Pool, "query">,
+  query?: unknown,
+): Promise<AdminOrderCounts> {
+  // A state in `query` is ignored: counts are per state for the other filters.
+  const where = orderWhere(orderFilters(query), false);
+  const rows = (
+    await pool.query<{
+      state: AdminOrderState;
+      total: number;
+      attention: number;
+    }>(
+      `SELECT state,count(*)::int AS total,
+              (count(*) FILTER (WHERE ${ORDER_ATTENTION_SQL}))::int AS attention
+       FROM orders ${where.sql} GROUP BY state`,
+      where.values,
+    )
+  ).rows;
+  const byState = Object.fromEntries(
+    ADMIN_ORDER_STATES.map((state) => [state, 0]),
+  ) as Record<AdminOrderState, number>;
+  let total = 0;
+  let attention = 0;
+  for (const row of rows) {
+    byState[row.state] = Number(row.total);
+    total += Number(row.total);
+    attention += Number(row.attention);
+  }
+  return { total, attention, byState };
+}
+
+const MAX_ORDER_EVENTS = 100;
+
+function eventActor(actorKey: string): string {
+  return /^(system|scheduler|reconcil)/i.test(actorKey) ? "System" : "Staff";
+}
+
+const DISPUTE_EVENT_LABELS: Record<string, string> = {
+  "charge.dispute.created": "Dispute opened",
+  "charge.dispute.updated": "Dispute updated",
+  "charge.dispute.closed": "Dispute closed",
+};
+
+async function orderEvents(
+  client: PoolClient,
+  row: OrderRow,
+  pickup: AdminOrderPickup | null,
+  bookingRow: { created_at: Date; updated_at: Date; revision: number } | null,
+): Promise<AdminOrderEvent[]> {
+  const events: AdminOrderEvent[] = [
+    {
+      at: row.created_at.toISOString(),
+      kind: "created",
+      label: "Order placed",
+      actor: null,
+    },
+  ];
+  if (row.paid_at)
+    events.push({
+      at: row.paid_at.toISOString(),
+      kind: "paid",
+      label:
+        row.payment_channel === "reward_voucher"
+          ? "Reward voucher redeemed"
+          : "Payment received",
+      actor: null,
+    });
+  if (pickup && bookingRow) {
+    events.push({
+      at: bookingRow.created_at.toISOString(),
+      kind: "pickup_scheduled",
+      label: "Pickup scheduled",
+      actor: null,
+      detail: pickup.siteLabel,
+    });
+    if (bookingRow.revision > 1)
+      events.push({
+        at: bookingRow.updated_at.toISOString(),
+        kind: "pickup_rescheduled",
+        label: "Pickup rescheduled",
+        actor: null,
+        detail: pickup.siteLabel,
+      });
+  }
+  const operations = (
+    await client.query<{
+      action: string;
+      actor_key: string;
+      created_at: Date;
+      resolution: string | null;
+      reason: string | null;
+    }>(
+      `SELECT action,actor_key,created_at,result->>'resolution' AS resolution,
+              after_data->>'reason' AS reason
+       FROM admin_operations
+       WHERE resource_key=$1 AND action IN ('pickup','order_release','revoke_pickup_access')
+       ORDER BY created_at,operation_id LIMIT ${MAX_ORDER_EVENTS}`,
+      [row.order_key],
+    )
+  ).rows;
+  let pickedUpActor: string | null = null;
+  for (const operation of operations) {
+    const actor = eventActor(operation.actor_key);
+    if (operation.action === "pickup") pickedUpActor = actor;
+    else if (operation.action === "revoke_pickup_access")
+      events.push({
+        at: operation.created_at.toISOString(),
+        kind: "pickup_access_revoked",
+        label: "Customer pickup link revoked",
+        actor,
+      });
+    else
+      events.push({
+        at: operation.created_at.toISOString(),
+        kind: "release",
+        label:
+          operation.resolution === "write_off"
+            ? "Stock written off"
+            : "Stock released to sellable",
+        actor,
+        ...(operation.reason ? { detail: operation.reason.slice(0, 200) } : {}),
+      });
+  }
+  if (row.picked_up_at)
+    events.push({
+      at: row.picked_up_at.toISOString(),
+      kind: "picked_up",
+      label: "Picked up",
+      actor: pickedUpActor,
+    });
+  const payments = (
+    await client.query<{
+      event_type: string;
+      result: string;
+      created_at: Date;
+    }>(
+      `SELECT event_type,result,created_at FROM payment_events
+       WHERE order_key=$1 ORDER BY created_at,event_key LIMIT ${MAX_ORDER_EVENTS}`,
+      [row.order_key],
+    )
+  ).rows;
+  let lastReconciliation: AdminOrderEvent | null = null;
+  for (const payment of payments) {
+    const at = payment.created_at.toISOString();
+    if (payment.result === "reconciliation_required") {
+      lastReconciliation = {
+        at,
+        kind: "reconciliation",
+        label: "Flagged for reconciliation",
+        actor: null,
+      };
+      events.push(lastReconciliation);
+    } else if (
+      payment.event_type === "checkout.session.expired" &&
+      payment.result === "expired"
+    )
+      events.push({
+        at,
+        kind: "expired",
+        label: "Checkout expired",
+        actor: null,
+      });
+    else if (payment.event_type === "charge.refunded") {
+      if (payment.result === "refunded")
+        events.push({
+          at,
+          kind: "refund",
+          label: "Refunded in full",
+          actor: null,
+        });
+      else if (payment.result === "partially_refunded")
+        events.push({
+          at,
+          kind: "refund",
+          label: "Partially refunded",
+          actor: null,
+        });
+    } else if (
+      payment.result === "dispute_updated" &&
+      DISPUTE_EVENT_LABELS[payment.event_type]
+    )
+      events.push({
+        at,
+        kind: "dispute",
+        label: DISPUTE_EVENT_LABELS[payment.event_type]!,
+        actor: null,
+      });
+  }
+  if (row.reconciliation_reason) {
+    const detail = row.reconciliation_reason.slice(0, 300);
+    if (lastReconciliation) lastReconciliation.detail = detail;
+    else
+      events.push({
+        at: (row["updated_at"] as Date).toISOString(),
+        kind: "reconciliation",
+        label: "Flagged for reconciliation",
+        actor: null,
+        detail,
+      });
+  }
+  return events
+    .map((event, index) => ({ event, index }))
+    .sort(
+      (a, b) =>
+        Date.parse(a.event.at) - Date.parse(b.event.at) || a.index - b.index,
+    )
+    .map(({ event }) => event)
+    .slice(-MAX_ORDER_EVENTS);
+}
+
 export async function getAdminOrder(
   pool: Pool,
   orderId: string,
-): Promise<AdminOrder | null> {
+): Promise<AdminOrderDetail | null> {
   const id = uuid(orderId);
   return transaction(
     pool,
     async (client) => {
       const row = await findOrder(client, id);
-      return row ? adminOrder(client, row) : null;
+      if (!row) return null;
+      const extras = (
+        await client.query<
+          SummaryExtras & {
+            booking_created_at: Date | null;
+            booking_updated_at: Date | null;
+            booking_revision: number | null;
+          }
+        >(
+          `SELECT l.name AS location_name,${PICKUP_COLUMNS},${DISCOUNT_COLUMNS},
+                  pb.created_at AS booking_created_at,pb.updated_at AS booking_updated_at,
+                  pb.revision AS booking_revision
+           FROM inventory_locations l
+           LEFT JOIN pickup_bookings pb ON pb.order_key=$1
+           LEFT JOIN promotions pr ON pr.promo_key=$3::text
+           LEFT JOIN reward_vouchers rv ON rv.voucher_id=$4::uuid
+           WHERE l.location_key=$2`,
+          [
+            id,
+            row.location_key,
+            row.applied_promotion_key,
+            row.applied_voucher_id,
+          ],
+        )
+      ).rows[0]!;
+      const pickup = toPickup(extras);
+      const base = await adminOrder(client, row);
+      return {
+        ...base,
+        locationName: extras.location_name,
+        pickup,
+        discountReason: discountReason(row, extras),
+        events: await orderEvents(
+          client,
+          row,
+          pickup,
+          pickup
+            ? {
+                created_at: extras.booking_created_at!,
+                updated_at: extras.booking_updated_at!,
+                revision: extras.booking_revision!,
+              }
+            : null,
+        ),
+      };
     },
     true,
   );
@@ -1489,8 +1886,8 @@ export async function recordOrderPickup(
       );
       await client.query(
         `INSERT INTO inventory_movements (operation_id,variant_key,location_key,delta,actor_id,reason,
-         before_on_hand,after_on_hand,before_revision,after_revision,movement_type,voucher_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+         before_on_hand,after_on_hand,before_revision,after_revision,movement_type,voucher_id,order_key)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
         [
           pickupMovementId(intent.operationId, line.variantKey),
           line.variantKey,
@@ -1504,6 +1901,7 @@ export async function recordOrderPickup(
           stock.revision + 1,
           movementType,
           voucherId,
+          id,
         ],
       );
       afterStocks.push({
@@ -1917,8 +2315,8 @@ export async function releaseRefundedCommitment(
         );
         await client.query(
           `INSERT INTO inventory_movements (operation_id,variant_key,location_key,delta,actor_id,reason,
-           before_on_hand,after_on_hand,before_revision,after_revision)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+           before_on_hand,after_on_hand,before_revision,after_revision,order_key)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
           [
             releaseMovementId(intent.operationId, line.variantKey),
             line.variantKey,
@@ -1930,6 +2328,7 @@ export async function releaseRefundedCommitment(
             stock.on_hand - line.quantity,
             stock.revision,
             stock.revision + 1,
+            id,
           ],
         );
         afterStocks.push({

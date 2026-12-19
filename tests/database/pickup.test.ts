@@ -942,7 +942,30 @@ test("customer context protects directions and supports durable help and revocat
     ).orders[0]!.instructions,
     null,
   );
+  const customerId = randomUUID();
+  await pool.query(
+    `INSERT INTO customer_accounts(customer_id,email_normalized,email_hash,alias_guard_hash,display_first_name,referral_code)
+     VALUES ($1,'desk-fixture@example.invalid',$2,$3,'  Alex ','DESK-TEST')`,
+    [customerId, "c".repeat(64), "d".repeat(64)],
+  );
+  await pool.query("UPDATE orders SET customer_id=$2 WHERE order_key=$1", [
+    first,
+    customerId,
+  ]);
   const dashboard = await getAdminPickupDashboard(pool);
+  const desk = dashboard.orders.find((order) => order.id === first)!;
+  assert.equal(desk.customerFirstName, "Alex");
+  assert.deepEqual(desk.lines, [{ title: "Test soap", quantity: 1 }]);
+  assert.equal(
+    dashboard.orders.find((order) => order.id === second)!.customerFirstName,
+    null,
+    "guest orders carry no name",
+  );
+  assert.doesNotMatch(
+    JSON.stringify(dashboard),
+    /desk-fixture@example|c{64}|d{64}/,
+    "no email or hash reaches the desk",
+  );
   assert.equal(
     dashboard.orders.find((order) => order.id === first)!.helpRequested,
     true,

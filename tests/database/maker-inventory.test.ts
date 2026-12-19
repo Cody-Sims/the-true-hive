@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { Pool } from "pg";
-import { makerRead, makerWrite } from "../../src/server/inventory/maker.ts";
+import {
+  getMakerWorkspace,
+  listSupplyHistory,
+  listSupplyHistorySupplies,
+  makerRead,
+  makerWrite,
+} from "../../src/server/inventory/maker.ts";
 import {
   createAdminLocation,
   createAdminProduct,
@@ -385,5 +391,241 @@ test("concurrent stand tallies cannot oversell the same physical bars", async ()
       )
     ).rows[0].on_hand,
     3,
+  );
+});
+
+test("supply history is filterable, paged, counted and joins supply names and batch codes", async () => {
+  await seedRecipe();
+  await write(
+    "adjust_supply",
+    {
+      expectedRevision: 2,
+      movementType: "restock",
+      direction: "add",
+      quantity: 64,
+      unit: "oz",
+      reason: "New jug delivery",
+    },
+    "coconut-oil",
+  );
+  await write(
+    "adjust_supply",
+    {
+      expectedRevision: 3,
+      movementType: "waste",
+      direction: "subtract",
+      quantity: 1,
+      unit: "oz",
+      reason: "Spilled jug",
+    },
+    "coconut-oil",
+  );
+  const recorded = await write("record_batch", batch());
+  const batchId = (recorded.batch as { id: string }).id;
+  const batchCode = (recorded.batch as { code: string }).code;
+
+  const all = await listSupplyHistory(pool, {});
+  assert.equal(all.total, 5 + 2 + 5);
+  assert.equal(all.movements.length, 12);
+  assert.ok(
+    all.movements.every(
+      (m, i, rows) => i === 0 || rows[i - 1]!.createdAt >= m.createdAt,
+    ),
+    "newest first",
+  );
+  assert.match(all.movements[0]!.createdAt, /^\d{4}-\d\d-\d\dT.*Z$/);
+
+  const paged = await listSupplyHistory(pool, { limit: 5, offset: 10 });
+  assert.equal(paged.total, 12);
+  assert.equal(paged.movements.length, 2);
+
+  const coconut = await listSupplyHistory(pool, { supplyKey: "coconut-oil" });
+  assert.equal(coconut.total, 4);
+  assert.ok(coconut.movements.every((m) => m.supplyName === "Coconut Oil"));
+
+  const use = await listSupplyHistory(pool, {
+    supplyKey: "coconut-oil",
+    movementType: "batch_consumption",
+  });
+  assert.equal(use.total, 1);
+  assert.equal(use.movements[0]!.batchId, batchId);
+  assert.equal(use.movements[0]!.batchCode, batchCode);
+  assert.equal(use.movements[0]!.batchListed, true);
+  assert.equal(
+    use.movements[0]!.beforeMg - use.movements[0]!.afterMg,
+    -use.movements[0]!.deltaMg,
+  );
+
+  const waste = await listSupplyHistory(pool, { movementType: "waste" });
+  assert.equal(waste.total, 1);
+  assert.equal(waste.movements[0]!.batchCode, null);
+  assert.equal(waste.movements[0]!.batchListed, false);
+
+  assert.equal(
+    (await makerRead(pool, "supply-history", undefined, { limit: 1 })).total,
+    12,
+  );
+  await assert.rejects(
+    listSupplyHistory(pool, { movementType: "bogus" }),
+    failure("INVALID_INPUT"),
+  );
+  await assert.rejects(
+    listSupplyHistory(pool, { supplyKey: "Bad Key" }),
+    failure("INVALID_INPUT"),
+  );
+  await assert.rejects(
+    listSupplyHistory(pool, { limit: 101 }),
+    failure("INVALID_INPUT"),
+  );
+  assert.deepEqual(
+    (await listSupplyHistorySupplies(pool)).map((s) => s.key).sort(),
+    ["avocado-oil", "beeswax", "castor-oil", "coconut-oil", "palm-oil"],
+  );
+});
+
+test("the supplies workspace scope reads stock and recipe keys only, never formulas, batches or sales", async () => {
+  await seedRecipe();
+  await write(
+    "adjust_supply",
+    {
+      expectedRevision: 2,
+      movementType: "restock",
+      direction: "add",
+      quantity: 64,
+      unit: "oz",
+      reason: "New jug delivery",
+    },
+    "coconut-oil",
+  );
+  await write("record_batch", batch());
+  assert.equal((await getMakerWorkspace(pool)).batches.length, 1);
+  const light = await getMakerWorkspace(pool, "supplies");
+  assert.equal(light.supplies.length, 5);
+  assert.deepEqual(light.recipeProductKeys, ["the-true-soap"]);
+  assert.equal(
+    light.curingBatchCount,
+    (await getMakerWorkspace(pool)).curingBatches?.length,
+  );
+  assert.deepEqual(
+    [light.recipes, light.batches, light.sales, light.variants],
+    [[], [], [], []],
+  );
+  assert.deepEqual(light.products, [
+    { key: "the-true-soap", title: "The True Soap" },
+  ]);
+  assert.equal(light.locations.length, 1);
+  const full = await getMakerWorkspace(pool);
+  assert.equal(full.recipes.length, 1);
+  assert.equal(full.recipeProductKeys, undefined);
+});
+
+test("a restock's cost field is the total paid: stored as entered, independent of quantity and unit, and summed as totals like older rows", async () => {
+  await write("create_supply", {
+    supply: {
+      key: "olive-oil",
+      name: "Olive Oil",
+      category: "oil",
+      preferredUnit: "oz",
+      reorderThreshold: { quantity: 8, unit: "oz" },
+    },
+    initialStock: {
+      quantity: 10,
+      unit: "oz",
+      reason: "Opening",
+      unitCostMinor: 3000,
+    },
+  });
+  const restock = (revision: number, quantity: number, unit: string) =>
+    write(
+      "adjust_supply",
+      {
+        expectedRevision: revision,
+        movementType: "restock",
+        direction: "add",
+        quantity,
+        unit,
+        reason: "Delivery",
+        unitCostMinor: 4800,
+      },
+      "olive-oil",
+    );
+  await restock(2, 64, "oz");
+  await restock(3, 1, "kg");
+  // A row as written before this change: the old form sent the same Math.round(dollars * 100).
+  await pool.query(
+    `INSERT INTO supply_movements(movement_id,operation_id,supply_key,movement_type,
+       delta_mg,before_mg,after_mg,before_revision,after_revision,reason,actor_id,unit_cost_minor)
+     SELECT $1,$2,'olive-oil','restock',1000,s.on_hand_mg,s.on_hand_mg+1000,s.revision,s.revision+1,'Legacy','operator:legacy',2500
+       FROM supply_items s WHERE s.supply_key='olive-oil'`,
+    [randomUUID(), randomUUID()],
+  );
+  const rows = (
+    await pool.query(
+      `SELECT reason, unit_cost_minor FROM supply_movements WHERE supply_key='olive-oil' ORDER BY created_at, reason`,
+    )
+  ).rows;
+  assert.deepEqual(rows.map((r) => [r.reason, r.unit_cost_minor]).sort(), [
+    ["Delivery", 4800],
+    ["Delivery", 4800],
+    ["Legacy", 2500],
+    ["Opening", 3000],
+  ]);
+  assert.equal(
+    (
+      await pool.query(
+        `SELECT sum(unit_cost_minor)::int AS total FROM supply_movements WHERE supply_key='olive-oil'`,
+      )
+    ).rows[0].total,
+    3000 + 4800 + 4800 + 2500,
+    "the only reader (sampling COGS) sums the column as totals",
+  );
+});
+
+test("batches carry their recorded time and stand sales list by sale date, then entry time", async () => {
+  await seedRecipe();
+  await pool.query(
+    "UPDATE inventory_levels SET on_hand=50 WHERE variant_key='true-bar'",
+  );
+  const sale = (saleDate: string) =>
+    write("record_stand_sale", {
+      locationKey: "studio",
+      channel: "farm_stand",
+      saleDate,
+      lines: [{ variantKey: "true-bar", quantity: 1 }],
+    });
+  // Entered newest-sale-date first, so created_at order would list them the other way round.
+  await sale("2026-12-10");
+  await sale("2026-12-03");
+  await sale("2026-12-07");
+  const { sales } = await getMakerWorkspace(pool);
+  const times = sales.map((s) => new Date(s.soldAt).getTime());
+  assert.equal(times.length, 3);
+  assert.deepEqual(
+    times,
+    [...times].sort((x, y) => y - x),
+    "newest sale date first",
+  );
+  assert.equal(new Set(times).size, 3);
+  await write(
+    "adjust_supply",
+    {
+      expectedRevision: 2,
+      movementType: "restock",
+      direction: "add",
+      quantity: 64,
+      unit: "oz",
+      reason: "New jug delivery",
+    },
+    "coconut-oil",
+  );
+  await write("record_batch", batch());
+  const { batches } = await getMakerWorkspace(pool);
+  assert.equal(batches.length, 1);
+  assert.match(
+    String(batches[0]!.createdAt),
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/,
+  );
+  assert.ok(
+    Math.abs(Date.now() - Date.parse(String(batches[0]!.createdAt))) < 60000,
   );
 });
