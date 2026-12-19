@@ -36,7 +36,7 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
           <p class="admin-eyebrow">Authoritative media</p>
           <h2>Current server record</h2>
           <p class="pe-meta" data-photo-current-text>
-            {product.title} · {product.status} · revision {product.revision}.
+            {product.title} · {product.status}.
           </p>
         </header>
         <div class="pe-card-body">
@@ -287,6 +287,11 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
       <p class="admin-muted">
         This records that operation only. The current server record above may
         have changed since this receipt.
+      </p>
+      <p>
+        <a href={`/inventory/products/${encodeURIComponent(product.key)}`}>
+          Return to product editor
+        </a>
       </p>
     </section>
 

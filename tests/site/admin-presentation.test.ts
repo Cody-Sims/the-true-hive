@@ -4056,7 +4056,7 @@ domTest(
         /<script>bad\(\)<\/script>/,
       );
       assert.equal(await page.locator("[data-admin-errors] script").count(), 0);
-      await page.getByLabel("Price (USD cents)").fill("725");
+      await page.getByLabel("Price (USD)").fill("7.25");
       await page.getByLabel("Active variant", { exact: true }).check();
       await page.getByRole("button", { name: "Publish product" }).click();
       await waitPhase(page, "idle");
