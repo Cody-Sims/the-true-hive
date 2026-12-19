@@ -186,6 +186,8 @@ database query.
 
 Main requires pull requests, passing checks and up-to-date branches; administrators are not exempt. PRs do not deploy the Pages review. Add all three observed required contexts before merging the application feature. The Render blueprint follows **main** and uses **`autoDeployTrigger: checksPass`**, not deploy-on-commit.
 
+**Layout tests and Linux fonts.** GitHub runners use wider fallback fonts than a Mac, so 320px, large-text and "fits in the first screen" assertions can pass locally and fail in CI (this kept `develop` red on 2026-12-19). Before pushing a layout change, reproduce with a wider interface font (for example inject a style setting `font-family: Verdana` through a scratch Playwright spec, never committed) and fix the CSS with `min-width: 0`, wrapping and `flex: 1 1 auto` rather than loosening the assertion. Confirm with `gh run list --workflow "Production CI" --branch develop` that `site-checks` and `inventory-checks` (and `verify-and-build` from the Pages workflow) are green on the exact commit.
+
 Render considers successful/neutral/skipped checks acceptable; therefore our required gate jobs deliberately run without path-based skip conditions. Operators must not manually deploy an unchecked commit. These controls reduce regressions; they cannot guarantee zero defects.
 
 ## Render and Neon setup
