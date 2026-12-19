@@ -247,4 +247,25 @@ try {
 </style>
 <script>
   import "../../client/pickup.ts";
+  import { NO_BUYER_SESSION_MESSAGE } from "../../client/pickup-state.ts";
+
+  // A visitor without a buyer session is a normal state, not an alarm.
+  const status = document.querySelector<HTMLElement>("[data-pickup-status]");
+  if (status) {
+    new MutationObserver(() => {
+      if (
+        status.dataset["tone"] === "error" &&
+        status.textContent?.startsWith(NO_BUYER_SESSION_MESSAGE)
+      ) {
+        status.dataset["tone"] = "normal";
+        status.textContent = NO_BUYER_SESSION_MESSAGE;
+      }
+    }).observe(status, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-tone"],
+    });
+  }
 </script>

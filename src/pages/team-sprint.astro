@@ -5,8 +5,17 @@ import { getAdminPool } from "../server/admin/pool.ts";
 import { getTeamTasks } from "../server/admin/team-board.ts";
 import "../styles/inventory-pages.css";
 
-if (!Astro.locals.admin || !Astro.locals.csrfToken)
-  return new Response(null, { status: 403 });
+if (!Astro.locals.admin || !Astro.locals.csrfToken) {
+  const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Staff sign-in required | The True Hive</title><style>body{font:1.0625rem/1.6 system-ui,sans-serif;margin:0;padding:3rem 1.25rem;background:#fffaf0;color:#2b2113}main{max-width:34rem;margin:0 auto}a{color:#7a4b00;font-weight:600}</style></head><body><main><h1>Staff sign-in required</h1><p>This page is the private team board for The True Hive staff. Sign in with your staff account to continue.</p><p>Looking for soap, honey or beeswax? <a href="/">Back to The True Hive</a>.</p></main></body></html>`;
+  return new Response(body, {
+    status: 403,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "private, no-store",
+      "X-Robots-Tag": "noindex, nofollow",
+    },
+  });
+}
 
 let tasks: Awaited<ReturnType<typeof getTeamTasks>> | null = null;
 try {
