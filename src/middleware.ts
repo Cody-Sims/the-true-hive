@@ -6,8 +6,14 @@ import { getAdminBoundary } from "./server/auth/runtime.ts";
 import { isAdminPath, isInventoryRequest } from "./server/auth/http.ts";
 import { isStudioPath } from "../scripts/private-studio.mjs";
 
+// Astro re-runs the middleware when a route rewrites to the 404 page. The
+// rewrite shares `locals`, so reusing its nonce keeps the CSP header and the
+// page's inline scripts on the same value.
 export const onRequest = defineMiddleware(async (context, next) => {
-  const nonce = randomBytes(18).toString("base64");
+  const nonce =
+    typeof context.locals.nonce === "string" && context.locals.nonce
+      ? context.locals.nonce
+      : randomBytes(18).toString("base64");
   context.locals.nonce = nonce;
   let inventory = false;
   let firebaseProject: string | null = null;
