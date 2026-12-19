@@ -17,7 +17,7 @@
   pointer-events: none;
   background: radial-gradient(
     ellipse 62% 90% at 50% 0%,
-    var(--golden-glow, #fae3b280),
+    var(--golden-glow),
     transparent 76%
   );
 }
@@ -119,11 +119,7 @@
 
 .honeycomb-card {
   background:
-    radial-gradient(
-      circle at 88% 14%,
-      var(--golden-glow, #fae3b280),
-      transparent 58%
-    ),
+    radial-gradient(circle at 88% 14%, var(--golden-glow), transparent 58%),
     var(--white);
 }
 
@@ -164,9 +160,9 @@
 }
 
 .rewards-badge[data-tone="ready"] {
-  background: var(--stock-badge-surface, #dbeddf);
+  background: var(--stock-badge-surface);
   border-color: var(--stock-badge-line, rgb(24 102 66 / 32%));
-  color: var(--stock-badge-ink, #165e3d);
+  color: var(--stock-badge-ink);
 }
 
 .honeycomb-svg-wrap {
@@ -253,8 +249,8 @@
 }
 
 .rewards-feedback[data-tone="error"] {
-  border-color: var(--form-error, #a63226);
-  background: color-mix(in srgb, var(--form-error, #a63226) 10%, var(--white));
+  border-color: var(--form-error);
+  background: color-mix(in srgb, var(--form-error) 10%, var(--white));
   color: var(--forest);
 }
 
@@ -365,7 +361,7 @@
 }
 
 .rewards-delta[data-delta-sign="pos"] {
-  color: var(--stock-badge-ink, #165e3d);
+  color: var(--stock-badge-ink);
 }
 
 .rewards-delta[data-delta-sign="neg"] {
@@ -491,15 +487,15 @@
 }
 
 .rewards-auth-status[data-tone="error"] {
-  border-color: var(--form-error, #a63226);
-  background: color-mix(in srgb, var(--form-error, #a63226) 10%, var(--white));
-  color: var(--form-error, #a63226);
+  border-color: var(--form-error);
+  background: color-mix(in srgb, var(--form-error) 10%, var(--white));
+  color: var(--form-error);
 }
 
 .rewards-auth-status[data-tone="success"] {
   border-color: var(--stock-badge-line, var(--line));
   background: var(--stock-badge-surface, var(--surface));
-  color: var(--stock-badge-ink, #165e3d);
+  color: var(--stock-badge-ink);
 }
 
 .rewards-role-note {
