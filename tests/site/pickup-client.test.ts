@@ -7,6 +7,12 @@ import {
   shiftDate,
 } from "../../src/client/pickup-state.ts";
 
+import {
+  describePolicy,
+  formatClock,
+  summarizeWeek,
+} from "../../src/client/pickup-hours.ts";
+
 const operationId = "22222222-2222-4222-8222-222222222222";
 const intent = {
   operationId,
@@ -151,4 +157,37 @@ test("expired operator sessions do not suggest buyer-browser checkout recovery",
     ),
     /inventory session.*Sign in/i,
   );
+});
+
+test("pickup hours read as 12-hour times and merge days with identical windows", () => {
+  const nine = [{ start: "09:00", end: "17:00" }];
+  const every = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, nine]));
+  assert.deepEqual(summarizeWeek(every), [
+    { days: "Every day", hours: "9:00 AM–5:00 PM" },
+  ]);
+  assert.deepEqual(summarizeWeek({ ...every, 0: [], 6: [] }), [
+    { days: "Sunday", hours: "Closed" },
+    { days: "Mon–Fri", hours: "9:00 AM–5:00 PM" },
+    { days: "Saturday", hours: "Closed" },
+  ]);
+  assert.equal(formatClock("00:30"), "12:30 AM");
+  assert.equal(formatClock("12:00"), "12:00 PM");
+  assert.equal(formatClock("nope"), "nope");
+});
+
+test("pickup policy is described in words, not bare zeros", () => {
+  const rows = describePolicy({
+    slotMinutes: 30,
+    capacity: 2,
+    noticeHours: 0,
+    horizonDays: 7,
+    rescheduleCutoffHours: 0,
+    travelBufferMinutes: 0,
+  });
+  const text = rows.map((row) => `${row.label}: ${row.value}`).join("\n");
+  assert.match(text, /30 minutes, 2 pickups at a time/);
+  assert.match(text, /Notice needed: None/);
+  assert.match(text, /Up to 7 days ahead/);
+  assert.match(text, /Open until the slot starts/);
+  assert.doesNotMatch(text, /\b0h\b|\b0m\b/);
 });

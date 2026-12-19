@@ -102,14 +102,16 @@ const authorized = Boolean(
           <p class="admin-eyebrow">Customer collection</p>
           <h2>Pickup details &amp; hours</h2>
           <p class="admin-muted">
-            Manage customer meetup points and their collection windows. Pickup
-            locations do not hold inventory; several meetup points can be
-            supplied from one inventory location. Changes affecting appointments
-            require review.
+            Manage customer meetup points and their collection windows. Meetup
+            points hold no stock, and one inventory location can supply several.
+            Changes that affect appointments need review.
           </p>
-          <a class="inventory-text-link" href="/inventory/pickups">
-            Open Pickups
-          </a>
+          <div class="pickup-admin-actions">
+            <a class="inventory-text-link" href="/inventory/pickups">
+              Open Pickups
+            </a>
+            <PickupToolbar loading />
+          </div>
         </div>
       </header>
     )}
@@ -237,7 +239,6 @@ const authorized = Boolean(
         time.
       </p>
     )}
-    {view === "locations" && <PickupToolbar loading />}
     <ConfirmDialog />
     <noscript>
       <p class="pickup-footnote">

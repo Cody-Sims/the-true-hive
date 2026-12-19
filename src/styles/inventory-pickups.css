@@ -463,32 +463,137 @@
   max-width: 26rem;
 }
 
-.inventory-themed .pickup-card > label + h3 {
+.inventory-themed .pickup-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--inv-space-3);
+  margin-block: var(--inv-space-5) var(--inv-space-3);
+}
+
+.inventory-themed .pickup-card > label + .pickup-card-heading {
   margin-top: var(--inv-space-5);
 }
 
-.inventory-themed .pickup-app details:not(.pickup-row-more) {
-  border-top: 1px solid var(--inv-line);
-  padding-block: 0;
+.inventory-themed .pickup-card-heading h3 {
+  margin: 0;
 }
 
-.inventory-themed .pickup-app details:not(.pickup-row-more) > summary {
+.inventory-themed .pickup-empty {
+  margin: 0;
+  color: var(--inv-text-muted);
+}
+
+.inventory-themed .pickup-app details.pickup-point {
+  margin-top: var(--inv-space-3);
+  padding: 0;
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface-tint);
+}
+
+.inventory-themed .pickup-point > summary {
+  position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: var(--inv-space-1) var(--inv-space-3);
   min-height: var(--inv-control-min);
+  padding: var(--inv-space-2) calc(var(--inv-space-4) + var(--inv-space-5))
+    var(--inv-space-2) var(--inv-space-4);
+  list-style: none;
+}
+
+.inventory-themed .pickup-point > summary::-webkit-details-marker {
+  display: none;
+}
+
+.inventory-themed .pickup-point > summary::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: var(--inv-space-4);
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: translateY(-70%) rotate(45deg);
+}
+
+.inventory-themed .pickup-point[open] > summary::after {
+  transform: translateY(-30%) rotate(225deg);
+}
+
+.inventory-themed .pickup-point-name {
+  font-weight: var(--inv-weight-bold);
+}
+
+.inventory-themed .pickup-point-zone {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+}
+
+.inventory-themed .pickup-point-facts {
+  margin: 0;
+  padding: var(--inv-space-1) var(--inv-space-4) var(--inv-space-3);
+  border-top: 1px solid var(--inv-line);
+}
+
+.inventory-themed .pickup-point-facts > div {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, 11rem) minmax(0, 1fr);
+  gap: var(--inv-space-1) var(--inv-space-4);
   padding-block: var(--inv-space-2);
 }
 
-.inventory-themed .pickup-app details:not(.pickup-row-more) > :not(summary) {
-  margin-inline: var(--inv-space-1);
+.inventory-themed .pickup-point-facts > div + div {
+  border-top: 1px solid var(--inv-line);
 }
 
-.inventory-themed .pickup-app details:not(.pickup-row-more) > button {
-  margin-block: var(--inv-space-1) var(--inv-space-3);
+.inventory-themed .pickup-point-facts dt {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
 }
 
-.inventory-themed .pickup-card > button {
-  margin-top: var(--inv-space-4);
+.inventory-themed .pickup-point-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.inventory-themed .pickup-app .pickup-point-hours {
+  display: grid;
+  gap: var(--inv-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-themed .pickup-point-hours li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--inv-space-1) var(--inv-space-3);
+}
+
+.inventory-themed .pickup-point-hours li > span:first-child {
+  min-width: 6.5rem;
+  font-weight: var(--inv-weight-bold);
+}
+
+.inventory-themed .pickup-point-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 var(--inv-space-4) var(--inv-space-4);
+}
+
+@media (max-width: 40rem) {
+  .inventory-themed .pickup-point-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inventory-themed .pickup-point-actions > button {
+    width: 100%;
+  }
 }
 
 /* phone (<= 40rem) */
@@ -521,4 +626,26 @@
 /* A clear step below the section heading on the Locations editor. */
 .inventory-themed .pickup-app[data-pickup-view="locations"] h3 {
   font-size: var(--inv-text-base);
+}
+
+/* Open Pickups and Refresh share one row under the intro. */
+.inventory-themed .pickup-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-2) var(--inv-space-4);
+  margin-top: var(--inv-space-2);
+}
+
+.inventory-themed .pickup-admin-actions .pickup-toolbar {
+  margin: 0;
+}
+
+.inventory-themed .pickup-admin-actions .pickup-feedback {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.inventory-themed .pickup-admin-actions .pickup-feedback:empty {
+  display: none;
 }
