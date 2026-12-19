@@ -6,8 +6,27 @@ const config = getAdminLoginConfig();
 ---
 
 <AdminLayout title="Administrator sign in" publicShell>
+  <h1 class="login-page-title">Administrator sign in</h1>
   <LoginShell config={config} csrfToken={Astro.locals.csrfToken} />
   <script>
     import "../../client/admin-login.ts";
   </script>
 </AdminLayout>
+
+<style is:global>
+  .login-page-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  [data-admin-login] .admin-copy-secret {
+    margin-bottom: 1rem;
+    min-height: 2.75rem;
+  }
+</style>
