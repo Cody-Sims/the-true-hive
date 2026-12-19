@@ -1,11 +1,21 @@
 ---
 import SiteLayout from "../layouts/SiteLayout.astro";
 import PickupLocation from "../components/PickupLocation.astro";
+import FormField from "../components/forms/FormField.astro";
+import FormSubmit from "../components/forms/FormSubmit.astro";
 import { getCheckoutPresentation } from "../server/commerce/config.ts";
 import { readConfig } from "../server/config.ts";
 import { getStorefrontStatus } from "../server/storefront.ts";
-const paymentReady = getCheckoutPresentation().enabled;
-const storefront = await getStorefrontStatus(readConfig(), paymentReady);
+import { serviceContact } from "../content/service-contact.ts";
+import { INQUIRY_EMAIL } from "../client/inquiry-draft.ts";
+import { checkoutCartCopy } from "../domain/storefront.ts";
+const storefront = await getStorefrontStatus(
+  readConfig(),
+  getCheckoutPresentation(),
+);
+const checkoutMode = storefront.checkoutMode;
+const paymentReady = checkoutMode !== "disabled";
+const checkoutCopy = checkoutCartCopy(checkoutMode);
 ---
 
 <SiteLayout
@@ -16,19 +26,30 @@ const storefront = await getStorefrontStatus(readConfig(), paymentReady);
     class="wrap cart-page"
     data-cart-page
     data-test-enabled={String(storefront.checkoutEnabled)}
+    data-checkout-mode={checkoutMode}
   >
     <nav class="breadcrumbs" aria-label="Breadcrumb">
       <a href="/">Home</a>
       <span aria-hidden="true">/</span>
       <span aria-current="page">Cart &amp; Pickup</span>
     </nav>
-    <h1 data-cart-heading tabindex="-1">
-      Your Cart &amp; US-411 Pickup
-    </h1>
-    <p>Review your items and pickup details.</p>
-    <p data-cart-storage role="status"></p>
-    <p data-cart-status role="status">
+    <header class="cart-header">
+      <p class="eyebrow">Small-Batch Apothecary &middot; Local Pickup</p>
+      <h1 data-cart-heading tabindex="-1">
+        Your Cart &amp; US-411 Pickup
+      </h1>
+      <p class="cart-lead">Review your items and pickup details.</p>
+    </header>
+    <p class="cart-status-line" data-cart-storage role="status"></p>
+    <p class="cart-status-line" data-cart-status role="status">
       Loading your saved selections…
+    </p>
+    <p class="cart-status-line" data-cart-stalled hidden>
+      Your cart is taking longer than expected to load.
+      <button type="button" class="button" data-cart-reload>
+        Try again
+      </button>
+      Or call <a href={serviceContact.phoneHref}>{serviceContact.phone}</a>.
     </p>
     <div
       data-cart-content
@@ -37,6 +58,12 @@ const storefront = await getStorefrontStatus(readConfig(), paymentReady);
       aria-busy="true"
     >
       <div data-cart-items-column>
+        <aside
+          class="cart-bundle-nudge"
+          data-cart-bundle-nudge
+          role="status"
+          hidden
+        ></aside>
         <ul
           class="cart-lines"
           data-cart-lines
@@ -49,7 +76,7 @@ const storefront = await getStorefrontStatus(readConfig(), paymentReady);
             Shop In-Stock Soaps &rarr;
           </a>
         </section>
-        <div class="cart-actions">
+        <div class="cart-actions action-row">
           <button type="button" class="button" data-cart-clear disabled>
             Clear cart
           </button>
@@ -65,39 +92,132 @@ const storefront = await getStorefrontStatus(readConfig(), paymentReady);
         <div id="pickup" tabindex="-1">
           <PickupLocation />
         </div>
-        <p class="cart-subtotal">
-          Subtotal: <strong data-cart-subtotal>Not yet verified</strong>
-        </p>
+        <details class="cart-promo" data-cart-promo>
+          <summary>
+            <span>Promo, referral, or free-bar code</span>
+            <svg
+              class="cart-promo-chevron"
+              viewBox="0 0 20 20"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="m5.5 7.5 4.5 5 4.5-5" />
+            </svg>
+          </summary>
+          <form class="cart-promo-form" data-cart-promo-form>
+            <FormField
+              id="cart-promo-code"
+              name="code"
+              type="text"
+              icon="tag"
+              label="Code"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="40"
+              placeholder="e.g. FIRST25 or FREE-8N2P"
+              data-cart-promo-input
+            />
+            <div class="cart-promo-actions action-row">
+              <FormSubmit variant="secondary" data-cart-promo-apply>
+                Apply code
+              </FormSubmit>
+              <button type="button" class="button" data-cart-promo-clear hidden>
+                Remove code
+              </button>
+            </div>
+          </form>
+          <p class="cart-promo-status" data-cart-promo-status role="status"></p>
+        </details>
+        <div class="cart-summary" data-cart-summary>
+          <p class="cart-subtotal">
+            Subtotal: <strong data-cart-subtotal>Not yet verified</strong>
+          </p>
+          <p class="cart-discount" data-cart-discount-row hidden>
+            Discount (<span data-cart-discount-label></span>):{" "}
+            <strong data-cart-discount></strong>
+          </p>
+          <p
+            class="cart-stacking-note"
+            data-cart-stacking-note
+            role="status"
+            hidden
+          ></p>
+          <p class="cart-total" data-cart-total-row hidden>
+            Total today: <strong data-cart-total></strong>
+          </p>
+          <p class="cart-tax-note">
+            {checkoutMode === "disabled"
+              ? "Sales tax is not calculated yet; online payment is not open."
+              : "Applicable tax is confirmed at checkout. Choose your pickup time after paying."}
+          </p>
+          <p class="cart-rewards-note">
+            <strong>Hive Rewards:</strong> Earn 100 pts per paid 4 oz bar (500
+            pts = Free Bar).
+          </p>
+          <p class="cart-rewards-link">
+            <a href="/rewards">See how Hive Rewards works &rarr;</a>
+          </p>
+        </div>
         {paymentReady ? (
-          <section class="cart-checkout" aria-labelledby="cart-checkout-title">
-            <h2 id="cart-checkout-title">Stripe test checkout</h2>
-            <p>
-              Test mode — no real payment. Tax is not calculated in this test.
-            </p>
-            {!storefront.checkoutEnabled && (
-              <p>
-                Checkout is unavailable. You can still resume an existing test
-                checkout.
-              </p>
-            )}
+          <section
+            class:list={[
+              "cart-checkout",
+              { "cart-checkout-test": checkoutMode === "stripe-test" },
+            ]}
+            aria-labelledby="cart-checkout-title"
+          >
+            <h2 id="cart-checkout-title">{checkoutCopy.heading}</h2>
+            <p>{checkoutCopy.summary}</p>
+            {!storefront.checkoutEnabled && <p>{checkoutCopy.pausedNotice}</p>}
             <button
               class="button button-primary"
               type="button"
               data-cart-checkout
+              data-default-label={checkoutCopy.submitLabel}
               disabled
             >
-              Continue to TEST checkout
+              {checkoutCopy.submitLabel}
             </button>
             <button class="button" type="button" data-cart-retry hidden>
-              Retry the same TEST checkout
+              {checkoutCopy.retryLabel}
             </button>
+            {checkoutMode === "stripe-live" && (
+              <p class="cart-policy-note">
+                Review our{" "}
+                <a href="/privacy#order-policies">
+                  Refunds, Cancellations &amp; Local Pickup Policy
+                </a>{" "}
+                before checkout.
+              </p>
+            )}
             <p data-cart-checkout-status role="status" tabindex="-1"></p>
           </section>
         ) : (
-          <aside class="cart-checkout" aria-label="Checkout availability">
-            <button type="button" class="button button-primary" disabled>
+          <aside
+            class="cart-checkout cart-checkout-unavailable"
+            aria-labelledby="cart-checkout-title"
+          >
+            <h2 id="cart-checkout-title">Online checkout isn't open here</h2>
+            <p>
+              Payment can't be taken on this site right now. Contact us to
+              reserve your items for pickup.
+            </p>
+            <button type="button" class="button" disabled>
               Checkout unavailable
             </button>
+            <a class="button button-primary" href={serviceContact.phoneHref}>
+              Call {serviceContact.phone}
+            </a>
+            <p>
+              Or <a href={`mailto:${INQUIRY_EMAIL}`}>email {INQUIRY_EMAIL}</a>.
+            </p>
           </aside>
         )}
       </aside>
@@ -110,11 +230,54 @@ const storefront = await getStorefrontStatus(readConfig(), paymentReady);
 
 <style is:global>
   .cart-page {
-    padding-block: 2rem 5rem;
+    position: relative;
+    isolation: isolate;
+    padding-block: clamp(1.75rem, 4vw, 2.75rem) clamp(3.5rem, 6vw, 5rem);
     overflow-wrap: anywhere;
   }
+  .cart-page::before {
+    content: "";
+    position: absolute;
+    inset: 0 50% auto;
+    height: 24rem;
+    margin-inline: -50vw;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse 62% 90% at 50% 0%,
+      var(--golden-glow, #fae3b280),
+      transparent 76%
+    );
+  }
+  .cart-page .breadcrumbs {
+    margin-bottom: 1.1rem;
+  }
+  .cart-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    max-width: 46rem;
+    margin-bottom: 0.65rem;
+  }
   .cart-page h1 {
-    font-size: clamp(2rem, 4vw, 3rem);
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 4.2vw, 3rem);
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  .cart-lead {
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1.6;
+    margin: 0;
+  }
+  .cart-status-line {
+    margin: 0.35rem 0 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .cart-status-line:empty {
+    display: none;
   }
   .cart-layout {
     display: grid;
@@ -127,28 +290,39 @@ const storefront = await getStorefrontStatus(readConfig(), paymentReady);
     min-width: 0;
   }
   [data-cart-pickup-column] {
-    padding: 1.25rem;
-    border: 1px solid var(--service-border-strong);
-    border-radius: 1rem;
+    padding: clamp(1.2rem, 2.6vw, 1.6rem);
+    border: 1px solid var(--line);
+    border-radius: 1.15rem;
     background: var(--white);
+    box-shadow: var(--golden-shadow, 0 14px 36px rgb(140 82 16 / 10%));
+  }
+  [data-cart-pickup-column] #pickup .pickup-location {
+    margin-top: 0;
   }
   .cart-empty-panel {
-    padding: 1.5rem;
+    padding: clamp(1.5rem, 3.2vw, 2rem);
     border: 1px solid var(--line);
-    border-radius: 1rem;
-    background: var(--white);
+    border-radius: 1.15rem;
+    background:
+      radial-gradient(
+        circle at 92% 10%,
+        var(--golden-glow, #fae3b280),
+        transparent 58%
+      ),
+      var(--white);
+    box-shadow: var(--golden-shadow, 0 14px 36px rgb(140 82 16 / 10%));
   }
   .cart-empty-panel h2 {
-    font-size: 1.25rem;
-    margin-bottom: 0.65rem;
+    font-size: 1.35rem;
+    margin-bottom: 0.55rem;
   }
   .cart-empty-panel p {
     color: var(--muted);
-    margin-bottom: 1rem;
+    margin-bottom: 1.15rem;
   }
   .cart-page .cart-checkout h2 {
-    font-size: 1rem;
-    margin-bottom: 0.5rem;
+    font-size: 1.1rem;
+    margin-bottom: 0.45rem;
   }
   @media (max-width: 700px) {
     .cart-layout {
@@ -162,39 +336,60 @@ const storefront = await getStorefrontStatus(readConfig(), paymentReady);
     display: grid;
     gap: 1rem;
     padding: 0;
-    margin-block: 1.5rem;
+    margin-block: 0 1.25rem;
     list-style: none;
   }
   .cart-page .cart-lines:empty {
     display: none;
   }
-  .cart-page .cart-line {
-    padding: 1rem;
+  .cart-page[data-cart-page] .cart-lines .cart-line {
+    padding: 1.25rem 1.35rem;
     border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--white);
+    box-shadow: var(--golden-shadow, 0 14px 36px rgb(140 82 16 / 10%));
   }
   .cart-page .cart-line h2 {
-    font-size: 1.35rem;
+    font-size: 1.3rem;
+    margin-bottom: 0.35rem;
   }
-  .cart-page .cart-line form,
-  .cart-page .cart-actions {
+  .cart-page .cart-line p {
+    margin-block: 0.25rem;
+    font-size: 0.92rem;
+    color: var(--muted);
+  }
+  .cart-page .cart-line p.cart-issue {
+    color: var(--form-error, #a63226);
+  }
+  .cart-page .cart-line form {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
     gap: 0.75rem;
-    margin-block: 1rem;
+    margin-block: 1rem 0;
+  }
+  .cart-page .cart-actions {
+    margin-top: 1.15rem;
   }
   .cart-page .cart-line label {
     display: grid;
-    gap: 0.25rem;
+    gap: 0.3rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--forest);
   }
   .cart-page .cart-line input {
-    width: 6rem;
+    width: 5.75rem;
     min-height: 2.75rem;
-    padding: 0.5rem;
+    padding: 0.5rem 0.65rem;
     font: inherit;
     background: var(--paper);
     color: var(--forest);
-    border: 1px solid var(--forest);
+    border: 1.5px solid var(--hive-input-border, var(--line));
+    border-radius: 0.65rem;
+  }
+  .cart-page .cart-line input:hover:not(:disabled) {
+    border-color: var(--tomato);
   }
   .cart-page button {
     min-height: 2.75rem;
@@ -202,13 +397,19 @@ const storefront = await getStorefrontStatus(readConfig(), paymentReady);
     white-space: normal;
     cursor: pointer;
   }
-  .cart-page button:not(.button-primary) {
-    padding: 0.65rem 1rem;
-    border: 1px solid var(--forest);
-    border-radius: 0.15rem;
+  .cart-page button:not(.button-primary):not(.hive-submit) {
+    padding: 0.62rem var(--site-action-padding);
+    border: 1.5px solid var(--hive-input-border, var(--line));
+    border-radius: var(--site-action-radius);
     color: var(--forest);
-    background: var(--paper);
-    font-weight: 600;
+    background: var(--white);
+    font-size: 0.88rem;
+    font-weight: 700;
+  }
+  .cart-page
+    button:not(.button-primary):not(.hive-submit):hover:not(:disabled) {
+    border-color: var(--tomato);
+    background: color-mix(in srgb, var(--ochre) 32%, var(--white));
   }
   .cart-page button:disabled {
     opacity: 0.6;
@@ -219,14 +420,179 @@ const storefront = await getStorefrontStatus(readConfig(), paymentReady);
     outline-offset: 3px;
   }
   .cart-page .cart-subtotal {
+    font-size: 1.15rem;
+    margin-block: 0.5rem;
+  }
+  .cart-page .cart-bundle-nudge {
+    padding: 0.9rem 1.1rem;
+    margin-block: 0 1rem;
+    border: 1px solid color-mix(in srgb, var(--tomato) 34%, var(--line));
+    border-radius: 0.9rem;
+    background: color-mix(in srgb, var(--ochre) 38%, var(--white));
+    color: var(--forest);
+    font-size: 0.92rem;
+    font-weight: 650;
+  }
+  .cart-page .cart-promo {
+    margin-block: 1.1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.9rem;
+    background: var(--paper);
+  }
+  .cart-page .cart-promo summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.92rem;
+    min-height: 2.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    list-style: none;
+  }
+  .cart-page .cart-promo summary::-webkit-details-marker {
+    display: none;
+  }
+  .cart-page .cart-promo-chevron {
+    flex-shrink: 0;
+    color: var(--muted);
+    transition: transform 180ms ease;
+  }
+  .cart-page .cart-promo[open] .cart-promo-chevron {
+    transform: rotate(180deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cart-page .cart-promo-chevron {
+      transition: none;
+    }
+  }
+  .cart-page .cart-promo-form {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+  }
+  .cart-page .cart-promo-form .hive-input {
+    text-transform: uppercase;
+    background: var(--white);
+  }
+  .cart-page .cart-promo-status,
+  .cart-page .cart-stacking-note {
+    margin-block: 0.5rem 0;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .cart-page .cart-promo-status:empty {
+    display: none;
+  }
+  .cart-page .cart-summary {
+    margin-block: 1.1rem;
+    padding-top: 0.95rem;
+    border-top: 1px solid var(--line);
+  }
+  .cart-page .cart-discount {
+    margin-block: 0.35rem;
+    color: var(--forest);
+  }
+  .cart-page .cart-total {
     font-size: 1.35rem;
+    margin-block: 0.5rem 0;
+  }
+  .cart-page .cart-line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 1rem;
+  }
+  .cart-page .cart-line > :not(.cart-line-thumb) {
+    grid-column: 2;
+  }
+  .cart-page .cart-line .cart-line-thumb {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    width: 64px;
+    height: 64px;
+    object-fit: cover;
+    border-radius: 0.6rem;
+  }
+  .cart-page .cart-line h2 a {
+    display: inline-block;
+    padding-block: 0.4rem;
+  }
+  .cart-page .cart-stepper {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+  }
+  .cart-page .cart-stepper .cart-step {
+    min-width: 2.75rem;
+    padding-inline: 0;
+  }
+  .cart-page .cart-stepper input {
+    width: 4rem;
+    text-align: center;
+  }
+  .cart-page[data-cart-empty-state="true"] .cart-summary,
+  .cart-page[data-cart-empty-state="true"] .cart-promo,
+  .cart-page[data-cart-empty-state="true"] .cart-actions [data-cart-clear],
+  .cart-page[data-cart-empty-state="true"] .cart-actions [data-cart-refresh] {
+    opacity: 0.55;
+  }
+  .cart-page .cart-rewards-link {
+    margin-block: 0.4rem 0;
+    font-size: 0.88rem;
+  }
+  .cart-page .cart-checkout-unavailable .button {
+    display: inline-flex;
+  }
+  @media (min-width: 701px) {
+    [data-cart-pickup-column] {
+      position: sticky;
+      top: 1rem;
+    }
+  }
+  .cart-page .cart-rewards-note {
+    margin-block: 0.95rem 0;
+    padding: 0.8rem 0.95rem;
+    border-radius: 0.75rem;
+    border-left: 3px solid var(--tomato);
+    background: var(--surface);
+    color: var(--forest);
+    font-size: 0.88rem;
+    line-height: 1.55;
   }
   .cart-page .cart-issue {
     font-weight: 700;
   }
   .cart-page .cart-checkout {
-    padding: 0;
+    padding: 1rem 0 0;
     margin-block: 1rem 0;
     border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .cart-page .cart-checkout p {
+    font-size: 0.92rem;
+    color: var(--muted);
+    margin-block: 0.35rem 0.85rem;
+  }
+  .cart-page .cart-checkout [data-cart-checkout-status]:empty {
+    display: none;
+  }
+  .cart-page[data-cart-page] .cart-checkout.cart-checkout-test {
+    padding: 1.25rem;
+    border: 1.5px solid color-mix(in srgb, var(--tomato) 38%, var(--line));
+    border-radius: 1rem;
+    background:
+      radial-gradient(
+        circle at 92% 14%,
+        var(--golden-glow, #fae3b280),
+        transparent 60%
+      ),
+      var(--white);
+    box-shadow: var(--golden-shadow, 0 14px 36px rgb(140 82 16 / 10%));
+  }
+  .cart-page .cart-policy-note {
+    margin-block: 0.75rem 0;
+    font-size: 0.85rem;
+    color: var(--muted);
   }
 </style>

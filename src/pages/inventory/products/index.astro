@@ -19,27 +19,26 @@ try {
 }
 ---
 
-<AdminLayout title="Products" compact>
-  <nav
-    slot="page-actions"
-    class="admin-actions inventory-entry-actions"
-    aria-label="Inventory actions"
-  >
-    <a href="/inventory/batches">Log soap batch</a>
-    <a href="/inventory/assistant">AI quick entry</a>
-    <a href="/inventory/products/new">New product</a>
-    <a href="/inventory/locations#new-location">Add location</a>
-    <a href="/inventory/locations">Manage locations</a>
-  </nav>
+<AdminLayout title="Products" crumbs={[{ label: "Products" }]} compact>
+  <Fragment slot="page-actions">
+    <a href="/inventory/products/new" class="admin-action-primary">
+      New product
+    </a>
+  </Fragment>
   {!result && (
-    <form method="get" class="admin-form" role="search">
-      <label>
+    <form
+      method="get"
+      class="admin-form products-fallback-search"
+      role="search"
+    >
+      <label class="products-search-field">
         Search products or SKU (scanner)
         <input
           type="search"
           name="search"
           value={query.search}
           maxlength="160"
+          placeholder="Product name or stock code"
         />
       </label>
       <button type="submit">Search</button>
@@ -47,7 +46,9 @@ try {
   )}
   {invalidFilter ? (
     <p class="admin-notice">
-      Choose a listed inventory location.{" "}
+      {query.locationKey
+        ? `“${query.locationKey}” is not a listed inventory location.`
+        : "Choose a listed inventory location."}{" "}
       <a href="/inventory/products">Reset inventory filters</a>
     </p>
   ) : !result ? (
@@ -60,3 +61,53 @@ try {
     />
   )}
 </AdminLayout>
+
+<style>
+  .products-fallback-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    align-items: end;
+    max-width: none;
+    margin: 0 0 1.25rem;
+    padding: 1rem 1.15rem;
+    border: 1px solid var(--line, #d9dece);
+    border-radius: var(--radius-card, 0.95rem);
+    background: var(--surface, #fffdf7);
+    box-shadow: var(--shadow-card, 0 8px 24px rgb(35 59 48 / 6%));
+  }
+
+  .products-search-field {
+    display: flex;
+    flex-direction: column;
+    margin: 0 !important;
+    min-width: 0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--forest, #233b30);
+  }
+
+  .products-search-field input {
+    margin-top: var(--inv-space-1);
+  }
+
+  .products-fallback-search button {
+    min-height: 2.75rem;
+    padding-inline: 1.25rem;
+    border-radius: var(--radius-control, 0.65rem);
+    font-size: 0.88rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 560px) {
+    .products-fallback-search {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 0.9rem;
+    }
+
+    .products-fallback-search button {
+      width: 100%;
+    }
+  }
+</style>

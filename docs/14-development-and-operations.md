@@ -4,12 +4,12 @@ Status: **owner-approved inventory-backed public catalog and private inventory p
 
 ## Public application, private workspace and preserved review
 
-| Surface | Source | Build | Hosting |
-|---|---|---|---|
-| Complete design/planning studio and raw dependencies | `prototypes/` and documents | Server-only `dist-site/` bundle | Canonical apex, same verified administrator session |
-| Legacy Pages URLs | Fixed redirects only | `dist/` | Existing Pages custom/project domains; no private source |
-| Golden Apothecary public application | `src/` and `migrations/` | `dist-site/` | Existing native Render service at `https://thetruehive.com`; Neon PostgreSQL remains the selected database |
-| Private inventory workspace | Same application, `/inventory/` and `/api/admin/` | Same `dist-site/` | `https://thetruehive.com`; same service/database, Google/TOTP and current membership required |
+| Surface                                              | Source                                            | Build                           | Hosting                                                                                                    |
+| ---------------------------------------------------- | ------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Complete design/planning studio and raw dependencies | `prototypes/` and documents                       | Server-only `dist-site/` bundle | Canonical apex, same verified administrator session                                                        |
+| Legacy Pages URLs                                    | Fixed redirects only                              | `dist/`                         | Existing Pages custom/project domains; no private source                                                   |
+| Golden Apothecary public application                 | `src/` and `migrations/`                          | `dist-site/`                    | Existing native Render service at `https://thetruehive.com`; Neon PostgreSQL remains the selected database |
+| Private inventory workspace                          | Same application, `/inventory/` and `/api/admin/` | Same `dist-site/`               | `https://thetruehive.com`; same service/database, Google/TOTP and current membership required              |
 
 Production uses original prototype illustrations and first-party brand assets in `src/assets/`, not prototype HTML, scripts, demo prices or browser cart. Application public output excludes planning documents, database code and standalone prototype files.
 
@@ -106,19 +106,19 @@ Local release gates: `npm run format:check`, `npm run check`, `npm test`,
 
 ### Runtime variables
 
-| Variable | Meaning |
-|---|---|
-| `SITE_URL` | Canonical site origin; default `https://thetruehive.com`, HTTP loopback allowed locally |
-| `SITE_INDEXABLE` | `false` initially; cannot be enabled with showcase source |
-| `CATALOG_SOURCE` | Explicit `showcase` or `database`; production uses `database`, local default remains `showcase`; no automatic fallback |
-| `STOREFRONT_LOCATION_KEY` | Optional explicit pickup location for public stock states; counts appear only at 1-5 available, with no count at normal stock levels |
-| `DATABASE_URL` | Private pooled connection using a least-privilege read-only role for the current public APIs |
-| `MIGRATION_DATABASE_URL` | Private direct schema-owner connection for the migration CLI, not a frontend setting; a blank value falls back to `DATABASE_URL` |
-| `DATABASE_TLS` | `verify-full` by default; `disable` is restricted to local development targets |
-| `CONTACT_PHONE` | Optional public-number override; unset/blank uses the owner-approved business contact in `src/content/service-contact.ts` |
-| `FACEBOOK_URL`, `INSTAGRAM_URL` | Approved HTTPS platform profiles; unset channels are omitted from the public contact area |
-| `HOST`, `PORT` | Native server bind address/port; Render supplies its port |
-| `ASTRO_TELEMETRY_DISABLED` | Set to `1` for build/check environments |
+| Variable                        | Meaning                                                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `SITE_URL`                      | Canonical site origin; default `https://thetruehive.com`, HTTP loopback allowed locally                                              |
+| `SITE_INDEXABLE`                | `false` initially; cannot be enabled with showcase source                                                                            |
+| `CATALOG_SOURCE`                | Explicit `showcase` or `database`; production uses `database`, local default remains `showcase`; no automatic fallback               |
+| `STOREFRONT_LOCATION_KEY`       | Optional explicit pickup location for public stock states; counts appear only at 1-5 available, with no count at normal stock levels |
+| `DATABASE_URL`                  | Private pooled connection using a least-privilege read-only role for the current public APIs                                         |
+| `MIGRATION_DATABASE_URL`        | Private direct schema-owner connection for the migration CLI, not a frontend setting; a blank value falls back to `DATABASE_URL`     |
+| `DATABASE_TLS`                  | `verify-full` by default; `disable` is restricted to local development targets                                                       |
+| `CONTACT_PHONE`                 | Optional public-number override; unset/blank uses the owner-approved business contact in `src/content/service-contact.ts`            |
+| `FACEBOOK_URL`, `INSTAGRAM_URL` | Approved HTTPS platform profiles; unset channels are omitted from the public contact area                                            |
+| `HOST`, `PORT`                  | Native server bind address/port; Render supplies its port                                                                            |
+| `ASTRO_TELEMETRY_DISABLED`      | Set to `1` for build/check environments                                                                                              |
 
 Never commit actual database URLs, passwords, destination inboxes, payment keys or customer data. Generated `.env`, `.env.local` and `.neon` context are ignored. Verify ignore rules before capturing credentials; keep private configuration files owner-readable only. Email stays deferred.
 
@@ -156,13 +156,13 @@ The initial catalog has a deliberate 100-product bound. A larger published catal
 
 ## Application endpoints
 
-| Route | Behavior |
-|---|---|
-| `/api/catalog` | Explicit source and published safe product DTOs |
-| `/api/products/:slug` | One published product; genuine missing/invalid responses |
-| `/api/availability?variant=...&location=...` | Selected-location state, never summed pickup stock |
-| `/api/health/live` | Process liveness |
-| `/api/health/ready` | Administrator-only deliberate mode and database/schema readiness |
+| Route                                        | Behavior                                                         |
+| -------------------------------------------- | ---------------------------------------------------------------- |
+| `/api/catalog`                               | Explicit source and published safe product DTOs                  |
+| `/api/products/:slug`                        | One published product; genuine missing/invalid responses         |
+| `/api/availability?variant=...&location=...` | Selected-location state, never summed pickup stock               |
+| `/api/health/live`                           | Process liveness                                                 |
+| `/api/health/ready`                          | Administrator-only deliberate mode and database/schema readiness |
 
 No public stock editing, admin, payment or inquiry submission route exists. The first site's concepts have no real price/quantity or Buy button.
 
@@ -178,13 +178,15 @@ database query.
 
 ## CI gates and branch safety
 
-| Required check | Evidence |
-|---|---|
-| `verify-and-build` | Preserved prototype tests, private document/link checks and redirect-only Pages artifact |
-| `site-checks` | Format, Astro/TypeScript diagnostics, unit contracts, native build, public-artifact/deploy policy and built-site Playwright/axe |
-| `inventory-checks` | Native PostgreSQL migrations, constraints, last-unit competition, idempotency, audit rollback and public projection |
+| Required check     | Evidence                                                                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `verify-and-build` | Preserved prototype tests, private document/link checks and redirect-only Pages artifact                                        |
+| `site-checks`      | Format, Astro/TypeScript diagnostics, unit contracts, native build, public-artifact/deploy policy and built-site Playwright/axe |
+| `inventory-checks` | Native PostgreSQL migrations, constraints, last-unit competition, idempotency, audit rollback and public projection             |
 
 Main requires pull requests, passing checks and up-to-date branches; administrators are not exempt. PRs do not deploy the Pages review. Add all three observed required contexts before merging the application feature. The Render blueprint follows **main** and uses **`autoDeployTrigger: checksPass`**, not deploy-on-commit.
+
+**Layout tests and Linux fonts.** GitHub runners use wider fallback fonts than a Mac, so 320px, large-text and "fits in the first screen" assertions can pass locally and fail in CI (this kept `develop` red on 2026-12-19). Before pushing a layout change, reproduce with a wider interface font (for example inject a style setting `font-family: Verdana` through a scratch Playwright spec, never committed) and fix the CSS with `min-width: 0`, wrapping and `flex: 1 1 auto` rather than loosening the assertion. Confirm with `gh run list --workflow "Production CI" --branch develop` that `site-checks` and `inventory-checks` (and `verify-and-build` from the Pages workflow) are green on the exact commit.
 
 Render considers successful/neutral/skipped checks acceptable; therefore our required gate jobs deliberately run without path-based skip conditions. Operators must not manually deploy an unchecked commit. These controls reduce regressions; they cannot guarantee zero defects.
 
@@ -333,13 +335,13 @@ The owner approved publishing five separate concepts at
 `https://preview.thetruehive.com/prototypes/next/` without replacing the live
 design. The old ten-design gallery remains intact and links to this new hub.
 
-| Concept | Layout and ingredient treatment |
-|---|---|
+| Concept            | Layout and ingredient treatment                                                   |
+| ------------------ | --------------------------------------------------------------------------------- |
 | Ingredient Atelier | Tactile split layout with readable HTML ingredient notes layered beside the image |
-| Honeyglass | Sun-warmed product stage, alternating collection shelves and an ingredient ribbon |
-| Field Notes | Indexed collection rows and a precise ingredient ledger |
-| Soft Geometry | Sculptural bento layout with an expandable ingredient card |
-| Night Apiary | Dark forest image stage with a high-contrast ingredient drawer |
+| Honeyglass         | Sun-warmed product stage, alternating collection shelves and an ingredient ribbon |
+| Field Notes        | Indexed collection rows and a precise ingredient ledger                           |
+| Soft Geometry      | Sculptural bento layout with an expandable ingredient card                        |
+| Night Apiary       | Dark forest image stage with a high-contrast ingredient drawer                    |
 
 Each direction includes home/store/product views plus Services/About and a
 local demo cart. Four individual variant images, variant links, saved ingredient
@@ -519,8 +521,9 @@ stock status remain visible; selecting a product name or row opens its focused
 stock inspector, with a modal presentation on mobile. Location, category and
 stock filters apply before pagination, including an explicit out-of-stock view.
 Shared navigation and page-heading controls keep inventory pages consistent.
-The heading exposes **New product**, **Add location** and **Manage locations**
-even when a catalog read fails. Location creation still uses the existing
+The heading exposes **New product** (sentence case; batches live under
+**Supplies → Batches**) even when a catalog read fails. Locations are managed under
+**Store settings → Locations & pickup**. Location creation still uses the existing
 audited form and inactive/non-pickup defaults; it does not add customer-selectable
 pickup addresses or change the configured storefront location.
 
@@ -596,10 +599,10 @@ The owner approved this website routing on 2026-11-14. Porkbun remains the
 authoritative DNS provider; no nameserver, email or inventory-host change was
 made.
 
-| Type | Host | Target | TTL |
-|---|---|---|---|
+| Type  | Host              | Target                           | TTL         |
+| ----- | ----------------- | -------------------------------- | ----------- |
 | ALIAS | Apex / empty host | `the-true-hive-app.onrender.com` | 600 seconds |
-| CNAME | `www` | `the-true-hive-app.onrender.com` | 600 seconds |
+| CNAME | `www`             | `the-true-hive-app.onrender.com` | 600 seconds |
 
 Render's custom-domain setup registers the apex and redirects its paired `www`
 hostname to it. Both HTTPS endpoints were checked with certificate validation
@@ -730,19 +733,19 @@ Inventory-only catalog preparation is now enabled under the separate owner appro
 
 ### Private runtime and operator configuration
 
-| Setting | Boundary |
-|---|---|
-| `INVENTORY_ORIGIN` | Optional compatibility setting; canonical `SITE_URL` remains authoritative. Only the exact old production inventory value is tolerated on the apex; other mismatches fail closed |
-| `ADMIN_DATABASE_URL` | Pooled private inventory/session/order role; never schema-owner or public-read credentials |
-| `ADMIN_CSRF_SECRET` | Canonical base64 of at least 32 random bytes for signed/session-bound CSRF; no public variable or default |
-| `FIREBASE_PROJECT_ID` | Isolated True Hive project, not copied personal-site configuration |
-| `FIREBASE_WEB_API_KEY` | Firebase browser configuration; not an admin authorization credential |
-| `FIREBASE_SERVICE_ACCOUNT_JSON` | Private server credential matching the isolated project; no browser bundle/ADC fallback |
-| `INVENTORY_ADMIN_UID` | Operator-only private identity used during provisioning; never commit or print it |
-| `MIGRATION_DATABASE_URL` | Direct schema-owner connection for migration/provisioning, never a runtime fallback |
-| `CHECKOUT_MODE` | `disabled` or `stripe-test`; no live-charge mode |
-| `CHECKOUT_LOCATION_KEY` | Explicit real active pickup location, not a fictional fixture/default |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Private test API/signature credentials; restricted `rk_test_` or standard `sk_test_` API keys only, never live/organization keys or objects |
+| Setting                                      | Boundary                                                                                                                                                                         |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INVENTORY_ORIGIN`                           | Optional compatibility setting; canonical `SITE_URL` remains authoritative. Only the exact old production inventory value is tolerated on the apex; other mismatches fail closed |
+| `ADMIN_DATABASE_URL`                         | Pooled private inventory/session/order role; never schema-owner or public-read credentials                                                                                       |
+| `ADMIN_CSRF_SECRET`                          | Canonical base64 of at least 32 random bytes for signed/session-bound CSRF; no public variable or default                                                                        |
+| `FIREBASE_PROJECT_ID`                        | Isolated True Hive project, not copied personal-site configuration                                                                                                               |
+| `FIREBASE_WEB_API_KEY`                       | Firebase browser configuration; not an admin authorization credential                                                                                                            |
+| `FIREBASE_SERVICE_ACCOUNT_JSON`              | Private server credential matching the isolated project; no browser bundle/ADC fallback                                                                                          |
+| `INVENTORY_ADMIN_UID`                        | Operator-only private identity used during provisioning; never commit or print it                                                                                                |
+| `MIGRATION_DATABASE_URL`                     | Direct schema-owner connection for migration/provisioning, never a runtime fallback                                                                                              |
+| `CHECKOUT_MODE`                              | `disabled` or `stripe-test`; no live-charge mode                                                                                                                                 |
+| `CHECKOUT_LOCATION_KEY`                      | Explicit real active pickup location, not a fictional fixture/default                                                                                                            |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Private test API/signature credentials; restricted `rk_test_` or standard `sk_test_` API keys only, never live/organization keys or objects                                      |
 
 Firebase's [TOTP guide](https://firebase.google.com/docs/auth/web/totp-mfa) requires Identity Platform. **Do not enable a billed upgrade automatically.** The owner requires app-enforced MFA before deployment; upstream Google-account 2FA or a browser checkbox does not satisfy it. Configure Google sign-in/authorized inventory domain, verified-email/TOTP enrollment and recovery only after the provider/billing decision. Privately provision the intended admin; ordinary sign-in does not grant membership.
 
@@ -752,21 +755,21 @@ New admin sessions last up to seven days on the same browser, with matching Fire
 
 Provision roles deliberately with the direct owner connection after the forward migration. The inventory runtime role must not own the schema/tables or have superuser, database-creation, role-creation or inherited elevated privileges.
 
-| Records/operation | Public read role | Private inventory role | Direct owner/operator |
-|---|---|---|---|
-| Catalog/variant/location/count reads | Existing public query access | Read | Manage |
-| Product/variant/location/count writes | Denied | Required insert/update; guarded unused product/variant and associated zero-level deletion; no location deletion | Manage |
-| Movement/admin-operation/payment-event history | Denied | Read/insert; no update/delete/truncate | Append-only guards still apply |
-| Orders/order snapshots | Denied | Required read/insert/order update; no snapshot rewriting | Recovery/reconciliation |
-| Store purchase setting | Read only | Read/update existing singleton; no insert/delete/truncate/delegation | Forward migration and explicit role grants |
-| Team board | Denied | Read; update only `status`, `assignee`, `revision`, `updated_at`, and `updated_by` | Import the approved backlog privately; no records in Git or public artifacts |
-| Pickup settings | Denied | Read/update existing singleton only | Forward migration and explicit role grants |
-| Pickup sites | Denied | Read/insert/update; no delete | Provision policies privately |
-| Pickup-site stock mappings | Denied | Read/insert/delete mappings; no update | Review site impact |
-| Pickup appointments/help | Denied | Read/insert/update; no delete | Audited recovery, not history erasure |
-| Admin membership | Denied | Read only; no grant/revoke | Private grant/revoke |
-| Local admin sessions | Denied | Read/insert/revoke | Recovery |
-| Schema creation, role management, migrations | Denied | Denied | Deliberate operator action |
+| Records/operation                              | Public read role             | Private inventory role                                                                                          | Direct owner/operator                                                        |
+| ---------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Catalog/variant/location/count reads           | Existing public query access | Read                                                                                                            | Manage                                                                       |
+| Product/variant/location/count writes          | Denied                       | Required insert/update; guarded unused product/variant and associated zero-level deletion; no location deletion | Manage                                                                       |
+| Movement/admin-operation/payment-event history | Denied                       | Read/insert; no update/delete/truncate                                                                          | Append-only guards still apply                                               |
+| Orders/order snapshots                         | Denied                       | Required read/insert/order update; no snapshot rewriting                                                        | Recovery/reconciliation                                                      |
+| Store purchase setting                         | Read only                    | Read/update existing singleton; no insert/delete/truncate/delegation                                            | Forward migration and explicit role grants                                   |
+| Team board                                     | Denied                       | Read; update only `status`, `assignee`, `revision`, `updated_at`, and `updated_by`                              | Import the approved backlog privately; no records in Git or public artifacts |
+| Pickup settings                                | Denied                       | Read/update existing singleton only                                                                             | Forward migration and explicit role grants                                   |
+| Pickup sites                                   | Denied                       | Read/insert/update; no delete                                                                                   | Provision policies privately                                                 |
+| Pickup-site stock mappings                     | Denied                       | Read/insert/delete mappings; no update                                                                          | Review site impact                                                           |
+| Pickup appointments/help                       | Denied                       | Read/insert/update; no delete                                                                                   | Audited recovery, not history erasure                                        |
+| Admin membership                               | Denied                       | Read only; no grant/revoke                                                                                      | Private grant/revoke                                                         |
+| Local admin sessions                           | Denied                       | Read/insert/revoke                                                                                              | Recovery                                                                     |
+| Schema creation, role management, migrations   | Denied                       | Denied                                                                                                          | Deliberate operator action                                                   |
 
 Revoke public schema creation and temporary-table privileges in the dedicated database. Verify actual denials in transactions/with the target role: product writes from public credentials, membership writes/schema creation from runtime credentials, and history/snapshot edits. Forbidden INSERT/UPDATE checks also detect column-only grants; table-level ACL checks alone are insufficient. Enabled-admin startup must reject elevated or incomplete runtime credentials; configuration names alone do not establish privilege.
 
@@ -838,7 +841,7 @@ pickup settings. Adding pickup details for a selected inventory location
 preselects only that stock mapping, never hours, notice or other policy values.
 These remain separate protected records internally: a meeting point can serve
 multiple stock locations, and no UI grouping transfers or merges inventory.
-`/inventory/pickups` is the appointment/help desk and explicit self-service
+`/inventory/pickups` is the **Pickups** desk (**Orders → Pickups**) for appointments and help requests, and the explicit self-service
 enablement control, not a second location manager. All sites initially share one operator; cross-site travel is
 reserved as well as site capacity. Site changes recompute the exact impact
 under the same database lock as booking. Acknowledgement retains appointments
@@ -882,3 +885,44 @@ CI's disposable integration role has `CREATEROLE` solely to create/drop isolated
 Only after MFA/access-removal, least-privilege, sandbox and backup/restore rehearsals pass should the operator add **`inventory.thetruehive.com`** to the existing Render service and create its specific DNS record using Render's verified instructions. Verify TLS and direct anonymous/non-admin/API denial. Do not repoint root/www, change email, add wildcard DNS or advertise an admin link in the public storefront.
 
 Apply noindex/nofollow and no-store to inventory responses and exclude private routes from public navigation/sitemaps. Allow search crawlers to observe noindex on the non-sensitive login/error shell; robots.txt alone can leave bare URLs indexed. None of these signals replaces authentication or guarantees the hostname is invisible.
+
+## Live payments & growth engine rollout (migrations 012 and 013)
+
+Before deploying migrations `012_order_totals_tax_refunds.sql` and `013_soap_lines_growth_loyalty.sql`, take a fresh private Neon backup, verify the archive listing, and run `npm run db:migrate` with the direct schema-owner connection (`MIGRATION_DATABASE_URL`). Never edit earlier migrations or run the web service with owner credentials.
+
+### Additional runtime environment variables
+
+| Variable                              | Default    | Purpose & Boundary                                                                                                                                                                                                                         |
+| ------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CHECKOUT_MODE`                       | `disabled` | `disabled`, `stripe-test` (`rk_test_`/`sk_test_` + `cs_test_` + `livemode=false`), or `stripe-live` (`rk_live_`/`sk_live_` + `cs_live_` + `livemode=true`, rejects synthetic `test`/`sandbox` location keys)                               |
+| `STRIPE_TAX_ENABLED`                  | `false`    | Enables Stripe Automatic Tax (`automatic_tax.enabled=true`) with strict component-wise exclusive & inclusive tax verification; keep `false` until Tennessee registration & canonical `txcd_########` product codes are confirmed (`AP-06`) |
+| `CHECKOUT_RECONCILE_INTERVAL_SECONDS` | `0`        | Optional leader-safe periodic reconciliation sweep (`0` disabled, or integer `60`–`3600` seconds) with Neon sleep backoff & full loyalty/referral settlement hooks                                                                         |
+
+### Least-privilege PostgreSQL grants for migration 013
+
+Run explicitly as the schema owner (`MIGRATION_DATABASE_URL`) — migrations never hardcode SQL role names:
+
+```sql
+-- Private runtime/admin role (ADMIN_DATABASE_URL), verified at startup by checkAdminDatabaseAccess:
+GRANT SELECT, UPDATE ON
+  public.growth_settings
+  TO <admin_writer_role>;
+
+GRANT SELECT, INSERT ON
+  public.sample_distributions,
+  public.sample_feedback,
+  public.loyalty_ledger
+  TO <admin_writer_role>;
+
+GRANT SELECT, INSERT, UPDATE ON
+  public.customer_accounts,
+  public.customer_sessions,
+  public.promotions,
+  public.reward_vouchers,
+  public.referral_attributions
+  TO <admin_writer_role>;
+```
+
+### Rollback guidance
+
+Roll back application code or disable feature toggles (`CHECKOUT_MODE=disabled`, `STRIPE_TAX_ENABLED=false`, `growth_settings.loyalty_enabled=false`, `growth_settings.referrals_enabled=false`) without dropping migration `012`/`013` tables or deleting append-only ledger rows (`sample_distributions`, `sample_feedback`, `loyalty_ledger`, `payment_events`, `inventory_movements`).

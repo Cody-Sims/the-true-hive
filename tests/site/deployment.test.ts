@@ -1,15 +1,142 @@
 import test from "node:test";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { IncomingMessage } from "node:http";
 import { Socket } from "node:net";
+import { fileURLToPath } from "node:url";
 import { createRequestFromNodeRequest } from "astro/app/node";
+import { parse } from "yaml";
 import astroConfig from "../../astro.config.mjs";
 import { readAdminConfig } from "../../src/server/admin/config.ts";
 import { isInventoryRequest } from "../../src/server/auth/http.ts";
+import { normalizeAppHostingRequestHost } from "../../src/server/apphosting.ts";
 import {
   assertPublicFiles,
   assertCheckedDeployment,
 } from "../../scripts/site-artifact-policy.mjs";
+
+test("App Hosting launches the server with a single executable command", () => {
+  const { scripts } = parse(
+    readFileSync(new URL("../../apphosting.yaml", import.meta.url), "utf8"),
+  );
+  assert.doesNotMatch(scripts.runCommand, /[&|;]/);
+});
+
+test("the configured App Hosting proxy preserves the exact canonical origin without trusting other upstreams or changing Origin", () => {
+  const origin = "https://true-hive-uat--test-project.us-central1.hosted.app";
+  const host = new URL(origin).host;
+  const upstreamHost = "true-hive-uat-123456.us-central1.run.app";
+  const settings = readAdminConfig({ SITE_URL: origin });
+  const environment = {
+    HIVE_HOSTING_ENV: "uat",
+    APP_HOSTING_UPSTREAM_HOST: upstreamHost,
+  };
+  const headers = {
+    host: upstreamHost,
+    "x-forwarded-host": host,
+    "x-forwarded-proto": "https",
+    origin: "https://other.example",
+  };
+  const request = new Request(`${origin}/inventory/products`, { headers });
+  normalizeAppHostingRequestHost(request, origin, environment);
+  assert.equal(isInventoryRequest(request, settings), true);
+  assert.equal(request.headers.get("origin"), headers.origin);
+
+  for (const [url, changedHeaders, env] of [
+    [origin, { host: "other-123456.us-central1.run.app" }, environment],
+    [origin, { "x-forwarded-host": `${host}, other.example` }, environment],
+    [origin, { "x-forwarded-proto": "http" }, environment],
+    ["https://other.example", {}, environment],
+    [origin, {}, { APP_HOSTING_UPSTREAM_HOST: upstreamHost }],
+  ] as const) {
+    const invalid = new Request(`${url}/inventory/products`, {
+      headers: { ...headers, ...changedHeaders },
+    });
+    normalizeAppHostingRequestHost(invalid, origin, env);
+    assert.equal(isInventoryRequest(invalid, settings), false);
+  }
+});
+
+test("App Hosting preflight requires an explicit matching origin and blocks live payments in UAT", () => {
+  const check = (phase: string, environment: NodeJS.ProcessEnv) =>
+    spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(
+          new URL("../../scripts/check-apphosting-env.mjs", import.meta.url),
+        ),
+        phase,
+      ],
+      { env: environment, encoding: "utf8" },
+    );
+  const uat = {
+    HIVE_HOSTING_ENV: "uat",
+    SITE_URL: "https://true-hive-uat--test-project.us-central1.hosted.app",
+    CATALOG_SOURCE: "database",
+    APP_HOSTING_UPSTREAM_HOST: "true-hive-uat-123456.us-central1.run.app",
+  };
+  assert.equal(check("build", uat).status, 0);
+  assert.equal(
+    check("runtime", {
+      ...uat,
+      CATALOG_SOURCE: "showcase",
+      CHECKOUT_MODE: "disabled",
+    }).status,
+    0,
+  );
+  assert.match(
+    check("runtime", { ...uat, APP_HOSTING_UPSTREAM_HOST: "*.run.app" }).stderr,
+    /APP_HOSTING_UPSTREAM_HOST/,
+  );
+  assert.match(check("build", { ...uat, SITE_URL: "" }).stderr, /SITE_URL/);
+  assert.match(
+    check("build", { ...uat, SITE_URL: "https://thetruehive.com" }).stderr,
+    /UAT.*origin/,
+  );
+  assert.match(
+    check("runtime", { ...uat, CHECKOUT_MODE: "stripe-live" }).stderr,
+    /UAT.*checkout/i,
+  );
+  assert.match(
+    check("runtime", {
+      ...uat,
+      FIREBASE_PROJECT_ID: "the-true-hive",
+    }).stderr,
+    /UAT.*Firebase/,
+  );
+  assert.match(
+    check("runtime", {
+      ...uat,
+      CHECKOUT_RECONCILE_INTERVAL_SECONDS: "300",
+    }).stderr,
+    /reconcil/i,
+  );
+  assert.match(
+    check("runtime", {
+      ...uat,
+      DATABASE_URL: "postgresql://uat.example/fixture",
+      DATABASE_TLS: "disable",
+    }).stderr,
+    /verify TLS/,
+  );
+  assert.equal(
+    check("build", {
+      ...uat,
+      HIVE_HOSTING_ENV: "production",
+      SITE_URL: "https://thetruehive.com",
+    }).status,
+    0,
+  );
+  assert.match(
+    check("runtime", {
+      ...uat,
+      HIVE_HOSTING_ENV: "production",
+      SITE_URL: "https://thetruehive.com",
+    }).stderr,
+    /DATABASE_URL/,
+  );
+});
 
 test("the built adapter preserves exact local app origins instead of substituting an untrusted-host fallback", () => {
   const allowedDomains = astroConfig.security?.allowedDomains;

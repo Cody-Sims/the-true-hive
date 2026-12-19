@@ -23,8 +23,8 @@ import hivePhoto from "../assets/honeybees-on-comb.webp?url";
         <h1 id="about-title">Local roots. Real beeswax. Connected by bees.</h1>
         <p>
           Based in Madisonville, Tennessee, The True Hive brings small-batch
-          soap-making and working beekeeping together, from everyday goods to
-          <a href="/services#colony-removal">Colony Rescue</a> at no cost and
+          soap-making and working beekeeping together, from everyday goods to{" "}
+          <a href="/services#colony-removal">Colony Rescue</a> at no cost and{" "}
           <a href="/services#farm-pollination">Farm Pollination</a> across East
           Tennessee.
         </p>
@@ -32,7 +32,7 @@ import hivePhoto from "../assets/honeybees-on-comb.webp?url";
           Whether you have bees on your property, crops that need pollination,
           or an interest in the goods we make, we'd love to hear from you.
         </p>
-        <div class="about-actions">
+        <div class="about-actions action-row">
           <a class="button button-primary" href="/goods?category=soap">
             Shop the Soaps
           </a>
@@ -52,12 +52,63 @@ import hivePhoto from "../assets/honeybees-on-comb.webp?url";
         <figcaption>Our beekeeping work / East Tennessee</figcaption>
       </figure>
     </div>
+    <div class="about-pillars">
+      <div class="about-pillars-header">
+        <p class="eyebrow">How we work</p>
+        <h2 id="about-pillars-title">What Guides Our Apiary</h2>
+      </div>
+      <div class="about-pillars-grid">
+        <article class="about-pillar-card">
+          <span class="about-pillar-tag">01 &middot; Apothecary</span>
+          <h3>Small-Batch Soapmaking</h3>
+          <p>
+            Every bar is poured in small batches with published ingredient
+            lists, real beeswax, and local pickup along US-411 in Madisonville
+            and Vonore.
+          </p>
+        </article>
+        <article class="about-pillar-card">
+          <span class="about-pillar-tag">02 &middot; Conservation</span>
+          <h3>$0 Live Colony Rescue</h3>
+          <p>
+            We relocate honeybee colonies alive at zero cost across Monroe,
+            Blount, and Knox counties so healthy hives keep thriving instead of
+            being sprayed.
+          </p>
+        </article>
+        <article class="about-pillar-card">
+          <span class="about-pillar-tag">03 &middot; Local Farms</span>
+          <h3>East Tennessee Pollination</h3>
+          <p>
+            Active honeybee colonies placed with local growers during peak bloom
+            to support stronger harvests, backed by published pollination
+            research.
+          </p>
+        </article>
+      </div>
+    </div>
   </section>
 </SiteLayout>
 
 <style>
   .golden-about {
+    position: relative;
+    isolation: isolate;
     padding-block: 2rem 4rem;
+  }
+  .golden-about::before {
+    content: "";
+    position: absolute;
+    inset: 0 50% auto;
+    height: 24rem;
+    margin-inline: -50vw;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse 60% 88% at 50% 0%,
+      var(--golden-glow, #fae3b280),
+      transparent 76%
+    );
   }
   .breadcrumbs {
     margin-bottom: 1.5rem;
@@ -65,46 +116,107 @@ import hivePhoto from "../assets/honeybees-on-comb.webp?url";
   .about-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.5rem;
+    gap: clamp(1.5rem, 3.5vw, 2.75rem);
     align-items: center;
   }
   h1 {
     font-size: clamp(2rem, 4vw, 3.1rem);
-    line-height: 1.6;
+    line-height: 1.12;
+    text-wrap: balance;
     margin-block: 0.75rem 1rem;
   }
   p {
     color: var(--muted);
   }
-  .about-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-top: 1.2rem;
-  }
-  .about-actions .button:not(.button-primary) {
-    background: var(--white);
+  .about-grid p a {
     color: var(--forest);
-    border-color: var(--line);
+    font-weight: 600;
+  }
+  .about-actions {
+    margin-top: 1.4rem;
   }
   figure {
     margin: 0;
     border: 1px solid var(--line);
-    border-radius: 1rem;
+    border-radius: 1.1rem;
     overflow: hidden;
     background: var(--white);
+    box-shadow: var(--golden-shadow);
   }
   img {
     width: 100%;
     height: auto;
   }
   figcaption {
-    padding: 0.75rem 1rem;
+    margin-top: 0;
+    padding: 0.8rem 1.1rem;
+    border-top: 1px solid var(--line);
     font-size: 0.8rem;
+    color: var(--muted);
+    text-align: left;
+  }
+  .about-pillars {
+    margin-top: 3.25rem;
+    padding-top: 2.5rem;
+    border-top: 1px solid var(--line);
+  }
+  .about-pillars-header h2 {
+    margin-top: 0.45rem;
+    font-size: clamp(1.6rem, 3vw, 2.25rem);
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  .about-pillars-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin-top: 1.5rem;
+  }
+  .about-pillar-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    min-width: 0;
+    padding: 1.45rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background:
+      radial-gradient(
+        circle at 100% 0%,
+        var(--golden-glow, transparent),
+        transparent 62%
+      ),
+      var(--white);
+    box-shadow: var(--golden-shadow);
+  }
+  .about-pillar-tag {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 0.22rem 0.65rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--eyebrow-ink, var(--forest));
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .about-pillar-card h3 {
+    margin: 0.15rem 0 0;
+    font-size: 1.25rem;
+    line-height: 1.22;
+    color: var(--forest);
+  }
+  .about-pillar-card p {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.6;
     color: var(--muted);
   }
   @media (max-width: 940px) {
-    .about-grid {
+    .about-grid,
+    .about-pillars-grid {
       grid-template-columns: minmax(0, 1fr);
     }
   }

@@ -1,136 +1,698 @@
 ---
-import type { AdminOrder } from "../../domain/admin.ts";
+import { randomUUID } from "node:crypto";
+import Button from "./Button.astro";
+import Field from "./Field.astro";
 import FormFeedback from "./FormFeedback.astro";
-import { money } from "./presentation.ts";
-import "../../styles/inventory-pages.css";
+import Notice from "./Notice.astro";
+import OrderStatusBadge from "./OrderStatusBadge.astro";
+import RelatedRecords from "./RelatedRecords.astro";
+import StatusBadge from "./StatusBadge.astro";
+import {
+  STATUS_ICON_PATHS,
+  formatStamp,
+  money,
+  pluralize,
+} from "./presentation.ts";
+import {
+  DISPUTE_COPY,
+  canReleaseStock,
+  evidenceDeadline,
+  channelLabel,
+  discountReasonOf,
+  isPickupEligible,
+  lineTotalMinor,
+  noticeOf,
+  timelineOf,
+  unitCount,
+  zeroTotalNote,
+} from "./order-detail.ts";
+import type { OrderViewModel } from "./order-detail.ts";
+import type { StatusTone } from "../../domain/order-states.ts";
+import "../../styles/inventory-controls.css";
+import "../../styles/disclosure.css";
+import "../../styles/inventory-order-detail.css";
 interface Props {
-  order: AdminOrder;
+  order: OrderViewModel;
+  csrfToken?: string;
+  commitmentReleased?: boolean;
+  /** Stock movements recorded for this order; omit when the count is unavailable. */
+  movementCount?: number | null | undefined;
+  modeBadge?: { label: string; tone: StatusTone } | undefined;
+  checkoutMode?: string | undefined;
 }
-const { order } = Astro.props;
+const {
+  order,
+  csrfToken,
+  commitmentReleased = false,
+  movementCount,
+  modeBadge,
+  checkoutMode,
+} = Astro.props;
+const subtotalMinor = order.subtotalMinor ?? order.totalMinor;
+const discountMinor = order.discountMinor ?? 0;
+const taxMinor = order.taxMinor ?? 0;
+const refundedMinor = order.refundedMinor ?? 0;
+const fullRefund = refundedMinor >= order.totalMinor && refundedMinor > 0;
+const pickupEligible = isPickupEligible(order);
+const canRelease = canReleaseStock(order, commitmentReleased);
+const releaseOperationId = canRelease ? randomUUID() : null;
+const items = unitCount(order.lines);
+const itemsLabel = pluralize(items, "item");
+const dispute = order.disputeState ? DISPUTE_COPY[order.disputeState] : null;
+const disputeOpen =
+  order.disputeState === "needs_response" ||
+  order.disputeState === "under_review";
+const deadline = evidenceDeadline(order.disputeState, order.evidenceDueAt);
+const notice = noticeOf(order, commitmentReleased);
+const reason = discountReasonOf(order);
+const zeroNote = zeroTotalNote(order);
+const timeline = timelineOf(order);
+const channel = channelLabel(order.paymentChannel);
+const locationName = order.locationName ?? order.locationKey;
+const reconcilable = ["creating", "open", "reconciliation_required"].includes(
+  order.state,
+);
+const disputesUrl =
+  checkoutMode === "stripe-live"
+    ? "https://dashboard.stripe.com/disputes"
+    : "https://dashboard.stripe.com/test/disputes";
+const pickupsHref = `/inventory/pickups#order-${order.id}`;
+// One banner when the state notice and the reconciliation reason say the same thing.
+const mergedReview =
+  Boolean(order.reconciliationReason) &&
+  order.state === "reconciliation_required";
+const bookingReview = pickupEligible && order.pickup?.status === "needs_review";
+
+const related: {
+  label: string;
+  value: string;
+  href?: string;
+  hint?: string;
+}[] = [];
+if (order.pickup) {
+  related.push({
+    label: "Pickup booking",
+    value: `${formatStamp(order.pickup.startsAt, order.pickup.timezone)} · ${order.pickup.siteLabel}`,
+    href: pickupsHref,
+    hint: order.pickup.status === "needs_review" ? "Needs review" : "Scheduled",
+  });
+} else if (pickupEligible) {
+  related.push({
+    label: "Pickup booking",
+    value: "No appointment booked",
+    href: pickupsHref,
+    hint: "Open in Pickups",
+  });
+}
+if (typeof movementCount === "number") {
+  related.push(
+    movementCount > 0
+      ? {
+          label: "Stock movements",
+          value: pluralize(movementCount, "movement"),
+          href: `/inventory/history?orderId=${encodeURIComponent(order.id)}`,
+        }
+      : { label: "Stock movements", value: "None recorded yet" },
+  );
+}
+related.push({
+  label: "Location",
+  value: locationName,
+  href: `/inventory/locations/${encodeURIComponent(order.locationKey)}`,
+});
+const productLinks = new Map<string, string>();
+for (const line of order.lines)
+  if (line.productKey) productLinks.set(line.productKey, line.title);
+for (const [key, title] of productLinks)
+  related.push({
+    label: "Product",
+    value: title,
+    href: `/inventory/products/${encodeURIComponent(key)}`,
+  });
 ---
 
-<div class="inventory-pages inventory-order-workspace">
-  <section class="inventory-page-card" aria-label="Order record">
-    <header class="inventory-card-heading">
-      <div>
-        <p class="admin-eyebrow">Immutable merchandise / operational record</p>
-        <h2>Order {order.id}</h2>
-      </div>
-    </header>
-    <dl class="inventory-record-facts">
-      <div>
-        <dt>State</dt>
-        <dd>
-          <strong data-order-state>{order.state}</strong>
-        </dd>
-      </div>
-      <div>
-        <dt>Revision</dt>
-        <dd data-order-revision>{order.revision}</dd>
-      </div>
-      <div>
-        <dt>Location</dt>
-        <dd>{order.locationKey}</dd>
-      </div>
-      <div>
-        <dt>Immutable total</dt>
-        <dd>{money(order.totalMinor)}</dd>
-      </div>
-    </dl>
-    <dl class="inventory-record-times">
-      <div>
-        <dt>Created</dt>
-        <dd>
-          <time datetime={order.createdAt}>{order.createdAt}</time>
-        </dd>
-      </div>
-      <div>
-        <dt>Paid</dt>
-        <dd>{order.paidAt ?? "Not confirmed"}</dd>
-      </div>
-      <div>
-        <dt>Picked up</dt>
-        <dd>{order.pickedUpAt ?? "Not recorded"}</dd>
-      </div>
-    </dl>
-    {order.reconciliationReason && (
-      <p class="admin-notice">
-        Reconciliation required: {order.reconciliationReason}
+<div
+  class="inventory-order-detail"
+  data-order-detail
+  data-order-id={order.id}
+  data-state={order.state}
+  data-sticky-bar={pickupEligible || undefined}
+>
+  <section class="order-header" aria-label="Order summary">
+    <div class="order-header-main">
+      <p class="order-meta">
+        <OrderStatusBadge
+          state={order.state}
+          dispute={order.disputeState}
+          reconciliation={Boolean(order.reconciliationReason)}
+        />
+        <span>
+          Placed{" "}
+          <time datetime={order.createdAt} title={order.createdAt}>
+            {formatStamp(order.createdAt)}
+          </time>
+        </span>
+        {channel && <span>{channel}</span>}
+        <span>{locationName}</span>
+        {modeBadge && (
+          <StatusBadge
+            tone={modeBadge.tone}
+            label={modeBadge.label}
+            compact
+            data-store-mode
+          />
+        )}
       </p>
-    )}
-  </section>
-  <div class="inventory-order-body">
-    <section class="inventory-page-card" aria-labelledby="order-merchandise">
-      <header class="inventory-card-heading">
-        <div>
-          <p class="admin-eyebrow">Saved at checkout</p>
-          <h2 id="order-merchandise">Merchandise to hand over</h2>
-        </div>
-      </header>
-      <table class="admin-table inventory-record-table" role="table">
-        <caption>Immutable merchandise snapshots</caption>
-        <thead>
-          <tr>
-            <th scope="col">Merchandise</th>
-            <th scope="col">Variant</th>
-            <th scope="col">Quantity</th>
-            <th scope="col">Unit price</th>
-          </tr>
-        </thead>
-        <tbody>
-          {order.lines.map((line) => (
-            <tr>
-              <td data-label="Merchandise">
-                {line.title} · {line.label}
-              </td>
-              <td data-label="Variant">{line.variantKey}</td>
-              <td data-label="Quantity">{line.quantity}</td>
-              <td data-label="Unit price">{money(line.priceMinor)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
-    <section class="inventory-page-card" aria-label="Physical collection">
-      <header class="inventory-card-heading">
-        <div>
-          <p class="admin-eyebrow">Physical collection</p>
-          <h2>Record the handover</h2>
-        </div>
-      </header>
-      {order.state === "paid" ? (
-        <form
-          data-admin-form="pickup"
-          data-endpoint={`/api/admin/orders/${order.id}/pickup`}
-          data-method="POST"
-          data-refresh={`/api/admin/orders/${order.id}`}
-          class="admin-form inventory-pickup-form"
-        >
-          <input name="expectedRevision" type="hidden" value={order.revision} />
-          <fieldset data-intent-fields>
-            <legend>Record physical departure</legend>
-            <label class="admin-check">
-              <input name="confirmedPickup" type="checkbox" required /> I
-              confirm all listed merchandise has physically been picked up.
-            </label>
-            <p>
-              This decreases physical on-hand and paid commitments together,
-              once. It does not refund or automatically restock anything.
-            </p>
-          </fieldset>
-          <button type="submit">Record pickup</button>
-          <FormFeedback />
-        </form>
-      ) : (
-        <p class="admin-notice">
-          Pickup can be recorded only after the server confirms payment. Browser
-          callbacks do not prove payment or release.
+      {zeroNote && (
+        <p class="order-zero-note" data-order-zero-note>
+          {zeroNote}
         </p>
       )}
-      <p class="inventory-collection-note">
-        Appointments do not record collection.{" "}
-        <a href="/inventory/pickups">Review pickup scheduling</a>.
+    </div>
+    <p class="order-total">
+      <span>Total</span>
+      <strong>{money(order.totalMinor)}</strong>
+    </p>
+  </section>
+
+  <Notice
+    tone="ok"
+    plain
+    class="order-updated"
+    data-order-updated
+    role="status"
+    hidden
+  >
+    <p data-order-updated-text></p>
+    <Button variant="secondary" data-order-reload>
+      Show updated order
+    </Button>
+  </Notice>
+
+  {dispute && order.disputeState && (
+    <Notice
+      as="section"
+      tone={dispute.tone === "neutral" ? "info" : dispute.tone}
+      title={dispute.heading}
+      role={dispute.urgent ? "alert" : "status"}
+      data-order-dispute={order.disputeState}
+      aria-label="Order dispute notice"
+    >
+      <p>{dispute.action}</p>
+      {deadline && (
+        <p>
+          <StatusBadge
+            tone={deadline.tone}
+            label={deadline.text}
+            data-order-dispute-deadline
+          />
+        </p>
+      )}
+      {dispute.dashboard && (
+        <p>
+          <a
+            class="inventory-text-link"
+            href={disputesUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open disputes in Stripe (opens in a new tab)
+          </a>
+        </p>
+      )}
+      <p class="order-banner-token">Stripe status: {order.disputeState}</p>
+    </Notice>
+  )}
+
+  {order.reconciliationReason && (
+    <Notice
+      as="section"
+      tone="bad"
+      title="Needs review"
+      role="none"
+      data-order-reconciliation
+      data-order-stale
+      aria-label="Reconciliation notice"
+      {...(mergedReview ? { "data-order-notice": true } : {})}
+    >
+      {mergedReview && notice && <p>{notice.body}</p>}
+      <p>Reconciliation required: {order.reconciliationReason}</p>
+    </Notice>
+  )}
+
+  {bookingReview && (
+    <Notice
+      as="section"
+      tone="warn"
+      title="Appointment needs review"
+      role="none"
+      data-order-booking-review
+      data-order-stale
+      aria-label="Pickup appointment notice"
+    >
+      <p>
+        The pickup booking for this order needs attention before the customer
+        arrives.{" "}
+        <a class="inventory-text-link" href={pickupsHref}>
+          Review it in Pickups
+        </a>
       </p>
-    </section>
+    </Notice>
+  )}
+
+  {notice && !mergedReview && (
+    <Notice
+      as="section"
+      tone={notice.tone === "neutral" ? "info" : notice.tone}
+      title={notice.title}
+      role="none"
+      data-order-notice
+      data-order-stale
+      aria-label="Order status notice"
+    >
+      <p>{notice.body}</p>
+    </Notice>
+  )}
+
+  {reconcilable && (
+    <div class="order-reconcile" data-admin-reconcile-panel>
+      <Button
+        variant="secondary"
+        data-admin-reconcile-order={order.id}
+        data-endpoint="/api/admin/orders/reconcile"
+        aria-describedby="order-reconcile-help"
+      >
+        Refresh from Stripe
+      </Button>
+      <p id="order-reconcile-help" class="order-help">
+        Asks Stripe for this order's latest payment status.
+      </p>
+      <p
+        class="inventory-notice"
+        data-tone="info"
+        data-admin-reconcile-status
+        role="status"
+        aria-live="polite"
+        tabindex="-1"
+      ></p>
+      <Button variant="secondary" data-admin-reconcile-reload hidden>
+        Show updated order
+      </Button>
+    </div>
+  )}
+
+  <div class="order-body">
+    <div class="order-main">
+      {pickupEligible && (
+        <section
+          class="order-card order-action"
+          data-order-action="pickup"
+          aria-labelledby="order-ready-heading"
+        >
+          <h2 id="order-ready-heading">Ready for pickup</h2>
+          <form
+            data-admin-form="pickup"
+            data-endpoint={`/api/admin/orders/${order.id}/pickup`}
+            data-method="POST"
+            data-refresh={`/api/admin/orders/${order.id}`}
+            class="admin-form order-pickup-form"
+          >
+            <input
+              name="expectedRevision"
+              type="hidden"
+              value={order.revision}
+            />
+            <div data-order-action-body>
+              <p class="order-lead">
+                Hand these items to the customer, then record the pickup.
+              </p>
+              <ul class="order-handover" aria-label="Items to hand over">
+                {order.lines.map((line) => (
+                  <li>
+                    <strong>{line.quantity}×</strong> {line.title}
+                    <span class="order-line-variant"> · {line.label}</span>
+                  </li>
+                ))}
+              </ul>
+              {disputeOpen && (
+                <p class="order-help" data-order-dispute-caution>
+                  This order has an open payment dispute. Hand items over only
+                  if the customer is here to collect them.
+                </p>
+              )}
+              <fieldset data-intent-fields>
+                <legend class="order-sr-only">Confirm the handover</legend>
+                <label class="admin-check">
+                  <input name="confirmedPickup" type="checkbox" required />I
+                  confirm all {itemsLabel} were handed over to the customer.
+                </label>
+                <p class="order-help">
+                  This lowers physical on-hand and paid commitments together,
+                  once. It does not refund or automatically restock anything.
+                </p>
+              </fieldset>
+              <div class="order-form-actions" data-order-sticky-bar>
+                <p class="order-sticky-summary">
+                  <span>{itemsLabel}</span>
+                  <strong>{money(order.totalMinor)}</strong>
+                </p>
+                <Button variant="primary" type="submit">
+                  Record pickup
+                </Button>
+              </div>
+              <p class="order-help">
+                Appointments do not record collection.{" "}
+                <a class="inventory-text-link" href={pickupsHref}>
+                  Open this order in Pickups
+                </a>
+                .
+              </p>
+            </div>
+            <FormFeedback />
+          </form>
+        </section>
+      )}
+
+      {canRelease && releaseOperationId && (
+        <section
+          class="order-card order-action"
+          data-order-action="release"
+          aria-labelledby="order-release-heading"
+        >
+          <h2 id="order-release-heading">Release or write off stock</h2>
+          <form
+            method="post"
+            data-admin-form="order-release"
+            data-endpoint={`/api/admin/orders/${order.id}/release`}
+            data-method="POST"
+            data-refresh={`/api/admin/orders/${order.id}`}
+            data-csrf-token={csrfToken}
+            class="admin-form order-release-form"
+          >
+            <input
+              name="expectedRevision"
+              type="hidden"
+              value={order.revision}
+            />
+            <input
+              name="operationId"
+              type="hidden"
+              value={releaseOperationId}
+            />
+            <div data-order-action-body>
+              <p class="order-lead">
+                This order was refunded before pickup. Decide what happens to
+                these items:
+              </p>
+              <ul class="order-handover" aria-label="Affected items">
+                {order.lines.map((line) => (
+                  <li>
+                    <strong>{line.quantity}×</strong> {line.title}
+                    <span class="order-line-variant"> · {line.label}</span>
+                  </li>
+                ))}
+              </ul>
+              <fieldset data-intent-fields>
+                <legend>Stock disposition</legend>
+                <div class="order-radio-stack">
+                  <div class="order-radio-card" data-resolution-card="release">
+                    <label class="admin-check">
+                      <input
+                        name="resolution"
+                        type="radio"
+                        value="release_to_sellable"
+                        required
+                      />
+                      Release to sellable stock
+                    </label>
+                    <p>
+                      Puts these items back on sale. Physical stock stays
+                      unchanged because the items never left the shelf.
+                    </p>
+                  </div>
+                  <div
+                    class="order-radio-card order-radio-card--danger"
+                    data-resolution-card="write_off"
+                  >
+                    <label class="admin-check">
+                      <input
+                        name="resolution"
+                        type="radio"
+                        value="write_off"
+                        required
+                      />
+                      Write off stock
+                    </label>
+                    <p class="order-danger-note">
+                      <svg
+                        class="inventory-badge-icon"
+                        viewBox="0 0 16 16"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <path d={STATUS_ICON_PATHS.alert} />
+                      </svg>
+                      <span>
+                        <strong>This can't be undone.</strong> Removes these
+                        items from physical stock and records a negative
+                        inventory movement for each line.
+                      </span>
+                    </p>
+                  </div>
+                </div>
+                <div
+                  class="order-writeoff-confirm"
+                  data-writeoff-confirm
+                  hidden
+                >
+                  <label class="admin-check">
+                    <input name="confirmWriteOff" type="checkbox" />I understand
+                    this write-off can't be undone.
+                  </label>
+                </div>
+                <Field
+                  id="order-release-reason"
+                  label="Operator reason"
+                  required
+                  class="order-release-reason"
+                >
+                  <textarea
+                    id="order-release-reason"
+                    name="reason"
+                    required
+                    maxlength="500"
+                    rows="3"
+                    placeholder="Explain why stock is being returned to sellable or written off"
+                  ></textarea>
+                </Field>
+              </fieldset>
+              <div class="order-form-actions">
+                <Button variant="primary" type="submit" data-release-submit>
+                  <span data-release-label>Record stock disposition</span>
+                </Button>
+              </div>
+            </div>
+            <FormFeedback />
+          </form>
+        </section>
+      )}
+
+      {(refundedMinor > 0 ||
+        order.state === "partially_refunded" ||
+        order.state === "refunded") && (
+        <p class="order-refund-status" data-order-refund-status>
+          {fullRefund ? "Full refund" : "Partial refund"} recorded (
+          {money(refundedMinor)} of {money(order.totalMinor)}). Stripe refunds
+          never automatically restock physical inventory.
+        </p>
+      )}
+
+      <section class="order-card" aria-labelledby="order-items-heading">
+        <h2 id="order-items-heading">Items</h2>
+        <table class="order-lines" role="table">
+          <caption class="order-sr-only">Items on this order</caption>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">
+                Item
+              </th>
+              <th scope="col" role="columnheader">
+                Qty
+              </th>
+              <th scope="col" role="columnheader">
+                Unit price
+              </th>
+              <th scope="col" role="columnheader">
+                Line total
+              </th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            {order.lines.map((line) => (
+              <tr role="row">
+                <td role="cell" class="order-line-item">
+                  {line.productKey ? (
+                    <a
+                      class="inventory-text-link"
+                      href={`/inventory/products/${encodeURIComponent(line.productKey)}`}
+                    >
+                      {line.title}
+                    </a>
+                  ) : (
+                    <strong>{line.title}</strong>
+                  )}
+                  <span class="order-line-variant"> · {line.label}</span>
+                  <small class="order-line-slug">{line.variantKey}</small>
+                </td>
+                <td role="cell" data-label="Qty">
+                  {line.quantity}
+                </td>
+                <td role="cell" data-label="Unit price">
+                  {money(line.priceMinor)}
+                </td>
+                <td role="cell" class="order-num" data-label="Line total">
+                  {money(lineTotalMinor(line))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <dl class="order-money" aria-label="Money summary">
+          <div>
+            <dt>Subtotal</dt>
+            <dd data-order-subtotal>{money(subtotalMinor)}</dd>
+          </div>
+          {discountMinor > 0 && (
+            <div>
+              <dt>Discount</dt>
+              <dd data-order-discount>-{money(discountMinor)}</dd>
+              {reason && (
+                <dd class="order-money-reason" data-order-discount-reason>
+                  {reason}
+                </dd>
+              )}
+            </div>
+          )}
+          <div>
+            <dt>Tax</dt>
+            <dd data-order-tax>{money(taxMinor)}</dd>
+          </div>
+          {refundedMinor > 0 && (
+            <div>
+              <dt>Refunded</dt>
+              <dd data-order-refunded>-{money(refundedMinor)}</dd>
+            </div>
+          )}
+          <div class="order-money-total">
+            <dt>Total</dt>
+            <dd>
+              <strong data-order-total>{money(order.totalMinor)}</strong>
+            </dd>
+          </div>
+          {refundedMinor > 0 && (
+            <div>
+              <dt>Kept after refund</dt>
+              <dd data-order-net>
+                {money(Math.max(0, order.totalMinor - refundedMinor))}
+              </dd>
+            </div>
+          )}
+        </dl>
+      </section>
+    </div>
+
+    <div class="order-aside">
+      <section class="order-card" aria-labelledby="order-timeline-heading">
+        <h2 id="order-timeline-heading">Timeline</h2>
+        <ol class="inventory-timeline" data-order-timeline>
+          {timeline.map((entry) => (
+            <li
+              data-tone={entry.tone}
+              data-pending={entry.pending || undefined}
+            >
+              {entry.at && (
+                <span class="inventory-timeline-time">
+                  <time datetime={entry.at} title={entry.at}>
+                    {formatStamp(entry.at)}
+                  </time>
+                </span>
+              )}
+              <span class="inventory-timeline-label">{entry.label}</span>
+              {entry.detail && (
+                <span class="inventory-timeline-detail">{entry.detail}</span>
+              )}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <RelatedRecords items={related} />
+
+      <details
+        class="order-card order-record inventory-disclosure"
+        data-order-record-details
+      >
+        <summary>Record details</summary>
+        <dl>
+          <div>
+            <dt>Order ID</dt>
+            <dd>
+              <span
+                class="inventory-id"
+                data-copy-id={order.id}
+                data-copy-label="order ID"
+              >
+                {order.id}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>Revision</dt>
+            <dd data-order-revision>{order.revision}</dd>
+          </div>
+          <div>
+            <dt>Location</dt>
+            <dd>
+              {locationName}
+              <small class="order-line-slug">{order.locationKey}</small>
+            </dd>
+          </div>
+          {channel && (
+            <div>
+              <dt>Channel</dt>
+              <dd>{channel}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Created</dt>
+            <dd>
+              <time datetime={order.createdAt} title={order.createdAt}>
+                {formatStamp(order.createdAt)}
+              </time>
+            </dd>
+          </div>
+          {order.paidAt && (
+            <div>
+              <dt>Paid</dt>
+              <dd>
+                <time datetime={order.paidAt} title={order.paidAt}>
+                  {formatStamp(order.paidAt)}
+                </time>
+              </dd>
+            </div>
+          )}
+          {order.pickedUpAt && (
+            <div>
+              <dt>Picked up</dt>
+              <dd>
+                <time datetime={order.pickedUpAt} title={order.pickedUpAt}>
+                  {formatStamp(order.pickedUpAt)}
+                </time>
+              </dd>
+            </div>
+          )}
+        </dl>
+      </details>
+    </div>
   </div>
 </div>

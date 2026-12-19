@@ -6,12 +6,30 @@ import type {
   AdminDeletionReceipt,
 } from "../domain/admin.ts";
 import type { StoreSettings } from "../domain/storefront.ts";
+import type { StatusTone } from "../domain/order-states.ts";
 import { initSkuSuggestions } from "./sku.ts";
 import { initLabelPrinting } from "./barcode-print.ts";
 import { setupWorkbench, workbenchFingerprint } from "./workbench.ts";
+import {
+  money,
+  STATUS_ICON_PATHS,
+  TONE_ICONS,
+} from "../components/admin/presentation.ts";
+import { stockHistoryHref } from "../components/admin/inventory.ts";
+import {
+  productStatusView,
+  STOCK_STATE_VIEWS,
+  stockKeyFor,
+} from "../domain/product-state.ts";
+import {
+  applyOrderUpdate,
+  initOrderDetail,
+  orderStateLabel,
+} from "./order-detail.ts";
 
 initSkuSuggestions();
 initLabelPrinting();
+initOrderDetail();
 
 type Payload = Record<string, unknown>;
 type Envelope = {
@@ -19,6 +37,7 @@ type Envelope = {
   location?: AdminLocation;
   locations?: AdminLocation[];
   order?: AdminOrder;
+  resolution?: "release_to_sellable" | "write_off";
   settings?: StoreSettings;
   deleted?: AdminDeletionReceipt;
   adjustment?: {
@@ -28,6 +47,13 @@ type Envelope = {
     replayed: boolean;
   };
   level?: AdminInventoryLevel;
+  summary?: {
+    checked: number;
+    settled: number;
+    pending: number;
+    quarantined: number;
+    failed: number;
+  };
   error?: { code?: string; message?: string; fields?: Record<string, string> };
 };
 type Phase = "idle" | "pending" | "uncertain" | "conflict" | "confirmed";
@@ -53,11 +79,48 @@ function integer(value: string, label: string, min = 1) {
   return number;
 }
 
+function serializeMerchandising(data: FormData) {
+  const badge = text(data, "merchandisingBadge");
+  const hook = text(data, "merchandisingHook");
+  const story = text(data, "merchandisingStory");
+  const notes = text(data, "merchandisingNotes")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const rawScores = [
+    text(data, "merchandisingScoreCreaminess"),
+    text(data, "merchandisingScoreWarmth"),
+    text(data, "merchandisingScoreFirmness"),
+  ];
+  const anyScore = rawScores.some(Boolean);
+  let scores: [number, number, number] | undefined;
+  if (anyScore) {
+    if (rawScores.some((value) => !value))
+      throw new Error(
+        "Enter all three sensory scores (0–100) or leave all three blank.",
+      );
+    scores = rawScores.map((value) => {
+      const parsed = integer(value, "Sensory score", 0);
+      if (parsed > 100)
+        throw new Error("Sensory scores must be whole numbers from 0 to 100.");
+      return parsed;
+    }) as [number, number, number];
+  }
+  const result: Record<string, unknown> = {};
+  if (badge) result.badge = badge;
+  if (hook) result.hook = hook;
+  if (story) result.story = story;
+  if (notes.length) result.notes = notes;
+  if (scores) result.scores = scores;
+  return Object.keys(result).length ? result : null;
+}
+
 function serialize(form: HTMLFormElement, action: string): Payload {
   const data = new FormData(form);
   const editing = form.dataset.method === "PUT";
   const revision =
     form.dataset.adminForm === "pickup" ||
+    form.dataset.adminForm === "order-release" ||
     form.dataset.adminForm === "adjustment" ||
     editing
       ? {
@@ -92,6 +155,21 @@ function serialize(form: HTMLFormElement, action: string): Payload {
         category: text(data, "category"),
         imageKey: text(data, "imageKey"),
         kind: text(data, "kind"),
+        ...(data.has("stripeTaxCode")
+          ? { stripeTaxCode: text(data, "stripeTaxCode") || null }
+          : {}),
+        ...(data.has("taxBehavior")
+          ? { taxBehavior: text(data, "taxBehavior") || null }
+          : {}),
+        ...(data.has("merchandisingBadge") ||
+        data.has("merchandisingHook") ||
+        data.has("merchandisingStory") ||
+        data.has("merchandisingNotes") ||
+        data.has("merchandisingScoreCreaminess") ||
+        data.has("merchandisingScoreWarmth") ||
+        data.has("merchandisingScoreFirmness")
+          ? { merchandising: serializeMerchandising(data) }
+          : {}),
       };
       const variants = [
         ...form.querySelectorAll<HTMLFieldSetElement>("[data-admin-variant]"),
@@ -101,10 +179,17 @@ function serialize(form: HTMLFormElement, action: string): Payload {
             row.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value ?? ""
           ).trim();
         const price = value("priceMinor");
+        const scentInput =
+          row.querySelector<HTMLInputElement>('[name="scent"]');
+        const scentValue = scentInput?.value.trim() ?? "";
+        const scentBaseline = scentInput?.defaultValue.trim() ?? "";
         return {
           key: value("variantKey"),
           sku: row.querySelector<HTMLInputElement>('[name="sku"]')?.value ?? "",
           label: value("label"),
+          ...(scentInput && (scentValue || scentBaseline)
+            ? { scent: scentValue || null }
+            : {}),
           priceMinor: price ? integer(price, "Variant price") : null,
           currency: "USD",
           active: row.querySelector<HTMLInputElement>('[name="variantActive"]')!
@@ -159,6 +244,25 @@ function serialize(form: HTMLFormElement, action: string): Payload {
       if (!data.has("confirmedPickup"))
         throw new Error("Confirm physical pickup before recording it.");
       return revision;
+    case "order-release": {
+      const resolution = text(data, "resolution");
+      if (resolution !== "release_to_sellable" && resolution !== "write_off")
+        throw new Error(
+          "Choose whether to release the unpicked items to sellable stock or write them off.",
+        );
+      if (
+        resolution === "write_off" &&
+        form.querySelector('[name="confirmWriteOff"]') &&
+        !data.has("confirmWriteOff")
+      )
+        throw new Error("Confirm that the write-off can't be undone.");
+      const reason = text(data, "reason");
+      if (!reason || reason.length > 500)
+        throw new Error(
+          "Enter an operator reason between 1 and 500 characters.",
+        );
+      return { ...revision, resolution, reason };
+    }
     default:
       throw new Error(
         "This form is not configured for an inventory operation.",
@@ -166,7 +270,12 @@ function serialize(form: HTMLFormElement, action: string): Payload {
   }
 }
 
-async function request(path: string, method = "GET", body?: string) {
+async function request(
+  path: string,
+  method = "GET",
+  body?: string,
+  timeoutMs = 15000,
+) {
   const url = new URL(path, window.location.origin);
   if (
     url.origin !== window.location.origin ||
@@ -174,13 +283,14 @@ async function request(path: string, method = "GET", body?: string) {
   ) {
     throw new Error("Only same-origin inventory requests are allowed.");
   }
-  const csrf = document.querySelector<HTMLMetaElement>(
-    'meta[name="csrf-token"]',
-  )?.content;
+  const csrf =
+    document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
+      ?.content ||
+    document.querySelector<HTMLElement>("[data-csrf-token]")?.dataset.csrfToken;
   if (method !== "GET" && !csrf)
     throw new Error("A signed session token is required. Sign in again.");
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 15000);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url.href, {
       method,
@@ -493,15 +603,10 @@ function setup(form: HTMLFormElement) {
             )?.revision;
         break;
       case "pickup":
+      case "order-release":
         currentOrder = body.order ?? null;
         revision = body.order?.revision;
-        if (body.order) {
-          const orderState = document.querySelector("[data-order-state]");
-          const orderRevision = document.querySelector("[data-order-revision]");
-          if (orderState) orderState.textContent = body.order.state;
-          if (orderRevision)
-            orderRevision.textContent = String(body.order.revision);
-        }
+        if (body.order) applyOrderUpdate(body.order);
         break;
       case "store":
         if (typeof body.settings?.purchasesEnabled !== "boolean")
@@ -512,6 +617,9 @@ function setup(form: HTMLFormElement) {
     if (!Number.isInteger(revision) || revision! < 1)
       throw new Error("A current revision could not be verified.");
     if (form.dataset.adminForm === "store" && body.settings) {
+      const saved = form.elements.namedItem("purchasesEnabled");
+      if (saved instanceof HTMLInputElement)
+        saved.defaultChecked = body.settings.purchasesEnabled;
       for (const node of form.querySelectorAll("[data-store-status]"))
         node.textContent = body.settings.purchasesEnabled
           ? "New checkouts allowed"
@@ -559,6 +667,9 @@ function setup(form: HTMLFormElement) {
                   locationKey: body.order.locationKey,
                   lines: body.order.lines,
                   totalMinor: body.order.totalMinor,
+                  refundedMinor: body.order.refundedMinor ?? 0,
+                  disputeState: body.order.disputeState ?? null,
+                  pickedUpAt: body.order.pickedUpAt,
                 }
               : body.level));
     currentText.textContent = JSON.stringify(record, null, 2);
@@ -625,7 +736,8 @@ function setup(form: HTMLFormElement) {
     } else if (body.location) {
       receiptText.textContent = `Operation ${operationId} confirmed: location ${body.location.key}, revision ${body.location.revision}.`;
     } else if (body.order) {
-      receiptText.textContent = `Operation ${operationId} confirmed: order ${body.order.id}, ${body.order.state}, revision ${body.order.revision}.`;
+      const disposition = body.resolution ? ` (${body.resolution})` : "";
+      receiptText.textContent = `Operation ${operationId} confirmed: order ${body.order.id}, ${body.order.state}${disposition}, revision ${body.order.revision}.`;
     }
     const resource =
       body.deleted?.type === "product"
@@ -734,6 +846,11 @@ function setup(form: HTMLFormElement) {
         body.order?.state !== "picked_up"
       )
         throw new Error("Pickup is not confirmed.");
+      if (
+        form.dataset.adminForm === "order-release" &&
+        body.order?.state !== "cancelled"
+      )
+        throw new Error("Stock disposition is not confirmed.");
       if (intent.deletion) {
         const deleted = body.deleted;
         if (
@@ -871,9 +988,20 @@ function setup(form: HTMLFormElement) {
     if (action !== "archive" && action !== "restore" && !form.reportValidity())
       return;
     try {
+      const existingOperationId =
+        form.dataset.adminForm === "order-release"
+          ? input(form, "operationId")?.value.trim()
+          : "";
+      const operationId =
+        existingOperationId &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          existingOperationId,
+        )
+          ? existingOperationId
+          : crypto.randomUUID();
       const payload = {
         ...serialize(form, action),
-        operationId: crypto.randomUUID(),
+        operationId,
       };
       intent = { payload, body: JSON.stringify(payload) };
       fieldErrors();
@@ -965,15 +1093,34 @@ function setup(form: HTMLFormElement) {
   });
   review.addEventListener("click", () => {
     if (phase !== "conflict" || reviewedRevision === null) return;
-    if (form.dataset.adminForm === "pickup" && currentOrder?.state !== "paid") {
+    if (
+      form.dataset.adminForm === "pickup" &&
+      currentOrder?.state !== "paid" &&
+      !(
+        currentOrder?.state === "partially_refunded" &&
+        currentOrder.pickedUpAt === null
+      )
+    ) {
       state(
         "confirmed",
         "The current order is not paid and eligible for pickup. No new pickup action is permitted.",
       );
       return;
     }
+    if (
+      form.dataset.adminForm === "order-release" &&
+      (currentOrder?.state !== "refunded" || currentOrder.pickedUpAt !== null)
+    ) {
+      state(
+        "confirmed",
+        "The current order is not an unpicked refunded order eligible for stock disposition. No new release action is permitted.",
+      );
+      return;
+    }
     const expected = input(form, "expectedRevision");
     if (expected) expected.value = String(reviewedRevision);
+    const opField = input(form, "operationId");
+    if (opField) opField.value = crypto.randomUUID();
     intent = null;
     reviewedRevision = null;
     state(
@@ -992,8 +1139,11 @@ function setup(form: HTMLFormElement) {
       if (template && list && list.childElementCount < 50) {
         list.append(template.content.cloneNode(true));
         form.dispatchEvent(new Event("input", { bubbles: true }));
-        list.lastElementChild
-          ?.querySelector<HTMLInputElement>("input")
+        // The identifier fields sit in a closed "Advanced identifiers" panel, so
+        // focus goes to the first visible field: the variant name.
+        [...list.querySelectorAll(":scope > [data-admin-variant]")]
+          .at(-1)
+          ?.querySelector<HTMLInputElement>('[name="label"]')
           ?.focus();
       }
     });
@@ -1021,6 +1171,51 @@ type StockRecord = {
   locationName: string;
 };
 
+// Same markup as StatusBadge.astro: tone icon + text span.
+function fillBadge(badge: HTMLElement, label: string, tone: StatusTone) {
+  badge.dataset.tone = tone;
+  const svg = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(svg, "svg");
+  icon.setAttribute("class", "inventory-badge-icon");
+  icon.setAttribute("viewBox", "0 0 16 16");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("focusable", "false");
+  const path = document.createElementNS(svg, "path");
+  path.setAttribute("d", STATUS_ICON_PATHS[TONE_ICONS[tone]]);
+  icon.append(path);
+  const text = document.createElement("span");
+  text.className = "inventory-badge-text";
+  text.textContent = label;
+  badge.replaceChildren(icon, text);
+}
+
+function renderRecordMeta(host: HTMLElement, record: StockRecord) {
+  const status = productStatusView(record.status);
+  const badge = (text: string, tone: StatusTone, hook: string) => {
+    const node = document.createElement("span");
+    node.className = "inventory-badge";
+    node.setAttribute(hook, "");
+    fillBadge(node, text, tone);
+    return node;
+  };
+  const price = document.createElement("span");
+  price.className = "iw-price";
+  price.setAttribute("data-stock-price", "");
+  price.append(
+    "Price ",
+    Object.assign(document.createElement("strong"), {
+      textContent: money(record.variant.priceMinor),
+    }),
+  );
+  host.replaceChildren(
+    badge(status.label, status.tone, "data-product-status"),
+    ...(record.variant.active
+      ? []
+      : [badge("Inactive variant", "warn", "data-variant-inactive")]),
+    price,
+  );
+}
+
 function setupInventoryWorkspace(workspace: HTMLElement) {
   const inspectorNode = workspace.querySelector<HTMLElement>(
     "[data-stock-inspector]",
@@ -1040,7 +1235,7 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
   const status = workspace.querySelector<HTMLElement>(
     "[data-stock-workspace-status]",
   )!;
-  const mobile = window.matchMedia("(max-width: 760px)");
+  const mobile = window.matchMedia("(max-width: 40rem)");
   const rows = [...workspace.querySelectorAll<HTMLElement>("[data-stock-row]")];
   const selectedRow = () =>
     rows.find((row) => row.classList.contains("is-selected"))!;
@@ -1085,10 +1280,15 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
       )
     );
   };
-  const stockLabel = (level: AdminInventoryLevel | null) =>
-    !level ? "Not tracked" : level.sellable === 0 ? "Out of stock" : "In stock";
-  const stockKey = (level: AdminInventoryLevel | null) =>
-    !level ? "untracked" : level.sellable === 0 ? "out" : "in";
+  const setStockBadge = (
+    badge: HTMLElement,
+    level: AdminInventoryLevel | null,
+  ) => {
+    const key = stockKeyFor(level);
+    const view = STOCK_STATE_VIEWS[key];
+    badge.dataset.stockState = key;
+    fillBadge(badge, view.label, view.tone);
+  };
   function updatePreview() {
     const form = currentForm();
     const preview = form?.querySelector<HTMLElement>("[data-stock-preview]");
@@ -1176,19 +1376,20 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
       `${record.variant.label} / ${record.variant.sku}`,
     );
     set("[data-stock-location-name]", record.locationName);
-    set(
-      "[data-stock-record-meta]",
-      `${record.status}${record.variant.active ? "" : " / inactive variant"} / ${record.variant.priceMinor === null ? "No price" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(record.variant.priceMinor / 100)}`,
+    renderRecordMeta(
+      inspector.querySelector<HTMLElement>("[data-stock-record-meta]")!,
+      record,
     );
-    const badge = inspector.querySelector<HTMLElement>(
-      "[data-inspector-stock-state]",
-    )!;
-    badge.textContent = stockLabel(record.level);
-    badge.dataset.stockState = stockKey(record.level);
+    setStockBadge(
+      inspector.querySelector<HTMLElement>("[data-inspector-stock-state]")!,
+      record.level,
+    );
     inspector.querySelector<HTMLAnchorElement>("[data-stock-edit]")!.href =
       `/inventory/products/${encodeURIComponent(record.productKey)}`;
     inspector.querySelector<HTMLAnchorElement>("[data-stock-history]")!.href =
-      `/inventory/history?${new URLSearchParams({ variantKey: record.variant.key, locationKey: record.locationKey })}`;
+      stockHistoryHref(record.variant.key, record.locationKey);
+    inspector.querySelector<HTMLAnchorElement>("[data-stock-photo]")!.href =
+      `/inventory/products/${encodeURIComponent(record.productKey)}/photo`;
     inspector.querySelector<HTMLAnchorElement>("[data-stock-labels]")!.href =
       `/inventory/products/${encodeURIComponent(record.productKey)}/labels`;
     inspector.querySelector<HTMLElement>("[data-stock-untracked]")!.hidden =
@@ -1264,12 +1465,16 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
   workspace.addEventListener("input", updatePreview);
   workspace.addEventListener("change", updatePreview);
   workspace.addEventListener("admin:phase", updatePreview);
-  workspace
-    .querySelector("[data-stock-filters]")
-    ?.addEventListener("submit", (event) => {
-      if (!canLeave()) event.preventDefault();
-      else leaving = true;
-    });
+  const filterForm = workspace.querySelector<HTMLFormElement>(
+    "[data-filter-bar] form",
+  );
+  filterForm?.addEventListener("submit", (event) => {
+    if (!canLeave()) event.preventDefault();
+    else leaving = true;
+  });
+  filterForm?.addEventListener("change", (event) => {
+    if ((event.target as Element).matches("select")) filterForm.requestSubmit();
+  });
   document.addEventListener("click", (event) => {
     const link = (event.target as Element).closest<HTMLAnchorElement>(
       "a[href]",
@@ -1340,16 +1545,15 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
         String(level.onHand);
       row.querySelector<HTMLElement>("[data-stock-available]")!.textContent =
         String(level.sellable);
-      const badge = row.querySelector<HTMLElement>("[data-stock-state]")!;
-      badge.dataset.stockState = stockKey(level);
-      badge.textContent = stockLabel(level);
-      if (row === selectedRow()) {
-        const selectedBadge = inspector.querySelector<HTMLElement>(
-          "[data-inspector-stock-state]",
-        )!;
-        selectedBadge.dataset.stockState = stockKey(level);
-        selectedBadge.textContent = stockLabel(level);
-      }
+      setStockBadge(
+        row.querySelector<HTMLElement>("[data-stock-state]")!,
+        level,
+      );
+      if (row === selectedRow())
+        setStockBadge(
+          inspector.querySelector<HTMLElement>("[data-inspector-stock-state]")!,
+          level,
+        );
       workspace.querySelector<HTMLElement>(
         "[data-stock-snapshot-note]",
       )!.hidden = false;
@@ -1407,3 +1611,62 @@ logout?.addEventListener("click", async () => {
     status.focus();
   }
 });
+
+for (const panel of document.querySelectorAll<HTMLElement>(
+  "[data-admin-reconcile-panel]",
+)) {
+  const button = panel.querySelector<HTMLButtonElement>(
+    "[data-admin-reconcile], [data-admin-reconcile-order]",
+  );
+  const status = panel.querySelector<HTMLElement>(
+    "[data-admin-reconcile-status]",
+  );
+  if (!button || !status) continue;
+  const reload = panel.querySelector<HTMLElement>(
+    "[data-admin-reconcile-reload]",
+  );
+  reload?.addEventListener("click", () => window.location.reload());
+  button.addEventListener("click", async () => {
+    if (button.disabled) return;
+    const endpoint = button.dataset.endpoint || "/api/admin/orders/reconcile";
+    const orderId = button.dataset.adminReconcileOrder;
+    button.disabled = true;
+    panel.setAttribute("aria-busy", "true");
+    status.textContent = orderId
+      ? "Refreshing order status from Stripe…"
+      : "Reconciling pending checkouts with Stripe…";
+    try {
+      const payload = orderId ? { orderId } : {};
+      const { response, body } = await request(
+        endpoint,
+        "POST",
+        JSON.stringify(payload),
+        30000,
+      );
+      if (!response.ok || !body.summary) {
+        status.textContent =
+          body.error?.message ||
+          "Reconciliation could not be completed. Retry or review order records.";
+        return;
+      }
+      const { checked, settled, pending, quarantined, failed } = body.summary;
+      if (body.order) {
+        applyOrderUpdate(body.order);
+        status.textContent = `Refreshed order (${orderStateLabel(body.order.state)}): ${checked} checked, ${settled} settled, ${pending} pending, ${quarantined} quarantined, ${failed} failed.`;
+      } else if (checked === 0) {
+        status.textContent =
+          "Checked 0 pending checkouts. No pending holds need attention.";
+      } else {
+        status.textContent = `Checked ${checked}: ${settled} settled, ${pending} pending, ${quarantined} quarantined, ${failed} failed. Reload the list to see updated order states.`;
+        if (reload) reload.hidden = false;
+      }
+    } catch {
+      status.textContent =
+        "Reconciliation is unverified. Retry or review current order records.";
+    } finally {
+      button.disabled = false;
+      panel.removeAttribute("aria-busy");
+      status.focus();
+    }
+  });
+}

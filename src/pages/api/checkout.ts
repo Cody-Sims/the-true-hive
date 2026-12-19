@@ -12,15 +12,19 @@ import {
   type CheckoutServices,
 } from "../../server/commerce/stripe.ts";
 import { jsonResponse } from "../../server/http.ts";
+import { markCheckoutActivity } from "../../server/commerce/reconcile-scheduler.ts";
 import { requireBuyerMutation } from "../../server/pickup/access.ts";
 import { PickupError } from "../../server/pickup/rules.ts";
 import { pickupErrorResponse } from "../../server/pickup/http.ts";
+import { readVerifiedReferralCookie } from "../../server/commerce/promotions.ts";
+import { readVerifiedReferralCode } from "../../server/growth/referrals.ts";
 
 export interface CheckoutHttpDependencies {
   getConfig(): CheckoutConfig;
   readJsonBody(request: Request, maxBytes: number): Promise<unknown>;
   getServices(): Promise<Pick<CheckoutServices, "createCheckout">>;
   allowAttempt(): boolean;
+  readReferralCode?(request: Request): string | null;
 }
 
 export function createCheckoutAttemptLimiter(
@@ -57,11 +61,11 @@ export function createCheckoutHandler(dependencies: CheckoutHttpDependencies) {
   return async (request: Request): Promise<Response> => {
     try {
       const config = dependencies.getConfig();
-      if (config.mode !== "stripe-test") {
+      if (config.mode !== "stripe-test" && config.mode !== "stripe-live") {
         throw new CheckoutBoundaryError(
           "CHECKOUT_DISABLED",
           503,
-          "Test checkout is disabled.",
+          "Checkout is disabled.",
         );
       }
       if (
@@ -90,10 +94,18 @@ export function createCheckoutHandler(dependencies: CheckoutHttpDependencies) {
         );
       }
       const buyer = requireBuyerMutation(request, config.siteOrigin);
-      const input = validateCheckoutIntent(
+      const parsed = validateCheckoutIntent(
         await dependencies.readJsonBody(request, CHECKOUT_JSON_LIMIT),
       );
+      const verifiedReferral = dependencies.readReferralCode
+        ? dependencies.readReferralCode(request)
+        : (readVerifiedReferralCode(request, config.siteOrigin) ??
+          readVerifiedReferralCookie(request));
+      const input = verifiedReferral
+        ? { ...parsed, referralCode: verifiedReferral }
+        : parsed;
       const services = await dependencies.getServices();
+      markCheckoutActivity();
       const result = await services.createCheckout(input, buyer.hash);
       if ("terminal" in result) {
         return jsonResponse({

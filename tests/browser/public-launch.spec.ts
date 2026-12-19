@@ -19,9 +19,9 @@ test("global navigation keeps cart access while pickup links stay in the store",
     await page.goto(path);
     const header = page.getByRole("navigation", { name: "Main navigation" });
     await expect(header.getByRole("link")).toHaveText([
-      "Home",
-      "Shop Soaps",
-      "Bee Services",
+      "Shop",
+      "Rewards",
+      "Services",
       "Our Story",
       "Contact",
     ]);
@@ -29,7 +29,7 @@ test("global navigation keeps cart access while pickup links stay in the store",
       await header
         .getByRole("link")
         .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href"))),
-    ).toEqual(["/", "/goods", "/services", "/about", "/contact"]);
+    ).toEqual(["/goods", "/rewards", "/services", "/about", "/contact"]);
     const footer = page.getByRole("navigation", { name: "Footer navigation" });
     await expect(footer.getByRole("link")).toHaveText([
       "Contact us",
@@ -46,7 +46,7 @@ test("global navigation keeps cart access while pickup links stay in the store",
       path.startsWith("/checkout/")
     ) {
       await expect(
-        header.getByRole("link", { name: "Shop Soaps", exact: true }),
+        header.getByRole("link", { name: "Shop", exact: true }),
       ).toHaveAttribute("aria-current", "page");
       const contact = page.getByRole("main").locator('a[href="/contact"]');
       if (path === "/checkout/return")
@@ -127,7 +127,7 @@ test("the store shows pickup-only fulfillment while pickup details stay in the c
   ).toHaveCount(0);
   await page
     .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name: "Shop Soaps", exact: true })
+    .getByRole("link", { name: "Shop", exact: true })
     .click();
   const pickupLink = page
     .locator(".footer-group")

@@ -1,0 +1,49 @@
+---
+import type { HTMLAttributes } from "astro/types";
+import { STATUS_ICON_PATHS, TONE_ICONS } from "./presentation.ts";
+import "../../styles/inventory-primitives.css";
+
+type Props = Omit<HTMLAttributes<"div">, "title" | "role"> & {
+  tone?: "info" | "ok" | "warn" | "bad";
+  /** Bold first line. */
+  title?: string | undefined;
+  /** Defaults to "alert" for the bad tone and "status" otherwise; "none" renders no live role. */
+  role?: "status" | "alert" | "none" | undefined;
+  /** Hide the leading icon. */
+  plain?: boolean | undefined;
+  as?: "div" | "section" | "aside";
+};
+
+const {
+  tone = "info",
+  title,
+  role,
+  plain = false,
+  as: Tag = "div",
+  class: className,
+  ...attributes
+} = Astro.props;
+const liveRole = role ?? (tone === "bad" ? "alert" : "status");
+---
+
+<Tag
+  {...attributes}
+  class:list={["inventory-notice", className]}
+  data-tone={tone}
+  role={liveRole === "none" ? undefined : liveRole}
+>
+  {!plain && (
+    <svg
+      class="inventory-notice-icon"
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={STATUS_ICON_PATHS[TONE_ICONS[tone]]} />
+    </svg>
+  )}
+  <div class="inventory-notice-body">
+    {title && <strong class="inventory-notice-title">{title}</strong>}
+    <slot />
+  </div>
+</Tag>

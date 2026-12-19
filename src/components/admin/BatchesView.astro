@@ -1,0 +1,410 @@
+---
+import type { MakerWorkspace } from "../../server/inventory/maker.ts";
+import AdminSelect from "./AdminSelect.astro";
+import Button from "./Button.astro";
+import Notice from "./Notice.astro";
+import ReadState from "./ReadState.astro";
+import StatusBadge from "./StatusBadge.astro";
+import BatchRecentRow from "./BatchRecentRow.astro";
+import { curingQueue, formatCureDate, isDueNow } from "./batches.ts";
+import { dayKey, pluralize } from "./presentation.ts";
+import "../../styles/inventory-batches.css";
+
+interface Props {
+  state: MakerWorkspace;
+  /** Store-day override for tests (YYYY-MM-DD). */
+  today?: string;
+}
+const { state, today = dayKey(new Date().toISOString()) } = Astro.props;
+
+const RECENT_VISIBLE = 10;
+const curing =
+  state.curingBatches ??
+  state.batches.filter((b) => b.curingStatus === "curing");
+const queue = curingQueue(curing, today);
+const dueCount = queue.filter(isDueNow).length;
+const curingIds = new Set(curing.map((b) => b.id));
+const recipeKeys = new Set(state.recipes.map((r) => r.productKey));
+const logProducts = state.products.map((p) => ({
+  ...p,
+  hasRecipe: recipeKeys.has(p.key),
+}));
+const defaultProduct = logProducts.find((p) => p.hasRecipe);
+const withoutRecipe = logProducts.filter((p) => !p.hasRecipe);
+const firstRecipe = state.recipes.find(
+  (r) => r.productKey === defaultProduct?.key,
+);
+const blocked = !defaultProduct || state.locations.length === 0;
+const recent = state.batches.slice(0, RECENT_VISIBLE);
+const older = state.batches.slice(RECENT_VISIBLE);
+---
+
+<div
+  class="inventory-grid-wide batches-layout"
+  data-batches-layout
+  data-curing-due={dueCount > 0 ? "" : undefined}
+>
+  <div class="inventory-page-card batches-log">
+    <div class="card-heading">
+      <div>
+        <h2>Log a batch</h2>
+        <p class="muted batches-lede">
+          Recording a batch takes the recipe's supplies out of stock and adds
+          the finished bars. You preview the exact deductions before anything is
+          saved.
+        </p>
+      </div>
+      <div class="maker-heading-tools">
+        <StatusBadge
+          variant="count"
+          data-batch-capacity
+          label={
+            firstRecipe
+              ? `${firstRecipe.capacity.maxLoaves} loaves ready`
+              : "No recipe mapped"
+          }
+        />
+        <span class="batches-unit-label" aria-hidden="true">
+          Show amounts in
+        </span>
+        <span
+          class="unit-toggle"
+          role="group"
+          aria-label="Primary mass unit for batches"
+        >
+          <button type="button" data-maker-unit="oz" aria-pressed="true">
+            oz
+          </button>
+          <button type="button" data-maker-unit="g" aria-pressed="false">
+            g
+          </button>
+        </span>
+      </div>
+    </div>
+    {!defaultProduct && (
+      <Notice
+        tone="warn"
+        title="Add a recipe before logging a batch"
+        data-batch-blocked="recipe"
+      >
+        No soap has a recipe yet, so supplies cannot be deducted.
+        {state.products[0] && (
+          <>
+            {" "}
+            <a
+              href={`/inventory/products/${encodeURIComponent(state.products[0].key)}#maker-recipe-title`}
+            >
+              Open the recipe for {state.products[0].title}
+            </a>
+            .
+          </>
+        )}
+      </Notice>
+    )}
+    {defaultProduct && withoutRecipe.length > 0 && (
+      <Notice tone="info" data-batch-missing-recipes>
+        {withoutRecipe.length === 1
+          ? "One soap has"
+          : `${withoutRecipe.length} soaps have`}{" "}
+        no recipe and can't be logged yet:{" "}
+        {withoutRecipe.map((p, index) => (
+          <>
+            {index > 0 && ", "}
+            <a
+              href={`/inventory/products/${encodeURIComponent(p.key)}#maker-recipe-title`}
+            >
+              {p.title}
+            </a>
+          </>
+        ))}
+        .
+      </Notice>
+    )}
+    {state.locations.length === 0 && (
+      <Notice
+        tone="warn"
+        title="Add a storage location first"
+        data-batch-blocked="location"
+      >
+        Finished bars need somewhere to go.{" "}
+        <a href="/inventory/locations">Manage locations</a>.
+      </Notice>
+    )}
+    <form data-maker-form="batch" aria-describedby="batch-confirm-reason">
+      <fieldset class="batches-fieldset" disabled={blocked}>
+        <legend class="maker-sr-only">New batch details</legend>
+        <div class="form-2">
+          <label class="f">
+            <span>Soap product</span>
+            <AdminSelect name="productKey" required>
+              {logProducts.map((p) => (
+                <option
+                  value={p.key}
+                  disabled={!p.hasRecipe}
+                  selected={p.key === defaultProduct?.key}
+                >
+                  {p.title}
+                  {p.hasRecipe ? "" : " (no recipe)"}
+                </option>
+              ))}
+            </AdminSelect>
+          </label>
+          <label class="f">
+            <span>Storage location</span>
+            <AdminSelect name="locationKey" required>
+              {state.locations.map((l) => (
+                <option value={l.key}>{l.name}</option>
+              ))}
+            </AdminSelect>
+          </label>
+        </div>
+        <div class="form-2 keep-pair">
+          <div class="batches-field">
+            <label class="f">
+              <span>Loaves poured</span>
+              <input
+                name="loaves"
+                type="number"
+                min="0.001"
+                max="10000"
+                step="0.001"
+                value="10"
+                required
+                aria-describedby="batch-loaves-help"
+              />
+            </label>
+            <small id="batch-loaves-help" class="batches-help">
+              Starts at 10 loaves. Change it to what you actually poured.
+            </small>
+          </div>
+          <div class="batches-field">
+            <label class="f">
+              <span>Bars per loaf (from the recipe)</span>
+              <input
+                class="batches-readonly"
+                name="yield"
+                type="number"
+                min="1"
+                value="10"
+                readonly
+                aria-readonly="true"
+                aria-describedby="batch-yield-help"
+              />
+            </label>
+            <small id="batch-yield-help" class="batches-help">
+              Set by the recipe. Not editable here.
+            </small>
+          </div>
+        </div>
+        <div class="form-2" data-batch-outputs></div>
+        <div class="form-2 maker-align-end">
+          <label class="check-box">
+            <input type="checkbox" name="curing" />
+            <span>Hold in curing until ready to sell</span>
+          </label>
+          <label class="f">
+            <span>Ready date (optional)</span>
+            <input name="cureTargetDate" type="date" />
+          </label>
+        </div>
+        <p class="batches-help batches-date-note">
+          The batch is dated when you record it.
+        </p>
+        <label class="f">
+          <span>Batch notes</span>
+          <input name="notes" maxlength="1000" />
+        </label>
+        <div
+          class="inventory-notice"
+          data-tone="info"
+          role="status"
+          data-batch-notice
+        >
+          Preview exact supply deductions before recording.
+        </div>
+        <div class="item-card-list" data-batch-preview></div>
+        <div class="batches-actions">
+          <Button type="submit" variant="primary">
+            Preview deductions
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            data-confirm-batch
+            aria-describedby="batch-confirm-reason"
+            disabled
+          >
+            Confirm &amp; record batch
+          </Button>
+        </div>
+        <p
+          id="batch-confirm-reason"
+          class="batches-help"
+          data-batch-confirm-reason
+        >
+          {blocked
+            ? "Fix the setup issue above to log a batch."
+            : "Confirm unlocks after you preview deductions and every supply is covered."}
+        </p>
+      </fieldset>
+    </form>
+  </div>
+  <aside aria-label="Curing queue and batch history">
+    <section
+      class="inventory-page-card"
+      id="curing-queue"
+      aria-labelledby="curing-queue-title"
+    >
+      <div class="card-heading">
+        <div>
+          <h2 id="curing-queue-title">Curing queue</h2>
+          <p class="muted batches-lede">
+            Held out of sale until you release them. Most urgent first.
+          </p>
+        </div>
+        <StatusBadge
+          variant="count"
+          label={
+            queue.length === 0
+              ? "None curing"
+              : `${queue.length} curing${dueCount > 0 ? `, ${dueCount} ready` : ""}`
+          }
+        />
+      </div>
+      {!queue.length && <ReadState empty="No batches are currently curing." />}
+      {queue.map(({ batch: b, readiness }, index) => (
+        <details
+          class="maker-curing"
+          id={`batch-${b.id}`}
+          open={index === 0 && isDueNow({ batch: b, readiness })}
+          data-curing-batch
+          data-timing={readiness.timing}
+        >
+          <summary>
+            <span class="batches-summary-main">
+              <strong>{b.code}</strong>
+              <span>
+                {b.productTitle} ·{" "}
+                {pluralize(
+                  b.outputs.reduce((n, o) => n + o.remaining, 0) ||
+                    b.totalUnits,
+                  "bar",
+                )}
+              </span>
+            </span>
+            <StatusBadge
+              tone={readiness.tone}
+              icon={readiness.icon}
+              label={readiness.label}
+              compact
+            />
+          </summary>
+          <p class="batches-help">
+            {b.cureTargetDate
+              ? `Ready date ${formatCureDate(b.cureTargetDate, today)}.`
+              : "No ready date was set; release once you have verified the cure."}
+          </p>
+          <form
+            data-maker-form="release"
+            data-batch-id={b.id}
+            data-revision={b.revision}
+          >
+            {b.outputs
+              .filter((o) => o.remaining > 0)
+              .map((o) => (
+                <fieldset class="item-card" data-release-variant={o.variantKey}>
+                  <legend>
+                    {o.label} · {o.remaining} curing
+                  </legend>
+                  <div class="form-2 keep-pair">
+                    <label class="f">
+                      <span>Release units</span>
+                      <input
+                        name="release"
+                        type="number"
+                        min="0"
+                        max={o.remaining}
+                        inputmode="numeric"
+                        placeholder={`0 to ${o.remaining}`}
+                      />
+                    </label>
+                    <label class="f">
+                      <span>Discard units</span>
+                      <input
+                        name="discard"
+                        type="number"
+                        min="0"
+                        max={o.remaining}
+                        inputmode="numeric"
+                        value="0"
+                      />
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    class="inventory-btn"
+                    data-variant="ghost"
+                    data-size="compact"
+                    data-release-all={o.remaining}
+                  >
+                    Release all {o.remaining}
+                  </button>
+                </fieldset>
+              ))}
+            <label class="f">
+              <span>Release reason</span>
+              <input
+                name="reason"
+                required
+                maxlength="500"
+                placeholder="e.g. Cure complete; physical count verified"
+              />
+            </label>
+            <Button
+              type="submit"
+              variant="primary"
+              block
+              disabled
+              data-release-submit
+            >
+              Release cured batch
+            </Button>
+            <p class="batches-help" data-release-reason>
+              Enter units to release or discard, and a reason.
+            </p>
+          </form>
+        </details>
+      ))}
+    </section>
+    <section class="inventory-page-card" aria-labelledby="recent-batches-title">
+      <div class="card-heading">
+        <div>
+          <h2 id="recent-batches-title">Recent batches</h2>
+          <p class="muted batches-lede">
+            What was poured and where each batch stands.
+          </p>
+        </div>
+      </div>
+      <ul class="movement-list batches-recent" data-recent-batches>
+        {recent.map((b) => (
+          <BatchRecentRow batch={b} anchor={!curingIds.has(b.id)} />
+        ))}
+      </ul>
+      {older.length > 0 && (
+        <details class="batches-older">
+          <summary>
+            Show {older.length} older {older.length === 1 ? "batch" : "batches"}
+          </summary>
+          <ul class="movement-list batches-recent">
+            {older.map((b) => (
+              <BatchRecentRow batch={b} anchor={!curingIds.has(b.id)} />
+            ))}
+          </ul>
+        </details>
+      )}
+      {!state.batches.length && (
+        <ReadState empty="No batches recorded yet. Log one with the form." />
+      )}
+    </section>
+  </aside>
+</div>

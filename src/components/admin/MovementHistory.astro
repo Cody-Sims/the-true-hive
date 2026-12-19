@@ -1,48 +1,134 @@
 ---
 import type { AdminMovement } from "../../domain/admin.ts";
-import "../../styles/inventory-pages.css";
+import LedgerRow from "./LedgerRow.astro";
+import {
+  dayHeading,
+  dayKey,
+  shortOrderId,
+  STORE_TIME_ZONE,
+} from "./presentation.ts";
+import {
+  readableReason,
+  variantDisplay,
+  variantText,
+} from "./history-format.ts";
+import "../../styles/inventory-controls.css";
+import "../../styles/inventory-history.css";
+
 interface Props {
   movements: AdminMovement[];
+  timeZone?: string;
+  now?: Date | string;
+  /** Variant keys whose label is shared with another variant; the key is appended. */
+  ambiguousVariants?: Iterable<string>;
 }
-const { movements } = Astro.props;
+
+const {
+  movements,
+  timeZone = STORE_TIME_ZONE,
+  now,
+  ambiguousVariants = [],
+} = Astro.props;
+const ambiguous = new Set(ambiguousVariants);
+
+const days: { key: string; heading: string; rows: AdminMovement[] }[] = [];
+for (const movement of movements) {
+  const key = dayKey(movement.createdAt, timeZone);
+  const last = days[days.length - 1];
+  if (last && last.key === key) last.rows.push(movement);
+  else
+    days.push({
+      key,
+      heading: dayHeading(movement.createdAt, timeZone, now),
+      rows: [movement],
+    });
+}
+
+function titleOf(movement: AdminMovement) {
+  const text = variantText({
+    label: movement.variantLabel,
+    productTitle: movement.productTitle,
+  });
+  return text
+    ? variantDisplay(text, movement.variantKey, ambiguous)
+    : movement.variantKey;
+}
+
+// Only pages that exist are linked; batches, sales, samples and vouchers have
+// no detail page yet, so their short id is shown as plain text.
+function sourceOf(movement: AdminMovement) {
+  if (movement.orderId)
+    return {
+      label: `Order ${shortOrderId(movement.orderId)}`,
+      href: `/inventory/orders/${encodeURIComponent(movement.orderId)}`,
+    };
+  const other: [string, string | null | undefined][] = [
+    ["Batch", movement.batchId],
+    ["Sale", movement.saleId],
+    ["Sample", movement.sampleId],
+    ["Voucher", movement.voucherId],
+  ];
+  const found = other.find(([, id]) => id);
+  return found ? { label: `${found[0]} ${shortOrderId(found[1])}` } : undefined;
+}
+
+function reasonOf(movement: AdminMovement) {
+  return readableReason((movement.reason ?? "").trim(), movement.orderId);
+}
+
+function idsOf(movement: AdminMovement) {
+  const original = (movement.reason ?? "").trim();
+  const shown = reasonOf(movement);
+  // The row clamps long text on phones, so the details always carry the full
+  // original; over 180 characters the row itself already offers it.
+  const needsFull =
+    original !== shown || (original.length > 70 && original.length <= 180);
+  const entries: [string, string | null | undefined][] = [
+    ["Full reason", needsFull ? original : null],
+    ["Order", movement.orderId],
+    ["Batch", movement.batchId],
+    ["Sale", movement.saleId],
+    ["Sample", movement.sampleId],
+    ["Voucher", movement.voucherId],
+    ["Variant key", movement.variantKey],
+    ["Location key", movement.locationKey],
+    ["Actor ID", movement.actorId],
+  ];
+  return entries.flatMap(([label, value]) => (value ? [{ label, value }] : []));
+}
 ---
 
 <ol
-  class="admin-history inventory-pages inventory-movement-list"
+  class="history-days"
   aria-label="Recorded stock movements"
+  data-history-timeline
 >
-  {movements.map((movement) => (
-    <li class="inventory-movement-card">
-      <header class="inventory-movement-heading">
-        <div>
-          <p class="admin-eyebrow">Counted stock / {movement.locationKey}</p>
-          <h3>{movement.variantKey}</h3>
-        </div>
-        <strong class="inventory-movement-delta">
-          {movement.delta > 0 ? "+" : ""}
-          {movement.delta} units
-        </strong>
-      </header>
-      <p class="inventory-movement-balance">
-        Recorded on hand:{" "}
-        <strong>
-          {movement.beforeOnHand} → {movement.onHand}
-        </strong>
-      </p>
-      <p class="inventory-movement-reason">Reason: {movement.reason}</p>
-      <p class="inventory-movement-time">
-        <time datetime={movement.createdAt}>{movement.createdAt}</time>
-      </p>
-      <dl class="inventory-audit-identifiers">
-        <div>
-          <dt>Actor</dt>
-          <dd>{movement.actorId}</dd>
-        </div>
-        <div>
-          <dt>Operation</dt>
-          <dd>{movement.operationId}</dd>
-        </div>
-      </dl>
+  {days.map((day, index) => (
+    <li class="history-day" data-history-day={day.key}>
+      <h2 class="history-day-heading" id={`history-day-${index}`}>
+        {day.heading}
+      </h2>
+      <ol class="inventory-ledger" aria-labelledby={`history-day-${index}`}>
+        {day.rows.map((movement) => (
+          <LedgerRow
+            title={titleOf(movement)}
+            typeKey={movement.movementType ?? ""}
+            delta={movement.delta}
+            meta={[movement.locationName ?? movement.locationKey]}
+            before={movement.beforeOnHand}
+            after={movement.onHand}
+            balanceLabel="On hand"
+            reason={reasonOf(movement)}
+            source={sourceOf(movement)}
+            actor={movement.actorLabel}
+            at={movement.createdAt}
+            timeZone={timeZone}
+            now={now}
+            operationId={movement.operationId}
+            ids={idsOf(movement)}
+          />
+        ))}
+      </ol>
     </li>
   ))}
 </ol>

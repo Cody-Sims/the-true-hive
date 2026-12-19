@@ -117,6 +117,10 @@ test("the native pickup page rejects missing session bootstrap and renders the s
   const html = await verified.text();
   assert.match(html, /<meta name="csrf-token" content="synthetic-admin-token"/);
   assert.match(html, /data-pickup-authorized="true"/);
+  assert.match(
+    html,
+    /<nav[^>]*aria-label="Order workspaces"[^>]*>[\s\S]*?<a[^>]*href="\/inventory\/pickups"[^>]*aria-current="page"[^>]*>\s*Pickups\s*<\/a>/,
+  );
 });
 
 export { moduleUrl, render, root };
@@ -231,7 +235,7 @@ test("the Locations workspace keeps inventory records and linked pickup manageme
   assert.match(html, /Existing stock room/);
   assert.match(
     html,
-    /href="\/inventory\/locations\?stock=synthetic-stock#pickup-points"/,
+    /href="\/inventory\/locations\?location=synthetic-stock#pickup-points"/,
   );
   assert.match(html, /data-pickup-view="locations"/);
   assert.match(html, /data-pickup-location="synthetic-stock"/);
@@ -241,7 +245,7 @@ test("the Locations workspace keeps inventory records and linked pickup manageme
   });
   assert.doesNotMatch(
     unavailable,
-    /location-overview|data-pickup-mode|name="key"/,
+    /inventory-stat-strip|data-pickup-mode|name="key"/,
   );
 });
 type Handler = (
@@ -249,6 +253,17 @@ type Handler = (
   method: string,
   body: string | null,
 ) => Promise<{ status?: number; body?: unknown; abort?: boolean }>;
+// A lone pickup point is shown open; several start collapsed.
+async function openPoint(page: Page, label: string) {
+  const summary = page
+    .locator("summary")
+    .filter({ has: page.getByText(label, { exact: true }) });
+  const open = await summary.evaluate(
+    (node) => (node.parentElement as HTMLDetailsElement).open,
+  );
+  if (!open) await summary.click();
+}
+
 async function open(
   page: Page,
   mode: "customer" | "admin",
@@ -263,7 +278,36 @@ async function open(
     mode === "admin",
     { view },
   );
-  let css = await readFile(new URL("src/styles/pickup.css", root), "utf8");
+  // The operator desk must not rely on the public pickup stylesheet.
+  let css =
+    mode === "admin"
+      ? ""
+      : await readFile(new URL("src/styles/pickup.css", root), "utf8");
+  if (mode === "admin")
+    css =
+      (await readFile(new URL("src/styles/admin.css", root), "utf8")) +
+      (await readFile(
+        new URL("src/styles/inventory-tokens.css", root),
+        "utf8",
+      )) +
+      (await readFile(
+        new URL("src/styles/inventory-theme.css", root),
+        "utf8",
+      )) +
+      (await readFile(
+        new URL("src/styles/inventory-controls.css", root),
+        "utf8",
+      )) +
+      (await readFile(
+        new URL("src/styles/inventory-primitives.css", root),
+        "utf8",
+      )) +
+      (await readFile(new URL("src/styles/confirm-dialog.css", root), "utf8")) +
+      css +
+      (await readFile(
+        new URL("src/styles/inventory-pickups.css", root),
+        "utf8",
+      ));
   if (workspace) {
     const container = await AstroContainer.create();
     const locals = {
@@ -293,7 +337,6 @@ async function open(
       })) +
       `<main class="admin-wrap">${await container.renderToString(headerModule.default, { props: { title: "Locations" }, locals })}${await container.renderToString(locationModule.default, { props: { locations: inventoryLocations, selectedKey: "synthetic-stock" }, locals })}</main>`;
     css +=
-      (await readFile(new URL("src/styles/admin.css", root), "utf8")) +
       (await readFile(new URL("src/styles/locations.css", root), "utf8")) +
       [...scopedStyles.values()].join("\n");
   }
@@ -336,7 +379,7 @@ async function open(
     }
     return route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="synthetic-admin-token"><title>Synthetic pickup component</title><style>body{margin:0;padding:${workspace ? "0" : "24px"};background:#f4f0e2;font-family:Arial,sans-serif}${css}</style></head><body>${html}<script type="module" src="/src/client/pickup.ts"></script>${workspace ? '<script type="module" src="/src/client/inventory-nav.ts"></script>' : ""}</body></html>`,
+      body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="synthetic-admin-token"><title>Synthetic pickup component</title><style>body{margin:0;padding:${workspace ? "0" : "24px"};background:#f4f0e2;font-family:Arial,sans-serif}${css}</style></head><body class="${mode === "admin" ? "admin-app inventory-themed" : ""}">${mode === "admin" && !workspace ? `<div class="inventory-pages">${html}</div>` : html}<script type="module" src="/src/client/pickup.ts"></script>${workspace ? '<script type="module" src="/src/client/inventory-nav.ts"></script>' : ""}</body></html>`,
     });
   });
   await page.goto("https://pickup.example.invalid/fixture");
@@ -441,14 +484,8 @@ domTest(
         },
       };
     });
-    await page
-      .getByText(`${site.label} · Active · ${site.timezone}`, { exact: true })
-      .click();
-    await page
-      .getByText(`${otherSite.label} · Active · ${site.timezone}`, {
-        exact: true,
-      })
-      .click();
+    await openPoint(page, site.label);
+    await openPoint(page, otherSite.label);
     await page
       .getByRole("button", { name: `Edit ${site.label}`, exact: true })
       .click();
@@ -520,9 +557,7 @@ for (const intent of ["add", "discard", "refresh"] as const) {
       await page
         .getByLabel("Public point name")
         .fill("Live draft before the later intent");
-      await page
-        .getByText(`${site.label} · Active · ${site.timezone}`, { exact: true })
-        .click();
+      await openPoint(page, site.label);
       await page
         .getByRole("button", { name: `Edit ${site.label}`, exact: true })
         .click();
@@ -536,7 +571,7 @@ for (const intent of ["add", "discard", "refresh"] as const) {
         await page.getByRole("button", { name: "Discard editor" }).click();
         assert.equal(await page.getByLabel("Public point name").count(), 0);
       } else {
-        await page.getByRole("button", { name: "Refresh records" }).click();
+        await page.getByRole("button", { name: "Refresh" }).click();
         await page
           .getByText("Synthetic refresh unavailable.", { exact: false })
           .waitFor();
@@ -566,6 +601,34 @@ for (const intent of ["add", "discard", "refresh"] as const) {
     },
   );
 }
+
+domTest(
+  "the public pickup page keeps its secondary-button class, which pickup.css styles without the inventory primitives",
+  async () => {
+    const page = await browser.newPage();
+    await open(page, "customer", async () => ({ body: context }));
+    const help = page.getByRole("button", {
+      name: "Request pickup help",
+      exact: true,
+    });
+    await help.waitFor();
+    assert.equal(
+      await help.evaluate((node) =>
+        node.classList.contains("pickup-secondary"),
+      ),
+      true,
+    );
+    await help.click();
+    const confirm = page.getByRole("button", { name: "Confirm help request" });
+    assert.equal(
+      await confirm.evaluate((node) =>
+        node.classList.contains("pickup-secondary"),
+      ),
+      false,
+    );
+    await page.close();
+  },
+);
 
 domTest(
   "customer pending orders stay unpaid; paid disabled orders keep help and exact unknown-write recovery",
@@ -793,6 +856,142 @@ domTest(
 );
 
 domTest(
+  "the appointment desk separates action-needed orders from scheduled and completed pickups on mobile",
+  async () => {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    const operatorOrder = {
+      ...paidOrder,
+      stockLocationKey: "synthetic-stock",
+      buyerAccessRevoked: true,
+    };
+    const scheduledId = "44444444-4444-4444-8444-444444444444";
+    const completedId = "55555555-5555-4555-8555-555555555555";
+    const booking = {
+      id: "synthetic-booking",
+      siteKey: site.key,
+      siteLabel: site.label,
+      timezone: site.timezone,
+      startsAt: "2026-11-20T15:00:00Z",
+      endsAt: "2026-11-20T15:30:00Z",
+      revision: 2,
+      rescheduleCutoffHours: 1,
+      travelBufferMinutes: 0,
+    };
+    try {
+      await open(
+        page,
+        "admin",
+        async () => ({
+          body: {
+            settings: { enabled: false, revision: 2 },
+            sites: [site],
+            stockLocations: [],
+            truncated: false,
+            orders: [
+              { ...operatorOrder, helpRequested: true },
+              {
+                ...operatorOrder,
+                id: scheduledId,
+                booking: {
+                  ...booking,
+                  orderId: scheduledId,
+                  status: "scheduled",
+                },
+              },
+              {
+                ...operatorOrder,
+                id: completedId,
+                state: "picked_up",
+                booking: {
+                  ...booking,
+                  orderId: completedId,
+                  status: "completed",
+                },
+              },
+            ],
+          },
+        }),
+        "appointments",
+      );
+      const needsAttention = page.getByRole("region", {
+        name: "Needs attention",
+      });
+      await needsAttention
+        .getByText("Help requested", { exact: true })
+        .waitFor();
+      const scheduled = page.getByRole("region", { name: "Scheduled" });
+      assert.equal(await scheduled.locator("[data-pickup-order]").count(), 1);
+      assert.match(
+        await scheduled.locator("time").innerText(),
+        /Fri, Nov 20, 10:00–10:30 AM EST/,
+      );
+      const scheduledLink = scheduled.getByRole("link", {
+        name: /Open order/,
+      });
+      assert.equal(
+        await scheduledLink.getAttribute("href"),
+        `/inventory/orders/${scheduledId}`,
+      );
+      assert.equal(
+        await page.locator(`#order-${scheduledId}`).count(),
+        1,
+        "rows expose deep-link anchors",
+      );
+      const picked = page.getByRole("region", { name: "Picked up" });
+      assert.equal(
+        await picked.getByText("Picked up", { exact: true }).count(),
+        2,
+        "group heading plus the row badge",
+      );
+      assert.equal(
+        await picked
+          .getByRole("link", { name: /Open order/ })
+          .getAttribute("href"),
+        `/inventory/orders/${completedId}`,
+      );
+      for (const link of await page
+        .locator(".pickup-row-link")
+        .elementHandles()) {
+        const box = await link.boundingBox();
+        assert.ok(box && box.height >= 44, "whole row is a 44px target");
+      }
+      await page.getByRole("link", { name: "Scheduled (1)" }).click();
+      assert.equal(new URL(page.url()).searchParams.get("status"), "scheduled");
+      assert.equal(
+        await page.locator("[data-pickup-order]:visible").count(),
+        1,
+      );
+      await page.getByRole("link", { name: "All (3)" }).click();
+      assert.equal(
+        await page.locator("[data-pickup-order]:visible").count(),
+        3,
+      );
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+      );
+      if (screenshots) {
+        await page.screenshot({
+          path: `${screenshots}/pickup-desk-mobile.png`,
+          fullPage: true,
+        });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.screenshot({
+          path: `${screenshots}/pickup-desk-desktop.png`,
+          fullPage: true,
+        });
+      }
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+domTest(
   "operators can revoke browser access for collected orders without changing pickup or payment",
   async () => {
     const page = await browser.newPage();
@@ -835,9 +1034,8 @@ domTest(
       },
       "appointments",
     );
-    await page
-      .getByRole("button", { name: "Revoke buyer browser access" })
-      .click();
+    await page.locator("summary", { hasText: "Buyer access" }).click();
+    await page.getByRole("button", { name: "Revoke buyer access" }).click();
     assert.equal(
       await page
         .getByRole("button", { name: "Add pickup point", exact: true })
@@ -846,7 +1044,7 @@ domTest(
     );
     assert.equal(
       await page
-        .getByRole("link", { name: "Manage locations & hours", exact: true })
+        .getByRole("link", { name: "Locations & pickup", exact: true })
         .getAttribute("href"),
       "/inventory/locations",
     );
@@ -854,14 +1052,12 @@ domTest(
     await page
       .getByRole("button", { name: "Confirm access revocation" })
       .click();
+    await page.locator("summary", { hasText: "Buyer access" }).click();
     await page
-      .getByText("Buyer browser access revoked.", { exact: false })
+      .getByText("Buyer browser access was revoked.", { exact: false })
       .waitFor();
     assert.equal(writes.length, 1);
-    assert.equal(
-      await page.getByText("Pickup complete", { exact: true }).count(),
-      1,
-    );
+    assert.equal(await page.getByText("Picked up", { exact: true }).count(), 2);
     await page.close();
   },
 );
@@ -950,6 +1146,8 @@ domTest(
       },
       "appointments",
     );
+    assert.equal(await page.getByLabel("Pickup location").count(), 0);
+    await page.getByText("Reschedule", { exact: true }).click();
     await page.getByLabel("Pickup location").selectOption(site.key);
     await page.getByLabel("Pickup date (location timezone)").fill(slot.date);
     await page.getByRole("button", { name: "Find available times" }).click();
@@ -957,10 +1155,7 @@ domTest(
     await page.getByLabel("I confirm this pickup time").check();
     await page.getByRole("button", { name: "Confirm reschedule" }).click();
     await requestStarted;
-    assert.equal(
-      await page.getByText("Current appointment", { exact: true }).count(),
-      1,
-    );
+    assert.equal(await page.locator("time").count(), 1);
     assert.equal(await page.getByLabel("Pickup location").isDisabled(), true);
     assert.deepEqual(
       {
@@ -972,7 +1167,7 @@ domTest(
       { order: 6, site: 7, settings: 5, booking: 2 },
     );
     release();
-    await page.getByText("Pickup complete", { exact: true }).waitFor();
+    await page.locator(".inventory-badge", { hasText: "Picked up" }).waitFor();
     assert.equal(writes.length, 1);
     assert.equal(
       await page.getByRole("button", { name: "Confirm reschedule" }).count(),
@@ -1019,9 +1214,8 @@ domTest(
         .selectOption("other-stock");
       assert.equal(
         await page
-          .getByText(`${site.label} · Active · ${site.timezone}`, {
-            exact: true,
-          })
+          .locator("summary")
+          .filter({ has: page.getByText(site.label, { exact: true }) })
           .count(),
         0,
       );
@@ -1075,7 +1269,7 @@ domTest(
     );
     try {
       await page.getByLabel("Inventory location", { exact: true }).waitFor();
-      assert.equal(await page.locator("[data-location-key]").count(), 2);
+      assert.equal(await page.locator("article[data-location-key]").count(), 2);
       assert.equal(
         await page
           .getByLabel("Inventory location", { exact: true })
@@ -1089,7 +1283,7 @@ domTest(
         await page.setViewportSize({ width, height: 1000 });
         if (width === 390) {
           await page
-            .getByRole("button", { name: "Open inventory menu" })
+            .getByRole("button", { name: "Menu, open inventory navigation" })
             .click();
           await page
             .getByRole("navigation", { name: "Inventory navigation" })
@@ -1184,9 +1378,7 @@ domTest(
       "",
     );
     await page.getByRole("button", { name: "Discard editor" }).click();
-    await page
-      .getByText(`${site.label} · Active · ${site.timezone}`, { exact: true })
-      .click();
+    await openPoint(page, site.label);
     await page.getByRole("button", { name: `Edit ${site.label}` }).click();
     await page
       .getByRole("button", { name: "Wednesday remove window 1" })

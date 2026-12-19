@@ -1,0 +1,851 @@
+@import "./inventory-primitives.css";
+
+/*
+ * Shared inventory controls. One vocabulary for every private workspace:
+ *   .segmented-nav      tabs that switch between sibling views or pages
+ *   .inventory-chips    filters that narrow the list below them
+ *   .admin-page-actions header actions (laid out in AdminPageHeader)
+ * All interactive targets are at least 44px tall and no copy drops below 12px.
+ */
+.inventory-themed {
+  --inventory-control-min: 2.75rem;
+  --inventory-micro-size: var(--inv-text-xs);
+  -webkit-tap-highlight-color: rgb(35 59 48 / 12%);
+}
+
+/* Tabs */
+.inventory-themed .segmented-nav {
+  position: relative;
+  display: flex;
+  gap: 0.25rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.25rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  border: 1px solid var(--inv-line-control);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-tray);
+  box-shadow: var(--inv-shadow-inset);
+}
+
+.inventory-themed .segmented-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.inventory-themed .segmented-nav > :is(a, button) {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  min-height: var(--inv-control-min);
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--inv-radius-control);
+  background: transparent;
+  color: var(--inv-text-muted);
+  font: inherit;
+  font-size: var(--inv-text-md);
+  font-weight: var(--inv-weight-medium);
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  scroll-snap-align: center;
+  transition:
+    background-color var(--inv-dur) var(--inv-ease),
+    color var(--inv-dur) var(--inv-ease),
+    border-color var(--inv-dur) var(--inv-ease),
+    box-shadow var(--inv-dur) var(--inv-ease);
+}
+
+.inventory-themed
+  .segmented-nav
+  > :is(a:not([aria-current]), button:not([aria-pressed="true"])):hover {
+  background: var(--inv-surface);
+  color: var(--inv-text);
+}
+
+.inventory-themed .segmented-nav > :is(a, button)[aria-current],
+.inventory-themed .segmented-nav > button[aria-pressed="true"] {
+  border-color: var(--inv-line-control);
+  background: var(--inv-surface);
+  color: var(--inv-text);
+  font-weight: var(--inv-weight-bold);
+  box-shadow: var(--inv-shadow-control);
+}
+
+.inventory-themed .inventory-pages > .segmented-nav {
+  margin: 0.25rem 0 1.15rem;
+}
+
+@media (max-width: 40rem) {
+  .inventory-themed .segmented-nav {
+    width: 100%;
+  }
+
+  .inventory-themed .segmented-nav > :is(a, button) {
+    flex: 1 0 auto;
+    padding-inline: 0.85rem;
+  }
+}
+
+/* Filter chips */
+.inventory-themed .inventory-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.inventory-themed .inventory-chips > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--inv-control-min);
+  padding: 0.38rem 1rem;
+  border: 1px solid var(--inv-line-control);
+  border-radius: var(--inv-radius-pill);
+  background: var(--inv-surface-soft);
+  color: var(--inv-text);
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-medium);
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--inv-dur) var(--inv-ease),
+    border-color var(--inv-dur) var(--inv-ease),
+    color var(--inv-dur) var(--inv-ease);
+}
+
+.inventory-themed .inventory-chips > a:hover {
+  border-color: var(--inv-line-control-hover);
+  background: var(--inv-tray);
+}
+
+.inventory-themed .inventory-chips > a[aria-current] {
+  border-color: var(--inv-accent);
+  background: var(--inv-accent);
+  color: var(--inv-text-on-accent);
+  font-weight: var(--inv-weight-bold);
+}
+
+.inventory-themed .inventory-chips > a.inventory-clear {
+  margin-left: auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--inv-text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+@media (max-width: 40rem) {
+  .inventory-themed .inventory-chips {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  }
+
+  .inventory-themed .inventory-chips > a {
+    white-space: normal;
+  }
+
+  .inventory-themed .inventory-chips > a.inventory-clear {
+    grid-column: 1 / -1;
+    margin-left: 0;
+  }
+
+  .inventory-themed .inventory-chips.is-scrollable {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .inventory-themed .inventory-chips.is-scrollable::-webkit-scrollbar {
+    display: none;
+  }
+
+  .inventory-themed .inventory-chips.is-scrollable > a {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
+/* Standalone text links and inline actions get a full-size touch target. */
+.inventory-themed .inventory-text-link,
+.inventory-themed .inspector-links :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--inv-control-min);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inventory-themed .segmented-nav > :is(a, button),
+  .inventory-themed .inventory-chips > a {
+    transition: none;
+  }
+}
+
+/* Ledger rows (product and supplies history) */
+.inventory-ledger {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-ledger-row {
+  min-width: 0;
+  margin: 0;
+  padding: clamp(0.85rem, 2.5vw, 1.2rem);
+  border: 1px solid var(--inv-line);
+  border-left: 4px solid var(--inv-tone-neutral-strong);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface);
+  box-shadow: var(--inv-shadow-0);
+}
+
+.inventory-ledger-row[data-sign="in"] {
+  border-left-color: var(--inv-tone-ok-strong);
+}
+
+.inventory-ledger-row[data-sign="out"] {
+  border-left-color: var(--inv-tone-warn-strong);
+}
+
+.inventory-ledger-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+
+.inventory-ledger-title {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.inventory-ledger-title h3 {
+  margin: 0;
+  font-size: var(--inv-text-base);
+  overflow-wrap: anywhere;
+}
+
+.inventory-ledger-eyebrow,
+.inventory-ledger-meta {
+  margin: 0 0 0.2rem;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-xs);
+  font-weight: var(--inv-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.inventory-ledger-meta {
+  margin: 0.2rem 0 0;
+  font-weight: 500;
+}
+
+.inventory-ledger-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.inventory-ledger-balance,
+.inventory-ledger-reason,
+.inventory-ledger-foot {
+  margin: 0.6rem 0 0;
+  font-size: var(--inv-text-md);
+}
+
+.inventory-ledger-balance {
+  color: var(--inv-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-ledger-balance strong {
+  margin-left: 0.3rem;
+  color: var(--inv-text);
+}
+
+.inventory-ledger-reason {
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface-soft);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.inventory-ledger-reason.is-clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.inventory-ledger-label {
+  margin-right: 0.5rem;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-xs);
+  font-weight: var(--inv-weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.inventory-ledger-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.75rem;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+}
+
+.inventory-ledger-relative::before {
+  content: "· ";
+}
+
+.inventory-ledger-details {
+  margin-top: 0.4rem;
+  font-size: var(--inv-text-sm);
+}
+
+.inventory-ledger-details > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--inv-control-min);
+  color: var(--inv-text);
+  cursor: pointer;
+  font-weight: var(--inv-weight-medium);
+}
+
+.inventory-ledger-full-reason {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.inventory-ledger-ids {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.inventory-ledger-ids dt {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-xs);
+  font-weight: var(--inv-weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.inventory-ledger-ids dd {
+  margin: 0.1rem 0 0;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+
+/* Stat strip: the key facts of a record in one row (wraps to two columns on phones) */
+.inventory-stat-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0;
+  margin: 0 0 1rem;
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface);
+  overflow: hidden;
+}
+
+.inventory-stat-strip > div {
+  min-width: 0;
+  padding: 0.75rem 0.9rem;
+  border-right: 1px solid var(--inv-line);
+  border-bottom: 1px solid var(--inv-line);
+  margin: 0 -1px -1px 0;
+}
+
+.inventory-stat-strip dt {
+  margin: 0 0 0.2rem;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-xs);
+  font-weight: var(--inv-weight-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.inventory-stat-strip dd {
+  margin: 0;
+  font-size: var(--inv-text-base);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--inv-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.inventory-stat-strip > div[data-emphasis] dd {
+  font-size: var(--inv-text-lg);
+}
+
+@media (max-width: 40rem) {
+  .inventory-stat-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Vertical timeline: <ol class="inventory-timeline"><li data-tone> time / label / detail */
+.inventory-timeline {
+  position: relative;
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-timeline > li {
+  position: relative;
+  min-width: 0;
+  padding: 0 0 1.1rem 1.6rem;
+  overflow-wrap: anywhere;
+}
+
+.inventory-timeline > li::before {
+  content: "";
+  position: absolute;
+  top: 0.35rem;
+  bottom: -0.35rem;
+  left: 0.36rem;
+  width: 2px;
+  background: var(--inv-line);
+}
+
+.inventory-timeline > li:last-child {
+  padding-bottom: 0;
+}
+
+.inventory-timeline > li:last-child::before {
+  display: none;
+}
+
+.inventory-timeline > li::after {
+  content: "";
+  position: absolute;
+  top: 0.3rem;
+  left: 0;
+  width: 0.78rem;
+  height: 0.78rem;
+  box-sizing: border-box;
+  border: 2px solid var(--inv-tone-neutral-strong);
+  border-radius: 50%;
+  background: var(--inv-surface);
+}
+
+.inventory-timeline > li[data-tone="ok"]::after {
+  border-color: var(--inv-tone-ok-strong);
+  background: var(--inv-tone-ok-strong);
+}
+
+.inventory-timeline > li[data-tone="info"]::after {
+  border-color: var(--inv-tone-info-strong);
+}
+
+.inventory-timeline > li[data-tone="warn"]::after {
+  border-color: var(--inv-tone-warn-strong);
+}
+
+.inventory-timeline > li[data-tone="bad"]::after {
+  border-color: var(--inv-tone-bad-strong);
+  background: var(--inv-tone-bad-strong);
+}
+
+.inventory-timeline-time {
+  display: block;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-timeline-label {
+  display: block;
+  font-size: var(--inv-text-base);
+  font-weight: var(--inv-weight-medium);
+}
+
+.inventory-timeline-detail {
+  display: block;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+}
+
+/* Related records card */
+.inventory-related {
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface);
+}
+
+.inventory-related-title {
+  margin: 0 0 0.6rem;
+  font-size: var(--inv-text-base);
+}
+
+.inventory-related-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.inventory-related-list dt {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-xs);
+  font-weight: var(--inv-weight-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.inventory-related-list dd {
+  margin: 0.1rem 0 0;
+  font-weight: var(--inv-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.inventory-related-hint {
+  display: block;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+  font-weight: 500;
+}
+
+/* Copy-to-clipboard for identifiers (progressive enhancement from client/copy-id.ts) */
+.inventory-id {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+
+.inventory-copy-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--inv-control-min);
+  min-height: var(--inv-control-min);
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--inv-line-control);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface-soft);
+  color: var(--inv-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-medium);
+}
+
+/* Doubled class: the global button:hover:not(:disabled) (dark fill) must not win over this light hover. */
+.inventory-copy-button.inventory-copy-button:hover:not(:disabled) {
+  border-color: var(--inv-line-control-hover);
+  background: var(--inv-tray);
+  color: var(--inv-text);
+}
+
+.inventory-copy-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Visually hidden but available to assistive technology */
+.inventory-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/*
+ * FilterBar (FilterBar.astro): labelled fields, quick-filter chips, removable
+ * active filters and a live result count. Phones collapse the fields behind a
+ * "Filters" summary; tablet and up always show them.
+ */
+.inventory-filterbar {
+  display: grid;
+  min-width: 0;
+  gap: var(--inv-space-3);
+  margin: 0 0 var(--inv-space-4);
+}
+
+.inventory-filterbar-panel {
+  min-width: 0;
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface);
+}
+
+.inventory-filterbar-summary {
+  display: flex;
+  overflow-wrap: anywhere;
+  align-items: center;
+  min-height: var(--inv-control-min);
+  padding: 0 var(--inv-space-4);
+  cursor: pointer;
+  font-weight: var(--inv-weight-medium);
+}
+
+.inventory-filterbar-form {
+  display: grid;
+  min-width: 0;
+  gap: var(--inv-space-3);
+  padding: var(--inv-space-1) var(--inv-space-4) var(--inv-space-4);
+}
+
+.inventory-filterbar-fields > *,
+.inventory-filterbar-fields .inventory-field > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.inventory-filterbar-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--inv-space-3) var(--inv-space-4);
+}
+
+.inventory-filterbar-fields .admin-select {
+  margin-top: 0;
+}
+
+.inventory-filterbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--inv-space-2);
+}
+
+.inventory-chip-count {
+  margin-left: var(--inv-space-2);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.inventory-filterbar-active {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--inv-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-filterbar-active a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--inv-space-2);
+  min-height: var(--inv-control-min);
+  padding: 0 var(--inv-space-3);
+  border: 1px solid var(--inv-line-control);
+  border-radius: var(--inv-radius-pill);
+  background: var(--inv-surface-soft);
+  color: var(--inv-text);
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-medium);
+  text-decoration: none;
+}
+
+.inventory-filterbar-active a:hover {
+  border-color: var(--inv-line-control-hover);
+  background: var(--inv-tray);
+}
+
+.inventory-filterbar-active a.inventory-filterbar-clear {
+  border-color: transparent;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.inventory-filterbar-count {
+  margin: 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+}
+
+@media (min-width: 40.01rem) {
+  .inventory-filterbar-summary {
+    display: none;
+  }
+}
+
+/*
+ * DataTable (DataTable.astro): a native table from tablet up, labelled cards
+ * on phones. Cells carry data-label; a cell without one spans the card.
+ * The scroller becomes focusable only while it overflows (client/table-scroll.ts).
+ */
+.inventory-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.inventory-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--inv-text-md);
+}
+
+.inventory-table-caption {
+  padding: 0 0 var(--inv-space-2);
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+  text-align: left;
+}
+
+.inventory-table th {
+  padding: var(--inv-space-2) var(--inv-space-3);
+  border-bottom: 1px solid var(--inv-line);
+  background: var(--inv-surface-soft);
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-xs);
+  font-weight: var(--inv-weight-bold);
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.inventory-table td {
+  padding: var(--inv-space-3);
+  border-bottom: 1px solid var(--inv-line);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.inventory-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.inventory-table tbody tr:hover {
+  background: var(--inv-surface-soft);
+}
+
+.inventory-table :is(th, td).is-numeric {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (max-width: 40rem) {
+  .inventory-table-scroll {
+    overflow-x: visible;
+  }
+
+  .inventory-table,
+  .inventory-table tbody,
+  .inventory-table tr,
+  .inventory-table td {
+    display: block;
+  }
+
+  .inventory-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .inventory-table tr {
+    margin-bottom: var(--inv-space-3);
+    padding: var(--inv-space-2) var(--inv-space-3);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-card);
+    background: var(--inv-surface);
+  }
+
+  .inventory-table td {
+    display: grid;
+    grid-template-columns: minmax(5rem, 36%) minmax(0, 1fr);
+    gap: var(--inv-space-2);
+    padding: var(--inv-space-2) 0;
+    border-bottom: 0;
+  }
+
+  .inventory-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--inv-text-muted);
+    font-size: var(--inv-text-sm);
+    font-weight: var(--inv-weight-medium);
+  }
+
+  .inventory-table td:not([data-label]) {
+    display: block;
+  }
+
+  .inventory-table :is(th, td).is-numeric {
+    text-align: left;
+  }
+}
+
+/*
+ * Heading scale for everything inside main.inventory-root (AdminLayout):
+ *   h1  page title (AdminPageHeader)               --inv-text-title
+ *   h2  section / card heading                     --inv-text-lg   20px bold
+ *   h3  sub-section, row and tile heading          --inv-text-base 16px bold
+ *   day heading (.inventory-heading-day)           --inv-text-md   14px medium, muted label
+ * Notice titles keep their own size (.inventory-notice h2). The doubled class
+ * lets this one scale outrank the per-page h2 rules that used 26/20/19.2/16px;
+ * page-owned selectors that still override it are listed in requests.md.
+ */
+.inventory-themed
+  main.inventory-root.inventory-root
+  :is(h2, h3):not(.inventory-notice *) {
+  font-family: var(--inventory-font);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
+  letter-spacing: normal;
+}
+
+.inventory-themed
+  main.inventory-root.inventory-root
+  h2:not(.inventory-notice *) {
+  font-size: var(--inv-text-lg);
+}
+
+.inventory-themed
+  main.inventory-root.inventory-root
+  h3:not(.inventory-notice *) {
+  font-size: var(--inv-text-base);
+}
+
+.inventory-themed
+  main.inventory-root.inventory-root
+  :is(
+    .inventory-heading-day,
+    h2.history-day-heading,
+    h2.inventory-heading-day
+  ) {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+  font-weight: var(--inv-weight-medium);
+}
+
+/* One intro/description style: AdminPageHeader's description and body intros read the same. */
+.inventory-themed
+  main.inventory-root
+  :is(.admin-page-description, .admin-page-intro) {
+  max-width: 62ch;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-base);
+  line-height: var(--inv-leading);
+}

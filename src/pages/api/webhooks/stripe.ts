@@ -23,11 +23,12 @@ export function createStripeWebhookHandler(
 ) {
   return async (request: Request): Promise<Response> => {
     try {
-      if (dependencies.getConfig().mode !== "stripe-test") {
+      const mode = dependencies.getConfig().mode;
+      if (mode !== "stripe-test" && mode !== "stripe-live") {
         throw new CheckoutBoundaryError(
           "CHECKOUT_DISABLED",
           503,
-          "Test checkout is disabled.",
+          "Checkout is disabled.",
         );
       }
       const signature = request.headers.get("stripe-signature");

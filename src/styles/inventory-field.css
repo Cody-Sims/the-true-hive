@@ -1,0 +1,20 @@
+/* Field help popover: the help button overlays the label row; its body spans the field. */
+.inventory-field[data-has-help-popover] {
+  position: relative;
+}
+
+.inventory-field[data-has-help-popover] > .inventory-field-popover {
+  grid-area: 1 / 1;
+  justify-self: end;
+}
+
+.inventory-field[data-has-help-popover] > .inventory-field-label {
+  grid-row: 1;
+}
+
+.inventory-field[data-has-help-popover] .inventory-field-label-text {
+  display: flex;
+  align-items: center;
+  min-height: var(--inv-control-min);
+  padding-right: calc(var(--inv-control-min) + var(--inv-space-1));
+}

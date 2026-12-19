@@ -24,8 +24,14 @@ const publicConfig = JSON.stringify({
   data-csrf-token={csrfToken}
   class="admin-panel admin-login-card"
 >
-  <p class="admin-eyebrow">A private place to keep things moving</p>
-  <h2>Welcome to your workspace.</h2>
+  <header class="admin-login-header">
+    <p class="admin-eyebrow">Team sign-in</p>
+    <h2>Welcome to your workspace.</h2>
+    <p class="admin-login-lead">
+      Use your authorized Google identity, then verify an authenticator code.
+      Google sign-in alone does not grant inventory access.
+    </p>
+  </header>
   <script
     is:inline
     type="application/json"
@@ -33,20 +39,39 @@ const publicConfig = JSON.stringify({
     nonce={Astro.locals.nonce}
     set:html={publicConfig}
   />
-  <p>
-    Use your authorized Google identity, then verify an authenticator code.
-    Google sign-in alone does not grant inventory access.
-  </p>
   {config.enabled ? (
-    <>
-      <p>
+    <div class="admin-login-flow">
+      <p class="admin-login-note">
         Stay signed in on this browser for up to 7 days. Sign out when using a
         shared device.
       </p>
-      <button type="button" data-admin-google>
-        Sign in with Google
+      <button type="button" data-admin-google class="admin-login-primary">
+        <svg
+          viewBox="0 0 20 20"
+          width="18"
+          height="18"
+          fill="none"
+          aria-hidden="true"
+        >
+          <rect
+            x="4"
+            y="9"
+            width="12"
+            height="8"
+            rx="2"
+            stroke="currentColor"
+            stroke-width="1.7"
+          />
+          <path
+            d="M7 9V6.5a3 3 0 0 1 6 0V9"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+          />
+        </svg>
+        <span>Sign in with Google</span>
       </button>
-      <form data-admin-totp-form hidden class="admin-form">
+      <form data-admin-totp-form hidden class="admin-form admin-login-step">
         <label>
           Authenticator code{" "}
           <input
@@ -57,14 +82,23 @@ const publicConfig = JSON.stringify({
             minlength="6"
             maxlength="6"
             autocomplete="one-time-code"
+            placeholder="000000"
+            class="admin-code-input"
             required
           />
         </label>
-        <button type="submit">Verify code and sign in</button>
+        <button type="submit" class="admin-login-submit">
+          Verify code and sign in
+        </button>
       </form>
-      <section data-admin-enrollment hidden class="admin-panel">
+      <section
+        data-admin-enrollment
+        hidden
+        class="admin-panel admin-login-enrollment"
+      >
+        <p class="admin-eyebrow">First-time authenticator setup</p>
         <h2>Set up your authenticator</h2>
-        <p>
+        <p class="admin-login-enrollment-copy">
           This secret is displayed only for your authorized enrollment. Add it
           to your authenticator, then verify its code. Do not share it.
         </p>
@@ -73,7 +107,7 @@ const publicConfig = JSON.stringify({
           class="admin-secret"
           aria-label="Authenticator enrollment secret"
         ></output>
-        <form data-admin-enrollment-form class="admin-form">
+        <form data-admin-enrollment-form class="admin-form admin-login-step">
           <label>
             Enrollment code{" "}
             <input
@@ -84,21 +118,131 @@ const publicConfig = JSON.stringify({
               minlength="6"
               maxlength="6"
               autocomplete="one-time-code"
+              placeholder="000000"
+              class="admin-code-input"
               required
             />
           </label>
-          <button type="submit">Confirm authenticator enrollment</button>
+          <button type="submit" class="admin-login-submit">
+            Confirm authenticator enrollment
+          </button>
         </form>
       </section>
-    </>
+    </div>
   ) : (
-    <p class="admin-notice">
-      Administrator sign-in is unavailable. No inventory access or enrollment
-      bypass is enabled.
+    <p class="admin-notice" data-login-unavailable>
+      Administrator sign-in is unavailable right now, so the workspace stays
+      closed. Try again in a few minutes. If it keeps happening, ask the site
+      owner to check the sign-in settings.
     </p>
   )}
-  <p data-admin-login-status role="status" tabindex="-1"></p>
+  <p
+    data-admin-login-status
+    role="status"
+    tabindex="-1"
+    class="admin-login-status"
+  ></p>
   <noscript>
-    JavaScript is required for Google sign-in and authenticator verification.
+    <p class="admin-notice admin-login-noscript">
+      JavaScript is required for Google sign-in and authenticator verification.
+    </p>
   </noscript>
 </section>
+
+<style>
+  .admin-login-header {
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid var(--line, #d9dece);
+  }
+  .admin-login-header .admin-eyebrow {
+    margin: 0 0 0.45rem;
+    color: var(--terracotta, #b84a27);
+  }
+  .admin-login-header h2 {
+    margin: 0 0 0.65rem;
+  }
+  .admin-login-lead {
+    margin: 0;
+    color: var(--muted, #596a52);
+    font-size: 0.94rem;
+    line-height: 1.55;
+  }
+  .admin-login-flow {
+    display: grid;
+    gap: 1.1rem;
+    margin-top: 1.35rem;
+  }
+  .admin-login-note {
+    margin: 0;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--line, #d9dece);
+    border-radius: 0.75rem;
+    background: var(--surface-tint, #fcfdf8);
+    color: var(--muted, #596a52);
+    font-size: 0.86rem;
+    line-height: 1.5;
+  }
+  .admin-login-primary,
+  .admin-login-submit {
+    width: 100%;
+  }
+  .admin-login-step {
+    margin-block: 0;
+    padding: 1.15rem;
+    border: 1px solid var(--line, #d9dece);
+    border-radius: var(--radius-fieldset, 0.9rem);
+    background: var(--surface-tint, #fcfdf8);
+  }
+  .admin-login-step label {
+    margin-bottom: 0.9rem;
+  }
+  .admin-code-input {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 1.15rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.28em;
+    text-align: center;
+  }
+  .admin-login-enrollment {
+    margin-block: 0.25rem 0;
+    background: var(--surface-tint, #fcfdf8);
+    box-shadow: none;
+  }
+  .admin-login-enrollment .admin-eyebrow {
+    margin: 0 0 0.35rem;
+  }
+  .admin-login-enrollment h2 {
+    margin: 0 0 0.55rem;
+    font-size: 1.45rem;
+  }
+  .admin-login-enrollment-copy {
+    margin: 0 0 0.95rem;
+    color: var(--muted, #596a52);
+    font-size: 0.88rem;
+  }
+  .admin-login-enrollment .admin-secret {
+    margin-bottom: 1rem;
+  }
+  .admin-login-enrollment .admin-login-step {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .admin-login-status:empty {
+    display: none;
+  }
+  .admin-login-status {
+    margin: 1.1rem 0 0;
+    padding: 0.8rem 1rem;
+    border: 1px solid #cfd9be;
+    border-left: 4px solid var(--forest, #233b30);
+    border-radius: var(--radius-control, 0.65rem);
+    background: #f3f6ec;
+    font-size: 0.88rem;
+    line-height: 1.45;
+  }
+  .admin-login-noscript {
+    margin: 1.1rem 0 0;
+  }
+</style>

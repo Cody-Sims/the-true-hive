@@ -30,37 +30,11 @@ if (gallery) {
     gallery
       .querySelector("[data-gallery-art]")
       ?.replaceChildren(template.content.cloneNode(true));
-    for (const button of gallery.querySelectorAll<HTMLButtonElement>(
-      "[data-variant-image]",
-    )) {
-      button.setAttribute(
-        "aria-pressed",
-        String(button.dataset.variantImage === key),
-      );
-      if (button.dataset.variantImage === key) {
-        const note = gallery.querySelector("[data-gallery-note]");
-        if (note) note.textContent = button.dataset["variantNote"] ?? "";
-      }
+    const note = gallery.querySelector("[data-gallery-note]");
+    if (note && template.dataset["variantNote"] !== undefined) {
+      note.textContent = template.dataset["variantNote"] ?? "";
     }
   };
-  gallery.addEventListener("click", (event) => {
-    const button =
-      event.target instanceof Element
-        ? event.target.closest<HTMLButtonElement>("[data-variant-image]")
-        : null;
-    if (!button || button.disabled) return;
-    const radio = radios().find(
-      (entry) => entry.value === button.dataset.variantImage,
-    );
-    if (
-      !radio ||
-      radio.disabled ||
-      radio.form?.getAttribute("aria-busy") === "true"
-    )
-      return;
-    radio.checked = true;
-    radio.dispatchEvent(new Event("change", { bubbles: true }));
-  });
   document.addEventListener("change", (event) => {
     const radio = event.target;
     if (

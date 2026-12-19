@@ -17,7 +17,12 @@ export const stockFilters = [
 export function inventoryQuery(url: URL) {
   const category = url.searchParams.get("category") ?? "all";
   const stock = url.searchParams.get("stock") ?? "all";
-  const locationKey = url.searchParams.get("locationKey") ?? "";
+  // `location` is an alias so every page can name a stock location the same way;
+  // `stock` stays the stock-state filter here.
+  const locationKey =
+    url.searchParams.get("locationKey") ??
+    url.searchParams.get("location") ??
+    "";
   return {
     ...pageQuery(url),
     category: inventoryCategories.some(([key]) => key === category)
@@ -42,6 +47,12 @@ export function inventoryHref(
     stock: next.stock,
     ...(changes.variant ? { variant: changes.variant } : {}),
   });
+}
+
+export function stockHistoryHref(variantKey: string, locationKey = "") {
+  const query = new URLSearchParams({ variantKey });
+  if (locationKey) query.set("locationKey", locationKey);
+  return `/inventory/history?${query}`;
 }
 
 export function stockState(level: AdminInventoryLevel | null) {

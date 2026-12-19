@@ -1,0 +1,900 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+import { readConfig } from "../server/config.ts";
+import { getCatalog } from "../server/catalog.ts";
+import { getAdminPool } from "../server/admin/pool.ts";
+import {
+  lookupPublicSampleByCode,
+  type PublicSampleMetadata,
+} from "../server/growth/sampling.ts";
+import { SamplingInputError, validateSampleCode } from "../domain/sampling.ts";
+import type { Product } from "../domain/catalog.ts";
+import FormField from "../components/forms/FormField.astro";
+import FormSelect from "../components/forms/FormSelect.astro";
+import FormTextarea from "../components/forms/FormTextarea.astro";
+import FormCheckbox from "../components/forms/FormCheckbox.astro";
+import FormSubmit from "../components/forms/FormSubmit.astro";
+import "../styles/feedback.css";
+
+const rawSampleParam = Astro.url.searchParams.get("s")?.trim() ?? "";
+if (rawSampleParam) {
+  Astro.response.headers.set("Referrer-Policy", "no-referrer");
+}
+
+let prefilledSample: PublicSampleMetadata | null = null;
+let sampleLookupNotice: string | null = null;
+
+if (rawSampleParam) {
+  let validCode: string | null = null;
+  try {
+    validCode = validateSampleCode(rawSampleParam);
+  } catch (error) {
+    if (error instanceof SamplingInputError) {
+      sampleLookupNotice =
+        "That sample card code format wasn't recognized. You can still pick your soap below.";
+    }
+  }
+  if (validCode) {
+    try {
+      prefilledSample = await lookupPublicSampleByCode(
+        getAdminPool(),
+        validCode,
+      );
+      if (!prefilledSample) {
+        sampleLookupNotice =
+          "We couldn't find that sample card code. Double-check the card or select your soap below.";
+      }
+    } catch {
+      sampleLookupNotice =
+        "Sample card lookup is temporarily unavailable. You can still select your soap below.";
+    }
+  }
+}
+
+let catalogSoaps: Product[] = [];
+try {
+  const catalog = await getCatalog(readConfig());
+  const activeSoaps = catalog.products.filter(
+    (p) => p.category === "soap" && p.kind === "active",
+  );
+  catalogSoaps =
+    activeSoaps.length > 0
+      ? activeSoaps
+      : catalog.products.filter((p) => p.category === "soap");
+} catch {
+  catalogSoaps = [];
+}
+
+const catalogSelectionData = catalogSoaps.map((product) => ({
+  key: product.key,
+  title: product.title,
+  variants: product.variants.map((variant) => ({
+    key: variant.key,
+    label: variant.label,
+  })),
+}));
+
+const initialProduct = catalogSoaps[0] ?? null;
+
+const washOptions = [
+  ["direct_skin", "Direct on skin", "hand"],
+  ["washcloth_rag", "Washcloth / rag", "cloth"],
+  ["loofah_sponge", "Loofah / sponge", "puff"],
+  ["hand_wash", "Hand wash", "drops"],
+  ["mixed", "Mixed", "layers"],
+] as const;
+
+const storageOptions = [
+  ["draining_dish", "Draining dish", "dish"],
+  ["wet_ledge", "Wet shower ledge", "shower"],
+  ["sink_edge", "Sink edge", "sink"],
+  ["other", "Other", "other"],
+] as const;
+
+const daysPresets = [7, 14, 21, 30] as const;
+const washesPresets = [10, 20, 35, 50] as const;
+
+const ratingFields = [
+  [
+    "comfortScore",
+    "Skin comfort & gentleness",
+    "Rough",
+    "Silky & gentle",
+    "comfort",
+  ],
+  ["latherScore", "Lather richness", "Thin", "Plush & creamy", "lather"],
+  ["scentScore", "Scent strength", "Faint", "Bold & lingering", "scent"],
+  ["overallScore", "Overall satisfaction", "Not for me", "Loved it", "overall"],
+] as const;
+
+const verdictOptions = [
+  ["yes", "Yes", "I'd buy or recommend it"],
+  ["maybe", "Maybe", "Depends on scent or price"],
+  ["no", "No", "Not the right bar for me"],
+] as const;
+
+const ratingValues = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+const prefilledLabel = prefilledSample
+  ? `${prefilledSample.productTitle} · ${prefilledSample.variantLabel}`
+  : "";
+---
+
+<SiteLayout
+  title="60-Second Soap Feedback"
+  description="Tell us how your True Hive small-batch soap bar held up in everyday use."
+  path="/feedback"
+  noIndex={Boolean(rawSampleParam)}
+>
+  <section class="feedback-page" aria-labelledby="feedback-heading">
+    <div class="feedback-shell">
+      <header class="feedback-hero">
+        <p class="feedback-eyebrow-pill">
+          <svg
+            viewBox="0 0 20 20"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <polygon points="10 2 17 6 17 14 10 18 3 14 3 6" />
+          </svg>
+          <span>Small-Batch Soap Studio</span>
+        </p>
+        <h1 id="feedback-heading">
+          60-Second <em>Soap Feedback</em>
+        </h1>
+        <p class="feedback-lead">
+          Tell us how this bar lasted in your real shower or sink. Your notes
+          help us tune curing time, hardness, and lather for future batches.
+        </p>
+      </header>
+
+      {sampleLookupNotice && (
+        <div class="feedback-notice" role="status">
+          {sampleLookupNotice}
+        </div>
+      )}
+
+      {prefilledSample?.alreadySubmitted && (
+        <div class="feedback-notice feedback-notice-done" role="status">
+          Feedback for sample card <strong>{prefilledSample.sampleCode}</strong>{" "}
+          has already been recorded — thank you for testing this bar!
+        </div>
+      )}
+
+      <div
+        class="feedback-notice feedback-notice-error"
+        role="alert"
+        tabindex="-1"
+        data-feedback-error
+        hidden
+      ></div>
+
+      <section
+        class="feedback-card feedback-receipt-card"
+        aria-labelledby="feedback-receipt-heading"
+        data-feedback-receipt
+        hidden
+      >
+        <div class="feedback-receipt-top">
+          <span class="feedback-receipt-icon" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              width="26"
+              height="26"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          </span>
+          <div class="feedback-receipt-badges">
+            <span
+              class="feedback-bar-pill-badge"
+              data-receipt-bonus-badge
+              hidden
+            ></span>
+            <span
+              class="feedback-balance-pill"
+              data-receipt-balance
+              hidden
+            ></span>
+          </div>
+        </div>
+        <h2 id="feedback-receipt-heading" tabindex="-1">
+          Thank you for your feedback
+        </h2>
+        <p class="feedback-receipt-summary" data-receipt-summary>
+          Your longevity notes have been saved to our small-batch studio ledger.
+        </p>
+
+        <div
+          class="feedback-receipt-referral"
+          data-receipt-referral-block
+          hidden
+        >
+          <h3>Share The True Hive with friends</h3>
+          <p class="feedback-field-help">
+            Disclosure: Friends get 25% off their first bar — and you earn a
+            free bar when they order.
+          </p>
+          <div class="feedback-share-box">
+            <code data-receipt-referral-url></code>
+            <button type="button" class="feedback-copy-btn" data-copy-referral>
+              Copy link
+            </button>
+          </div>
+          <p
+            class="feedback-copy-status"
+            role="status"
+            aria-live="polite"
+            data-copy-status
+          ></p>
+        </div>
+
+        <div class="feedback-receipt-actions action-row">
+          <a class="button button-primary" href="/goods">
+            Explore small-batch soaps
+          </a>
+          <a class="button" href="/rewards">
+            View Hive Rewards
+          </a>
+        </div>
+      </section>
+
+      <form
+        class="feedback-card feedback-form-shell"
+        method="post"
+        action="/api/feedback"
+        data-feedback-form
+        data-feedback-catalog={JSON.stringify(catalogSelectionData)}
+        hidden={Boolean(prefilledSample?.alreadySubmitted)}
+      >
+        <div class="feedback-progress" data-feedback-progress>
+          <div class="feedback-progress-meta">
+            <span class="feedback-progress-label" data-progress-label>
+              Quick check-in &middot; 4 short sections
+            </span>
+            <span class="feedback-progress-pill" data-progress-pill>
+              ~60 sec
+            </span>
+          </div>
+          <div class="feedback-progress-track" aria-hidden="true">
+            <div class="feedback-progress-fill" data-progress-fill></div>
+          </div>
+        </div>
+
+        {prefilledSample && (
+          <div class="feedback-bar-pill" data-prefilled-sample>
+            <div class="feedback-bar-pill-main">
+              <span class="feedback-bar-emblem" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="22"
+                  height="22"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="3" y="6" width="18" height="12" rx="4" />
+                  <path d="M7.5 10.5h9" />
+                  <path d="M9 14h6" />
+                </svg>
+              </span>
+              <div>
+                <p class="eyebrow">Verified Sample Card</p>
+                <p class="feedback-bar-pill-title">{prefilledLabel}</p>
+              </div>
+            </div>
+            <div class="feedback-bar-pill-meta">
+              <span class="feedback-sample-code">
+                {prefilledSample.sampleCode}
+              </span>
+              <span class="feedback-bar-pill-badge">+50 Hive Points</span>
+            </div>
+            <input
+              type="hidden"
+              name="sampleCode"
+              value={prefilledSample.sampleCode}
+            />
+            <input
+              type="hidden"
+              name="productKey"
+              value={prefilledSample.productKey}
+            />
+            <input
+              type="hidden"
+              name="variantKey"
+              value={prefilledSample.variantKey}
+            />
+            <input type="hidden" name="receivedFreeSample" value="true" />
+          </div>
+        )}
+
+        <section class="feedback-section" aria-labelledby="fb-sec-1">
+          <div class="feedback-section-head">
+            <span class="feedback-step-num" aria-hidden="true">
+              01
+            </span>
+            <div>
+              <h2 id="fb-sec-1">Your bar &amp; routine</h2>
+              <p>Tell us which bar you used and how it lived in your space.</p>
+            </div>
+          </div>
+
+          {!prefilledSample && (
+            <div class="feedback-grid-2">
+              <FormSelect
+                id="fb-product"
+                name="productKey"
+                label="Which soap did you use?"
+                required
+              >
+                {catalogSoaps.length > 0 ? (
+                  catalogSoaps.map((soap) => (
+                    <option value={soap.key}>{soap.title}</option>
+                  ))
+                ) : (
+                  <option value="">No active soaps available right now</option>
+                )}
+              </FormSelect>
+              <FormSelect
+                id="fb-variant"
+                name="variantKey"
+                label="Format (optional)"
+              >
+                <option value="">Any format</option>
+                {(initialProduct?.variants ?? []).map((variant) => (
+                  <option value={variant.key}>{variant.label}</option>
+                ))}
+              </FormSelect>
+            </div>
+          )}
+
+          <fieldset class="feedback-fieldset">
+            <legend>How did you use the bar?</legend>
+            <div class="feedback-choice-grid feedback-choice-grid-5">
+              {washOptions.map(([value, label, icon]) => (
+                <label class="feedback-choice-card">
+                  <input
+                    type="radio"
+                    name="washMethod"
+                    value={value}
+                    required
+                  />
+                  <span class="feedback-choice-face">
+                    <span class="feedback-choice-icon" aria-hidden="true">
+                      {icon === "hand" && (
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="20"
+                          height="20"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M18 11V6a2 2 0 0 0-4 0v4" />
+                          <path d="M14 10V4a2 2 0 0 0-4 0v6" />
+                          <path d="M10 10V5a2 2 0 0 0-4 0v9" />
+                          <path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2a8 8 0 0 1-6.5-3.4l-2.3-3.2a1.9 1.9 0 0 1 2.9-2.4L6 15" />
+                        </svg>
+                      )}
+                      {icon === "cloth" && (
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="20"
+                          height="20"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <rect x="4" y="4" width="16" height="16" rx="3" />
+                          <path d="M8 9h8M8 13h8M8 17h5" />
+                        </svg>
+                      )}
+                      {icon === "puff" && (
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="20"
+                          height="20"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M12 4a4 4 0 0 1 3.7 2.5A4 4 0 0 1 19 13.3 4 4 0 0 1 14.5 19a4 4 0 0 1-5 0A4 4 0 0 1 5 13.3a4 4 0 0 1 3.3-6.8A4 4 0 0 1 12 4Z" />
+                          <circle cx="12" cy="12" r="2" />
+                        </svg>
+                      )}
+                      {icon === "drops" && (
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="20"
+                          height="20"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M12 3.5c3.5 4.3 5.5 7.2 5.5 10.1a5.5 5.5 0 1 1-11 0c0-2.9 2-5.8 5.5-10.1Z" />
+                          <path d="M9.5 14a2.5 2.5 0 0 0 2.5 2.5" />
+                        </svg>
+                      )}
+                      {icon === "layers" && (
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="20"
+                          height="20"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <polygon points="12 3 21 8 12 13 3 8 12 3" />
+                          <polyline points="3 12.5 12 17.5 21 12.5" />
+                          <polyline points="3 17 12 22 21 17" />
+                        </svg>
+                      )}
+                    </span>
+                    <span class="feedback-choice-label">{label}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <div class="feedback-grid-2">
+            <div class="feedback-metric-card">
+              <label for="fb-days">How many days did it last?</label>
+              <div class="feedback-stepper">
+                <button
+                  type="button"
+                  class="feedback-step-btn"
+                  data-step-target="fb-days"
+                  data-step-delta="-1"
+                  aria-label="Decrease days lasted"
+                >
+                  &minus;
+                </button>
+                <div class="feedback-stepper-input">
+                  <input
+                    id="fb-days"
+                    name="daysLasted"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    max="365"
+                    step="1"
+                    placeholder="28"
+                    required
+                  />
+                  <span class="feedback-unit" aria-hidden="true">
+                    days
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  class="feedback-step-btn"
+                  data-step-target="fb-days"
+                  data-step-delta="1"
+                  aria-label="Increase days lasted"
+                >
+                  +
+                </button>
+              </div>
+              <div class="feedback-presets" aria-label="Quick day estimates">
+                {daysPresets.map((preset) => (
+                  <button
+                    type="button"
+                    class="feedback-preset-chip"
+                    data-preset-target="fb-days"
+                    data-preset-value={String(preset)}
+                  >
+                    {preset}d
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div class="feedback-metric-card">
+              <label for="fb-washes">Estimated washes</label>
+              <div class="feedback-stepper">
+                <button
+                  type="button"
+                  class="feedback-step-btn"
+                  data-step-target="fb-washes"
+                  data-step-delta="-1"
+                  aria-label="Decrease estimated washes"
+                >
+                  &minus;
+                </button>
+                <div class="feedback-stepper-input">
+                  <input
+                    id="fb-washes"
+                    name="washesLasted"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    max="1000"
+                    step="1"
+                    placeholder="35"
+                    required
+                  />
+                  <span class="feedback-unit" aria-hidden="true">
+                    washes
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  class="feedback-step-btn"
+                  data-step-target="fb-washes"
+                  data-step-delta="1"
+                  aria-label="Increase estimated washes"
+                >
+                  +
+                </button>
+              </div>
+              <div class="feedback-presets" aria-label="Quick wash estimates">
+                {washesPresets.map((preset) => (
+                  <button
+                    type="button"
+                    class="feedback-preset-chip"
+                    data-preset-target="fb-washes"
+                    data-preset-value={String(preset)}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <fieldset class="feedback-fieldset">
+            <legend>Where did the bar rest between uses?</legend>
+            <div class="feedback-choice-grid feedback-choice-grid-4">
+              {storageOptions.map(([value, label, icon]) => (
+                <label class="feedback-choice-card">
+                  <input
+                    type="radio"
+                    name="storageMethod"
+                    value={value}
+                    required
+                  />
+                  <span class="feedback-choice-face">
+                    <span class="feedback-choice-icon" aria-hidden="true">
+                      {icon === "dish" && (
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="20"
+                          height="20"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <rect x="3" y="13" width="18" height="5" rx="2.5" />
+                          <path d="M7 13V9a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v4" />
+                          <path d="M8 18v2M12 18v2M16 18v2" />
+                        </svg>
+                      )}
+                      {icon === "shower" && (
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="20"
+                          height="20"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M4 17h16" />
+                          <path d="M7 7a5 5 0 0 1 10 0H7Z" />
+                          <path d="M9 11v2M12 11v3M15 11v2" />
+                        </svg>
+                      )}
+                      {icon === "sink" && (
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="20"
+                          height="20"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M4 12h16v2a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6v-2Z" />
+                          <path d="M12 12V7a2 2 0 0 1 4 0" />
+                        </svg>
+                      )}
+                      {icon === "other" && (
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="20"
+                          height="20"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+                          <rect
+                            x="13.5"
+                            y="4"
+                            width="6.5"
+                            height="6.5"
+                            rx="1.5"
+                          />
+                          <rect
+                            x="4"
+                            y="13.5"
+                            width="6.5"
+                            height="6.5"
+                            rx="1.5"
+                          />
+                          <rect
+                            x="13.5"
+                            y="13.5"
+                            width="6.5"
+                            height="6.5"
+                            rx="1.5"
+                          />
+                        </svg>
+                      )}
+                    </span>
+                    <span class="feedback-choice-label">{label}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </section>
+
+        <section class="feedback-section" aria-labelledby="fb-sec-2">
+          <div class="feedback-section-head">
+            <span class="feedback-step-num" aria-hidden="true">
+              02
+            </span>
+            <div>
+              <h2 id="fb-sec-2">Rate the experience</h2>
+              <p>Tap a number from 1 to 10 on each scale.</p>
+            </div>
+          </div>
+
+          <div class="feedback-rating-stack">
+            {ratingFields.map(([name, legend, lowLabel, highLabel]) => (
+              <fieldset class="feedback-rating-card" data-rating-field={name}>
+                <legend class="feedback-rating-legend">
+                  <span class="feedback-rating-head">
+                    <span>{legend}</span>
+                    <span
+                      class="feedback-score-badge"
+                      data-rating-badge={name}
+                      aria-hidden="true"
+                    >
+                      &mdash; / 10
+                    </span>
+                  </span>
+                </legend>
+                <div class="feedback-rating-group" data-rating-group={name}>
+                  {ratingValues.map((score) => (
+                    <label
+                      class="feedback-rating-cell"
+                      data-rating-cell={String(score)}
+                    >
+                      <input
+                        type="radio"
+                        name={name}
+                        value={String(score)}
+                        required
+                      />
+                      <span>{score}</span>
+                    </label>
+                  ))}
+                </div>
+                <div class="feedback-rating-anchors" aria-hidden="true">
+                  <span>1 &middot; {lowLabel}</span>
+                  <span>10 &middot; {highLabel}</span>
+                </div>
+              </fieldset>
+            ))}
+          </div>
+        </section>
+
+        <section class="feedback-section" aria-labelledby="fb-sec-3">
+          <div class="feedback-section-head">
+            <span class="feedback-step-num" aria-hidden="true">
+              03
+            </span>
+            <div>
+              <h2 id="fb-sec-3">Your verdict &amp; notes</h2>
+              <p>Quick bottom line, plus anything else we should know.</p>
+            </div>
+          </div>
+
+          <fieldset class="feedback-fieldset">
+            <legend>Would you buy or recommend this bar?</legend>
+            <div class="feedback-verdict-group">
+              {verdictOptions.map(([value, title, caption]) => (
+                <label class="feedback-verdict-card" data-verdict={value}>
+                  <input type="radio" name="wouldBuy" value={value} required />
+                  <span class="feedback-verdict-face">
+                    <span class="feedback-verdict-icon" aria-hidden="true">
+                      {value === "yes" && (
+                        <svg
+                          viewBox="0 0 20 20"
+                          width="18"
+                          height="18"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M16.5 5.5 8 14l-4.5-4.5" />
+                        </svg>
+                      )}
+                      {value === "maybe" && (
+                        <svg
+                          viewBox="0 0 20 20"
+                          width="18"
+                          height="18"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                        >
+                          <path d="M5 10h10" />
+                        </svg>
+                      )}
+                      {value === "no" && (
+                        <svg
+                          viewBox="0 0 20 20"
+                          width="18"
+                          height="18"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                        >
+                          <path d="m6 6 8 8M14 6l-8 8" />
+                        </svg>
+                      )}
+                    </span>
+                    <strong class="feedback-verdict-title">{title}</strong>
+                    <small class="feedback-verdict-caption">{caption}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <FormTextarea
+            id="fb-notes"
+            name="notes"
+            label="Optional short note"
+            maxlength="500"
+            rows={3}
+            counterAttr="data-notes-counter"
+            counterText="0 / 500"
+            placeholder="Share how the bar held up, rinsed, or smelled in everyday use..."
+          />
+        </section>
+
+        <section class="feedback-section" aria-labelledby="fb-sec-4">
+          <div class="feedback-section-head">
+            <span class="feedback-step-num" aria-hidden="true">
+              04
+            </span>
+            <div>
+              <h2 id="fb-sec-4">Rewards &amp; permissions</h2>
+              <p>
+                Optional — claim points, a referral link, or quote permission.
+              </p>
+            </div>
+          </div>
+
+          <div class="feedback-rewards-box">
+            <FormField
+              id="fb-email"
+              name="email"
+              type="email"
+              icon="mail"
+              label="Email for Hive Points & personal referral link"
+              badge={prefilledSample ? "+50 Hive Points" : "Optional"}
+              autocomplete="email"
+              maxlength="320"
+              placeholder="you@example.com"
+              inputClass="feedback-rewards-input"
+              help={
+                prefilledSample
+                  ? "Verified sample card: adding your email credits +50 Hive Points (halfway to your first honeycomb cell) and creates your personal referral link."
+                  : "Adding your email creates your personal referral link. (+50 Hive Points bonus applies when scanning a verified sample bar card.)"
+              }
+            />
+          </div>
+
+          <div class="feedback-consent-stack">
+            {!prefilledSample && (
+              <FormCheckbox id="fb-free-sample" name="receivedFreeSample">
+                I received this bar as a free sample or evaluation tester.
+              </FormCheckbox>
+            )}
+
+            <FormCheckbox
+              id="fb-quote-consent"
+              name="publicQuoteConsent"
+              copyAttr="data-quote-consent-copy"
+            >
+              {prefilledSample
+                ? "You may quote my anonymous feedback on thetruehive.com (labeled as a gifted sample)."
+                : "You may quote my anonymous feedback on thetruehive.com (labeled as a gifted sample when received free)."}
+            </FormCheckbox>
+          </div>
+        </section>
+
+        <div class="feedback-submit-block">
+          <FormSubmit icon="arrow" fullWidth data-feedback-submit>
+            {prefilledSample
+              ? "Submit Feedback & Claim +50 Hive Points"
+              : "Submit 60-Second Feedback"}
+          </FormSubmit>
+
+          <details class="feedback-terms" data-feedback-terms>
+            <summary>
+              <span>Terms &amp; Conditions</span>
+              <svg
+                class="feedback-terms-chevron"
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m4.5 6 3.5 3.5L11.5 6" />
+              </svg>
+            </summary>
+            <div class="feedback-terms-body">
+              <p>
+                <strong>Honest feedback only:</strong> whether you rate this bar
+                1/10 or 10/10, every honest rating receives the exact same
+                thank-you progress — zero review-gating.
+              </p>
+              <p>
+                Optional quotes from free evaluation bars are labeled as gifted
+                samples.{" "}
+                <a href="/privacy#terms">Read full Terms &amp; Privacy</a>.
+              </p>
+            </div>
+          </details>
+        </div>
+      </form>
+    </div>
+  </section>
+  <script>
+    import "../client/feedback.ts";
+  </script>
+</SiteLayout>

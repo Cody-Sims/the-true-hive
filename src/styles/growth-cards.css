@@ -1,0 +1,157 @@
+/* QR cards screen layout (print geometry stays in cards-print.css). */
+
+.cards-panel {
+  min-width: 0;
+  margin-block: 0 var(--inv-space-4);
+  padding: var(--inv-space-4) var(--inv-space-5);
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface);
+}
+
+.cards-panel h2,
+.cards-controls-panel h2 {
+  margin: 0 0 var(--inv-space-3);
+  font-size: var(--inv-text-lg);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
+}
+
+.cards-print-steps {
+  display: grid;
+  gap: var(--inv-space-1);
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--inv-text);
+  font-size: var(--inv-text-base);
+  line-height: var(--inv-leading);
+}
+
+.cards-workspace .cards-form-actions [hidden],
+.cards-workspace .inventory-field-error[hidden] {
+  display: none;
+}
+
+.cards-workspace .cards-form-actions .cards-status-line {
+  flex: 1 1 100%;
+}
+
+.cards-workspace [data-card-live="code-field"],
+.cards-workspace .cards-fields-row > * {
+  min-width: 0;
+}
+
+.cards-workspace .cards-section-head {
+  align-items: center;
+}
+
+.cards-workspace .cards-section-head h2 {
+  margin-right: auto;
+}
+
+@media (max-width: 40rem) {
+  .cards-workspace .cards-form-actions .inventory-btn {
+    width: 100%;
+  }
+}
+
+/* Screen chrome on the shared tokens; the printed artwork (.biz-card*) and print rules stay in cards-print.css. */
+@media screen {
+  .cards-workspace .cards-controls-panel {
+    border-radius: var(--inv-radius-card);
+    background: var(--inv-surface);
+    box-shadow: var(--inv-shadow-1);
+  }
+
+  .cards-workspace .cards-template-fieldset {
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-card);
+    background: var(--inv-surface-soft);
+  }
+
+  .cards-workspace .cards-template-fieldset legend {
+    color: var(--inv-text);
+    font-size: var(--inv-text-md);
+    letter-spacing: normal;
+    text-transform: none;
+  }
+
+  .cards-workspace .cards-radio-pill {
+    border: 1px solid var(--inv-line-control);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface);
+    color: var(--inv-text);
+    transition:
+      border-color var(--inv-dur) var(--inv-ease),
+      background-color var(--inv-dur) var(--inv-ease);
+  }
+
+  .cards-workspace .cards-radio-pill:hover {
+    border-color: var(--inv-text);
+    background: var(--inv-surface);
+    transform: none;
+  }
+
+  .cards-workspace .cards-radio-pill:has(input:checked) {
+    border-color: var(--inv-tone-ok-strong);
+    background: var(--inv-tone-ok-bg);
+    box-shadow: none;
+  }
+
+  .cards-workspace .cards-radio-pill:has(input:focus-visible) {
+    outline: var(--inv-focus-ring);
+    outline-offset: var(--inv-focus-offset);
+  }
+
+  .cards-workspace .cards-radio-pill input[type="radio"] {
+    accent-color: var(--inv-accent);
+  }
+
+  .cards-workspace .cards-radio-copy strong {
+    color: var(--inv-text);
+  }
+
+  .cards-workspace .cards-radio-copy small {
+    color: var(--inv-text-muted);
+  }
+
+  .cards-workspace .cards-status-line {
+    color: var(--inv-text-muted);
+  }
+
+  .cards-workspace .cards-sheet-frame {
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-card);
+    background: var(--inv-tray);
+  }
+
+  .cards-workspace .cards-sheet-grid {
+    border: 1px dashed var(--inv-line-control);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface);
+  }
+
+  .cards-workspace .cards-sheet-label {
+    color: var(--inv-text-muted);
+  }
+
+  /* cards-print.css skins these as bespoke buttons; use the shared button tokens instead. */
+  .cards-workspace .cards-form-actions button.inventory-btn {
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--btn-line);
+    border-radius: var(--inv-radius-control);
+    background: var(--btn-bg);
+    box-shadow: none;
+    color: var(--btn-ink);
+    font-weight: var(--inv-weight-medium);
+    transform: none;
+  }
+
+  .cards-workspace
+    .cards-form-actions
+    button.inventory-btn:hover:not(:disabled) {
+    border-color: var(--btn-line);
+    background: var(--btn-hover-bg);
+    transform: none;
+  }
+}

@@ -37,10 +37,32 @@ if (isRecordKey(Astro.params.key)) {
 if (!product) Astro.response.status = unavailable ? 503 : 404;
 ---
 
-<AdminLayout title={product ? `Edit ${product.title}` : "Product record"}>
-  <a href="/inventory/products" slot="page-actions">
-    Back to products
-  </a>
+<AdminLayout
+  title={product ? `Edit ${product.title}` : "Product record"}
+  crumbs={[
+    { label: "Products", href: "/inventory/products" },
+    { label: product ? product.title : "Product record" },
+  ]}
+>
+  <nav slot="page-actions" class="admin-actions" aria-label="Product actions">
+    <a href="/inventory/products">Back to products</a>
+    {product && (
+      <>
+        <a
+          href={`/inventory/products/${encodeURIComponent(product.key)}/photo`}
+        >
+          Photo
+        </a>
+        <a
+          href={`/inventory/products/${encodeURIComponent(product.key)}/labels`}
+        >
+          Print labels
+        </a>
+        <a href="/inventory/history">Stock history</a>
+        <a href="#product-stock">Stock counts</a>
+      </>
+    )}
+  </nav>
   {product ? (
     <>
       <ProductForm
@@ -50,9 +72,12 @@ if (!product) Astro.response.status = unavailable ? 503 : 404;
       {product.category === "soap" && maker && (
         <MakerPanel state={maker} view="recipe" productKey={product.key} />
       )}
-      <section aria-label="Location balances" class="admin-record-section">
-        <p class="admin-eyebrow">Separate from product editing</p>
-        <h2>Physical stock and allocations</h2>
+      <section
+        id="product-stock"
+        aria-label="Location balances"
+        class="admin-record-section"
+      >
+        <h2>Stock counts by location</h2>
         <p>
           Held, paid commitments and unavailable units are not physical
           departures. Only recorded pickup reduces paid merchandise on hand.
@@ -80,6 +105,7 @@ if (!product) Astro.response.status = unavailable ? 503 : 404;
               </p>
             )}
             <a
+              class="inventory-text-link"
               href={`/inventory/history?variantKey=${encodeURIComponent(variant.key)}`}
             >
               Review this variant's history

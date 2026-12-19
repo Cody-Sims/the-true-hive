@@ -1,13 +1,44 @@
 ---
 import AdminLayout from "../../../layouts/AdminLayout.astro";
+import OrderWorkspaceNav from "../../../components/admin/OrderWorkspaceNav.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
 import OrderView from "../../../components/admin/OrderView.astro";
+import { shortOrderId } from "../../../components/admin/presentation.ts";
 import { getAdminOrder } from "../../../server/commerce/orders.ts";
+import { countOrderMovements } from "../../../server/admin/catalog.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
-import type { AdminOrder } from "../../../domain/admin.ts";
+import { safeReturnTo } from "../../../server/admin/return-to.ts";
+import { getCheckoutPresentation } from "../../../server/commerce/config.ts";
+import {
+  adminCheckoutCopy,
+  resolveCheckoutMode,
+} from "../../../domain/storefront.ts";
+import type { AdminOrderDetail } from "../../../domain/admin.ts";
+import "../../../styles/inventory-pages.css";
+const LIST = "/inventory/orders";
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
-let order: AdminOrder | null = null;
+const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
+const copy = adminCheckoutCopy(checkoutMode);
+
+// The list appends returnTo; a same-origin Referer from the list is the fallback.
+function listReturn(): string {
+  const supplied = safeReturnTo(Astro.url.searchParams.get("returnTo"), "");
+  if (supplied) return supplied;
+  try {
+    const referer = new URL(Astro.request.headers.get("referer") ?? "");
+    if (referer.origin === Astro.url.origin && referer.pathname === LIST)
+      return safeReturnTo(referer.pathname + referer.search, LIST);
+  } catch {
+    // No usable Referer.
+  }
+  return LIST;
+}
+const backHref = listReturn();
+const backLabel = backHref.startsWith(LIST) ? "Back to orders" : "Back";
+
+let order: AdminOrderDetail | null = null;
+let movementCount: number | null = null;
 let unavailable = false;
 if (
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -19,17 +50,62 @@ if (
   } catch {
     unavailable = true;
   }
+  if (order) {
+    try {
+      movementCount = await countOrderMovements(getAdminPool(), order.id);
+    } catch {
+      movementCount = null;
+    }
+  }
 }
 if (!order) Astro.response.status = unavailable ? 503 : 404;
+const title = order
+  ? `Order ${shortOrderId(order.id)}`
+  : unavailable
+    ? copy.orderDetailTitle
+    : "Order not found";
 ---
 
-<AdminLayout title="Test order detail">
-  <a href="/inventory/orders" slot="page-actions">
-    Back to orders
-  </a>
-  {order ? (
-    <OrderView order={order} />
-  ) : (
-    <ReadState unavailable={unavailable} missing={!unavailable} />
+<AdminLayout
+  title={title}
+  crumbs={[
+    { label: "Orders", href: LIST },
+    { label: copy.ordersTitle, href: LIST },
+    { label: order ? shortOrderId(order.id) : title },
+  ]}
+>
+  {order && (
+    <a href={backHref} slot="page-actions">
+      {backLabel}
+    </a>
   )}
+  <div class="inventory-pages" data-checkout-mode={checkoutMode}>
+    <OrderWorkspaceNav current="online" />
+    {order ? (
+      <OrderView
+        order={order}
+        csrfToken={Astro.locals.csrfToken}
+        movementCount={movementCount}
+        modeBadge={copy.modeBadge}
+        checkoutMode={checkoutMode}
+      />
+    ) : unavailable ? (
+      <>
+        <ReadState unavailable />
+        <p>
+          <a class="inventory-text-link" href={backHref}>
+            {backLabel}
+          </a>
+        </p>
+      </>
+    ) : (
+      <ReadState
+        missing
+        title={copy.ordersNotFound}
+        body="It may have been removed, or the link may be wrong."
+        backHref={backHref}
+        backLabel={backLabel}
+      />
+    )}
+  </div>
 </AdminLayout>

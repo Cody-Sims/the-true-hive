@@ -41,9 +41,28 @@ export function setupWorkbench(form: HTMLFormElement) {
   let baseRevision = Number(form.dataset.workbenchBaseRevision) || null;
   let baseline = workbenchFingerprint(form);
   form.dataset.workbenchBaseline = baseline;
+  const EXTRA_BASELINE_NAMES = [
+    "stripeTaxCode",
+    "taxBehavior",
+    "merchandisingBadge",
+    "merchandisingHook",
+    "merchandisingStory",
+    "merchandisingNotes",
+    "merchandisingScoreCreaminess",
+    "merchandisingScoreWarmth",
+    "merchandisingScoreFirmness",
+  ] as const;
+  const captureExtraBaseline = () =>
+    Object.fromEntries(
+      EXTRA_BASELINE_NAMES.flatMap((name) => {
+        const node = form.querySelector<Field>(`[name="${name}"]`);
+        return node ? [[name, node.value]] : [];
+      }),
+    ) as Record<string, string>;
   let baselineFields = Object.fromEntries(
     Object.keys(draftTextLimits).map((name) => [name, field(form, name).value]),
   ) as DraftFields;
+  let baselineExtraFields = captureExtraBaseline();
   let baselineRows = rows(form).map(
     (row) => row.cloneNode(true) as HTMLElement,
   );
@@ -244,6 +263,10 @@ export function setupWorkbench(form: HTMLFormElement) {
   function restoreBaseline() {
     for (const [name, value] of Object.entries(baselineFields))
       field(form, name).value = value;
+    for (const [name, value] of Object.entries(baselineExtraFields)) {
+      const node = form.querySelector<Field>(`[name="${name}"]`);
+      if (node) node.value = value;
+    }
     form
       .querySelector("[data-admin-variants]")!
       .replaceChildren(...baselineRows.map((row) => row.cloneNode(true)));
@@ -543,6 +566,7 @@ export function setupWorkbench(form: HTMLFormElement) {
           field(form, name).value,
         ]),
       ) as DraftFields;
+      baselineExtraFields = captureExtraBaseline();
     }
     baseline = workbenchFingerprint(form);
     form.dataset.workbenchBaseline = baseline;
@@ -591,7 +615,7 @@ export function setupWorkbench(form: HTMLFormElement) {
     home.after(preview);
     open.focus({ preventScroll: true });
   });
-  const mobile = window.matchMedia("(max-width: 760px)");
+  const mobile = window.matchMedia("(max-width: 40rem)");
   mobile.addEventListener("change", () => {
     if (!mobile.matches && dialog.open) dialog.close();
   });

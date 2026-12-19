@@ -1,11 +1,6 @@
 type Appearance = "system" | "light" | "dark";
 
 const appearances: Appearance[] = ["system", "light", "dark"];
-const appearanceLabels: Record<Appearance, string> = {
-  system: "Auto",
-  light: "Light",
-  dark: "Dark",
-};
 const appearanceKey = "true-hive-appearance";
 const frame = document.querySelector<HTMLElement>("[data-public-header]");
 const toggle = document.querySelector<HTMLButtonElement>("[data-site-menu]");
@@ -43,15 +38,19 @@ function currentAppearance(): Appearance {
     : "system";
 }
 
+function effectiveAppearance(): "light" | "dark" {
+  const mode = currentAppearance();
+  return mode === "system" ? (prefersDark.matches ? "dark" : "light") : mode;
+}
+
 function updateAppearance() {
   if (appearance) {
-    const mode = currentAppearance();
-    const label = appearance.querySelector<HTMLElement>(
-      "[data-appearance-label]",
-    );
-    if (label) label.textContent = `Appearance: ${appearanceLabels[mode]}`;
-    appearance.dataset["iconMode"] =
-      mode === "system" ? (prefersDark.matches ? "dark" : "light") : mode;
+    const effective = effectiveAppearance();
+    const nextLabel =
+      effective === "dark" ? "Switch to light mode" : "Switch to dark mode";
+    appearance.dataset["iconMode"] = effective;
+    appearance.setAttribute("aria-label", nextLabel);
+    appearance.setAttribute("title", nextLabel);
   }
   updateHeaderOffset();
 }
@@ -136,10 +135,8 @@ if (appearance) {
     if (currentAppearance() === "system") updateAppearance();
   });
   appearance.addEventListener("click", () => {
-    const next =
-      appearances[
-        (appearances.indexOf(currentAppearance()) + 1) % appearances.length
-      ]!;
+    const next: "light" | "dark" =
+      effectiveAppearance() === "dark" ? "light" : "dark";
     document.documentElement.dataset["colorMode"] = next;
     updateAppearance();
     try {

@@ -1,0 +1,73 @@
+/*
+ * Inventory theme layer: page chrome and the bridge from the shared tokens
+ * (inventory-tokens.css, loaded first) to legacy surfaces. It defines no
+ * colours; use the --inv-* tokens.
+ */
+.inventory-themed {
+  --inventory-font: var(--hive-font-interface, system-ui, sans-serif);
+  --inventory-gutter: clamp(1rem, 3vw, 2rem);
+  --inventory-shell-width: min(
+    100% - var(--inventory-gutter) - var(--inventory-gutter),
+    88rem
+  );
+  --inventory-header-start: clamp(1rem, 3vw, 1.5rem);
+  --inventory-header-end: 1.25rem;
+  --inventory-flow-gap: var(--inv-space-4);
+  --inventory-inline-gap: var(--inv-space-3);
+  --inventory-card-inset: clamp(var(--inv-space-4), 2.5vw, var(--inv-space-5));
+  --inventory-card-surface: var(--inv-surface);
+  --inventory-card-radius: var(--inv-radius-card);
+
+  font-family: var(--inventory-font);
+}
+
+/* The one focus ring; component files do not declare their own */
+.inventory-themed
+  :is(
+    input,
+    select,
+    textarea,
+    button,
+    a,
+    summary,
+    [tabindex]:not([tabindex="-1"])
+  ):focus-visible {
+  outline: var(--inv-focus-ring);
+  outline-offset: var(--inv-focus-offset);
+}
+
+.inventory-themed main {
+  overflow-wrap: anywhere;
+}
+
+.inventory-themed :is(fieldset, .admin-page-actions) {
+  min-inline-size: 0;
+}
+
+/* One body size (16px); dense data cells opt in to 14px with .inventory-dense */
+.inventory-themed .inventory-workspace {
+  --inventory-muted: var(--inv-text-muted);
+  --inventory-line: var(--inv-line);
+  font-size: var(--inv-text-base);
+}
+
+.inventory-themed .inventory-dense,
+.inventory-themed .inventory-workspace :is(table) :is(td, th) {
+  font-size: var(--inv-text-md);
+}
+
+/* Sanctioned bridge: the pickup app keeps its own CSS but reads the tokens */
+.inventory-themed .pickup-app {
+  --pickup-ink: var(--inv-text);
+  --pickup-muted: var(--inv-text-muted);
+  --pickup-line: var(--inv-line);
+  --pickup-paper: var(--inv-surface);
+  max-width: none;
+}
+
+.inventory-themed
+  :is(.inventory-workspace, .maker-workspace, .pickup-app)
+  :is(h2, h3) {
+  font-family: var(--inventory-font);
+  font-weight: var(--inv-weight-bold);
+}

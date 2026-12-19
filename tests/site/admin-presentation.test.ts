@@ -65,6 +65,7 @@ async function productionHeaders(
           projectId: "hive-test",
         })});`,
       ),
+      "./server/apphosting.ts": new URL("src/server/apphosting.ts", root).href,
       "./server/auth/runtime.ts": inline(
         "export const getAdminBoundary = () => ({gate: async () => ({cookies: [], response: null})});",
       ),
@@ -248,9 +249,9 @@ test("Locations distinguishes real inventory storage, test inventory and custome
       },
     ],
   });
-  assert.match(html, /<dt>Inventory storage<\/dt>\s*<dd>\s*1\s*<\/dd>/);
-  assert.match(html, /<dt>Test inventory<\/dt>\s*<dd>\s*1\s*<\/dd>/);
-  assert.match(html, /Meetup\s+points do not hold their own stock/);
+  assert.doesNotMatch(html, /inventory-stat-strip|<dt>/);
+  assert.match(html, /2 locations/);
+  assert.match(html, /Meetup\s+points\s+do\s+not\s+hold\s+their\s+own\s+stock/);
   assert.match(html, /Test inventory only/);
   assert.doesNotMatch(
     html,
@@ -272,7 +273,11 @@ test("verified inventory navigation includes store purchase controls", async () 
   );
   assert.match(html, /href="\/inventory\/store"/);
   assert.match(html, /Store settings/);
-  assert.match(html, /href="\/inventory\/pickups"/);
+  const primary = html.match(
+    /<nav[^>]*id="inventory-navigation"[^>]*>([\s\S]*?)<\/nav>/,
+  )?.[1];
+  assert.ok(primary);
+  assert.doesNotMatch(primary, /href="\/inventory\/(?:locations|pickups)"/);
 });
 
 test("Workbench drafts require a verified actor and use an opaque account and record namespace", async () => {
@@ -306,6 +311,19 @@ test("Workbench drafts require a verified actor and use an opaque account and re
   assert.match(html, /id="workbench-variants"/);
   assert.match(html, /id="workbench-record"/);
   assert.match(html, /<dialog[^>]+data-workbench-dialog/);
+});
+
+test("archiving a live product asks for confirmation that states the storefront effect", async () => {
+  const live = await render("src/components/admin/ProductForm.astro", {
+    product,
+  });
+  const archive = live.match(/<button[^>]*value="archive"[^>]*>/)?.[0] ?? "";
+  assert.match(archive, /data-confirm="[^"]*storefront[^"]*"/);
+  assert.match(archive, /data-confirm-tone="danger"/);
+  const archived = await render("src/components/admin/ProductForm.astro", {
+    product: { ...product, status: "archived" },
+  });
+  assert.doesNotMatch(archived, /value="archive"/);
 });
 
 domTest(
@@ -405,7 +423,7 @@ test("inventory home supports the full bounded SKU search", () => {
   );
 });
 
-test("inventory workspace keeps product and location entry points available during a read outage", async () => {
+test("inventory workspace keeps the new-product action and the Store settings section (Locations & pickup tab) available during a read outage", async () => {
   const previous = process.env["ADMIN_DATABASE_URL"];
   process.env["ADMIN_DATABASE_URL"] = "";
   try {
@@ -423,8 +441,7 @@ test("inventory workspace keeps product and location entry points available duri
       },
     );
     assert.match(html, /href="\/inventory\/products\/new"/);
-    assert.match(html, /href="\/inventory\/locations#new-location"/);
-    assert.match(html, /href="\/inventory\/locations"/);
+    assert.match(html, /href="\/inventory\/store"/);
     assert.match(html, /value="SOAP"/);
     assert.match(html, /temporarily unavailable/i);
     assert.doesNotMatch(html, /data-admin-form="adjustment"/);
@@ -496,7 +513,12 @@ async function fixturePage(
         }
       : {},
   );
-  const { clientModules, entrypoints } = await loadBrowserClients(client);
+  // VariantFields ships an inline script that pairs the dollar input with its
+  // hidden cents field; static component HTML omits it, so load the same behavior.
+  const clients = Array.isArray(client) ? [...client] : [client];
+  if (/\/(ProductForm|VariantFields)\.astro$/.test(component))
+    clients.push("money-field.ts");
+  const { clientModules, entrypoints } = await loadBrowserClients(clients);
   const nonce =
     options.headers?.["content-security-policy"]?.match(/'nonce-([^']+)'/)?.[1];
   await page.route("**/*", async (route) => {
@@ -539,11 +561,25 @@ async function fixturePage(
     `${inventoryOrigin}${options.path ?? "/inventory/products/fixture-product"}`,
   );
   await page.addStyleTag({
-    content: await readFile(new URL("src/styles/admin.css", root), "utf8"),
+    content:
+      (await readFile(
+        new URL("src/styles/inventory-tokens.css", root),
+        "utf8",
+      )) + (await readFile(new URL("src/styles/admin.css", root), "utf8")),
   });
   const styles = [...componentStyles.values()].flat().join("\n");
   if (styles) await page.addStyleTag({ content: styles });
   return page;
+}
+
+async function openIdentifiers(page: Page) {
+  // New products and variants keep their internal codes behind "Advanced identifiers".
+  await page.evaluate(() => {
+    for (const details of document.querySelectorAll<HTMLDetailsElement>(
+      "details.pf-advanced, details.vf-advanced",
+    ))
+      details.open = true;
+  });
 }
 
 async function waitPhase(
@@ -574,8 +610,12 @@ domTest(
       await page
         .getByLabel("Product name", { exact: true })
         .fill("Changed only on this device");
-      // Text input is deliberate: incomplete cents must not be coerced to zero.
-      await page.locator('[name="priceMinor"]').fill("45");
+      // Dollars are typed in the visible field; the draft carries integer cents.
+      await page.getByLabel("Price (USD)", { exact: true }).fill("0.45");
+      assert.equal(
+        await page.locator('[name="priceMinor"]').inputValue(),
+        "45",
+      );
       await page.waitForFunction(() => localStorage.length === 1);
       const stored = await page.evaluate(() =>
         localStorage.getItem(localStorage.key(0)!)!,
@@ -604,6 +644,10 @@ domTest(
       assert.equal(
         await page.locator('[name="priceMinor"]').inputValue(),
         "45",
+      );
+      assert.equal(
+        await page.getByLabel("Price (USD)", { exact: true }).inputValue(),
+        "0.45",
       );
     } finally {
       await page.context().close();
@@ -728,7 +772,7 @@ domTest(
       await page
         .getByLabel("Details (one paragraph per line)", { exact: true })
         .fill("Confirmed detail\n<script>no execution</script>");
-      await page.locator('[name="priceMinor"]').fill("725");
+      await page.getByLabel("Price (USD)", { exact: true }).fill("7.25");
       await page
         .getByRole("button", { name: "Open full product preview", exact: true })
         .click();
@@ -913,14 +957,22 @@ domTest(
       const row = page
         .locator("[data-admin-variants] > [data-admin-variant]")
         .last();
+      await row.locator("details.vf-advanced > summary").click();
       await row
         .locator('[name="variantKey"]')
         .fill("never-persist-this-variant");
       await row.locator('[name="sku"]').fill("NEVER-PERSIST-THIS-SKU");
       await row.locator('[name="label"]').fill("New reviewed format");
-      await row.locator('[name="priceMinor"]').fill("12.");
+      // A trailing dot is still dollars: it is stored as 1200 cents, never 12.
+      await row.getByLabel("Price (USD)", { exact: true }).fill("12.");
+      assert.equal(
+        await row.locator('[name="priceMinor"]').inputValue(),
+        "1200",
+      );
       await page.waitForFunction(() =>
-        Object.values(localStorage).some((raw) => raw.includes("12.")),
+        Object.values(localStorage).some((raw) =>
+          raw.includes('"price":"1200"'),
+        ),
       );
       await page.reload();
       await page
@@ -931,7 +983,18 @@ domTest(
         .last();
       assert.equal(
         await restored.locator('[name="priceMinor"]').inputValue(),
-        "12.",
+        "1200",
+      );
+      // The visible dollars follow the restored cents on a later tick.
+      await page.waitForFunction(
+        () =>
+          document.querySelector<HTMLInputElement>(
+            "[data-admin-variants] > [data-admin-variant]:last-child input[inputmode='decimal']",
+          )?.value === "12.00",
+      );
+      assert.equal(
+        await restored.getByLabel("Price (USD)", { exact: true }).inputValue(),
+        "12.00",
       );
       assert.equal(
         await restored.locator('[name="label"]').inputValue(),
@@ -1165,10 +1228,10 @@ domTest(
         .click();
       await waitPhase(page, "idle");
       assert.equal(requests[0]!.action, "save");
-      assert.equal(
-        await page.locator("[data-workbench-record-status]").innerText(),
-        "archived",
-      );
+      const recordStatus = page.locator("[data-workbench-record-status]");
+      // The DOM keeps the server token; CSS presents it capitalised.
+      assert.equal(await recordStatus.textContent(), "archived");
+      assert.equal(await recordStatus.innerText(), "Archived");
       await page
         .getByRole("button", { name: "Restore to draft", exact: true })
         .click();
@@ -1477,9 +1540,7 @@ domTest(
       });
       const hero = page.locator("[data-gallery-art] img");
       assert.match((await hero.getAttribute("src"))!, /soap-delight-bar/);
-      await page
-        .getByRole("button", { name: "View Single 1oz Wolf Mold", exact: true })
-        .click();
+      await page.getByRole("radio", { name: /Single 1oz Wolf Mold/ }).check();
       assert.match((await hero.getAttribute("src"))!, /soap-delight-wolf/);
       assert.equal(
         await page
@@ -1491,12 +1552,8 @@ domTest(
       await bar.focus();
       await page.keyboard.press("Space");
       assert.match((await hero.getAttribute("src"))!, /soap-delight-bar/);
-      assert.equal(
-        await page
-          .getByRole("button", { name: "View Single 4oz bar", exact: true })
-          .getAttribute("aria-pressed"),
-        "true",
-      );
+      assert.equal(await bar.isChecked(), true);
+      assert.equal(await page.locator("[data-variant-image]").count(), 0);
       assert.equal(mutations, 0);
     } finally {
       await page.context().close();
@@ -1543,7 +1600,12 @@ test("soap reference cards disclose generated imagery, show format prices and pr
     html,
     /A Teawood-scented coconut milk bar crafted with shea and mango butter/,
   );
-  assert.match(html, /data-product-profile/);
+  assert.doesNotMatch(html, /data-product-profile/);
+  const profileHtml = await render("src/components/ProductProfile.astro", {
+    product: record,
+    showScentNotes: true,
+  });
+  assert.match(profileHtml, /data-product-profile/);
   const real = await render("src/components/ProductCard.astro", {
     product: {
       ...record,
@@ -1975,6 +2037,7 @@ domTest(
       await page
         .getByRole("combobox", { name: /^Record type/ })
         .selectOption("concept");
+      await openIdentifiers(page);
       await page
         .getByLabel("Store URL name (slug)", { exact: true })
         .fill("honey-jar");
@@ -3749,6 +3812,7 @@ domTest(
       {},
     );
     try {
+      await openIdentifiers(page);
       const help = page.getByLabel("Help: Product key", { exact: true });
       await help.focus();
       await page.keyboard.press("Enter");
@@ -3775,7 +3839,9 @@ domTest(
       await page.keyboard.press("Enter");
       await page.getByLabel("Help: Price", { exact: true }).click();
       assert.equal(
-        await page.getByText(/1500 means \$15\.00/).isVisible(),
+        await page
+          .getByText(/Enter the price in dollars, such as 4\.50/)
+          .isVisible(),
         true,
       );
       assert.deepEqual(
@@ -3784,13 +3850,17 @@ domTest(
       );
       await page.keyboard.press("Escape");
       assert.equal(
-        await page.getByText(/1500 means \$15\.00/).isVisible(),
+        await page
+          .getByText(/Enter the price in dollars, such as 4\.50/)
+          .isVisible(),
         false,
       );
       await page.getByLabel("Help: Price", { exact: true }).click();
       await page.getByLabel("Variant name", { exact: true }).click();
       assert.equal(
-        await page.getByText(/1500 means \$15\.00/).isVisible(),
+        await page
+          .getByText(/Enter the price in dollars, such as 4\.50/)
+          .isVisible(),
         false,
       );
     } finally {
@@ -3823,9 +3893,17 @@ domTest(
         "label",
         "priceMinor",
       ]) {
-        const field = page.locator(`[name="${name}"]`);
+        const field = page.locator(
+          name === "priceMinor" ? "[data-money-display]" : `[name="${name}"]`,
+        );
         assert.equal(await field.inputValue(), "", name);
         assert.ok((await field.getAttribute("placeholder"))?.trim(), name);
+        if (name === "priceMinor")
+          assert.equal(
+            await page.locator(`[name="${name}"]`).inputValue(),
+            "",
+            "hidden cents start empty",
+          );
       }
       await page
         .getByRole("button", { name: "Create unpublished product" })
@@ -3837,11 +3915,24 @@ domTest(
       );
       await page.getByRole("button", { name: "Add another variant" }).click();
       for (const name of ["variantKey", "sku", "label", "priceMinor"]) {
+        // The price hint lives on the visible dollar input; the named field is hidden cents.
         const field = page
-          .locator(`[data-admin-variant] [name="${name}"]`)
+          .locator(
+            name === "priceMinor"
+              ? "[data-admin-variant] [data-money-display]"
+              : `[data-admin-variant] [name="${name}"]`,
+          )
           .last();
         assert.equal(await field.inputValue(), "");
         assert.ok((await field.getAttribute("placeholder"))?.trim());
+        if (name === "priceMinor")
+          assert.equal(
+            await page
+              .locator(`[data-admin-variant] [name="${name}"]`)
+              .last()
+              .inputValue(),
+            "",
+          );
       }
     } finally {
       await page.context().close();
@@ -3857,6 +3948,7 @@ domTest(
       {},
     );
     try {
+      await openIdentifiers(page);
       const name = page.getByLabel("Product name", { exact: true });
       const key = page.getByLabel("Product key", { exact: true });
       const slug = page.getByLabel("Store URL name (slug)", { exact: true });
@@ -3923,6 +4015,7 @@ domTest(
       });
     });
     try {
+      await openIdentifiers(page);
       await page
         .getByLabel("Product name", { exact: true })
         .fill("Lavender soap");
@@ -4056,7 +4149,7 @@ domTest(
         /<script>bad\(\)<\/script>/,
       );
       assert.equal(await page.locator("[data-admin-errors] script").count(), 0);
-      await page.getByLabel("Price (USD cents)").fill("725");
+      await page.getByLabel("Price (USD)").fill("7.25");
       await page.getByLabel("Active variant", { exact: true }).check();
       await page.getByRole("button", { name: "Publish product" }).click();
       await waitPhase(page, "idle");
@@ -4438,8 +4531,10 @@ domTest(
         await page.getByLabel("Can fulfill pickup orders").isChecked(),
         false,
       );
-      await page.getByLabel("Stable location key").fill("fixture-place");
-      await page.getByLabel("Internal name").fill("Component-only place");
+      await page.locator('input[name="key"]').fill("fixture-place");
+      await page
+        .getByLabel("Name", { exact: true })
+        .fill("Component-only place");
       await page.getByRole("button", { name: "Create location" }).click();
       await waitPhase(page, "idle");
       assert.deepEqual(payload!.location, {
@@ -4451,7 +4546,7 @@ domTest(
       });
       assert.equal("expectedRevision" in payload!, false);
       assert.equal(
-        await page.getByLabel("Internal name").inputValue(),
+        await page.getByLabel("Name", { exact: true }).inputValue(),
         "Component-only place",
       );
     } finally {
@@ -4482,9 +4577,10 @@ domTest(
         await page.getByLabel("SKU (stock code)", { exact: true }).count(),
         2,
       );
+      // The new row's identifiers are collapsed, so focus lands on its first visible field.
       assert.equal(
         await page
-          .getByLabel("Variant key", { exact: true })
+          .getByLabel("Variant name", { exact: true })
           .nth(1)
           .evaluate((node) => node === document.activeElement),
         true,
@@ -4738,7 +4834,9 @@ domTest(
       await page.getByRole("button", { name: "Record pickup" }).click();
       await waitPhase(page, "uncertain");
       assert.equal(
-        await page.locator("[data-order-state]").textContent(),
+        await page
+          .locator("[data-order-state]")
+          .getAttribute("data-order-state"),
         "paid",
       );
       await page
@@ -4752,13 +4850,20 @@ domTest(
         { operationId: "uuid", expectedRevision: 4 },
       );
       assert.equal(
-        await page.locator("[data-order-state]").textContent(),
+        await page
+          .locator("[data-order-state]")
+          .getAttribute("data-order-state"),
         "picked_up",
       );
-      assert.equal(
-        await page.getByRole("button", { name: "Record pickup" }).isDisabled(),
-        true,
+      assert.match(
+        (await page.locator("[data-order-state]").textContent()) ?? "",
+        /Picked up/,
       );
+      assert.equal(
+        await page.getByRole("button", { name: "Record pickup" }).count(),
+        0,
+      );
+      await page.getByRole("button", { name: "Show updated order" }).waitFor();
       assert.equal(await page.evaluate(() => localStorage.length), 0);
     } finally {
       await page.context().close();
@@ -4796,8 +4901,8 @@ domTest(
       await page.getByRole("button", { name: /I reviewed/ }).click();
       await waitPhase(page, "confirmed");
       assert.equal(
-        await page.getByRole("button", { name: "Record pickup" }).isDisabled(),
-        true,
+        await page.getByRole("button", { name: "Record pickup" }).count(),
+        0,
       );
       assert.equal(requests, 1);
       assert.match(
@@ -4828,22 +4933,34 @@ domTest(
               beforeOnHand: 20,
               onHand: 18,
               createdAt: order.createdAt,
+              orderId: null,
+              batchId: null,
+              saleId: null,
+              sampleId: null,
+              voucherId: null,
+              variantLabel: null,
+              productTitle: null,
+              locationName: null,
+              actorLabel: "Administrator",
             },
           ],
         }),
       );
+      const ledger = page.getByRole("list", {
+        name: "Recorded stock movements",
+      });
       assert.match(
-        (await page.getByRole("list").textContent()) ?? "",
+        (await ledger.textContent()) ?? "",
         /<img src=x onerror="bad\(\)"> & private note/,
       );
-      assert.equal(await page.getByRole("list").locator("img").count(), 0);
+      assert.equal(await ledger.locator("img").count(), 0);
       await page.setContent(
         await render("src/components/admin/ReadState.astro", {
           unavailable: true,
         }),
       );
       assert.match(
-        (await page.getByRole("status").textContent()) ?? "",
+        (await page.getByRole("alert").textContent()) ?? "",
         /temporarily unavailable.*Unknown stock is not zero/s,
       );
       await page.setContent(
@@ -5366,6 +5483,20 @@ domTest(
       workspaceProps(),
     );
     try {
+      // The real filter chips are 44px targets from the shared controls sheet; without it
+      // they are bare 18px inline links that fail target-size once a wider font wraps them.
+      const controls = await readFile(
+        new URL("src/styles/inventory-controls.css", root),
+        "utf8",
+      );
+      await page.evaluate((css) => {
+        const style = document.createElement("style");
+        style.textContent = css;
+        document.head.append(style);
+      }, controls);
+      await page.evaluate(() =>
+        document.body.classList.add("inventory-themed"),
+      );
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 1000 });
         if (width === 390)
@@ -5455,7 +5586,7 @@ domTest(
     try {
       await page.setViewportSize({ width: 1440, height: 1000 });
       const honey = page.locator('[data-stock-row="honey-variant"]');
-      await honey.getByText("Test-only honey", { exact: true }).click();
+      await honey.getByText("Fixture format", { exact: true }).click();
       assert.equal(
         await page.locator('[name="variantKey"]').inputValue(),
         "honey-variant",
@@ -5479,9 +5610,7 @@ domTest(
         "fixture-variant",
       );
       await honey
-        .getByRole("button", {
-          name: "Select stock for Test-only honey, Fixture format",
-        })
+        .getByRole("button", { name: /^Fixture format .*Test-only honey$/ })
         .focus();
       await page.keyboard.press("Space");
       assert.equal(
@@ -5491,7 +5620,7 @@ domTest(
       await page.setViewportSize({ width: 390, height: 844 });
       await page
         .locator('[data-stock-row="fixture-variant"]')
-        .getByText("Component-only record", { exact: true })
+        .getByText("Fixture format", { exact: true })
         .click();
       assert.deepEqual(errors, []);
       const dialog = page.getByRole("dialog");
@@ -5556,7 +5685,7 @@ domTest(
     try {
       await page.setViewportSize({ width: 390, height: 844 });
       const row = page.locator('[data-stock-row="honey-variant"]');
-      await row.getByText("Test-only honey", { exact: true }).click();
+      await row.getByText("Fixture format", { exact: true }).click();
       const dialog = page.getByRole("dialog");
       await dialog.locator("[data-stock-editor] > summary").click();
       await dialog.getByLabel("Units", { exact: true }).fill("6");
@@ -5610,13 +5739,16 @@ domTest(
       ["/inventory/batches", "Supplies", true],
       ["/inventory/assistant", "Supplies", true],
       ["/team-sprint", "Team board", false],
-      ["/inventory/locations", "Locations", false],
-      ["/inventory/locations/fixture-location", "Locations", false],
+      ["/inventory/locations", "Store settings", false],
+      ["/inventory/locations/fixture-location", "Store settings", false],
       ["/inventory/orders", "Orders", false],
       ["/inventory/sales", "Orders", true],
-      ["/inventory/pickups", "Pickups", false],
+      ["/inventory/pickups", "Orders", false],
       ["/inventory/orders/fixture-order", "Orders", false],
       ["/inventory/history", "History", false],
+      ["/inventory/supplies/history", "History", false],
+      ["/inventory/growth", "Orders", false],
+      ["/inventory/growth/cards", "Store settings", false],
       ["/inventory/store/", "Store settings", false],
     ] as const;
     for (const width of [1440, 390]) {
@@ -5651,8 +5783,6 @@ domTest(
               "Products",
               "Supplies",
               "Orders",
-              "Pickups",
-              "Locations",
               "History",
               "Store settings",
               "Team board",
@@ -5798,11 +5928,13 @@ domTest(
       );
       await page.setContent(`<main><h1>Inventory</h1>${emptyHtml}</main>`);
       assert.equal(
-        await page
-          .getByLabel("Inventory location", { exact: true })
-          .isDisabled(),
-        true,
+        await page.getByLabel("Inventory location", { exact: true }).count(),
+        0,
+        "the shared filter bar has no location select when none exist",
       );
+      await page
+        .getByRole("link", { name: "inventory location", exact: true })
+        .waitFor();
     } finally {
       await page.context().close();
     }

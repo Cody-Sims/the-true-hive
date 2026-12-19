@@ -1,73 +1,100 @@
 ---
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import StoreSettingsForm from "../../components/admin/StoreSettingsForm.astro";
+import StoreWorkspaceNav from "../../components/admin/StoreWorkspaceNav.astro";
+import PromotionsPanel from "../../components/admin/PromotionsPanel.astro";
 import ReadState from "../../components/admin/ReadState.astro";
+import StatusBadge from "../../components/admin/StatusBadge.astro";
 import PickupLocation from "../../components/PickupLocation.astro";
 import { getAdminStoreSettings } from "../../server/admin/store.ts";
 import { getAdminPool } from "../../server/admin/pool.ts";
 import { getCheckoutPresentation } from "../../server/commerce/config.ts";
-import type { StoreSettings } from "../../domain/storefront.ts";
+import {
+  listAdminPromotions,
+  type AdminPromotion,
+} from "../../server/commerce/promotions.ts";
+import {
+  adminCheckoutCopy,
+  resolveCheckoutMode,
+  type StoreSettings,
+} from "../../domain/storefront.ts";
 import "../../styles/inventory-pages.css";
+import "../../styles/inventory-pickups.css";
+import "../../styles/store-settings.css";
+import "../../styles/disclosure.css";
 
 if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
+const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
+const copy = adminCheckoutCopy(checkoutMode);
 let settings: StoreSettings | null = null;
+let promotions: AdminPromotion[] | null = null;
 try {
   settings = await getAdminStoreSettings(getAdminPool());
 } catch {
   Astro.response.status = 503;
 }
+if (settings) {
+  try {
+    promotions = await listAdminPromotions(getAdminPool());
+  } catch {
+    promotions = null;
+  }
+}
 ---
 
-<AdminLayout title="Store settings">
-  <a href="/inventory/pickups" slot="page-actions">
-    Appointment desk
-  </a>
-  <div class="inventory-pages">
+<AdminLayout
+  title="Store settings"
+  crumbs={[
+    { label: "Store settings", href: "/inventory/store" },
+    { label: "Checkout" },
+  ]}
+>
+  <div class="inventory-pages store-page" data-checkout-mode={checkoutMode}>
+    <StoreWorkspaceNav current="checkout" promotionsJump={!!settings} />
     <p class="admin-page-intro">
       One deliberate switch for new checkouts. Existing orders and their stock
       commitments remain separate.
     </p>
-    <div class="inventory-store-grid">
-      <section class="inventory-page-card" aria-label="Checkout availability">
-        <header class="inventory-card-heading">
-          <div>
-            <p class="admin-eyebrow">Storefront controls</p>
-            <h2>Checkout availability</h2>
-          </div>
-          <span class="inventory-state">Test checkout only</span>
-        </header>
-        {settings ? (
-          <StoreSettingsForm
-            settings={settings}
-            paymentReady={getCheckoutPresentation().enabled}
-          />
-        ) : (
-          <ReadState unavailable />
-        )}
-      </section>
-      <section
-        class="inventory-page-card inventory-pickup-reference"
-        aria-label="Published pickup information"
-      >
-        <header class="inventory-card-heading">
-          <div>
-            <p class="admin-eyebrow">What customers see</p>
-            <h2>Customer pickup information</h2>
-          </div>
-        </header>
-        <PickupLocation />
-        <nav class="inventory-workspace-links" aria-label="Pickup workspaces">
-          <a href="/inventory/locations">
-            <strong>Locations &amp; pickup hours</strong>
-            <span>Manage stock locations and pickup meeting policies.</span>
-          </a>
-          <a href="/inventory/pickups">
-            <strong>Appointment desk</strong>
-            <span>Review appointments and requests for help.</span>
-          </a>
-        </nav>
-      </section>
-    </div>
+    <section class="inventory-page-card" aria-label="Checkout availability">
+      <header class="inventory-card-heading">
+        <div>
+          <p class="admin-eyebrow">Storefront controls</p>
+          <h2>Checkout availability</h2>
+        </div>
+        <StatusBadge tone={copy.modeBadge.tone} label={copy.storeBadge} />
+      </header>
+      {settings ? (
+        <StoreSettingsForm
+          settings={settings}
+          paymentReady={checkoutMode !== "disabled"}
+          checkoutMode={checkoutMode}
+        />
+      ) : (
+        <ReadState
+          unavailable
+          title="Store settings are temporarily unavailable"
+          body="We couldn't load the checkout setting, so it isn't shown as on or off. Nothing was changed. Try again in a moment."
+        />
+      )}
+    </section>
+    {settings && <PromotionsPanel promotions={promotions} />}
+    <details
+      class="inventory-disclosure inventory-page-card inventory-pickup-reference"
+      data-pickup-reference
+    >
+      <summary>What customers see at pickup</summary>
+      <PickupLocation />
+      <p class="inventory-collection-note">
+        Pickup hours and locations are managed in the Locations &amp; pickup
+        tab.
+        <a
+          class="inventory-text-link store-pickup-link"
+          href="/inventory/growth#growth-settings-heading"
+        >
+          Edit loyalty &amp; referral rules
+        </a>
+      </p>
+    </details>
   </div>
 </AdminLayout>

@@ -13,7 +13,7 @@ const references = {
     small: ivorySmall,
     alt: "AI styling reference of an ivory soap bar; not an actual product photograph.",
     wolf: {
-      key: "coconut-milk-delight-4oz-wolf",
+      variantKeys: ["coconut-milk-delight-4oz-wolf"],
       src: ivoryWolf,
       small: ivoryWolfSmall,
       alt: "AI styling reference of an ivory wolf-shaped soap; not an actual product photograph.",
@@ -24,7 +24,7 @@ const references = {
     small: amberSmall,
     alt: "AI styling reference of a warm beige soap bar; not an actual product photograph.",
     wolf: {
-      key: "the-true-soap-4oz-wolf",
+      variantKeys: ["the-true-soap-4oz-wolf", "the-true-peppermint-wolf"],
       src: amberWolf,
       small: amberWolfSmall,
       alt: "AI styling reference of a warm beige wolf-shaped soap; not an actual product photograph.",
@@ -37,7 +37,9 @@ export function getSoapReference(key?: string, variantKey?: string) {
     key && Object.hasOwn(references, key)
       ? references[key as keyof typeof references]
       : null;
-  return reference && reference.wolf.key === variantKey
+  return reference &&
+    variantKey &&
+    reference.wolf.variantKeys.includes(variantKey)
     ? reference.wolf
     : reference;
 }

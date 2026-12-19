@@ -1,0 +1,462 @@
+/* Stand sales and Samples. Everything these two pages need lives here; they no
+   longer load the public feedback.css. Breakpoints are the inventory literals:
+   phone max-width 40rem, tablet max-width 64rem (see inventory-tokens.css). */
+
+/* ---------------------------------------------------------------- Stand sales */
+
+.stand-sale-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 26rem);
+  gap: var(--inv-space-5);
+  align-items: start;
+}
+
+.stand-sale-layout > * {
+  min-width: 0;
+}
+
+/* maker.css pulls in the prototype's `.inventory-page-card + .inventory-page-card`
+   stack margin, which would push the second column below the first. */
+.sales-maker-host .stand-sale-layout > .inventory-page-card {
+  margin-top: 0;
+}
+
+@media (max-width: 64rem) {
+  .stand-sale-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.stand-sale-form {
+  display: grid;
+  gap: var(--inv-space-4);
+  max-width: none;
+  margin: 0;
+}
+
+.stand-sale-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  align-items: end;
+  gap: var(--inv-space-4);
+}
+
+.stand-sale-extract {
+  margin-block: var(--inv-space-3);
+}
+
+.stand-sale-list,
+.stand-sale-history {
+  display: grid;
+  gap: var(--inv-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stand-sale-review {
+  display: grid;
+  gap: var(--inv-space-2);
+}
+
+.stand-sale-item {
+  padding: var(--inv-space-3);
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface);
+}
+
+.stand-sale-item-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--inv-space-2);
+}
+
+.stand-sale-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--inv-space-1) var(--inv-space-4);
+  margin-top: var(--inv-space-2);
+  padding-top: var(--inv-space-2);
+  border-top: 1px solid var(--inv-line);
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+}
+
+.stand-sale-info {
+  display: grid;
+  gap: var(--inv-space-1);
+  min-width: 0;
+}
+
+.stand-sale-sub,
+.stand-sale-meta-line,
+.stand-sale-lines {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+}
+
+.stand-sale-lines {
+  margin: var(--inv-space-2) 0 0;
+}
+
+.stand-sale-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--inv-space-2);
+}
+
+.stand-sale-meta-line > * + *::before {
+  content: "·";
+  margin-inline-end: var(--inv-space-2);
+}
+
+.stand-sale-row[data-sellable="0"] .stand-sale-info strong {
+  color: var(--inv-text-muted);
+}
+
+.stand-sale-stepper {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--inv-space-1);
+}
+
+.stand-sale-stepper label {
+  flex: none;
+}
+
+.stand-sale-stepper input {
+  width: 4.25rem;
+  min-height: var(--inv-control-min);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--inv-weight-bold);
+}
+
+.stand-sale-row input[type="number"] {
+  appearance: textfield;
+}
+
+.stand-sale-row input[type="number"]::-webkit-inner-spin-button,
+.stand-sale-row input[type="number"]::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.stand-sale-empty > summary {
+  color: var(--inv-text-muted);
+  font-weight: var(--inv-weight-medium);
+}
+
+.stand-sale-row-error {
+  margin: var(--inv-space-2) 0 0;
+  color: var(--inv-tone-bad-ink);
+  font-size: var(--inv-text-md);
+  font-weight: var(--inv-weight-medium);
+}
+
+.stand-sale-card > .segmented-nav {
+  margin-bottom: var(--inv-space-4);
+}
+
+.stand-sale-empty[open] > summary {
+  margin-bottom: var(--inv-space-2);
+}
+
+.stand-sale-actions {
+  display: grid;
+  gap: var(--inv-space-2);
+  padding-top: var(--inv-space-3);
+  border-top: 1px solid var(--inv-line);
+}
+
+.stand-sale-total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--inv-space-2);
+  margin: 0;
+  font-weight: var(--inv-weight-bold);
+}
+
+.stand-sale-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--inv-space-2);
+}
+
+.stand-sale-hint {
+  margin: 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+}
+
+.stand-sale-sale-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--inv-space-2);
+  margin-top: var(--inv-space-2);
+}
+
+/* On a phone the total, both actions and the reason Confirm is locked stay
+   in view while the long product list scrolls. */
+@media (max-width: 40rem) {
+  .stand-sale-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding-block: var(--inv-space-3);
+    background: var(--inv-surface);
+    box-shadow: var(--inv-shadow-2);
+  }
+
+  .stand-sale-buttons .inventory-btn {
+    flex: 1 1 8rem;
+  }
+}
+
+/* -------------------------------------------------------------------- Samples */
+
+.samples-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--inv-space-5);
+  min-width: 0;
+}
+
+.samples-workspace .admin-muted {
+  color: var(--inv-text-muted);
+}
+
+.samples-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--inv-space-4);
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 64rem) {
+  .samples-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.samples-kpi-card {
+  padding: var(--inv-space-4);
+  border: 1px solid var(--inv-line);
+  border-top: 3px solid var(--inv-tone-warn-strong);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface);
+  box-shadow: var(--inv-shadow-1);
+}
+
+.samples-kpi-card dt {
+  margin: 0 0 var(--inv-space-1);
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-xs);
+  font-weight: var(--inv-weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.samples-kpi-card dd {
+  margin: 0;
+  color: var(--inv-text);
+  font-family: var(--inventory-font);
+  font-size: var(--inv-text-xl);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.samples-kpi-card dd small {
+  display: block;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+.samples-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: var(--inv-space-5);
+  align-items: start;
+}
+
+@media (max-width: 64rem) {
+  .samples-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.samples-workspace form.samples-form {
+  max-width: none;
+  margin: 0;
+}
+
+.samples-form .admin-select,
+.stand-sale-form .admin-select {
+  margin-top: 0;
+}
+
+.samples-form-grid .samples-form-wide {
+  grid-column: 1 / -1;
+}
+
+.samples-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--inv-space-4);
+}
+
+@media (max-width: 40rem) {
+  .samples-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.samples-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-3);
+  margin-top: var(--inv-space-4);
+}
+
+.samples-form [data-sample-status] {
+  margin-top: var(--inv-space-3);
+}
+
+.samples-receipt {
+  margin-top: var(--inv-space-4);
+}
+
+.samples-receipt p {
+  margin: 0;
+}
+
+.samples-receipt code {
+  padding: var(--inv-space-1) var(--inv-space-2);
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface);
+  font-weight: var(--inv-weight-bold);
+}
+
+.samples-receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--inv-space-2);
+  margin-top: var(--inv-space-3);
+}
+
+.samples-longevity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--inv-space-5);
+}
+
+@media (max-width: 64rem) {
+  .samples-longevity-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.inventory-table.samples-data-table {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keep words whole on the real table; the scroller absorbs any extra width. */
+.inventory-table.samples-data-table :is(th, td) {
+  overflow-wrap: normal;
+}
+
+.inventory-table.samples-data-table thead th {
+  border-bottom-color: var(--inv-line-control);
+  color: var(--inv-text);
+  letter-spacing: 0.05em;
+}
+
+.inventory-table.samples-data-table tbody tr:hover {
+  background: var(--inv-surface-tint);
+}
+
+.inventory-table.samples-data-table tbody tr:focus-within {
+  background: var(--inv-surface-soft);
+}
+
+.inventory-table.samples-data-table code {
+  padding: var(--inv-space-1);
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface-soft);
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-bold);
+}
+
+.inventory-table.samples-data-table .num {
+  min-width: 4rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.inventory-table.samples-data-table .inventory-badge {
+  white-space: nowrap;
+}
+
+.samples-insights {
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface);
+}
+
+.samples-insights > summary {
+  flex-wrap: wrap;
+  padding: var(--inv-space-2) var(--inv-space-4);
+  font-size: var(--inv-text-lg);
+}
+
+.samples-insights-count {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+  font-weight: var(--inv-weight-medium);
+}
+
+.samples-insights[open] > summary {
+  border-bottom: 1px solid var(--inv-line);
+}
+
+.samples-insights-body {
+  display: grid;
+  gap: var(--inv-space-5);
+  padding: var(--inv-space-4);
+}
+
+/* Phone cards come from the DataTable kit (labels are the cells' data-label,
+   written by the page and by samples-admin.ts). Only sample-specific tweaks here. */
+@media (max-width: 40rem) {
+  .inventory-table.samples-data-table .num {
+    min-width: 0;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .samples-workspace .inventory-table.samples-data-table tbody td:first-child {
+    font-weight: var(--inv-weight-bold);
+  }
+
+  .samples-workspace
+    .inventory-table.samples-data-table
+    tbody
+    td:last-child:has(> a)::before {
+    content: none;
+  }
+
+  .samples-workspace [data-sample-distributions-body] .samples-print-link {
+    width: 100%;
+  }
+}

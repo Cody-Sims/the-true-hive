@@ -27,6 +27,9 @@ export function revision(value: unknown): value is number {
   return Number.isSafeInteger(value) && Number(value) > 0;
 }
 
+export const NO_BUYER_SESSION_MESSAGE =
+  "No order found in this browser yet. Open this page in the browser you used at checkout, or contact the shop and we will help.";
+
 function safePath(path: string) {
   if (
     !/^\/api\/(?:admin\/)?pickup(?:\/[a-zA-Z0-9_%.-]+)*(\?[^#]*)?$/.test(path)
@@ -82,7 +85,7 @@ export async function pickupRead(path: string, fetcher: Fetcher = fetch) {
         response.status === 401
           ? path.startsWith("/api/admin/")
             ? "Your verified inventory session has expired. Sign in again before managing pickup records."
-            : "Buyer access is unavailable in this browser. Use the same browser as checkout, or contact the shop for help. A public order number cannot restore access."
+            : NO_BUYER_SESSION_MESSAGE
           : typeof error["message"] === "string"
             ? error["message"]
             : "Pickup records are unavailable. Refresh to try again.",

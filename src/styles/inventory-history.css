@@ -1,0 +1,204 @@
+/* Product stock history: the day-grouped timeline (filters come from FilterBar). */
+
+.inventory-pages .history-note {
+  margin: 0 0 var(--inv-space-3);
+}
+
+.history-days {
+  display: grid;
+  gap: var(--inv-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-day {
+  min-width: 0;
+  margin: 0;
+}
+
+.history-day-heading {
+  margin: 0 0 var(--inv-space-2);
+  padding-bottom: var(--inv-space-1);
+  border-bottom: 1px solid var(--inv-line);
+  color: var(--inv-text);
+  font-size: var(--inv-text-md);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/*
+ * Compact row: the ledger row's blocks are placed on one grid so a movement
+ * stays about 130px tall on phones.
+ *   title ............................ delta
+ *   type badge   location ........... on hand a -> b
+ *   reason (clamped)
+ *   time / actor / source ........... details
+ */
+.history-days .inventory-ledger {
+  gap: var(--inv-space-2);
+  container-type: inline-size;
+}
+
+.history-days .inventory-ledger-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--inv-space-1) var(--inv-space-2);
+  padding: var(--inv-space-2) var(--inv-space-3);
+}
+
+.history-days :is(.inventory-ledger-head, .inventory-ledger-title) {
+  display: contents;
+}
+
+.history-days .inventory-ledger-badges {
+  display: contents;
+}
+
+.history-days .inventory-ledger-title h3 {
+  grid-column: 1 / 3;
+  grid-row: 1;
+  font-size: var(--inv-text-base);
+  line-height: var(--inv-leading-tight);
+}
+
+.history-days .inventory-delta {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.history-days .inventory-badge {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: start;
+}
+
+.history-days .inventory-ledger-meta {
+  grid-column: 2;
+  grid-row: 2;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-days .inventory-ledger-balance {
+  grid-column: 3;
+  grid-row: 2;
+  margin: 0;
+  font-size: var(--inv-text-sm);
+  white-space: nowrap;
+}
+
+.history-days .inventory-ledger-reason {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: -webkit-box;
+  margin: 0;
+  padding: var(--inv-space-1) var(--inv-space-2);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: var(--inv-text-sm);
+}
+
+.history-days .inventory-ledger-foot {
+  grid-column: 1 / 3;
+  grid-row: 4;
+  margin: 0;
+  font-size: var(--inv-text-sm);
+}
+
+.history-days .inventory-ledger-foot .inventory-text-link {
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-medium);
+}
+
+.history-days .inventory-ledger-details {
+  grid-column: 3;
+  grid-row: 4;
+  margin: 0;
+  justify-self: end;
+}
+
+.history-days .inventory-ledger-details[open] {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  justify-self: stretch;
+}
+
+/*
+ * Phone: the reason is clamped to two lines (anything longer is repeated in the
+ * details; same rule as the supplies ledger) and the relative time is dropped.
+ */
+@media (max-width: 40rem) {
+  .history-days .inventory-ledger-row {
+    padding: var(--inv-space-2);
+  }
+
+  /* The 44px summary target overlaps the row's spacing instead of adding height. */
+  .history-days .inventory-ledger-details:not([open]) {
+    margin-block: calc(var(--inv-space-2) * -1);
+  }
+
+  .history-days .inventory-ledger-reason {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .history-days .inventory-ledger-relative {
+    display: none;
+  }
+}
+
+/*
+ * Narrow rows (a 320px phone, or larger text that leaves little room): stack
+ * the blocks in one column and let everything wrap instead of overflowing.
+ */
+@container (max-width: 19rem) {
+  .history-days .inventory-ledger-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .history-days .inventory-ledger-row > *,
+  .history-days .inventory-ledger-title h3,
+  .history-days .inventory-delta,
+  .history-days .inventory-badge,
+  .history-days .inventory-ledger-meta,
+  .history-days .inventory-ledger-balance,
+  .history-days .inventory-ledger-reason,
+  .history-days .inventory-ledger-foot,
+  .history-days .inventory-ledger-details {
+    grid-column: 1;
+    grid-row: auto;
+    min-width: 0;
+    max-width: 100%;
+    justify-self: start;
+  }
+
+  .history-days .inventory-ledger-title h3 {
+    overflow-wrap: anywhere;
+  }
+
+  .history-days .inventory-delta {
+    white-space: normal;
+  }
+
+  .history-days .inventory-ledger-meta,
+  .history-days .inventory-ledger-balance {
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .history-days .inventory-ledger-balance {
+    font-size: var(--inv-text-sm);
+  }
+
+  .history-days .inventory-ledger-reason {
+    justify-self: stretch;
+  }
+}

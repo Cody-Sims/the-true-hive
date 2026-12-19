@@ -1,0 +1,711 @@
+---
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import OrderWorkspaceNav from "../../../components/admin/OrderWorkspaceNav.astro";
+import ReadState from "../../../components/admin/ReadState.astro";
+import AdminSelect from "../../../components/admin/AdminSelect.astro";
+import Button from "../../../components/admin/Button.astro";
+import DataTable from "../../../components/admin/DataTable.astro";
+import Field from "../../../components/admin/Field.astro";
+import MoneyField from "../../../components/admin/MoneyField.astro";
+import Notice from "../../../components/admin/Notice.astro";
+import StatusBadge from "../../../components/admin/StatusBadge.astro";
+import { resolveMovementType } from "../../../domain/movement-types.ts";
+import { getAdminPool } from "../../../server/admin/pool.ts";
+import {
+  getSamplesWorkspace,
+  type SamplesWorkspace,
+} from "../../../server/growth/sampling.ts";
+import "../../../styles/inventory-pages.css";
+import "../../../styles/disclosure.css";
+import "../../../styles/inventory-sales.css";
+
+if (!Astro.locals.admin || !Astro.locals.csrfToken)
+  return new Response(null, { status: 403 });
+
+let workspace: SamplesWorkspace | null = null;
+try {
+  workspace = await getSamplesWorkspace(getAdminPool());
+} catch {
+  Astro.response.status = 503;
+}
+
+const WASH_LABELS: Record<string, string> = {
+  direct_skin: "Direct on skin",
+  washcloth_rag: "Washcloth / rag",
+  loofah_sponge: "Loofah / sponge",
+  hand_wash: "Hand wash",
+  mixed: "Mixed",
+};
+
+const STORAGE_LABELS: Record<string, string> = {
+  draining_dish: "Draining dish",
+  wet_ledge: "Wet ledge",
+  sink_edge: "Sink edge",
+  other: "Other",
+};
+
+const CURE_LABELS: Record<string, string> = {
+  "0-3w": "0–3 weeks",
+  "4-5w": "4–5 weeks",
+  "6-7w": "6–7 weeks",
+  "8+w": "8+ weeks",
+  unknown: "Unlinked / unknown",
+};
+
+const formatWash = (key: string) => WASH_LABELS[key] ?? key;
+const formatStorage = (key: string) => STORAGE_LABELS[key] ?? key;
+const formatCure = (key: string) => CURE_LABELS[key] ?? key;
+const formatScore = (value: number | null) =>
+  value === null ? "—" : `${value.toFixed(1)}/10`;
+
+const giftedSample = resolveMovementType("gifted_sample");
+const historyHref = `/inventory/history?movementType=${giftedSample.key}`;
+const firstVariant = workspace?.variants[0] ?? null;
+const firstLocation = workspace?.locations[0] ?? null;
+const initialLevel = firstVariant?.levels.find(
+  (level) => level.locationKey === firstLocation?.key,
+);
+const initialBatches = workspace
+  ? workspace.batches.filter(
+      (batch) => !firstVariant || batch.productKey === firstVariant.productKey,
+    )
+  : [];
+---
+
+<AdminLayout
+  title="Samples"
+  compact
+  crumbs={[
+    { label: "Orders", href: "/inventory/orders" },
+    { label: "Samples" },
+  ]}
+>
+  <Fragment slot="page-actions">
+    <a
+      class="admin-action-primary"
+      href="/inventory/growth/cards?template=tester"
+    >
+      Print QR tester cards
+    </a>
+    <a href={historyHref}>Stock history</a>
+  </Fragment>
+
+  <div class="inventory-pages">
+    <OrderWorkspaceNav current="samples" />
+
+    <p class="admin-page-intro">
+      Deduct gifted evaluation bars from sellable on-hand stock (protecting
+      online holds, paid orders, and curing batches), print pre-coded QR tester
+      inserts, and monitor real-world soap longevity by wash method, product,
+      and cure age.
+    </p>
+
+    {!workspace ? (
+      <ReadState unavailable />
+    ) : (
+      <div
+        class="samples-workspace"
+        data-samples-workspace={JSON.stringify({
+          variants: workspace.variants,
+          locations: workspace.locations,
+          batches: workspace.batches,
+        })}
+      >
+        <div class="samples-split">
+          <section
+            class="inventory-page-card"
+            aria-labelledby="log-sample-heading"
+          >
+            <header class="inventory-card-heading">
+              <div>
+                <p class="admin-eyebrow">
+                  Audited {giftedSample.label.toLowerCase()} deduction
+                </p>
+                <h2 id="log-sample-heading">Log a gifted sample bar</h2>
+              </div>
+            </header>
+
+            <form class="admin-form samples-form" data-sample-form>
+              <div class="samples-form-grid">
+                <Field
+                  id="sample-variant"
+                  label="Soap variant"
+                  class="samples-form-wide"
+                  required
+                >
+                  <AdminSelect id="sample-variant" name="variantKey" required>
+                    {workspace.variants.map((variant) => (
+                      <option value={variant.variantKey}>
+                        {variant.productTitle} · {variant.variantLabel}
+                      </option>
+                    ))}
+                  </AdminSelect>
+                </Field>
+
+                <Field id="sample-location" label="Storage location" required>
+                  <AdminSelect id="sample-location" name="locationKey" required>
+                    {workspace.locations.map((loc) => (
+                      <option value={loc.key}>{loc.name}</option>
+                    ))}
+                  </AdminSelect>
+                </Field>
+
+                <Field
+                  id="sample-batch"
+                  label="Production batch"
+                  optional
+                  help="Links cure age weeks to longevity analytics."
+                >
+                  <AdminSelect id="sample-batch" name="batchId">
+                    <option value="">No linked batch</option>
+                    {initialBatches.map((batch) => (
+                      <option value={batch.id}>
+                        {batch.code} ({batch.curingStatus})
+                      </option>
+                    ))}
+                  </AdminSelect>
+                </Field>
+
+                <Field id="sample-quantity" label="Quantity (bars)" required>
+                  <p
+                    class="inventory-field-help"
+                    id="sample-stock-hint"
+                    data-sample-stock-hint
+                  >
+                    {initialLevel
+                      ? `${firstVariant?.sku ?? ""} · Sellable: ${initialLevel.sellable} of ${initialLevel.onHand} on hand (holds: ${initialLevel.held}, paid: ${initialLevel.committed}, curing: ${initialLevel.unavailable}).`
+                      : "Choose a variant and active storage location."}
+                  </p>
+                  <input
+                    id="sample-quantity"
+                    name="quantity"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    max="100"
+                    step="1"
+                    value="1"
+                    required
+                    aria-describedby="sample-stock-hint"
+                  />
+                </Field>
+
+                <Field
+                  id="sample-alias"
+                  label="Recipient alias"
+                  optional
+                  help="Private studio note, never shown on /feedback."
+                >
+                  <input
+                    id="sample-alias"
+                    name="recipientAlias"
+                    type="text"
+                    maxlength="80"
+                    placeholder="e.g. Neighbor Sarah"
+                  />
+                </Field>
+
+                <MoneyField
+                  id="sample-cogs"
+                  name="unitCogsMinor"
+                  label="Cost per bar (optional)"
+                  help="Leave blank to use the linked batch's cost, if it has one."
+                  placeholder="e.g. 4.50"
+                />
+              </div>
+
+              <div class="samples-form-actions">
+                <Button type="submit" variant="primary" data-sample-submit>
+                  Deduct stock &amp; generate sample code
+                </Button>
+              </div>
+
+              <p
+                class="inventory-notice"
+                data-tone="ok"
+                role="status"
+                aria-live="polite"
+                tabindex="-1"
+                data-sample-status
+                hidden
+              ></p>
+
+              <Notice
+                tone="ok"
+                class="samples-receipt"
+                data-sample-receipt
+                hidden
+              >
+                <p>
+                  <strong>Sample logged:</strong>{" "}
+                  <code data-sample-receipt-code></code> · Updated on-hand:{" "}
+                  <strong data-sample-receipt-onhand></strong>
+                </p>
+                <div class="samples-receipt-actions">
+                  <a
+                    class="samples-print-link inventory-btn"
+                    data-variant="secondary"
+                    data-size="compact"
+                    href="/inventory/growth/cards?template=tester"
+                    data-sample-receipt-print
+                  >
+                    Print QR tester insert
+                  </a>
+                  <a
+                    class="samples-print-link inventory-btn"
+                    data-variant="secondary"
+                    data-size="compact"
+                    href="/feedback"
+                    data-sample-receipt-feedback
+                  >
+                    Preview /feedback QR landing
+                  </a>
+                </div>
+              </Notice>
+            </form>
+          </section>
+
+          <section
+            class="inventory-page-card"
+            aria-labelledby="recent-samples-heading"
+          >
+            <header class="inventory-card-heading">
+              <div>
+                <p class="admin-eyebrow">Append-only record</p>
+                <h2 id="recent-samples-heading">Recent sample distributions</h2>
+              </div>
+              <StatusBadge
+                variant="count"
+                data-distributions-count
+                label={`${workspace.distributions.length} ${
+                  workspace.distributions.length === 1 ? "drop" : "drops"
+                } shown`}
+              />
+            </header>
+
+            {workspace.distributions.length === 0 ? (
+              <p class="admin-muted" data-distributions-empty>
+                No gifted sample bars have been logged yet.
+              </p>
+            ) : null}
+
+            <DataTable
+              caption="Recent sample distributions"
+              class="samples-data-table"
+              hidden={workspace.distributions.length === 0}
+              scrollAttrs={{ "data-distributions-table-wrap": true }}
+            >
+              <thead>
+                <tr>
+                  <th scope="col">Sample</th>
+                  <th scope="col">Soap &amp; format</th>
+                  <th scope="col">Batch / location</th>
+                  <th scope="col" class="num">
+                    Qty
+                  </th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Insert card</th>
+                </tr>
+              </thead>
+              <tbody data-sample-distributions-body>
+                {workspace.distributions.map((item) => (
+                  <tr>
+                    <td data-label="Sample">
+                      <code>{item.sampleCode}</code>
+                      {item.recipientAlias && (
+                        <div class="admin-muted">{item.recipientAlias}</div>
+                      )}
+                    </td>
+                    <td data-label="Soap &amp; format">
+                      <strong>{item.productTitle}</strong>
+                      <div class="admin-muted">{item.variantLabel}</div>
+                    </td>
+                    <td data-label="Batch / location">
+                      {item.batchCode ?? "Unlinked"}
+                      <div class="admin-muted">
+                        {item.locationName ?? item.locationKey}
+                      </div>
+                    </td>
+                    <td class="num" data-label="Qty">
+                      {item.quantity}
+                    </td>
+                    <td data-label="Status">
+                      <StatusBadge
+                        compact
+                        tone={item.feedbackSubmitted ? "ok" : "warn"}
+                        label={
+                          item.feedbackSubmitted ? "Feedback in" : "Awaiting"
+                        }
+                      />
+                    </td>
+                    <td data-label="Insert card">
+                      <a
+                        class="samples-print-link inventory-btn"
+                        data-variant="secondary"
+                        data-size="compact"
+                        href={item.cardPrintUrl}
+                        aria-label={`Print QR tester insert for ${item.sampleCode}`}
+                      >
+                        Print QR tester insert
+                      </a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </DataTable>
+          </section>
+        </div>
+
+        <details
+          class="samples-insights inventory-disclosure"
+          data-samples-insights
+        >
+          <summary>
+            <span>Longevity insights</span>
+            <span class="samples-insights-count" data-insights-count>
+              {workspace.longevity.totalFeedback}{" "}
+              {workspace.longevity.totalFeedback === 1
+                ? "response"
+                : "responses"}
+            </span>
+          </summary>
+          <div class="samples-insights-body">
+            <dl class="samples-kpi-grid" aria-label="Sampling overview">
+              <div class="samples-kpi-card">
+                <dt>Sample drops logged</dt>
+                <dd data-kpi-samples>
+                  {workspace.longevity.totalSamplesDistributed}
+                </dd>
+              </div>
+              <div class="samples-kpi-card">
+                <dt>Gifted bars deducted</dt>
+                <dd data-kpi-bars>
+                  {workspace.longevity.totalBarsDistributed}
+                </dd>
+              </div>
+              <div class="samples-kpi-card">
+                <dt>Feedback responses</dt>
+                <dd data-kpi-feedback>{workspace.longevity.totalFeedback}</dd>
+              </div>
+              <div class="samples-kpi-card">
+                <dt>Sample response rate</dt>
+                <dd>
+                  <span data-kpi-rate>
+                    {workspace.longevity.totalSamplesDistributed === 0
+                      ? "—"
+                      : `${workspace.longevity.sampleResponseRate}%`}
+                  </span>
+                  <small data-kpi-rate-detail>
+                    {workspace.longevity.respondedSamples} of{" "}
+                    {workspace.longevity.totalSamplesDistributed} samples
+                  </small>
+                </dd>
+              </div>
+            </dl>
+
+            <section
+              class="samples-longevity-grid"
+              aria-label="Soap longevity summaries"
+            >
+              <article
+                class="inventory-page-card"
+                aria-labelledby="longevity-wash-heading"
+              >
+                <header class="inventory-card-heading">
+                  <div>
+                    <p class="admin-eyebrow">Longevity</p>
+                    <h2 id="longevity-wash-heading">By wash method</h2>
+                  </div>
+                </header>
+                <DataTable
+                  caption="Soap longevity by wash method"
+                  class="samples-data-table"
+                >
+                  <thead>
+                    <tr>
+                      <th scope="col">Wash method</th>
+                      <th scope="col" class="num">
+                        Responses
+                      </th>
+                      <th scope="col" class="num">
+                        Median days
+                      </th>
+                      <th scope="col" class="num">
+                        Median washes
+                      </th>
+                      <th scope="col" class="num">
+                        Avg score
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody data-longevity-wash-body>
+                    {workspace.longevity.byWashMethod.length === 0 ? (
+                      <tr>
+                        <td colspan="5" class="admin-muted">
+                          No feedback responses yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      workspace.longevity.byWashMethod.map((bucket) => (
+                        <tr>
+                          <td data-label="Wash method">
+                            {formatWash(bucket.groupKey)}
+                          </td>
+                          <td class="num" data-label="Responses">
+                            {bucket.count}
+                          </td>
+                          <td class="num" data-label="Median days">
+                            {bucket.medianDaysLasted}
+                          </td>
+                          <td class="num" data-label="Median washes">
+                            {bucket.medianWashesLasted}
+                          </td>
+                          <td class="num" data-label="Avg score">
+                            {formatScore(bucket.meanOverallScore)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </DataTable>
+              </article>
+
+              <article
+                class="inventory-page-card"
+                aria-labelledby="longevity-cure-heading"
+              >
+                <header class="inventory-card-heading">
+                  <div>
+                    <p class="admin-eyebrow">Cure impact</p>
+                    <h2 id="longevity-cure-heading">
+                      By batch cure age (weeks)
+                    </h2>
+                  </div>
+                </header>
+                <DataTable
+                  caption="Soap longevity by batch cure age"
+                  class="samples-data-table"
+                >
+                  <thead>
+                    <tr>
+                      <th scope="col">Cure age</th>
+                      <th scope="col" class="num">
+                        Responses
+                      </th>
+                      <th scope="col" class="num">
+                        Median days
+                      </th>
+                      <th scope="col" class="num">
+                        Median washes
+                      </th>
+                      <th scope="col" class="num">
+                        Avg score
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody data-longevity-cure-body>
+                    {workspace.longevity.byCureAge.length === 0 ? (
+                      <tr>
+                        <td colspan="5" class="admin-muted">
+                          No feedback responses yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      workspace.longevity.byCureAge.map((bucket) => (
+                        <tr>
+                          <td data-label="Cure age">
+                            {formatCure(bucket.groupKey)}
+                          </td>
+                          <td class="num" data-label="Responses">
+                            {bucket.count}
+                          </td>
+                          <td class="num" data-label="Median days">
+                            {bucket.medianDaysLasted}
+                          </td>
+                          <td class="num" data-label="Median washes">
+                            {bucket.medianWashesLasted}
+                          </td>
+                          <td class="num" data-label="Avg score">
+                            {formatScore(bucket.meanOverallScore)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </DataTable>
+              </article>
+            </section>
+
+            <section
+              class="inventory-page-card"
+              aria-labelledby="longevity-product-heading"
+            >
+              <header class="inventory-card-heading">
+                <div>
+                  <p class="admin-eyebrow">Formula and scent performance</p>
+                  <h2 id="longevity-product-heading">By soap product</h2>
+                </div>
+              </header>
+              <DataTable
+                caption="Soap longevity by product"
+                class="samples-data-table"
+              >
+                <thead>
+                  <tr>
+                    <th scope="col">Soap product</th>
+                    <th scope="col" class="num">
+                      Responses
+                    </th>
+                    <th scope="col" class="num">
+                      Median days
+                    </th>
+                    <th scope="col" class="num">
+                      Mean days
+                    </th>
+                    <th scope="col" class="num">
+                      Median washes
+                    </th>
+                    <th scope="col" class="num">
+                      Mean washes
+                    </th>
+                    <th scope="col" class="num">
+                      Avg score
+                    </th>
+                  </tr>
+                </thead>
+                <tbody data-longevity-product-body>
+                  {workspace.longevity.byProduct.length === 0 ? (
+                    <tr>
+                      <td colspan="7" class="admin-muted">
+                        No feedback responses yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    workspace.longevity.byProduct.map((bucket) => (
+                      <tr>
+                        <td data-label="Soap product">{bucket.groupKey}</td>
+                        <td class="num" data-label="Responses">
+                          {bucket.count}
+                        </td>
+                        <td class="num" data-label="Median days">
+                          {bucket.medianDaysLasted}
+                        </td>
+                        <td class="num" data-label="Mean days">
+                          {bucket.meanDaysLasted}
+                        </td>
+                        <td class="num" data-label="Median washes">
+                          {bucket.medianWashesLasted}
+                        </td>
+                        <td class="num" data-label="Mean washes">
+                          {bucket.meanWashesLasted}
+                        </td>
+                        <td class="num" data-label="Avg score">
+                          {formatScore(bucket.meanOverallScore)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </DataTable>
+            </section>
+
+            <section
+              class="inventory-page-card"
+              aria-labelledby="recent-feedback-heading"
+            >
+              <header class="inventory-card-heading">
+                <div>
+                  <p class="admin-eyebrow">
+                    Append-only record (FTC 16 CFR Part 255)
+                  </p>
+                  <h2 id="recent-feedback-heading">Recent tester feedback</h2>
+                </div>
+              </header>
+              <DataTable
+                caption="Recent tester feedback"
+                class="samples-data-table"
+              >
+                <thead>
+                  <tr>
+                    <th scope="col">Source</th>
+                    <th scope="col">Soap</th>
+                    <th scope="col">Wash &amp; storage</th>
+                    <th scope="col" class="num">
+                      Days / washes
+                    </th>
+                    <th scope="col" class="num">
+                      Overall
+                    </th>
+                    <th scope="col">FTC &amp; notes</th>
+                  </tr>
+                </thead>
+                <tbody data-recent-feedback-body>
+                  {workspace.recentFeedback.length === 0 ? (
+                    <tr>
+                      <td colspan="6" class="admin-muted">
+                        No feedback submissions recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    workspace.recentFeedback.map((entry) => (
+                      <tr>
+                        <td data-label="Source">
+                          {entry.sampleCode ? (
+                            <code>{entry.sampleCode}</code>
+                          ) : (
+                            <span>Direct</span>
+                          )}
+                        </td>
+                        <td data-label="Soap">
+                          <strong>{entry.productTitle}</strong>
+                          {entry.variantLabel && (
+                            <div class="admin-muted">{entry.variantLabel}</div>
+                          )}
+                        </td>
+                        <td data-label="Wash &amp; storage">
+                          {formatWash(entry.washMethod)}
+                          <div class="admin-muted">
+                            {formatStorage(entry.storageMethod)}
+                            {entry.cureAgeWeeks !== null
+                              ? ` · ${entry.cureAgeWeeks}w cure`
+                              : ""}
+                          </div>
+                        </td>
+                        <td class="num" data-label="Days / washes">
+                          {entry.daysLasted}d / {entry.washesLasted}w
+                        </td>
+                        <td class="num" data-label="Overall">
+                          <strong>{entry.overallScore}/10</strong>
+                          <div class="admin-muted">Buy: {entry.wouldBuy}</div>
+                        </td>
+                        <td data-label="FTC &amp; notes">
+                          <StatusBadge
+                            compact
+                            label={
+                              entry.receivedFreeSample
+                                ? "Gifted sample"
+                                : "Purchased"
+                            }
+                          />{" "}
+                          {entry.publicQuoteConsent && (
+                            <StatusBadge compact tone="ok" label="Quote OK" />
+                          )}
+                          {entry.notes && (
+                            <div class="admin-muted">{entry.notes}</div>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </DataTable>
+            </section>
+          </div>
+        </details>
+      </div>
+    )}
+  </div>
+  <script>
+    import "../../../client/samples-admin.ts";
+  </script>
+</AdminLayout>

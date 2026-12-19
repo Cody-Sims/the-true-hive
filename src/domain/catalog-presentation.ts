@@ -25,6 +25,25 @@ export function prioritizeProducts(products: readonly Product[]): Product[] {
   return [...products].sort((left, right) => rank(left) - rank(right));
 }
 
+export function matchesCatalogSearch(product: Product, query: string): boolean {
+  const search = query.trim().toLowerCase();
+  if (!search) return true;
+  const searchable = [
+    product.title,
+    product.summary,
+    product.category,
+    ...product.details,
+    ...(product.ingredients ?? []),
+    ...product.variants.flatMap((variant) => [
+      variant.label,
+      variant.scent ?? "",
+    ]),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return searchable.includes(search);
+}
+
 export interface HeroProduct {
   product: Product;
   variant: ProductVariant | undefined;

@@ -7,6 +7,7 @@ import type {
 import FormFeedback from "./FormFeedback.astro";
 import Quantities from "./Quantities.astro";
 import AdminSelect from "./AdminSelect.astro";
+import Field from "./Field.astro";
 interface Props {
   variant: AdminVariant;
   level: AdminInventoryLevel;
@@ -15,16 +16,25 @@ interface Props {
   compact?: boolean;
 }
 const { variant, level, location, productKey, compact = false } = Astro.props;
+const fid =
+  `count-${variant.key}-${level.locationKey}${compact ? "-quick" : ""}`.replace(
+    /[^A-Za-z0-9_-]+/g,
+    "-",
+  );
 const Editor = compact ? "details" : "div";
 ---
 
 <section class:list={["admin-panel", { "inventory-count-form": compact }]}>
   {!compact && (
     <div class="stock-overview">
-      <h3 class="stock-location">
-        {`${variant.label} · ${location?.name ?? level.locationKey}`}
-      </h3>
-      <p class="admin-muted">Current server balance, not a browser estimate.</p>
+      <header class="stock-overview-header">
+        <h3 class="stock-location">
+          {`${variant.label} · ${location?.name ?? level.locationKey}`}
+        </h3>
+        <p class="admin-muted">
+          Current server balance, not a browser estimate.
+        </p>
+      </header>
       <Quantities level={level} />
     </div>
   )}
@@ -50,9 +60,13 @@ const Editor = compact ? "details" : "div";
           {compact ? "Receive or correct stock" : "Audited count correction"}
         </legend>
         <div class="admin-grid">
-          <label>
-            Direction{" "}
-            <AdminSelect name="direction" aria-label="Direction" required>
+          <Field id={`${fid}-direction`} label="Direction">
+            <AdminSelect
+              id={`${fid}-direction`}
+              name="direction"
+              aria-label="Direction"
+              required
+            >
               <option value="increase">
                 {compact ? "Receive stock" : "Increase on hand"}
               </option>
@@ -60,10 +74,13 @@ const Editor = compact ? "details" : "div";
                 {compact ? "Reduce stock" : "Reduce on hand"}
               </option>
             </AdminSelect>
-          </label>
-          <label>
-            {compact ? "Units" : "Positive whole units"}{" "}
+          </Field>
+          <Field
+            id={`${fid}-amount`}
+            label={compact ? "Units" : "Positive whole units"}
+          >
             <input
+              id={`${fid}-amount`}
               name="amount"
               type="number"
               min="1"
@@ -72,10 +89,13 @@ const Editor = compact ? "details" : "div";
               inputmode="numeric"
               required
             />
-          </label>
+          </Field>
         </div>
         {compact && (
-          <>
+          <div class="inventory-presets-block">
+            <p class="inventory-presets-label" aria-hidden="true">
+              Quick add units
+            </p>
             <div
               class="inventory-presets"
               role="group"
@@ -94,11 +114,15 @@ const Editor = compact ? "details" : "div";
             >
               Enter units to preview the new balance. No stock has changed.
             </p>
-          </>
+          </div>
         )}
-        <label>
-          {compact ? "Reason / reference" : "Reason"}{" "}
+        <Field
+          id={`${fid}-reason`}
+          label={compact ? "Reason / reference" : "Reason"}
+          help="The server rejects reductions below held + committed + unavailable. An uncertain response must be retried unchanged before another intent."
+        >
           <textarea
+            id={`${fid}-reason`}
             name="reason"
             required
             minlength={compact ? "3" : "1"}
@@ -109,17 +133,62 @@ const Editor = compact ? "details" : "div";
                 : undefined
             }
             rows="2"
+            aria-describedby={`${fid}-reason-help`}
           ></textarea>
-        </label>
-        <p class:list={{ "inventory-form-help": compact }}>
-          The server rejects reductions below held + committed + unavailable. An
-          uncertain response must be retried unchanged before another intent.
-        </p>
+        </Field>
       </fieldset>
-      <button type="submit">
-        {compact ? "Confirm stock update" : "Confirm count correction"}
-      </button>
+      <div class="count-form-actions">
+        <button type="submit">
+          {compact ? "Confirm stock update" : "Confirm count correction"}
+        </button>
+      </div>
       <FormFeedback />
     </form>
   </Editor>
 </section>
+
+<style>
+  .stock-overview {
+    padding-bottom: var(--inv-space-3);
+    margin-bottom: var(--inv-space-4);
+    border-bottom: 1px solid var(--inv-line);
+  }
+  .stock-overview-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--inv-space-1) var(--inv-space-4);
+  }
+  .stock-overview-header .stock-location {
+    margin: 0;
+  }
+  .stock-overview-header .admin-muted {
+    margin: 0;
+  }
+  .inventory-presets-block {
+    margin-bottom: var(--inv-space-3);
+  }
+  .inventory-presets-block .inventory-balance-preview {
+    margin-bottom: 0;
+  }
+  .inventory-presets-label {
+    margin: 0 0 var(--inv-space-2);
+    color: var(--inv-text-muted);
+    font-size: var(--inv-text-xs);
+    font-weight: var(--inv-weight-bold);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .count-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--inv-space-3);
+  }
+  @media (max-width: 40rem) {
+    .count-form-actions button {
+      width: 100%;
+    }
+  }
+</style>

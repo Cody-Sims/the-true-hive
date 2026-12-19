@@ -1,8 +1,8 @@
 import test, { beforeEach, afterEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { Pool } from "pg";
+import { migrateDatabase } from "../../scripts/migrate.mjs";
 import {
   reserveCheckout,
   attachCheckoutSession,
@@ -45,21 +45,7 @@ beforeEach(async (context) => {
     options: `-c search_path=${schema}`,
     max: 8,
   });
-  for (const name of [
-    "001_inventory.sql",
-    "002_admin_commerce.sql",
-    "005_storefront_settings.sql",
-    "006_team_board.sql",
-    "007_catalog_record_actions.sql",
-    "008_pickup_scheduling.sql",
-  ]) {
-    await pool.query(
-      await readFile(
-        new URL(`../../migrations/${name}`, import.meta.url),
-        "utf8",
-      ),
-    );
-  }
+  await migrateDatabase(pool);
   if (!context.name.startsWith("a fresh closed store"))
     await pool.query("UPDATE storefront_settings SET purchases_enabled=true");
   await pool.query(`
@@ -122,6 +108,7 @@ test("reservation holds authoritative snapshot prices without changing physical 
       label: "Small",
       quantity: 2,
       priceMinor: 800,
+      taxBehavior: "exclusive",
     },
     {
       variantKey: "soap-b",
@@ -129,6 +116,7 @@ test("reservation holds authoritative snapshot prices without changing physical 
       label: "Large",
       quantity: 1,
       priceMinor: 1200,
+      taxBehavior: "exclusive",
     },
   ]);
   assert.deepEqual(
@@ -703,7 +691,7 @@ test("pickup consumes every commitment and physical count with line-unique audit
   ]);
   const movements = (
     await pool.query(
-      "SELECT operation_id,actor_id,delta,before_on_hand,after_on_hand,before_revision,after_revision FROM inventory_movements ORDER BY variant_key",
+      "SELECT operation_id,actor_id,delta,before_on_hand,after_on_hand,before_revision,after_revision,order_key FROM inventory_movements ORDER BY variant_key",
     )
   ).rows;
   assert.equal(
@@ -711,6 +699,7 @@ test("pickup consumes every commitment and physical count with line-unique audit
     2,
   );
   for (const movement of movements) {
+    assert.equal(movement.order_key, row.id);
     assert.equal(movement.actor_id, "operator:test");
     assert.equal(movement.delta, -2);
     assert.equal(movement.before_on_hand, 5);
@@ -926,7 +915,14 @@ test("admin and reconciliation lists are bounded safe DTOs with null lifecycle f
       "id",
       "state",
       "locationKey",
+      "subtotalMinor",
+      "discountMinor",
+      "taxMinor",
+      "refundedMinor",
       "totalMinor",
+      "paymentChannel",
+      "disputeState",
+      "evidenceDueAt",
       "currency",
       "revision",
       "createdAt",
@@ -934,8 +930,15 @@ test("admin and reconciliation lists are bounded safe DTOs with null lifecycle f
       "pickedUpAt",
       "reconciliationReason",
       "lines",
+      "locationName",
+      "pickup",
+      "discountReason",
+      "events",
     ].sort(),
   );
+  assert.equal("customerEmailHash" in adminOrder, false);
+  assert.equal("receiptReference" in adminOrder, false);
+  assert.equal("paymentIntentId" in adminOrder, false);
   assert.equal(await getAdminOrder(pool, randomUUID()), null);
   assert.equal(await getCheckoutReservation(pool, randomUUID()), null);
   await assert.rejects(getAdminOrder(pool, "not-a-uuid"), OrderInputError);
@@ -952,4 +955,80 @@ test("admin and reconciliation lists are bounded safe DTOs with null lifecycle f
     listPendingCheckoutReservations(pool, 101),
     OrderInputError,
   );
+});
+
+test("taxable settlement persists tax_minor, total_minor, email hash and receipt reference while keeping subtotal and discount immutable", async () => {
+  const row = await open(2, false);
+  assert.equal(row.subtotalMinor, 1600);
+  assert.equal(row.discountMinor, 0);
+  assert.equal(row.taxMinor, 0);
+  assert.equal(row.refundedMinor, 0);
+  assert.equal(row.totalMinor, 1600);
+  assert.equal(row.paymentChannel, "stripe");
+  assert.equal(row.disputeState, null);
+
+  // Tampered subtotal/discount/total mismatches quarantine without mutating holds or reserved totals.
+  for (const bad of [
+    { subtotalMinor: 1500, taxMinor: 100, totalMinor: 1600 },
+    { discountMinor: 100, taxMinor: 100, totalMinor: 1600 },
+    { subtotalMinor: 1600, taxMinor: 156, totalMinor: 1755 },
+  ]) {
+    assert.equal(
+      await applyCheckoutPayment(pool, { ...payment(row), ...bad }),
+      "reconciliation_required",
+    );
+  }
+  assert.equal((await stock())[0].held, 2);
+
+  // Valid taxable settlement persists tax_minor, total_minor, customer_email_hash, receipt_reference atomically.
+  const emailHash = "e".repeat(64);
+  const settled = await applyCheckoutPayment(pool, {
+    ...payment(row),
+    subtotalMinor: 1600,
+    discountMinor: 0,
+    taxMinor: 156,
+    totalMinor: 1756,
+    customerEmailHash: emailHash,
+    receiptReference: `pi_${row.id.replaceAll("-", "")}`,
+  });
+  assert.equal(settled, "paid");
+
+  const order = (await getAdminOrder(pool, row.id))!;
+  assert.equal(order.state, "paid");
+  assert.equal(order.subtotalMinor, 1600);
+  assert.equal(order.discountMinor, 0);
+  assert.equal(order.taxMinor, 156);
+  assert.equal(order.refundedMinor, 0);
+  assert.equal(order.totalMinor, 1756);
+  assert.equal(order.paymentChannel, "stripe");
+  assert.equal(order.disputeState, null);
+
+  const persisted = (
+    await pool.query(
+      "SELECT subtotal_minor,discount_minor,tax_minor,total_minor,customer_email_hash,receipt_reference FROM orders WHERE order_key=$1",
+      [row.id],
+    )
+  ).rows[0];
+  assert.deepEqual(persisted, {
+    subtotal_minor: 1600,
+    discount_minor: 0,
+    tax_minor: 156,
+    total_minor: 1756,
+    customer_email_hash: emailHash,
+    receipt_reference: `pi_${row.id.replaceAll("-", "")}`,
+  });
+
+  // Conflicting late receipt with different taxMinor after settlement quarantines monotonically.
+  assert.equal(
+    await applyCheckoutPayment(pool, {
+      ...payment(row),
+      subtotalMinor: 1600,
+      discountMinor: 0,
+      taxMinor: 0,
+      totalMinor: 1600,
+    }),
+    "reconciliation_required",
+  );
+  assert.equal((await getAdminOrder(pool, row.id))?.state, "paid");
+  assert.equal((await getAdminOrder(pool, row.id))?.totalMinor, 1756);
 });

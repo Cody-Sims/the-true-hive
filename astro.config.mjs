@@ -34,6 +34,8 @@ export default defineConfig({
     bodySizeLimit: 12 * 1024 * 1024,
   }),
   security: { allowedDomains },
+  // The CSP only allows nonce-bearing inline scripts; never inline bundled client scripts.
+  vite: { build: { assetsInlineLimit: 0 } },
   session: false,
   server: { host: "127.0.0.1", port: 4321 },
 });

@@ -1,0 +1,47 @@
+---
+import "../../styles/inventory-controls.css";
+
+interface Props {
+  /** Accessible name; also the scroller's name when it can overflow. */
+  caption: string;
+  /** Show the caption instead of hiding it visually. */
+  captionVisible?: boolean;
+  class?: string | undefined;
+  /** Hides the whole table (scroller included), for client-side toggling. */
+  hidden?: boolean;
+  /** id of the table element. */
+  id?: string | undefined;
+  /** Extra attributes (data hooks) for the scroller element. */
+  scrollAttrs?: Record<string, string | boolean | undefined>;
+}
+const {
+  caption,
+  captionVisible = false,
+  class: className,
+  hidden = false,
+  id,
+  scrollAttrs = {},
+} = Astro.props;
+---
+
+<div
+  class="inventory-table-scroll"
+  data-table-scroll
+  data-table-label={caption}
+  hidden={hidden}
+  {...scrollAttrs}
+>
+  <table id={id} class:list={["inventory-table", className]}>
+    <caption
+      class={
+        captionVisible ? "inventory-table-caption" : "inventory-visually-hidden"
+      }
+    >
+      {caption}
+    </caption>
+    <slot />
+  </table>
+</div>
+<script>
+  import "../../client/table-scroll.ts";
+</script>

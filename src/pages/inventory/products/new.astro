@@ -6,9 +6,15 @@ if (!Astro.locals.admin || !Astro.locals.csrfToken)
   return new Response(null, { status: 403 });
 ---
 
-<AdminLayout title="Create product">
-  <a href="/inventory/products" slot="page-actions">
-    Back to products
-  </a>
+<AdminLayout
+  title="Create product"
+  crumbs={[
+    { label: "Products", href: "/inventory/products" },
+    { label: "New product" },
+  ]}
+>
+  <nav slot="page-actions" class="admin-actions" aria-label="Product actions">
+    <a href="/inventory/products">Back to products</a>
+  </nav>
   <ProductForm photosEnabled={readProductImagesConfig().enabled} />
 </AdminLayout>

@@ -7,11 +7,29 @@ import { pickupLocations, pickupInstructions } from "../content/pickup.ts";
   <ul class="pickup-meetup-list" role="list">
     {pickupLocations.map((location) => (
       <li>
-        <strong>{location.name}</strong>
-        <address>
-          {location.street},{" "}
-          {`${location.city}, ${location.region} ${location.postalCode}`}
-        </address>
+        <span class="pickup-pin" aria-hidden="true">
+          <svg
+            viewBox="0 0 20 20"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            focusable="false"
+          >
+            <path d="M10 17.5s5.5-4.7 5.5-9a5.5 5.5 0 1 0-11 0c0 4.3 5.5 9 5.5 9Z" />
+            <circle cx="10" cy="8.5" r="2" />
+          </svg>
+        </span>
+        <div class="pickup-meetup-body">
+          <strong>{location.name}</strong>
+          <address>
+            {location.street},{" "}
+            {`${location.city}, ${location.region} ${location.postalCode}`}
+          </address>
+        </div>
       </li>
     ))}
   </ul>
@@ -21,38 +39,76 @@ import { pickupLocations, pickupInstructions } from "../content/pickup.ts";
 <style>
   .pickup-location {
     padding: 0;
-    margin-block: 1.5rem;
+    margin-block: 1rem 1.25rem;
     border: 0;
     overflow-wrap: anywhere;
   }
-  address {
-    margin-block: 0.2rem 0;
-    font-size: 0.8rem;
-    color: var(--muted);
-    font-style: normal;
-    line-height: 1.7;
+  h2 {
+    font-size: 1.2rem;
+    line-height: 1.25;
+    margin-bottom: 0.85rem;
   }
   .pickup-meetup-list {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
+    gap: 0.6rem;
     padding: 0;
+    margin: 0 0 0.95rem;
     list-style: none;
   }
-  h2 {
-    font-size: 1.25rem;
-    margin-bottom: 1rem;
-  }
   .pickup-meetup-list li {
-    padding: 0.7rem 0.85rem;
-    border: 1px solid var(--line);
-    border-radius: 0.65rem;
-    background: var(--paper);
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    padding: 0.78rem 0.95rem;
+    border: 1px solid var(--line, #d9d0c2);
+    border-radius: 0.85rem;
+    background: var(--paper, #fffbf4);
+  }
+  .pickup-pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 1.85rem;
+    width: 1.85rem;
+    height: 1.85rem;
+    margin-top: 0.05rem;
+    border-radius: 999px;
+    border: 1px solid
+      color-mix(in srgb, var(--tomato, #af5705) 28%, var(--line, #d9d0c2));
+    background: color-mix(
+      in srgb,
+      var(--ochre, #fae3b2) 52%,
+      var(--white, #ffffff)
+    );
+    color: var(--eyebrow-ink, var(--tomato, #994a04));
+  }
+  .pickup-meetup-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .pickup-meetup-body strong {
+    display: block;
+    font-size: 0.94rem;
+    line-height: 1.3;
+    color: var(--forest, #1f1711);
+  }
+  address {
+    margin-block: 0.2rem 0;
+    font-size: 0.82rem;
+    color: var(--muted, #5b4c3f);
+    font-style: normal;
+    line-height: 1.55;
   }
   .pickup-location > p:last-child {
     max-width: 40rem;
-    margin-bottom: 0;
-    font-size: 0.8rem;
-    line-height: 1.7;
+    margin: 0;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid color-mix(in srgb, var(--line, #d9d0c2) 80%, transparent);
+    border-radius: 0.75rem;
+    background: var(--surface, #f8eed9);
+    color: var(--muted, #5b4c3f);
+    font-size: 0.82rem;
+    line-height: 1.6;
   }
 </style>

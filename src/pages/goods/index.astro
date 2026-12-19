@@ -3,11 +3,18 @@ import SiteLayout from "../../layouts/SiteLayout.astro";
 import ProductCard from "../../components/ProductCard.astro";
 import ProductPrices from "../../components/ProductPrices.astro";
 import NoticePanel from "../../components/NoticePanel.astro";
+import FormField from "../../components/forms/FormField.astro";
+import FormSelect from "../../components/forms/FormSelect.astro";
+import FormSubmit from "../../components/forms/FormSubmit.astro";
 import { getCatalog, CatalogUnavailableError } from "../../server/catalog.ts";
 import { readConfig } from "../../server/config.ts";
 import type { Catalog, ProductCategory } from "../../domain/catalog.ts";
-import { prioritizeProducts } from "../../domain/catalog-presentation.ts";
+import {
+  matchesCatalogSearch,
+  prioritizeProducts,
+} from "../../domain/catalog-presentation.ts";
 import { pricedVariants, projectedStock } from "../../domain/cart.ts";
+import { readVerifiedReferralCode } from "../../server/growth/referrals.ts";
 import PickupSteps from "../../components/PickupSteps.astro";
 
 const collections: { value: ProductCategory | "all"; label: string }[] = [
@@ -44,6 +51,17 @@ const search = query.trim().toLowerCase();
 const filtersActive = category !== "all" || search.length > 0 || view !== "all";
 
 const config = readConfig();
+const refAppliedParam =
+  params.getAll("ref").length === 1 && params.get("ref") === "applied";
+const verifiedReferralCode = readVerifiedReferralCode(
+  Astro.request,
+  config.siteOrigin,
+);
+const showReferralRibbon = refAppliedParam && verifiedReferralCode !== null;
+if (showReferralRibbon) {
+  Astro.response.headers.set("Cache-Control", "private, no-store");
+  Astro.response.headers.set("Vary", "Cookie");
+}
 let catalog: Catalog | undefined;
 let unavailable = false;
 try {
@@ -87,19 +105,21 @@ function radarAvailability(product: Catalog["products"][number]): string {
     return "Currently unavailable";
   return "Availability unverified";
 }
+const stockedCount = catalog?.products.filter(isStockedSoap).length ?? 0;
+const buyableCount =
+  catalog?.products.filter((product) => !isRadar(product)).length ?? 0;
+const headline = !catalog?.products.length
+  ? "Small-batch soaps from The True Hive."
+  : stockedCount > 0
+    ? "Small-batch soaps, ready for local pickup."
+    : buyableCount > 0
+      ? "Choose a soap; we confirm availability at pickup."
+      : "Small-batch soaps, coming soon.";
 const matching = filtersInvalid
   ? []
   : prioritizeProducts(catalog?.products ?? []).filter((product) => {
       if (category !== "all" && product.category !== category) return false;
-      const searchable = [
-        product.title,
-        product.summary,
-        product.category,
-        ...product.details,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return !search || searchable.includes(search);
+      return matchesCatalogSearch(product, query);
     });
 const products = matching.filter((product) =>
   view === "in-stock"
@@ -122,6 +142,42 @@ const collectionHref = (nextView: string) => {
   title="Shop the collection"
   description="Explore The True Hive's soaps, ingredients and available formats. Local pickup only in Madisonville, Tennessee."
 >
+  {showReferralRibbon && (
+    <div class="wrap referral-welcome-wrap">
+      <aside
+        class="referral-welcome"
+        data-referral-welcome
+        role="status"
+        aria-label="Friend referral offer"
+      >
+        <div class="referral-welcome-copy">
+          <p class="eyebrow">Friend Referral Applied</p>
+          <p>
+            Welcome from a True Hive friend! 25% off your first bar is ready in
+            your cart — and your friend earns a free bar when you order.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="referral-welcome-dismiss"
+          data-dismiss-referral
+          aria-label="Dismiss referral welcome banner"
+        >
+          Dismiss
+        </button>
+      </aside>
+      <script is:inline nonce={Astro.locals.nonce}>
+        (() => {
+          const banner = document.querySelector("[data-referral-welcome]");
+          const button = banner?.querySelector("[data-dismiss-referral]");
+          if (!banner || !button) return;
+          button.addEventListener("click", () => {
+            banner.setAttribute("hidden", "");
+          });
+        })();
+      </script>
+    </div>
+  )}
   <section class="page-intro collection-intro wrap">
     <div>
       <nav class="breadcrumbs" aria-label="Breadcrumb">
@@ -132,7 +188,7 @@ const collectionHref = (nextView: string) => {
       <p class="eyebrow">
         The True Hive Apothecary / <span>Local Pickup Only</span>
       </p>
-      <h1>Small-batch soaps, ready along US-411.</h1>
+      <h1>{headline}</h1>
       <p>
         Everyday bars and sculpted gift molds, with full ingredient transparency
         and current catalog availability.
@@ -140,17 +196,13 @@ const collectionHref = (nextView: string) => {
     </div>
     <nav class="collection-pills" aria-label="Apothecary collections">
       {[
-        ["all", "All Goods", catalog?.products.length],
+        ["all", "All goods", catalog?.products.length],
         [
           "in-stock",
-          "In-Stock Soaps",
+          "In-stock soaps",
           catalog?.products.filter(isStockedSoap).length,
         ],
-        [
-          "seasonal",
-          "Seasonal Radar",
-          catalog?.products.filter(isRadar).length,
-        ],
+        ["seasonal", "Coming soon", catalog?.products.filter(isRadar).length],
       ].map(([key, label, count]) => (
         <a
           class:list={["button", { "button-primary": view === key }]}
@@ -169,7 +221,23 @@ const collectionHref = (nextView: string) => {
       class="collection-search"
       open={category !== "all" || Boolean(search) || filtersInvalid}
     >
-      <summary>Search &amp; refine collection</summary>
+      <summary>
+        <span>Search &amp; refine collection</span>
+        <svg
+          class="collection-search-chevron"
+          viewBox="0 0 16 16"
+          width="15"
+          height="15"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m4.5 6 3.5 3.5L11.5 6" />
+        </svg>
+      </summary>
       <form
         class="collection-filters"
         action="/goods"
@@ -179,45 +247,43 @@ const collectionHref = (nextView: string) => {
         {!viewInvalid && view !== "all" && (
           <input type="hidden" name="view" value={view} />
         )}
-        <div class="filter-field">
-          <label for="collection-category">Collection</label>
-          <select
-            id="collection-category"
-            name="category"
-            aria-invalid={categoryInvalid ? "true" : undefined}
-            aria-describedby={categoryInvalid ? "filter-error" : undefined}
-          >
-            {collections.map((collection) => (
-              <option
-                value={collection.value}
-                selected={category === collection.value}
-              >
-                {collection.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div class="filter-field search-field">
-          <label for="collection-query">Search</label>
-          <input
-            id="collection-query"
-            type="search"
-            aria-label="Search the collection"
-            name="q"
-            value={query}
-            maxlength="80"
-            placeholder="Search products"
-            aria-invalid={queryInvalid ? "true" : undefined}
-            aria-describedby={
-              queryInvalid ? "search-help filter-error" : "search-help"
-            }
-          />
-        </div>
-        <button class="button button-primary" type="submit">
-          Find goods <span aria-hidden="true">&rarr;</span>
-        </button>
+        <FormSelect
+          id="collection-category"
+          name="category"
+          label="Collection"
+          wrapperClass="filter-field"
+          aria-invalid={categoryInvalid ? "true" : undefined}
+          aria-describedby={categoryInvalid ? "filter-error" : undefined}
+        >
+          {collections.map((collection) => (
+            <option
+              value={collection.value}
+              selected={category === collection.value}
+            >
+              {collection.label}
+            </option>
+          ))}
+        </FormSelect>
+        <FormField
+          id="collection-query"
+          type="search"
+          icon="search"
+          label="Search"
+          aria-label="Search the collection"
+          name="q"
+          value={query}
+          maxlength="80"
+          placeholder="Search products"
+          wrapperClass="filter-field search-field"
+          aria-invalid={queryInvalid ? "true" : undefined}
+          aria-describedby={
+            queryInvalid ? "search-help filter-error" : "search-help"
+          }
+        />
+        <FormSubmit icon="arrow">Find goods</FormSubmit>
         <p id="search-help" class="fine-print filter-help">
-          Up to 80 characters. Search product names and descriptions.
+          Up to 80 characters. Search product names, ingredients, formats, and
+          descriptions.
         </p>
       </form>
     </details>
@@ -251,7 +317,7 @@ const collectionHref = (nextView: string) => {
         <h3>Let's try those filters again.</h3>
         {viewInvalid && (
           <p>
-            Choose All Goods, In-Stock Soaps, or Seasonal Radar. Repeated or
+            Choose All goods, In-stock soaps, or Coming soon. Repeated or
             unknown collection views cannot be applied.
           </p>
         )}
@@ -286,18 +352,24 @@ const collectionHref = (nextView: string) => {
       </NoticePanel>
     ) : filtersInvalid ? null : products.length || radar.length ? (
       <>
-        <div class="product-shelf">
+        <div class="product-shelf" data-goods-shelf>
           {products.map((product) => (
             <ProductCard product={product} />
           ))}
         </div>
+        {products.some((product) => !isStockedSoap(product)) && (
+          <p class="fine-print availability-note">
+            "Availability confirmed at pickup" means stock is checked when your
+            local pickup is arranged.
+          </p>
+        )}
         {radar.length > 0 && (
           <section
             class="seasonal-radar"
             data-seasonal-radar
             aria-labelledby="radar-title"
           >
-            <p class="eyebrow">Seasonal &amp; next-batch radar</p>
+            <p class="eyebrow">Coming soon</p>
             <h2 id="radar-title">Beyond the everyday bars.</h2>
             <p>
               Read each listing for current availability. A future batch or
@@ -308,7 +380,7 @@ const collectionHref = (nextView: string) => {
                 <article class="shelf-product radar-card">
                   <p class="eyebrow">
                     {product.kind === "concept"
-                      ? "Concept product"
+                      ? "Not yet available"
                       : "Seasonal listing"}
                   </p>
                   <h3>
@@ -351,10 +423,93 @@ const collectionHref = (nextView: string) => {
       </NoticePanel>
     )}
   </section>
+  <section class="wrap" aria-labelledby="goods-rewards-callout-title">
+    <div class="rewards-callout" data-goods-rewards-callout>
+      <div class="rewards-callout-copy">
+        <p class="eyebrow">Hive Rewards &amp; Referrals</p>
+        <h2 id="goods-rewards-callout-title">
+          Earn a Free 4 oz Bar — and share 25% off with friends.
+        </h2>
+        <p>
+          Every paid 4 oz bar earns <strong>100 Hive Points</strong> (500 pts =
+          Free Bar). Create a free account for <strong>+50 pts</strong>, submit
+          tester feedback for <strong>+50 pts</strong>, and share your personal
+          link so friends get <strong>25% off</strong> and you earn a{" "}
+          <strong>Free Bar</strong> when they order.
+        </p>
+      </div>
+      <div class="rewards-callout-actions action-row">
+        <a class="button button-primary" href="/rewards">
+          Join Hive Rewards (+50 pts) &rarr;
+        </a>
+        <a class="button" href="/feedback">
+          60-Second Feedback
+        </a>
+      </div>
+    </div>
+  </section>
   <PickupSteps />
 </SiteLayout>
 
 <style>
+  .availability-note {
+    margin-top: 0.75rem;
+  }
+  @media (max-width: 40rem) {
+    [data-goods-shelf] {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+    [data-goods-shelf] :global(.shelf-description) {
+      display: none;
+    }
+  }
+  .referral-welcome-wrap {
+    padding-top: 1.25rem;
+  }
+  .referral-welcome {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--tomato);
+    border-radius: 0.75rem;
+    background: var(--surface);
+    color: var(--forest);
+  }
+  .referral-welcome[hidden] {
+    display: none;
+  }
+  .referral-welcome-copy {
+    flex: 1 1 18rem;
+    min-width: 0;
+  }
+  .referral-welcome-copy p {
+    margin: 0;
+  }
+  .referral-welcome-copy .eyebrow {
+    margin-bottom: 0.25rem;
+  }
+  .referral-welcome-dismiss {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.5rem 0.9rem;
+    border: 1px solid var(--forest);
+    border-radius: 0.5rem;
+    background: var(--paper);
+    color: var(--forest);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .referral-welcome-dismiss:focus-visible {
+    outline: 3px solid var(--tomato);
+    outline-offset: 3px;
+  }
   .collection-intro {
     padding-block: clamp(2rem, 4vw, 3.5rem) 1.25rem;
     display: flex;
@@ -403,61 +558,51 @@ const collectionHref = (nextView: string) => {
     letter-spacing: -0.025em;
     line-height: 1.02;
   }
+  .collection-search {
+    margin-block: 0.5rem 1.25rem;
+  }
+  .collection-search summary {
+    list-style: none;
+    cursor: pointer;
+    min-height: 2.75rem;
+    padding: 0.45rem 0.95rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--white);
+    font-size: 0.84rem;
+    font-weight: 650;
+    color: var(--forest);
+  }
+  .collection-search summary::-webkit-details-marker {
+    display: none;
+  }
+  .collection-search summary:hover {
+    border-color: var(--tomato);
+  }
+  .collection-search[open] .collection-search-chevron {
+    transform: rotate(180deg);
+  }
+  .collection-search-chevron {
+    color: var(--muted);
+    transition: transform 150ms ease;
+  }
   .collection-filters {
     display: grid;
     grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.5fr) auto;
-    gap: 1rem 1.5rem;
+    gap: 1rem 1.25rem;
     align-items: end;
-    padding-block: 1rem;
-    border-block: 1px solid var(--line);
-  }
-  .collection-search {
-    margin-block: 0.5rem 1rem;
-  }
-  .collection-search summary {
-    cursor: pointer;
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    font-size: 0.8rem;
-    color: var(--muted);
-    text-decoration: underline;
+    margin-top: 0.85rem;
+    padding: 1.15rem 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--white);
+    box-shadow: var(--golden-shadow);
   }
   .filter-field {
     min-width: 0;
-  }
-  .filter-field label {
-    display: block;
-    margin-bottom: 0.5rem;
-    font-size: 0.8rem;
-    font-weight: 700;
-  }
-  .filter-field input,
-  .filter-field select {
-    width: 100%;
-    min-width: 0;
-    min-height: 3.1rem;
-    padding: 0.7rem 0.75rem;
-    border: 1px solid var(--forest);
-    border-radius: 0.15rem;
-    color: var(--forest);
-    background: var(--paper);
-    font: inherit;
-    font-size: 0.9rem;
-  }
-  .filter-field input::placeholder {
-    color: var(--muted);
-    opacity: 1;
-  }
-  .collection-filters button {
-    min-height: 3.1rem;
-    border-radius: 0.15rem;
-    font-family: inherit;
-    cursor: pointer;
-  }
-  .collection-filters :focus-visible {
-    outline: 3px solid var(--tomato);
-    outline-offset: 4px;
   }
   .filter-help {
     position: absolute;

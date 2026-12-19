@@ -1,0 +1,253 @@
+/*
+ * Online orders list. A semantic table from 64rem up; below it the same orders
+ * render as a list of tappable cards (the other form is display:none, so it is
+ * absent from the accessibility tree and the tab order).
+ */
+.inventory-pages .inventory-orders-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.inventory-pages .inventory-orders-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  min-width: 0;
+}
+
+.inventory-pages .inventory-orders-title h2 {
+  margin: 0;
+  font: 700 var(--inventory-section-size) / 1.2 var(--inventory-font);
+  letter-spacing: -0.025em;
+}
+
+.inventory-pages .inventory-orders-reconcile {
+  display: grid;
+  justify-items: end;
+  gap: 0.35rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.inventory-pages .inventory-orders-help {
+  max-width: 22rem;
+  margin: 0;
+  color: var(--inventory-page-muted);
+  font-size: 0.8125rem;
+  text-align: right;
+}
+
+.inventory-pages .inventory-orders-reconcile .inventory-notice {
+  max-width: 22rem;
+}
+
+.inventory-pages .inventory-orders-filter-error {
+  margin: 0 0 var(--inv-space-3);
+}
+
+/* Shared pieces */
+.inventory-pages .inventory-orders-muted {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--inventory-page-muted);
+  font-size: 0.8125rem;
+}
+
+.inventory-pages .inventory-orders-marker {
+  margin-left: 0.4rem;
+}
+
+.inventory-pages .inventory-record-link,
+.inventory-pages .inventory-order-card-link {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.inventory-pages .inventory-record-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  max-width: 100%;
+}
+
+/* Table */
+.inventory-pages .inventory-order-table {
+  display: none;
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+}
+
+.inventory-pages .inventory-order-table :is(th, td) {
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.inventory-pages .inventory-order-table thead {
+  background: var(--inventory-tray);
+  font-size: var(--inventory-micro-size, 0.75rem);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.inventory-pages .inventory-order-table tbody tr {
+  border-top: 1px solid var(--inventory-page-line);
+}
+
+.inventory-pages .inventory-order-table :is(th, td).inventory-order-total {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.inventory-pages .inventory-order-table td.inventory-order-total {
+  font-weight: 700;
+}
+
+.inventory-pages .inventory-order-id .inventory-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.inventory-pages .inventory-order-id .inventory-copy-button {
+  border-color: transparent;
+  background: transparent;
+}
+
+.inventory-pages .inventory-order-table .inventory-order-id {
+  white-space: nowrap;
+}
+
+.inventory-pages .inventory-order-table .inventory-order-when {
+  white-space: nowrap;
+}
+
+/* Fixed columns keep the table steady from page to page and filter to filter. */
+.inventory-pages .inventory-order-table {
+  table-layout: fixed;
+}
+
+.inventory-pages .inventory-order-table th:nth-child(1) {
+  width: 10rem;
+}
+
+.inventory-pages .inventory-order-table th:nth-child(2) {
+  width: 9rem;
+}
+
+.inventory-pages .inventory-order-table th:nth-child(4) {
+  width: 9rem;
+}
+
+.inventory-pages .inventory-order-table th:nth-child(5) {
+  width: 11.5rem;
+}
+
+.inventory-pages .inventory-order-table th:nth-child(6) {
+  width: 6rem;
+}
+
+/* Phone cards */
+.inventory-pages .inventory-order-cards {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-pages .inventory-order-card {
+  position: relative;
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0.35rem 0.9rem 0.75rem;
+  border: 1px solid var(--inventory-page-line);
+  border-radius: 0.75rem;
+  background: var(--inventory-card-surface);
+}
+
+.inventory-pages .inventory-order-card-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.inventory-pages .inventory-order-card-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--forest);
+  text-decoration: none;
+}
+
+.inventory-pages .inventory-order-card .inventory-order-card-link {
+  flex: none;
+  white-space: nowrap;
+}
+
+.inventory-pages .inventory-order-card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.inventory-pages .inventory-order-card-total {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: right;
+}
+
+.inventory-pages
+  :is(.inventory-order-card-total, .inventory-order-total)
+  > [data-discount-reason] {
+  font-weight: 400;
+}
+
+.inventory-pages .inventory-order-card-line .inventory-orders-muted {
+  margin: 0;
+}
+
+.inventory-pages .inventory-order-card-meta {
+  margin: 0;
+  color: var(--inventory-page-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+/* Tablet and phone share the card list; the table needs the full desktop width. */
+@media (min-width: 64rem) {
+  .inventory-pages .inventory-order-table {
+    display: table;
+  }
+
+  .inventory-pages .inventory-order-cards {
+    display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  .inventory-pages .inventory-orders-reconcile {
+    justify-items: start;
+  }
+
+  .inventory-pages .inventory-orders-help {
+    text-align: left;
+  }
+
+  .inventory-pages .inventory-orders .admin-pagination[data-placement="top"] {
+    display: none;
+  }
+}

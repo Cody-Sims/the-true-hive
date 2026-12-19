@@ -1,3 +1,5 @@
+import { INQUIRY_EMAIL } from "../content/service-contact.ts";
+
 export interface InquiryInput {
   name: string;
   email: string;
@@ -9,9 +11,10 @@ export type InquiryErrors = Partial<
   Record<keyof InquiryInput | "form", string>
 >;
 export type InquiryDraft =
-  { ok: true; url: string } | { ok: false; errors: InquiryErrors };
+  | { ok: true; url: string; text: string }
+  | { ok: false; errors: InquiryErrors };
 
-export const INQUIRY_EMAIL = "loganstakely18@gmail.com";
+export { INQUIRY_EMAIL };
 export const INQUIRY_LIMITS = { name: 80, email: 120, message: 600, uri: 2000 };
 export const INQUIRY_TYPES = [
   {
@@ -81,5 +84,5 @@ export function buildInquiryDraft(input: InquiryInput): InquiryDraft {
       },
     };
   }
-  return { ok: true, url };
+  return { ok: true, url, text: body.replace(/\r\n/g, "\n") };
 }

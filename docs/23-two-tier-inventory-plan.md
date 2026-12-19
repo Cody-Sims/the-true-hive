@@ -2,7 +2,7 @@
 
 Status: **design review and interactive prototype active; production schema, APIs, and AI adapter planned in GitHub Epic [#67](https://github.com/Cody-Sims/the-true-hive/issues/67)**. No real inventory, recipe, or AI provider call is connected in this memory-only studio prototype.
 
-- [Open integrated workspace prototype (Products)](../prototypes/two-tier-inventory/index.html?view=products) *(mobile-first card rows, native inspector dialog sheet, and thumb-friendly Stand Sales steppers)*
+- [Open integrated workspace prototype (Products)](../prototypes/two-tier-inventory/index.html?view=products) _(mobile-first card rows, native inspector dialog sheet, and thumb-friendly Stand Sales steppers)_
 - [Try Raw Supplies &amp; Restock ledger](../prototypes/two-tier-inventory/index.html?view=supplies)
 - [Try Soap Batches &amp; Curing queue](../prototypes/two-tier-inventory/index.html?view=batches)
 - [Try Stand Sales &amp; Handwritten Tally Photo OCR](../prototypes/two-tier-inventory/index.html?view=sales)
@@ -14,17 +14,19 @@ The primary operational pain point is estimating raw soap-making supplies by eye
 
 ## How this integrates with the existing inventory system
 
-To keep `InventoryNavbar.astro` clean above its `1180px` desktop breakpoint, the top-level navigation adds **only one new link (`Supplies`)**, growing from 7 to 8 links:
+`InventoryNavbar.astro` keeps **six** top-level links. This plan added `Supplies`; Pickups and Locations were later grouped under Orders and Store settings (they were never part of the final navbar), and the menu collapses into the hamburger at `900px` (`INVENTORY_MENU_BREAKPOINT_PX` in `src/components/admin/workspace-links.ts`):
 
-`Products` | **`Supplies`** | `Orders` | `Pickups` | `Locations` | `History` | `Store settings` | `Team board`
+`Products` | **`Supplies`** | `Orders` | `History` | `Store settings` | `Team board`
 
-| Top nav destination | Routes under it | Integration into existing components |
-|---|---|---|
-| **Products** | `/inventory/products`, `/inventory/products/[key]`, `/inventory/products/new` | Preserves `InventoryWorkspace.astro` shelves, `Quantities`, and `CountForm`. Adds `Log soap batch` and `AI quick entry` to `slot="page-actions"`, surfaces formula readiness and curing counts in `Unavailable`, puts **Log soap batch (deducts oils)** directly above manual `CountForm`, and adds **05 Formula &amp; recipe (private)** inside `/inventory/products/[key]` alongside `IngredientTools.astro`. |
-| **Supplies** *(new)* | `/inventory/supplies`, `/inventory/batches`, `/inventory/assistant` | Reuses the shelf + right-inspector UX for raw materials, paired with `.inventory-stock-filters` sub-tabs across **Raw supplies**, **Batches &amp; curing**, and **AI quick entry**. |
-| **Orders** | `/inventory/orders`, `/inventory/sales` | Preserves the existing **Online orders** table and pairs it via `.inventory-stock-filters` sub-tabs with **Stand &amp; in-person sales** (manual tally, AI text, handwritten tally photo OCR) so online holds and commitments remain visibly protected. |
-| **History** | `/inventory/history`, `/inventory/supplies/history` | Preserves `MovementHistory.astro` and adds a **Finished products \| Raw supplies** ledger switch plus Batch / Stand sale attribution badges. |
-| **Pickups, Locations, Store settings, Team board** | Existing routes | Preserved unchanged; storage locations feed Batches and Stand Sales automatically. |
+Sub-pages use one shared tab bar (`WorkspaceTabs.astro`): Orders = Online orders / Pickups / Stand sales / Samples / Growth; History = Products / Supplies; Store = Checkout / Locations & pickup / QR cards. On phones the open menu lists the active section's sub-pages under the six links.
+
+| Top nav destination            | Routes under it                                                                                                | Integration into existing components                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Products**                   | `/inventory/products`, `/inventory/products/[key]`, `/inventory/products/new`                                  | Preserves `InventoryWorkspace.astro` shelves, `Quantities`, and `CountForm`. Adds only `New product` to `slot="page-actions"` (batches and AI quick entry live under Supplies), surfaces formula readiness and curing counts in `Unavailable`, and adds **05 Formula &amp; recipe (private)** inside `/inventory/products/[key]` alongside `IngredientTools.astro`. |
+| **Supplies** _(new)_           | `/inventory/supplies`, `/inventory/batches`, `/inventory/assistant`                                            | Reuses the shelf + right-inspector UX for raw materials, paired with `.segmented-nav` sub-tabs across **Raw supplies**, **Batches &amp; curing**, and **AI quick entry**.                                                                                                                                                                                           |
+| **Orders**                     | `/inventory/orders`, `/inventory/pickups`, `/inventory/sales`, `/inventory/sales/samples`, `/inventory/growth` | Preserves the existing **Online orders** table and pairs it via shared workspace tabs with **Pickups**, **Stand sales** (and **Samples**, **Growth**): stand sales cover manual tally, AI text and handwritten tally photo OCR, so online holds and commitments remain visibly protected.                                                                           |
+| **History**                    | `/inventory/history`, `/inventory/supplies/history`                                                            | Preserves `MovementHistory.astro` and adds a **Products \| Supplies** ledger switch plus Batch / Stand sale attribution badges.                                                                                                                                                                                                                                     |
+| **Store settings, Team board** | `/inventory/store`, `/inventory/locations`, `/inventory/growth/cards`; `/team-sprint`                          | Pickups live under Orders and Locations & pickup under Store settings; storage locations feed Batches and Stand Sales automatically.                                                                                                                                                                                                                                |
 
 ## Confirmed architectural decisions
 
@@ -38,13 +40,13 @@ To keep `InventoryNavbar.astro` clean above its `1180px` desktop breakpoint, the
 
 1 loaf = 10 × 4 oz bars:
 
-| Ingredient | Per Loaf (oz) | Per Bar (oz) | Per Loaf (g) | Per Bar (g) | Canonical Per Loaf (mg) |
-|---|---:|---:|---:|---:|---:|
-| Avocado Oil | 12.60 | 1.260 | 357.2 | 35.72 | 357,204 |
-| Palm Oil | 6.72 | 0.672 | 190.5 | 19.05 | 190,509 |
-| Coconut Oil | 6.16 | 0.616 | 174.6 | 17.46 | 174,633 |
-| Castor Oil | 1.70 | 0.170 | 48.2 | 4.82 | 48,194 |
-| Beeswax | 0.84 | 0.084 | 23.8 | 2.38 | 23,814 |
+| Ingredient  | Per Loaf (oz) | Per Bar (oz) | Per Loaf (g) | Per Bar (g) | Canonical Per Loaf (mg) |
+| ----------- | ------------: | -----------: | -----------: | ----------: | ----------------------: |
+| Avocado Oil |         12.60 |        1.260 |        357.2 |       35.72 |                 357,204 |
+| Palm Oil    |          6.72 |        0.672 |        190.5 |       19.05 |                 190,509 |
+| Coconut Oil |          6.16 |        0.616 |        174.6 |       17.46 |                 174,633 |
+| Castor Oil  |          1.70 |        0.170 |         48.2 |        4.82 |                  48,194 |
+| Beeswax     |          0.84 |        0.084 |         23.8 |        2.38 |                  23,814 |
 
 ## Implementation roadmap (Milestone #1)
 

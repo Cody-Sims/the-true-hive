@@ -1,0 +1,457 @@
+---
+import type { MakerWorkspace } from "../../server/inventory/maker.ts";
+import { formatDualMass } from "../../domain/mass.ts";
+import {
+  countNeedingRestock,
+  reorderPercent,
+  sortSupplies,
+  SUPPLY_ACTIONS,
+  SUPPLY_CATEGORIES,
+  SUPPLY_STOCK_VIEWS,
+  SUPPLY_UNITS,
+  supplyCategoryLabel,
+  supplyStockState,
+} from "../../domain/supply-catalog.ts";
+import AdminSelect from "./AdminSelect.astro";
+import Button from "./Button.astro";
+import ConfirmDialog from "./ConfirmDialog.astro";
+import Field from "./Field.astro";
+import Notice from "./Notice.astro";
+import StatusBadge from "./StatusBadge.astro";
+import ReadState from "./ReadState.astro";
+
+interface Props {
+  state: MakerWorkspace;
+}
+const { state } = Astro.props;
+const supplies = sortSupplies(state.supplies);
+const active = supplies.filter((s) => !s.archived);
+const requested = Astro.url.searchParams.get("supply");
+const selected = requested ? supplies.find((s) => s.key === requested) : null;
+const restock = countNeedingRestock(supplies);
+const mass = (mg: number) => formatDualMass(mg);
+const SAVED = {
+  created: "Supply saved with its opening stock.",
+  adjusted: "Stock updated.",
+  edited: "Supply details saved.",
+  archived: "Supply archived.",
+  restored: "Supply restored.",
+} as const;
+const savedKey = Astro.url.searchParams.get("saved") ?? "";
+const saved = Object.hasOwn(SAVED, savedKey)
+  ? SAVED[savedKey as keyof typeof SAVED]
+  : null;
+const firstAction = SUPPLY_ACTIONS[0]!;
+// Links such as /inventory/supplies?status=low pre-select the Status filter.
+const requestedStatus = Astro.url.searchParams.get("status") ?? "";
+const statusFilter = ["restock", "low", "out", "archived"].includes(
+  requestedStatus,
+)
+  ? requestedStatus
+  : "all";
+---
+
+{saved && (
+  <Notice tone="ok" class="maker-saved" data-supply-saved={savedKey}>
+    {saved}
+    {savedKey === "archived" && selected && (
+      <Button
+        variant="ghost"
+        size="compact"
+        data-maker-undo-archive={selected.key}
+      >
+        Undo
+      </Button>
+    )}
+  </Notice>
+)}
+<p class="admin-page-intro">
+  Weigh in raw materials and restock as deliveries arrive. Supplies that are out
+  or low are listed first.
+</p>
+{restock.total > 0 && (
+  <Notice
+    tone="warn"
+    class="maker-restock-banner"
+    data-restock-summary
+    title={`${restock.total} ${restock.total === 1 ? "supply needs" : "supplies need"} restocking`}
+  >
+    {restock.out} out of stock, {restock.low} low.
+    <Button variant="secondary" size="compact" data-show-restock>
+      Show these
+    </Button>
+  </Notice>
+)}
+<form class="maker-supply-search" role="search" data-maker-filters>
+  <label class="f">
+    <span>Search supplies</span>
+    <input
+      type="search"
+      name="search"
+      maxlength="160"
+      placeholder="Filter by supply name"
+    />
+  </label>
+  <label class="f">
+    <span>Category</span>
+    <AdminSelect name="category">
+      <option value="all">All categories</option>
+      {SUPPLY_CATEGORIES.map((category) => (
+        <option value={category.key}>{category.label}</option>
+      ))}
+    </AdminSelect>
+  </label>
+  <label class="f">
+    <span>Status</span>
+    <AdminSelect name="status">
+      {[
+        ["all", "All supplies"],
+        ["restock", `Needs restocking (${restock.total})`],
+        ["low", "Low stock"],
+        ["out", "Out of stock"],
+        ["archived", "Archived"],
+      ].map(([value, label]) => (
+        <option value={value} selected={value === statusFilter}>
+          {label}
+        </option>
+      ))}
+    </AdminSelect>
+  </label>
+</form>
+<div class="inventory-grid">
+  <div class="inventory-shelves">
+    <section class="inventory-shelf" aria-labelledby="supplies-shelf-title">
+      <div class="shelf-header">
+        <strong id="supplies-shelf-title">Raw supplies</strong>
+        <span class="unit-toggle" role="group" aria-label="Show weights in">
+          <button type="button" data-maker-unit="oz" aria-pressed="true">
+            oz
+          </button>
+          <button type="button" data-maker-unit="g" aria-pressed="false">
+            g
+          </button>
+        </span>
+      </div>
+      <p class="maker-count" role="status" aria-live="polite" data-supply-count>
+        {active.length} of {active.length}{" "}
+        {active.length === 1 ? "supply" : "supplies"} shown
+      </p>
+      <table class="stock-table is-card-mobile" data-supply-table>
+        <thead>
+          <tr>
+            <th scope="col">Supply</th>
+            <th scope="col" class="num">
+              On hand
+            </th>
+            <th scope="col" class="num">
+              Reorder at
+            </th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {supplies.map((s) => {
+            const stock = supplyStockState(s);
+            const view = SUPPLY_STOCK_VIEWS[stock];
+            const percent = reorderPercent(s);
+            return (
+              <tr
+                class:list={[{ "is-selected": s.key === selected?.key }]}
+                data-supply-row={s.key}
+                data-stock-state={stock}
+                hidden={s.archived}
+              >
+                <td class="cell-main">
+                  <button
+                    type="button"
+                    class="maker-row-button"
+                    data-inspect-supply={s.key}
+                    aria-label={`${s.name}, ${view.label}, ${mass(s.onHandMg).main} on hand. Open restock panel`}
+                  >
+                    {s.name}
+                  </button>
+                  <span class="sub-line">
+                    {supplyCategoryLabel(s.category)}
+                  </span>
+                </td>
+                <td class="num cell-metric-a" data-label="On hand">
+                  <strong data-mass-main={s.onHandMg}>
+                    {mass(s.onHandMg).main}
+                  </strong>
+                  <span class="sub-line" data-mass-sub={s.onHandMg}>
+                    {mass(s.onHandMg).sub}
+                  </span>
+                </td>
+                <td class="num cell-metric-b" data-label="Reorder at">
+                  {s.reorderThresholdMg > 0 ? (
+                    <>
+                      <strong data-mass-main={s.reorderThresholdMg}>
+                        {mass(s.reorderThresholdMg).main}
+                      </strong>
+                      <span
+                        class="sub-line"
+                        data-mass-sub={s.reorderThresholdMg}
+                      >
+                        {mass(s.reorderThresholdMg).sub}
+                      </span>
+                    </>
+                  ) : (
+                    <span class="sub-line">Not set</span>
+                  )}
+                </td>
+                <td class="cell-status">
+                  <StatusBadge
+                    tone={view.tone}
+                    icon={view.icon}
+                    label={view.label}
+                    data-stock-badge={stock}
+                  />
+                  {stock !== "archived" && percent !== null && (
+                    <>
+                      <span class="sub-line">{percent}% of reorder level</span>
+                      <span
+                        class="maker-stock-bar"
+                        data-tone={view.tone}
+                        style={`--fill: ${Math.min(percent, 100)}%`}
+                        aria-hidden="true"
+                      />
+                    </>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div data-supply-empty hidden>
+        <ReadState
+          empty="No supplies match these filters."
+          emptyDetail="Try another search, category or status."
+        />
+        <p class="maker-empty-actions">
+          <Button data-clear-supply-filters>Clear filters</Button>
+        </p>
+      </div>
+      {!state.supplies.length && (
+        <div>
+          <ReadState
+            empty="No supplies yet."
+            emptyDetail="Weigh each container and add its opening balance to begin."
+          />
+          <p class="maker-empty-actions">
+            <Button variant="primary" href="/inventory/supplies/new">
+              Add your first supply
+            </Button>
+          </p>
+        </div>
+      )}
+    </section>
+  </div>
+  <aside
+    class="inventory-inspector is-sticky"
+    data-supply-inspector-host
+    aria-label="Selected supply"
+    tabindex="-1"
+  >
+    <p
+      class="muted maker-placeholder"
+      data-supply-placeholder
+      hidden={!!selected}
+    >
+      Select a supply to restock, recount or edit it.
+    </p>
+    <div data-supply-inspector hidden={!selected}>
+      <div class="inspector-top">
+        <div class="inspector-thumb is-supply" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+            <path
+              d="M9 3h6v4l3 4v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-8l3-4V3Z"
+              stroke="currentColor"
+              stroke-width="1.8"
+            />
+          </svg>
+        </div>
+        <div>
+          <p class="admin-eyebrow">Raw supply</p>
+          <h2 class="inspector-title" data-supply-name>
+            {selected?.name}
+          </h2>
+        </div>
+      </div>
+      <div class="inventory-notice" data-tone="info" data-supply-balance>
+        {selected && (
+          <>
+            <strong>{mass(selected.onHandMg).main}</strong> on hand{" "}
+            <span class="muted">({mass(selected.onHandMg).sub})</span>
+          </>
+        )}
+      </div>
+      <form data-maker-form="adjust-supply">
+        <input type="hidden" name="supplyKey" value={selected?.key ?? ""} />
+        <input
+          type="hidden"
+          name="expectedRevision"
+          value={selected?.revision ?? ""}
+        />
+        <label class="f">
+          <span>What happened?</span>
+          <AdminSelect name="action" aria-describedby="supply-action-hint">
+            {SUPPLY_ACTIONS.map((action) => (
+              <option value={action.value}>{action.label}</option>
+            ))}
+          </AdminSelect>
+        </label>
+        <p class="muted maker-hint" id="supply-action-hint" data-action-hint>
+          {firstAction.hint}
+        </p>
+        <div class="form-2 keep-pair">
+          <label class="f">
+            <span>Quantity</span>
+            <input
+              name="quantity"
+              type="number"
+              min="0.001"
+              step="any"
+              inputmode="decimal"
+              placeholder="e.g. 64"
+              required
+            />
+          </label>
+          <label class="f">
+            <span>Unit</span>
+            <AdminSelect name="unit">
+              {SUPPLY_UNITS.map((unit) => (
+                <option value={unit}>{unit}</option>
+              ))}
+            </AdminSelect>
+          </label>
+        </div>
+        <div class="maker-cost" data-cost-field>
+          <Field
+            id="supply-cost"
+            label="Total paid for this restock ($)"
+            optional
+            help="What you paid for the whole delivery, not a price per unit. The preview shows the price per unit you entered."
+          >
+            <input
+              id="supply-cost"
+              name="cost"
+              type="number"
+              min="0"
+              max="21474836"
+              step="0.01"
+              inputmode="decimal"
+              placeholder="e.g. 48.00"
+              aria-describedby="supply-cost-help"
+            />
+          </Field>
+        </div>
+        <label class="f">
+          <span>Reason</span>
+          <input
+            name="reason"
+            maxlength="500"
+            value={firstAction.reason}
+            required
+          />
+        </label>
+        <div
+          class="inventory-notice"
+          data-tone="info"
+          data-supply-adjust-preview
+          role="status"
+          aria-live="polite"
+        ></div>
+        <p class="muted maker-hint" id="supply-save-reason" data-save-reason>
+          Enter a quantity to save.
+        </p>
+        <Button
+          type="submit"
+          variant="primary"
+          block
+          disabled
+          aria-describedby="supply-save-reason"
+        >
+          Save stock update
+        </Button>
+      </form>
+      <div class="inspector-links">
+        <a
+          href={`/inventory/supplies/history${selected ? `?supplyKey=${encodeURIComponent(selected.key)}` : ""}`}
+          data-supply-history-link
+        >
+          History for this supply
+        </a>
+      </div>
+      <details class="maker-edit-supply" data-edit-details>
+        <summary>Edit supply details</summary>
+        <form data-maker-form="edit-supply">
+          <label class="f">
+            <span>Supply name</span>
+            <input
+              name="name"
+              value={selected?.name ?? ""}
+              required
+              maxlength="160"
+            />
+          </label>
+          <div class="form-2 keep-pair">
+            <label class="f">
+              <span>Reorder at</span>
+              <input
+                name="threshold"
+                type="number"
+                min="0"
+                step="any"
+                inputmode="decimal"
+                required
+              />
+            </label>
+            <label class="f">
+              <span>Unit</span>
+              <AdminSelect name="thresholdUnit">
+                {SUPPLY_UNITS.map((unit) => (
+                  <option value={unit}>{unit}</option>
+                ))}
+              </AdminSelect>
+            </label>
+          </div>
+          <label class="f">
+            <span>Supply notes</span>
+            <textarea name="notes" maxlength="1000">{selected?.notes}</textarea>
+          </label>
+          <p class="muted maker-meta" data-supply-meta>
+            {selected &&
+              `Short ID ${selected.key} · Revision ${selected.revision}`}
+          </p>
+          <Button type="submit">Save supply details</Button>
+        </form>
+      </details>
+      <div class="maker-danger">
+        <Button variant="danger" data-maker-archive>
+          {selected?.archived ? "Restore supply" : "Archive supply"}
+        </Button>
+      </div>
+    </div>
+  </aside>
+</div>
+<dialog
+  class="maker-sheet"
+  data-maker-sheet
+  aria-labelledby="maker-sheet-title"
+>
+  <header>
+    <h2 id="maker-sheet-title" data-maker-sheet-title>
+      Supply
+    </h2>
+    <Button data-close-maker-sheet>Close</Button>
+  </header>
+  <p
+    class="inventory-notice"
+    role="alert"
+    tabindex="-1"
+    data-maker-sheet-alert
+  ></p>
+  <div data-maker-sheet-body></div>
+</dialog>
+<ConfirmDialog />

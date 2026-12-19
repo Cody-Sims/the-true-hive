@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Pool } from "pg";
+import {
+  adminCheckoutCopy,
+  checkoutCancelCopy,
+  checkoutCartCopy,
+  checkoutReturnCopy,
+  resolveCheckoutMode,
+} from "../../src/domain/storefront.ts";
 import { readConfig } from "../../src/server/config.ts";
 import { getStorefrontStatus } from "../../src/server/storefront.ts";
 import { StoreClosedError } from "../../src/server/commerce/rules.ts";
@@ -110,4 +117,101 @@ test("store admin routes require the existing administrator boundary before acqu
     assert.equal(response.status, 401);
     assert.equal(response.headers.get("cache-control"), "no-store");
   }
+});
+
+test("resolveCheckoutMode handles explicit modes and legacy enabled-only presentations", () => {
+  assert.equal(
+    resolveCheckoutMode({ enabled: true, mode: "stripe-live" }),
+    "stripe-live",
+  );
+  assert.equal(
+    resolveCheckoutMode({ enabled: true, mode: "stripe-test" }),
+    "stripe-test",
+  );
+  assert.equal(
+    resolveCheckoutMode({ enabled: false, mode: "disabled" }),
+    "disabled",
+  );
+  assert.equal(resolveCheckoutMode({ enabled: true }), "stripe-test");
+  assert.equal(resolveCheckoutMode({ enabled: false }), "disabled");
+});
+
+test("getStorefrontStatus preserves checkoutMode across open, closed, unavailable, and showcase states", async () => {
+  assert.deepEqual(
+    await getStorefrontStatus(
+      config,
+      { enabled: true, mode: "stripe-live" },
+      settingsPool([{ purchasesEnabled: true, revision: 2 }]),
+    ),
+    {
+      purchasesEnabled: true,
+      checkoutEnabled: true,
+      checkoutMode: "stripe-live",
+      state: "open",
+    },
+  );
+  assert.deepEqual(
+    await getStorefrontStatus(
+      config,
+      { enabled: true, mode: "stripe-live" },
+      settingsPool([{ purchasesEnabled: false, revision: 2 }]),
+    ),
+    {
+      purchasesEnabled: false,
+      checkoutEnabled: false,
+      checkoutMode: "stripe-live",
+      state: "closed",
+    },
+  );
+  assert.deepEqual(
+    await getStorefrontStatus(
+      config,
+      { enabled: true },
+      settingsPool([{ purchasesEnabled: true, revision: 1 }]),
+    ),
+    {
+      purchasesEnabled: true,
+      checkoutEnabled: true,
+      checkoutMode: "stripe-test",
+      state: "open",
+    },
+  );
+  assert.deepEqual(
+    await getStorefrontStatus(readConfig({}), {
+      enabled: true,
+      mode: "stripe-live",
+    }),
+    {
+      purchasesEnabled: false,
+      checkoutEnabled: false,
+      checkoutMode: "disabled",
+      state: "unconfigured",
+    },
+  );
+});
+
+test("mode presentation copy helpers separate stripe-live from stripe-test and disabled labels", () => {
+  assert.equal(checkoutCartCopy("stripe-live").heading, "Secure checkout");
+  assert.equal(checkoutCartCopy("stripe-test").heading, "Stripe test checkout");
+  assert.doesNotMatch(
+    Object.values(checkoutCartCopy("stripe-live")).join(" "),
+    /test|no real payment/i,
+  );
+  assert.doesNotMatch(
+    Object.values(checkoutReturnCopy("stripe-live")).join(" "),
+    /test|no real payment/i,
+  );
+  assert.doesNotMatch(
+    Object.values(checkoutCancelCopy("stripe-live")).join(" "),
+    /test|no real payment/i,
+  );
+  assert.equal(
+    adminCheckoutCopy("stripe-live").storeBadge,
+    "Live checkout active",
+  );
+  assert.equal(
+    adminCheckoutCopy("stripe-test").storeBadge,
+    "Test checkout only",
+  );
+  assert.equal(adminCheckoutCopy("disabled").storeBadge, "Checkout disabled");
 });

@@ -1,0 +1,295 @@
+---
+import type { MakerWorkspace } from "../../server/inventory/maker.ts";
+import { formatDateInput, todayInStoreZone } from "../../domain/store-date.ts";
+import { formatUsd } from "../../domain/money-input.ts";
+import {
+  STAND_SALE_CHANNELS,
+  partitionSaleVariants,
+  sellableAt,
+  soldDate,
+  sortStandSales,
+  standSaleChannelLabel,
+  standSaleSourceLabel,
+  type SaleStock,
+} from "../../domain/stand-sales.ts";
+import AdminSelect from "./AdminSelect.astro";
+import Button from "./Button.astro";
+import Field from "./Field.astro";
+import Notice from "./Notice.astro";
+import ReadState from "./ReadState.astro";
+import StatusBadge from "./StatusBadge.astro";
+import StandSaleRow from "./StandSaleRow.astro";
+import "../../styles/inventory-primitives.css";
+import "../../styles/disclosure.css";
+import "../../styles/inventory-sales.css";
+
+interface Props {
+  state: MakerWorkspace;
+  aiEnabled?: boolean;
+  /** Sellable units and prices; without it the list shows every variant and no stock. */
+  stock?: SaleStock | null;
+}
+const { state, aiEnabled = false, stock = null } = Astro.props;
+const today = todayInStoreZone();
+const firstLocation = state.locations[0]?.key ?? "";
+const { inStock, outOfStock } = partitionSaleVariants(
+  state.variants,
+  stock,
+  firstLocation,
+);
+const sales = sortStandSales(state.sales);
+
+type Variant = MakerWorkspace["variants"][number];
+const rowProps = (variant: Variant) => {
+  const sellable = sellableAt(stock, variant.key, firstLocation);
+  const cents = stock?.[variant.key]?.priceMinor ?? null;
+  return {
+    variantKey: variant.key,
+    title: variant.title,
+    label: variant.label,
+    sku: variant.sku,
+    sellable,
+    stockText:
+      sellable === null ? "" : sellable > 0 ? `${sellable} here` : "None here",
+    priceText: cents === null ? "" : formatUsd(cents),
+  };
+};
+---
+
+<div class="stand-sale-layout">
+  <section
+    class="inventory-page-card stand-sale-card"
+    aria-labelledby="stand-sale-heading"
+  >
+    <div class="inventory-card-heading">
+      <h2 id="stand-sale-heading">Record a stand sale</h2>
+    </div>
+    <div
+      class="segmented-nav is-full"
+      role="group"
+      aria-label="Stand sale entry mode"
+    >
+      <button type="button" data-sale-mode="manual" aria-pressed="true">
+        Manual
+      </button>
+      <button type="button" data-sale-mode="ai-text" aria-pressed="false">
+        AI text
+      </button>
+      <button type="button" data-sale-mode="ai-photo" aria-pressed="false">
+        Photo OCR
+      </button>
+    </div>
+    <div data-sales-ai hidden>
+      <Notice tone="info">
+        {aiEnabled
+          ? "Extraction only. Verify each product and quantity, then preview stock impact."
+          : "AI is not configured. Manual tally remains fully available."}
+      </Notice>
+      <Field id="sale-ai-text" label="Describe what sold today">
+        <textarea
+          id="sale-ai-text"
+          data-sale-ai-text
+          maxlength="8000"
+          rows="3"
+        ></textarea>
+      </Field>
+      <div data-sale-photo-field hidden>
+        <Field id="sale-photo" label="Upload tally photo">
+          <input
+            id="sale-photo"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            data-sale-photo
+          />
+        </Field>
+      </div>
+      <Button
+        class="stand-sale-extract"
+        variant="secondary"
+        data-extract-sale
+        disabled={!aiEnabled}
+      >
+        Generate sale draft
+      </Button>
+      <div class="stand-sale-review" data-sale-ai-review></div>
+    </div>
+    <form
+      class="stand-sale-form"
+      data-maker-form="sale"
+      data-sale-stock={stock ? JSON.stringify(stock) : undefined}
+    >
+      <div class="stand-sale-meta">
+        <Field id="sale-location" label="Location">
+          <AdminSelect id="sale-location" name="locationKey" required>
+            {state.locations.map((l) => (
+              <option value={l.key}>{l.name}</option>
+            ))}
+          </AdminSelect>
+        </Field>
+        <Field id="sale-channel" label="Channel">
+          <AdminSelect id="sale-channel" name="channel">
+            {STAND_SALE_CHANNELS.map((channel) => (
+              <option value={channel.value}>{channel.label}</option>
+            ))}
+          </AdminSelect>
+        </Field>
+        <Field id="sale-date" label="Sale date" required>
+          <input
+            id="sale-date"
+            name="saleDate"
+            type="date"
+            value={today}
+            required
+            aria-describedby="sale-date-help"
+          />
+          <p class="inventory-field-help" id="sale-date-help">
+            Today is {formatDateInput(today)}.
+          </p>
+        </Field>
+      </div>
+      <Field id="sale-search" label="Find a product or SKU">
+        <input
+          id="sale-search"
+          type="search"
+          data-sale-search
+          maxlength="160"
+          placeholder="Search by soap title, scent, or SKU"
+        />
+      </Field>
+      <ul class="stand-sale-list" data-sale-list aria-label="Products sold">
+        {inStock.map((v) => (
+          <StandSaleRow {...rowProps(v)} />
+        ))}
+      </ul>
+      {stock && (
+        <details
+          class="stand-sale-empty inventory-disclosure"
+          data-sale-out
+          hidden={outOfStock.length === 0}
+        >
+          <summary>
+            Out of stock here (
+            <span data-sale-out-count>{outOfStock.length}</span>)
+          </summary>
+          <ul class="stand-sale-list" data-sale-out-list>
+            {outOfStock.map((v) => (
+              <StandSaleRow {...rowProps(v)} />
+            ))}
+          </ul>
+        </details>
+      )}
+      <Field
+        id="sale-notes"
+        label="Sale notes"
+        optional
+        help="Shown in the stand-sale record only."
+      >
+        <textarea
+          id="sale-notes"
+          name="notes"
+          maxlength="1000"
+          rows="2"
+        ></textarea>
+      </Field>
+      <div data-stand-sale-customer-email-field>
+        <Field
+          id="stand-sale-customer-email"
+          label="Customer email for Hive Points"
+          optional
+          help="Leave blank for anonymous sales. With Hive Points on, points are credited in the same transaction."
+        >
+          <input
+            id="stand-sale-customer-email"
+            name="customerEmail"
+            type="email"
+            maxlength="320"
+            autocomplete="off"
+            placeholder="neighbor@example.com"
+            data-stand-sale-customer-email
+          />
+        </Field>
+      </div>
+      <div
+        class="inventory-notice"
+        data-tone="info"
+        data-sale-notice
+        role="status"
+      >
+        Reserved, paid and curing stock stay protected.
+      </div>
+      <div class="stand-sale-review" data-sale-preview></div>
+      <div class="stand-sale-actions" data-sale-actions>
+        <p class="stand-sale-total" data-sale-total>
+          <span data-sale-total-units>0 bars</span>
+          <span data-sale-total-value hidden></span>
+        </p>
+        <div class="stand-sale-buttons">
+          <Button type="submit" variant="primary" data-sale-preview-button>
+            Preview stock impact
+          </Button>
+          <Button
+            variant="secondary"
+            data-confirm-sale
+            disabled
+            aria-describedby="sale-confirm-hint"
+          >
+            Confirm &amp; deduct stand sale
+          </Button>
+        </div>
+        <p
+          class="stand-sale-hint"
+          id="sale-confirm-hint"
+          data-sale-confirm-hint
+        >
+          Add bars, then preview the stock impact before confirming.
+        </p>
+      </div>
+    </form>
+  </section>
+  <aside class="inventory-page-card" aria-label="Recent stand sales">
+    <div class="inventory-card-heading">
+      <div>
+        <p class="admin-eyebrow">Recorded offline sales</p>
+        <h2>Recent stand sales</h2>
+      </div>
+    </div>
+    <ul class="stand-sale-history">
+      {sales.map((s) => (
+        <li class="stand-sale-item">
+          <div class="stand-sale-item-top">
+            <strong>
+              <time datetime={soldDate(s.soldAt)}>
+                {formatDateInput(soldDate(s.soldAt))}
+              </time>{" "}
+              · {standSaleChannelLabel(s.channel)}
+            </strong>
+            <StatusBadge tone="bad" compact>
+              −{s.totalUnits}
+              <span class="inventory-visually-hidden">
+                {" "}
+                {s.totalUnits === 1 ? "bar" : "bars"} sold
+              </span>
+            </StatusBadge>
+          </div>
+          <div class="stand-sale-sale-meta">
+            <StatusBadge
+              variant="count"
+              label={standSaleSourceLabel(s.source)}
+            />
+          </div>
+          <p class="stand-sale-lines">
+            {s.lines
+              .map((l) => `${l.quantity}× ${l.title} · ${l.label}`)
+              .join(" · ")}
+          </p>
+        </li>
+      ))}
+    </ul>
+    {!sales.length && (
+      <ReadState
+        empty="No stand sales recorded yet."
+        emptyDetail="Record one with the form."
+      />
+    )}
+  </aside>
+</div>

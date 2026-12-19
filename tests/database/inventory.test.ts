@@ -5,7 +5,14 @@ import { Pool } from "pg";
 import { databaseOptions } from "../../src/server/db/connection.mjs";
 import { migrateDatabase } from "../../scripts/migrate.mjs";
 import { MigrationDriftError } from "../../scripts/migrate.mjs";
-import { readFile, writeFile, mkdir, rm, unlink } from "node:fs/promises";
+import {
+  readFile,
+  readdir,
+  writeFile,
+  mkdir,
+  rm,
+  unlink,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -489,18 +496,12 @@ test("repeat migrations verify checksums and reject rewritten history without ch
       join(directory, "001_inventory.sql"),
       `${original}\nSELECT 2;\n`,
     );
-    for (const migration of [
-      "002_admin_commerce.sql",
-      "003_product_photos.sql",
-      "004_product_ingredients.sql",
-      "005_storefront_settings.sql",
-      "006_team_board.sql",
-      "007_catalog_record_actions.sql",
-      "008_pickup_scheduling.sql",
-      "009_team_board_editing.sql",
-      "010_supplies_recipes_batches.sql",
-      "011_fractional_batch_loaves.sql",
-    ])
+    const migrationFiles = (
+      await readdir(new URL("../../migrations/", import.meta.url))
+    )
+      .filter((name) => name.endsWith(".sql") && name !== "001_inventory.sql")
+      .sort();
+    for (const migration of migrationFiles)
       await writeFile(
         join(directory, migration),
         await readFile(

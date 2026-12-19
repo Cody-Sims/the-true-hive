@@ -1,0 +1,127 @@
+/* Batches, curing queue and AI entry (workspace agent). */
+.batches-lede {
+  margin: var(--inv-space-1) 0 0;
+  font-size: var(--inv-text-md);
+}
+.batches-help {
+  margin: var(--inv-space-1) 0 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+  line-height: var(--inv-leading);
+}
+.batches-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.batches-fieldset:disabled {
+  opacity: 0.72;
+}
+.batches-field {
+  min-width: 0;
+}
+.batches-field > label.f {
+  margin-bottom: 0;
+}
+
+/* Read-only value: a muted, dashed field. The ancestor class outranks maker.css's input rule, which otherwise wins on specificity. */
+.maker-workspace .batches-field input.batches-readonly[readonly] {
+  border-style: dashed;
+  border-color: var(--inv-line-control);
+  background: var(--inv-surface-soft);
+  box-shadow: none;
+  color: var(--inv-text-muted);
+  cursor: default;
+}
+
+/* The shared card stack rule would push the preview card down; both cards start level. */
+.maker-workspace
+  .assistant-layout
+  > .inventory-page-card
+  + .inventory-page-card {
+  margin-top: 0;
+}
+.batches-unit-label {
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
+}
+
+/* The preview script reports the result through data-state; map it to the shared tones. */
+.inventory-notice[data-batch-notice][data-state="ok"] {
+  --tone-bg: var(--inv-tone-ok-bg);
+  --tone-line: var(--inv-tone-ok-line);
+  --tone-ink: var(--inv-tone-ok-ink);
+  --tone-strong: var(--inv-tone-ok-strong);
+}
+.inventory-notice[data-batch-notice][data-state="error"] {
+  --tone-bg: var(--inv-tone-bad-bg);
+  --tone-line: var(--inv-tone-bad-line);
+  --tone-ink: var(--inv-tone-bad-ink);
+  --tone-strong: var(--inv-tone-bad-strong);
+}
+
+.batches-date-note {
+  margin: calc(var(--inv-space-1) * -1) 0 var(--inv-space-3);
+}
+
+.batches-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--inv-space-3);
+  margin-top: var(--inv-space-3);
+}
+.batches-actions > .inventory-btn {
+  flex: 1 1 14rem;
+}
+
+.maker-curing > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--inv-space-1) var(--inv-space-3);
+  min-height: var(--inv-control-min);
+}
+.batches-summary-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.maker-curing .item-card [data-release-all] {
+  margin-top: var(--inv-space-2);
+}
+
+.batches-older {
+  margin-top: var(--inv-space-3);
+}
+.batches-older > summary {
+  min-height: var(--inv-control-min);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.assistant-next {
+  display: block;
+  margin-top: var(--inv-space-3);
+}
+
+/* Ready-to-release batches come before the log form once the layout is one column. */
+@media (max-width: 64rem) {
+  .batches-layout[data-curing-due] > aside {
+    order: -1;
+  }
+  .batches-layout {
+    display: flex;
+    flex-direction: column;
+    gap: var(--inv-space-4);
+  }
+}
+
+/* Phone: an empty preview card is just noise until a draft exists. */
+@media (max-width: 40rem) {
+  .assistant-preview:has([data-assistant-empty]) {
+    display: none;
+  }
+}

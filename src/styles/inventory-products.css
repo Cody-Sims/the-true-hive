@@ -1,0 +1,97 @@
+/*
+ * Products list: product groups and the inspector status line. The filter bar
+ * is the shared FilterBar.
+ */
+
+@media (max-width: 40rem) {
+  .iw-toolbar .iw-context-row {
+    margin-bottom: var(--inv-space-1);
+    padding-bottom: var(--inv-space-1);
+  }
+}
+
+/* Product subheading rows group a product's variants. */
+.inventory-workspace .inventory-stock-table .iw-product-row th {
+  padding: var(--inv-space-2) var(--inv-space-3);
+  border-bottom: 1px solid var(--inv-line);
+  background: var(--inv-surface-soft);
+  color: var(--inv-text);
+  font-size: var(--inv-text-sm);
+  font-weight: var(--inv-weight-bold);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.iw-product-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-1) var(--inv-space-3);
+}
+
+.iw-product-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.iw-product-count {
+  margin-left: auto;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-xs);
+  font-weight: var(--inv-weight-medium);
+}
+
+.inventory-workspace .iw-product-group > tr:not(.iw-product-row) {
+  background: transparent;
+}
+
+.inventory-workspace
+  .iw-product-group
+  > tr:not(.iw-product-row)
+  .inventory-product-cell {
+  padding-left: var(--inv-space-5);
+}
+
+@media (max-width: 64rem) {
+  .inventory-workspace .inventory-stock-table tr.iw-product-row {
+    display: block;
+    padding: 0;
+  }
+
+  .inventory-workspace .inventory-stock-table tr.iw-product-row th {
+    display: block;
+    padding: var(--inv-space-2) var(--inv-space-3);
+  }
+
+  .inventory-workspace
+    .iw-product-group
+    > tr:not(.iw-product-row)
+    .inventory-product-cell {
+    padding-left: var(--inv-space-2);
+  }
+}
+
+.iw-variant-price {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--inv-weight-medium);
+  color: var(--inv-text);
+}
+
+/* Inspector status and price line. */
+.inventory-workspace .inventory-record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-2) var(--inv-space-3);
+  margin: var(--inv-space-2) 0 var(--inv-space-3);
+}
+
+.iw-price {
+  font-size: var(--inv-text-md);
+  color: var(--inv-text-muted);
+}
+
+.iw-price strong {
+  color: var(--inv-text);
+  font-variant-numeric: tabular-nums;
+}

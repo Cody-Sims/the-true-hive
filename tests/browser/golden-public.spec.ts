@@ -41,12 +41,146 @@ async function contrast(
   );
 }
 
+test("homepage actions and tags share rows when they fit and reflow with larger text", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const actions = page.locator(".home-actions a");
+  const tags = page.locator(".home-promises > span");
+  await expect(actions).toHaveCount(2);
+  await expect(tags).toHaveCount(3);
+
+  const rowCount = (items: typeof actions) =>
+    items.evaluateAll(
+      (elements) =>
+        new Set(elements.map((element) => element.getBoundingClientRect().top))
+          .size,
+    );
+  expect(await rowCount(actions)).toBe(1);
+  expect(await rowCount(tags)).toBe(1);
+  for (const action of await actions.all()) {
+    expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(0);
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  expect(await rowCount(actions)).toBe(2);
+  expect(await rowCount(tags)).toBeGreaterThan(1);
+  for (const items of [actions, tags]) {
+    expect(
+      await items.evaluateAll((elements) =>
+        elements.every((element) => {
+          const item = element.getBoundingClientRect();
+          const row = element.parentElement!.getBoundingClientRect();
+          return (
+            item.left >= row.left &&
+            item.right <= row.right &&
+            element.scrollWidth <= element.clientWidth
+          );
+        }),
+      ),
+    ).toBe(true);
+  }
+});
+
+test("service card buttons share a row on Home and Services and reflow at large text sizes", async ({
+  page,
+}) => {
+  for (const path of ["/", "/services"]) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const groups = await page.locator(".service-actions").all();
+    expect(groups).toHaveLength(2);
+    for (const group of groups) {
+      const links = group.getByRole("link");
+      await expect(links).toHaveCount(2);
+      const first = (await links.first().boundingBox())!;
+      const second = (await links.last().boundingBox())!;
+      expect(second.x, `${path} stacks service buttons`).toBeGreaterThanOrEqual(
+        first.x + first.width,
+      );
+      expect(Math.abs(first.y - second.y)).toBeLessThan(
+        Math.min(first.height, second.height),
+      );
+      expect(Math.min(first.height, second.height)).toBeGreaterThanOrEqual(44);
+      expect(Math.max(first.height, second.height)).toBeLessThanOrEqual(48);
+    }
+
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+      `${path} has horizontal overflow at 200%`,
+    ).toBe(0);
+  }
+});
+
+test("storefront pages share the self-hosted typeface and compact action controls", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["/", "/goods", "/services", "/about", "/cart"]) {
+    await page.goto(path);
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toBeVisible();
+    const typography = await heading.evaluate(async (element) => {
+      const family = getComputedStyle(element).fontFamily;
+      const faces = await document.fonts.load(
+        '700 18px "Atkinson Hyperlegible Next"',
+      );
+      return {
+        family,
+        body: getComputedStyle(document.body).fontFamily,
+        loaded: faces.some((face) => face.status === "loaded"),
+      };
+    });
+    expect(typography.family).toMatch(/^"Atkinson Hyperlegible Next",/);
+    expect(typography.body).toBe(typography.family);
+    expect(typography.loaded).toBe(true);
+  }
+
+  for (const [path, selector] of [
+    ["/about", ".about-actions .button"],
+    ["/cart", ".cart-actions .button"],
+  ] as const) {
+    await page.goto(path);
+    const buttons = page.locator(selector);
+    await expect(buttons).toHaveCount(2);
+    const first = (await buttons.first().boundingBox())!;
+    const second = (await buttons.last().boundingBox())!;
+    expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
+    expect(Math.abs(first.y - second.y)).toBeLessThan(
+      Math.min(first.height, second.height),
+    );
+    expect(Math.min(first.height, second.height)).toBeGreaterThanOrEqual(44);
+  }
+});
+
 test("dark search placeholders and inquiry validation remain readable", async ({
   page,
 }) => {
+  await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/goods");
-  await page.getByRole("button", { name: /^Appearance:/ }).click();
-  await page.getByRole("button", { name: /^Appearance:/ }).click();
+  await page.getByRole("button", { name: /^Switch to dark mode$/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark");
   expect(
     await contrast(page, "#collection-query", "color", "::placeholder"),
@@ -140,7 +274,11 @@ test("the production theme follows the OS and preserves explicit appearance acro
       .locator("body")
       .evaluate((element) => getComputedStyle(element).backgroundColor),
   ).toBe("rgb(17, 18, 16)");
-  const appearance = page.getByRole("button", { name: /^Appearance:/ });
+  const appearance = page.locator("[data-site-appearance]");
+  await expect(appearance).toHaveAttribute(
+    "aria-label",
+    "Switch to light mode",
+  );
   await appearance.focus();
   await appearance.press("Enter");
   await expect(page.locator("html")).toHaveAttribute(
@@ -148,6 +286,7 @@ test("the production theme follows the OS and preserves explicit appearance acro
     "light",
   );
   await expect(appearance).toBeFocused();
+  await expect(appearance).toHaveAttribute("aria-label", "Switch to dark mode");
   await appearance.press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark");
   for (const path of [
@@ -191,13 +330,13 @@ test("production mobile navigation keeps cart access and keyboard focus without 
     await menu.press("Enter");
     await menu.press("Tab");
     await expect(
-      panel.getByRole("link", { name: "Home", exact: true }),
+      panel.getByRole("link", { name: "Shop", exact: true }),
     ).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
     await expect(panel).toBeHidden();
     await menu.click();
-    await panel.getByRole("link", { name: "Shop Soaps", exact: true }).click();
+    await panel.getByRole("link", { name: "Shop", exact: true }).click();
     await expect(page).toHaveURL(/\/goods$/);
     await expect(panel).toBeHidden();
     await menu.click();
@@ -217,7 +356,7 @@ test("production mobile navigation keeps cart access and keyboard focus without 
       brand.y + brand.height <= button.y || brand.x + brand.width <= button.x,
     ).toBe(true);
     await menu.click();
-    const appearance = panel.getByRole("button", { name: /^Appearance:/ });
+    const appearance = panel.locator("[data-site-appearance]");
     await appearance.focus();
     await appearance.press("Enter");
     await expect(appearance).toBeFocused();
@@ -272,8 +411,9 @@ test("public navigation and appearance remain usable without browser storage", a
       });
     }
   });
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
-  const appearance = page.getByRole("button", { name: /^Appearance:/ });
+  const appearance = page.locator("[data-site-appearance]");
   await appearance.click();
   await expect(page.locator("html")).toHaveAttribute(
     "data-color-mode",

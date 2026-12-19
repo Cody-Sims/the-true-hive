@@ -1,0 +1,54 @@
+---
+import type { HTMLAttributes } from "astro/types";
+import type { StatusTone } from "../../domain/order-states.ts";
+import { STATUS_ICON_PATHS, TONE_ICONS } from "./presentation.ts";
+import type { StatusIcon } from "./presentation.ts";
+import "../../styles/inventory-primitives.css";
+
+type Props = Omit<HTMLAttributes<"span">, "class"> & {
+  tone?: StatusTone;
+  /** Text; the default slot is used when omitted. */
+  label?: string | undefined;
+  /** Icon name, or "none". Defaults to the tone icon; count chips have none. */
+  icon?: StatusIcon | "none" | undefined;
+  /** Deprecated no-op: status badges are always the default size; only `variant="count"` is compact. */
+  compact?: boolean | undefined;
+  /** "count" is the neutral compact chip for counts and meta ("12 orders", "Rev 3"): no icon. */
+  variant?: "status" | "count" | undefined;
+  title?: string | undefined;
+  class?: string | undefined;
+};
+
+const {
+  tone = "neutral",
+  label,
+  icon,
+  variant = "status",
+  title,
+  class: className,
+  ...attributes
+} = Astro.props;
+const count = variant === "count";
+const iconName = count ? "none" : (icon ?? TONE_ICONS[tone]);
+---
+
+<span
+  {...attributes}
+  class:list={["inventory-badge", className]}
+  data-tone={tone}
+  data-compact={count || undefined}
+  data-variant={count ? "count" : undefined}
+  title={title}
+>
+  {iconName !== "none" && (
+    <svg
+      class="inventory-badge-icon"
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={STATUS_ICON_PATHS[iconName]} />
+    </svg>
+  )}
+  <span class="inventory-badge-text">{label ?? <slot />}</span>
+</span>

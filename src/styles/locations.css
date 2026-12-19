@@ -1,29 +1,15 @@
 .location-workspace {
-  padding-bottom: 2rem;
+  padding-bottom: var(--inv-space-6);
 }
-.location-overview {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin: 0 0 2rem;
+.location-workspace > .admin-page-intro {
+  margin: 0 0 var(--inv-space-5);
 }
-.location-overview > div,
 .location-record-card {
-  padding: clamp(1rem, 2.5vw, 1.5rem);
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
-  background: var(--surface);
+  padding: var(--inv-space-4);
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+  background: var(--inv-surface);
   min-width: 0;
-}
-.location-overview dt {
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-.location-overview dd {
-  margin: 0.4rem 0 0;
-  font:
-    400 2rem/1.1 Georgia,
-    serif;
 }
 .location-section-heading,
 .location-record-heading {
@@ -31,73 +17,79 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--inv-space-3);
 }
 .location-section-heading {
-  margin-bottom: 1rem;
+  margin-bottom: var(--inv-space-4);
 }
 .location-section-heading h2 {
-  font:
-    400 1.8rem/1.2 Georgia,
-    serif;
-  margin: 0.4rem 0;
-}
-.location-section-heading .admin-eyebrow {
+  font-size: var(--inv-text-xl);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
   margin: 0;
 }
-.location-section-heading > a,
+.location-section-heading p {
+  margin: var(--inv-space-1) 0 0;
+}
 .location-record-actions a {
   display: inline-flex;
   align-items: center;
-  min-height: 2.75rem;
-  font-size: 0.82rem;
+  min-height: var(--inv-control-min);
+  font-size: var(--inv-text-md);
 }
 .location-record-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  gap: var(--inv-space-4);
 }
 .location-record-heading h3 {
-  font:
-    400 1.45rem/1.2 Georgia,
-    serif;
+  font-size: var(--inv-text-base);
+  font-weight: var(--inv-weight-bold);
+  line-height: var(--inv-leading-tight);
   margin: 0;
 }
-.location-badge {
-  border: 1px solid var(--line);
-  border-radius: 2rem;
-  padding: 0.2rem 0.6rem;
-  color: var(--muted);
-  font-size: 0.7rem;
-}
-.location-badge.is-active {
-  background: #eaf0df;
-  color: var(--forest);
-}
 .location-key {
-  color: var(--muted);
-  font-size: 0.72rem;
+  margin: var(--inv-space-1) 0 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-sm);
   overflow-wrap: anywhere;
 }
 .location-label {
-  margin-block: 1.1rem 0.5rem;
+  margin-block: var(--inv-space-3) var(--inv-space-1);
+  font-weight: var(--inv-weight-medium);
+}
+.location-record-card p {
+  margin-block: var(--inv-space-1);
 }
 .location-record-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  border-top: 1px solid var(--line);
-  padding-top: 0.75rem;
-  margin-top: 1rem;
+  gap: var(--inv-space-1) var(--inv-space-4);
+  border-top: 1px solid var(--inv-line);
+  padding-top: var(--inv-space-2);
+  margin-top: var(--inv-space-3);
 }
 .location-pickup-section {
-  scroll-margin-top: 1rem;
+  margin-block: var(--inv-space-5);
+  scroll-margin-top: var(--inv-space-4);
 }
-.location-workspace .pickup-app {
-  padding-bottom: 0;
+.location-create {
+  scroll-margin-top: var(--inv-space-4);
+  margin-bottom: var(--inv-space-5);
 }
-.location-workspace .pickup-intro h2 {
-  font-size: clamp(1.8rem, 4vw, 2.4rem);
+.location-create > summary {
+  padding-inline-start: var(--inv-space-4);
+  border: 1px solid var(--inv-line-control);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface);
+  color: var(--inv-text);
+}
+.location-create[open] > summary {
+  margin-bottom: var(--inv-space-2);
+}
+.location-created {
+  margin: var(--inv-space-4) 0 0;
+  font-weight: var(--inv-weight-medium);
 }
 .location-workspace .location-record-form {
   max-width: none;
@@ -111,20 +103,11 @@
   align-items: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-@media (max-width: 650px) {
+@media (max-width: 40rem) {
   .location-record-form .admin-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .location-record-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .location-overview {
-    gap: 0.5rem;
-  }
-  .location-overview > div {
-    padding: 0.85rem;
-  }
-  .location-overview dt {
-    font-size: 0.68rem;
   }
 }
