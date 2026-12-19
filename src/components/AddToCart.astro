@@ -95,8 +95,14 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
                 </div>
               </div>
             )}
+            {showPrice && selected && (
+              <p class="buy-availability" data-buy-availability>
+                {stockLabel(selected)}
+                {" · Local pickup"}
+              </p>
+            )}
             <fieldset class="format-options">
-              <legend>Format</legend>
+              <legend>Choose format</legend>
               {variants.map((variant) => {
                 const variantScent = variant.scent?.trim() ?? "";
                 const displayLabel = variantScent
@@ -141,9 +147,9 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
                     <span>
                       {variant.label}
                       {projectedStock(variant) &&
-                        projectedStock(variant)?.state !== "available" && (
-                          <small>{stockLabel(variant)}</small>
-                        )}
+                        !["available", "unverified"].includes(
+                          projectedStock(variant)?.state ?? "",
+                        ) && <small>{stockLabel(variant)}</small>}
                     </span>
                     <strong>{money(variant.priceMinor!)}</strong>
                   </label>
@@ -193,7 +199,18 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
             </a>
           )}
         </div>
-        <p data-add-status role="status"></p>
+        <div class="add-feedback">
+          <p data-add-status role="status"></p>
+          <a class="add-feedback-link" href="/cart">
+            View cart &rarr;
+          </a>
+        </div>
+        {showPrice && (
+          <p class="pickup-note" data-pickup-note>
+            Local pickup only (Madisonville &amp; Vonore). Choose your pickup
+            time after checkout. <a href="/cart#pickup">Pickup details</a>
+          </p>
+        )}
       </form>
     ) : (
       <>
@@ -212,6 +229,22 @@ const titleId = compact ? `quick-${product.key}-title` : "add-cart-title";
 )}
 
 <style>
+  .add-feedback-link {
+    display: none;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .add-feedback:has([data-add-status]:not(:empty)) .add-feedback-link {
+    display: inline-block;
+    min-height: 2.75rem;
+    line-height: 2.75rem;
+  }
+  .buy-availability,
+  .pickup-note {
+    margin: 0.5rem 0;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
   .cart-controls {
     padding: 0;
     margin-block: 1.5rem;
