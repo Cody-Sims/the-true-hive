@@ -1102,6 +1102,51 @@ domTest(
 );
 
 domTest(
+  "pickup scheduling directs operators to setup without an active point",
+  async () => {
+    const page = await browser.newPage();
+    try {
+      await open(
+        page,
+        "admin",
+        async (_path, method) => {
+          assert.equal(method, "GET");
+          return {
+            body: {
+              settings: { enabled: false, revision: 2 },
+              sites: [{ ...site, active: false }],
+              stockLocations: [
+                { key: "synthetic-stock", label: "Existing stock room" },
+              ],
+              orders: [],
+              truncated: false,
+            },
+          };
+        },
+        "appointments",
+      );
+      await page
+        .getByRole("heading", { name: "Customer scheduling is disabled" })
+        .waitFor();
+      assert.equal(
+        await page
+          .getByRole("link", { name: "Configure pickup points" })
+          .getAttribute("href", { timeout: 1000 }),
+        "/inventory/locations/synthetic-stock#pickup-points",
+      );
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Enable customer scheduling" })
+          .count(),
+        0,
+      );
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+domTest(
   "the location workspace links pickup details to an existing stock location without guessing hours",
   async () => {
     const page = await browser.newPage();
