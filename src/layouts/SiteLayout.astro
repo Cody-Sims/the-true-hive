@@ -61,12 +61,26 @@ const canonical = canonicalUrl.href;
 const shareImageUrl = new URL(shareImage, config.siteOrigin).href;
 const shareImageAlt =
   "The True Hive - original illustrated brand card for Madisonville, Tennessee.";
+const sameAs = [config.contact.facebook, config.contact.instagram].filter(
+  Boolean,
+);
 const schema = JSON.stringify({
   "@context": "https://schema.org",
-  "@type": "Organization",
+  "@type": ["Organization", "LocalBusiness"],
   name: "The True Hive",
   url: config.siteOrigin,
+  image: shareImageUrl,
+  description:
+    "Small-batch soaps, free honeybee colony rescue, and farm pollination in Madisonville, Tennessee.",
+  address: {
+    "@type": "PostalAddress",
+    addressLocality: "Madisonville",
+    addressRegion: "TN",
+    addressCountry: "US",
+  },
+  areaServed: ["Madisonville, TN", "Vonore, TN"],
   ...(config.contact.phone ? { telephone: config.contact.phone } : {}),
+  ...(sameAs.length ? { sameAs } : {}),
 }).replaceAll("<", "\\u003c");
 ---
 
@@ -261,6 +275,11 @@ const schema = JSON.stringify({
             </button>
           </div>
         </div>
+        {config.contact.phone && (
+          <a class="header-call" href={config.contact.phoneHref}>
+            Call
+          </a>
+        )}
         <a class="header-cart" href="/cart">
           Cart<span data-cart-count></span>
         </a>

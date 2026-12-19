@@ -994,3 +994,30 @@ figcaption {
     border-top: 0;
   }
 }
+
+.breadcrumbs a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding-inline: 0.35rem;
+}
+
+:is(.page-intro, .story-layout, .service-card, .contact-note, .fine-print)
+  p
+  a:not(.button) {
+  display: inline-block;
+  padding-block: 0.7rem;
+  margin-block: -0.7rem;
+}
+
+@media (max-width: 700px) {
+  .opening-note .wrap > span:first-child {
+    display: none;
+  }
+  .opening-note .wrap > span:last-child {
+    text-align: left;
+  }
+  .header-call {
+    order: 2;
+  }
+}

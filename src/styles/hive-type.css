@@ -15,3 +15,8 @@
     "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Arial,
     sans-serif;
 }
+
+body {
+  font-variant-numeric: lining-nums proportional-nums;
+  font-feature-settings: "zero" 0;
+}
