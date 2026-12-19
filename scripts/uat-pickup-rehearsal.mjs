@@ -41,6 +41,7 @@ async function openRuntime(environment) {
     { databaseOptions },
     { readCheckoutConfig },
     { createStripeProvider },
+    { checkAdminDatabaseAccess },
     pickup,
     orders,
   ] = await Promise.all([
@@ -48,6 +49,7 @@ async function openRuntime(environment) {
     import("../src/server/db/connection.mjs"),
     import("../src/server/commerce/config.ts"),
     import("../src/server/commerce/stripe.ts"),
+    import("../src/server/auth/persistence.ts"),
     import("../src/server/pickup/service.ts"),
     import("../src/server/commerce/orders.ts"),
   ]);
@@ -72,13 +74,7 @@ async function openRuntime(environment) {
   });
   const stripe = createStripeProvider(config);
   try {
-    const role = (
-      await pool.query(
-        "SELECT rolsuper OR rolcreatedb OR rolcreaterole OR pg_has_role(current_user, (SELECT datdba FROM pg_database WHERE datname=current_database()), 'MEMBER') AS elevated FROM pg_roles WHERE rolname=current_user",
-      )
-    ).rows[0];
-    if (role?.elevated !== false)
-      throw new Error("The rehearsal requires a non-owner runtime role.");
+    await checkAdminDatabaseAccess(pool);
     if (
       !(
         await pool.query(
@@ -156,6 +152,7 @@ async function openRuntime(environment) {
             enabled: true,
           },
           actor,
+          { siteKey: point, locationKey: stock },
         );
       }
       if (!(await pickup.getPickupSettings(pool)).enabled)
@@ -189,17 +186,24 @@ async function openRuntime(environment) {
     async collect(order) {
       const operationId = randomUUID();
       const intent = { operationId, expectedRevision: order.revision };
+      const scope = {
+        siteKey: point,
+        locationKey: stock,
+        checkoutSessionId: order.session,
+      };
       const receipt = await orders.recordOrderPickup(
         pool,
         order.id,
         intent,
         actor,
+        scope,
       );
       const replay = await orders.recordOrderPickup(
         pool,
         order.id,
         intent,
         actor,
+        scope,
       );
       const levels = (
         await pool.query(
@@ -230,7 +234,8 @@ async function openRuntime(environment) {
           AND m.after_on_hand=m.before_on_hand-l.quantity), false) AS correct
          FROM inventory_movements m JOIN order_lines l
            ON l.order_key=$1 AND l.variant_key=m.variant_key
-         WHERE m.location_key=$2 AND m.actor_id=$3 AND m.movement_type='order_pickup'
+         WHERE m.location_key=$2 AND m.actor_id=$3
+           AND m.movement_type IN ('order_pickup', 'loyalty_redemption', 'referral_redemption')
            AND m.reason=$4`,
           [
             order.id,
@@ -276,7 +281,7 @@ export async function runUatPickup(options = {}) {
       "The rehearsal requires the isolated UAT project and Stripe test mode.",
     );
   const step = environment["UAT_PICKUP_STEP"];
-  const id = environment["UAT_PICKUP_ORDER"];
+  const id = environment["UAT_PICKUP_ORDER"]?.toLowerCase();
   const buyer = environment["UAT_PICKUP_BUYER_EMAIL"] ?? "";
   if (
     (step !== "setup" && step !== "collect") ||

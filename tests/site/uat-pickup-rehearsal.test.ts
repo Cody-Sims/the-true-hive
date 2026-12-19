@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runUatPickup } from "../../scripts/uat-pickup-rehearsal.mjs";
 
-const orderId = "11111111-2222-4333-8444-555555555555";
+const orderId = "111aaaaa-2222-4333-8444-555555555555";
 const environment = {
   HIVE_HOSTING_ENV: "uat",
   SITE_URL: "https://uat.thetruehive.com",
@@ -66,7 +66,7 @@ test("the pinned sandbox order reaches audited collection and the runtime is clo
   const calls: string[] = [];
   assert.deepEqual(
     await runUatPickup({
-      environment,
+      environment: { ...environment, UAT_PICKUP_ORDER: orderId.toUpperCase() },
       getProject: async () => "the-true-hive-uat",
       openRuntime: async () => ({
         async getOrder(id) {

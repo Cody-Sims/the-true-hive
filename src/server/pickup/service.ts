@@ -26,6 +26,7 @@ import {
 } from "./rules.ts";
 import { generatePickupSlots, slotHasCapacity } from "./time.ts";
 import { readBuyerOrders, type BuyerOrder } from "./buyer.ts";
+import { lockPickupScheduling } from "./lock.ts";
 
 const siteFields = `p.site_key AS key,p.label,p.area,p.timezone,p.private_instructions AS "privateInstructions",
   p.active,p.slot_minutes AS "slotMinutes",p.capacity,p.notice_hours AS "noticeHours",
@@ -44,10 +45,7 @@ async function transaction<T>(
     await client.query(
       readOnly ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN",
     );
-    if (!readOnly)
-      await client.query(
-        "SELECT pg_advisory_xact_lock(hashtextextended('pickup-scheduling-operator',0))",
-      );
+    if (!readOnly) await lockPickupScheduling(client);
     const result = await action(client);
     await client.query("COMMIT");
     return result;
@@ -292,6 +290,7 @@ export async function updatePickupSettings(
   pool: Pool,
   input: unknown,
   actorId: string,
+  activeSiteScope?: { siteKey: string; locationKey: string },
 ): Promise<PickupMutationReceipt> {
   const value = validateSettingsMutation(input, actorId);
   return transaction(pool, async (client) => {
@@ -302,7 +301,11 @@ export async function updatePickupSettings(
       value.identity,
       action,
       resource,
-      { enabled: value.enabled, expectedRevision: value.expectedRevision },
+      {
+        enabled: value.enabled,
+        expectedRevision: value.expectedRevision,
+        ...(activeSiteScope ? { activeSiteScope } : {}),
+      },
     );
     if (operation.previous) return operation.previous;
     const before = (
@@ -336,6 +339,18 @@ export async function updatePickupSettings(
           409,
           "PICKUP_NOT_CONFIGURED",
           "Configure an active pickup point and its fulfillment-stock locations first.",
+        );
+      if (
+        activeSiteScope &&
+        (activeSites.length !== 1 ||
+          activeSites[0]?.key !== activeSiteScope.siteKey ||
+          activeSites[0].stockLocationKeys.length !== 1 ||
+          activeSites[0].stockLocationKeys[0] !== activeSiteScope.locationKey)
+      )
+        throw new PickupError(
+          409,
+          "PICKUP_NOT_CONFIGURED",
+          "Scheduling would enable a pickup point outside the authorized rehearsal.",
         );
       for (const { revision: _revision, ...site } of activeSites)
         validatePickupSite(site);
