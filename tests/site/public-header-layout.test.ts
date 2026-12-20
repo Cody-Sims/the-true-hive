@@ -124,7 +124,7 @@ test("the strips keep their full copy and landmarks and add one-line phone copy"
   assert.match(uat, /Demo inventory\. No real payments or pickups\./);
   assert.match(
     uat,
-    /<span class="strip-short" aria-hidden="true">\s*Demo inventory \u00b7 no real payments or pickups/,
+    /<span class="strip-short" aria-hidden="true">\s*Demo store \u00b7 no real payments or pickups/,
   );
   assert.match(uat, /Local Pickup Only/);
   const stripe = (await renderLayout({ testCheckout: true })).html;

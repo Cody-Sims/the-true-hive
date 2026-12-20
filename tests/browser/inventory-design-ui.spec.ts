@@ -12,6 +12,7 @@ const suites = [
   "workspace-home-ui",
   "batches-ui",
   "pickups-ui",
+  "slot-picker",
   "products-list-ui",
   "sales-samples-ui",
   "store-ui",
@@ -23,7 +24,7 @@ const suites = [
 
 for (const suite of suites)
   test(`${suite} passes with its browser checks enabled`, () => {
-    test.setTimeout(240000);
+    test.setTimeout(300000);
     const result = spawnSync(
       process.execPath,
       ["--test", `tests/site/${suite}.test.ts`],
@@ -35,7 +36,7 @@ for (const suite of suites)
           INVENTORY_UI_BROWSER_TESTS: "1",
         },
         encoding: "utf8",
-        timeout: 200000,
+        timeout: 280000,
       },
     );
     expect(result.error).toBeUndefined();

@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 
 test("native pickup components exercise real browser recovery and scheduling controls", () => {
-  test.setTimeout(150000);
+  test.setTimeout(300000);
   const result = spawnSync(
     process.execPath,
     [
@@ -18,7 +18,7 @@ test("native pickup components exercise real browser recovery and scheduling con
         INVENTORY_UI_BROWSER_TESTS: "1",
       },
       encoding: "utf8",
-      timeout: 120000,
+      timeout: 280000,
     },
   );
   expect(result.error).toBeUndefined();

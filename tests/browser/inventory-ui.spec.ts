@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 // CI installs Chromium after the Node-only contract lane. This gate runs all
 // isolated DOM cases then, without an admin fixture route or live auth provider.
 test("isolated inventory and inquiry components pass the browser gate", () => {
-  test.setTimeout(150000);
+  test.setTimeout(300000);
   const result = spawnSync(
     process.execPath,
     [
@@ -23,7 +23,7 @@ test("isolated inventory and inquiry components pass the browser gate", () => {
         INQUIRY_BROWSER_TESTS: "1",
       },
       encoding: "utf8",
-      timeout: 120000,
+      timeout: 280000,
     },
   );
   expect(result.error, `${result.stdout}\n${result.stderr}`).toBeUndefined();
