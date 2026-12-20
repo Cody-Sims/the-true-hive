@@ -114,14 +114,22 @@ test("desk status groups follow help, review, appointment and completion state",
   );
 });
 
-test("appointment times are concise, in the pickup point's zone, with the abbreviation once", () => {
-  const text = appointmentWindow(booking);
-  assert.equal(text, "Fri, Dec 18, 10:00–10:30 AM EST");
-  assert.doesNotMatch(text, /GMT|UTC|[+−-]\d\d:\d\d|America\//);
+test("appointment times are concise, in the viewer's zone, and never show a zone or offset", () => {
+  const same = appointmentWindow(booking, "America/New_York");
+  assert.equal(same, "Fri, Dec 18 · 10:00–10:30 AM");
+  const elsewhere = appointmentWindow(booking, "America/Chicago");
   assert.equal(
-    appointmentWindow({ ...booking, timezone: "America/Chicago" }),
-    "Fri, Dec 18, 9:00–9:30 AM CST",
+    elsewhere,
+    "Fri, Dec 18 · 9:00–9:30 AM (10:00–10:30 AM at the pickup point)",
   );
+  assert.equal(
+    appointmentWindow(booking, "Asia/Tokyo"),
+    "Sat, Dec 19 · 12:00–12:30 AM (Fri, Dec 18 · 10:00–10:30 AM at the pickup point)",
+  );
+  // Without a DOM (server render) the pickup point's own clock is the fallback.
+  assert.equal(appointmentWindow(booking), same);
+  for (const text of [same, elsewhere])
+    assert.doesNotMatch(text, /GMT|UTC|[ECMP][SD]T\b|[+−-]\d\d:\d\d|America\//);
 });
 
 test("the desk filter is read from a validated ?status= value", () => {

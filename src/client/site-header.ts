@@ -8,6 +8,9 @@ const panel = document.getElementById("site-header-panel");
 const appearance = document.querySelector<HTMLButtonElement>(
   "[data-site-appearance]",
 );
+const appearanceLabel = appearance?.querySelector<HTMLElement>(
+  "[data-appearance-label]",
+);
 const mobile = window.matchMedia("(max-width: 940px)");
 const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
 let lastHeaderFocus: HTMLElement | null = null;
@@ -51,6 +54,9 @@ function updateAppearance() {
     appearance.dataset["iconMode"] = effective;
     appearance.setAttribute("aria-label", nextLabel);
     appearance.setAttribute("title", nextLabel);
+    if (appearanceLabel)
+      appearanceLabel.textContent =
+        effective === "dark" ? "Light mode" : "Dark mode";
   }
   updateHeaderOffset();
 }

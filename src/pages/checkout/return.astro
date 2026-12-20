@@ -3,6 +3,7 @@ import SiteLayout from "../../layouts/SiteLayout.astro";
 import CustomerPickup from "../../components/pickup/CustomerPickup.astro";
 import HoneycombRewardsCard from "../../components/HoneycombRewardsCard.astro";
 import "../../styles/pickup.css";
+import "../../styles/slot-picker.css";
 import "../../styles/rewards.css";
 import { readConfig } from "../../server/config.ts";
 import { getAdminPool } from "../../server/admin/pool.ts";
@@ -102,6 +103,9 @@ try {
     ) : (
       <CustomerPickup noBuyerSession={noBuyerSession} />
     )}
+    <p class="checkout-return-find">
+      Using a different device? <a href="/orders">Find your order</a>
+    </p>
     {showRewardsCard && rewardsSummary && (
       <div class="checkout-rewards-section">
         <HoneycombRewardsCard
@@ -237,6 +241,18 @@ try {
     border: 1.5px solid var(--hive-input-border, var(--line));
     border-radius: 0.75rem;
     background: var(--paper);
+    color: var(--forest);
+  }
+
+  .checkout-return-page .checkout-return-find {
+    max-width: 62rem;
+    margin: 0 auto;
+    color: var(--muted);
+  }
+
+  .checkout-return-page .checkout-return-find a {
+    display: inline-block;
+    padding-block: 0.6rem;
     color: var(--forest);
   }
 

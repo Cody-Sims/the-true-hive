@@ -140,8 +140,8 @@ const authorized = Boolean(
               />
             </header>
             <p class="pickup-muted">
-              Turn scheduling on or off, reschedule and revoke access once the
-              page has loaded.
+              Turn scheduling on or off once the page has loaded. Set or change
+              a pickup time from the order itself.
             </p>
           </section>
           <nav
@@ -190,7 +190,12 @@ const authorized = Boolean(
                         <span class="pickup-row-when">
                           {order.booking ? (
                             <>
-                              <time datetime={order.booking.startsAt}>
+                              <time
+                                datetime={order.booking.startsAt}
+                                data-pickup-start={order.booking.startsAt}
+                                data-pickup-end={order.booking.endsAt}
+                                data-site-zone={order.booking.timezone}
+                              >
                                 {appointmentWindow(order.booking)}
                               </time>
                               <span class="pickup-row-site">
@@ -224,6 +229,16 @@ const authorized = Boolean(
                           </span>
                         </span>
                       </a>
+                      {(order.state === "paid" ||
+                        order.state === "partially_refunded") && (
+                        <a
+                          class="pickup-row-set"
+                          href={`/inventory/orders/${encodeURIComponent(order.id)}#pickup`}
+                          aria-label={`${order.booking ? "Change time" : "Set time"} for order ${shortOrderId(order.id)}`}
+                        >
+                          {order.booking ? "Change time" : "Set time"}
+                        </a>
+                      )}
                     </article>
                   );
                 })}
@@ -242,8 +257,8 @@ const authorized = Boolean(
     <ConfirmDialog />
     <noscript>
       <p class="pickup-footnote">
-        JavaScript is required to reschedule, change scheduling or revoke
-        access. Physical pickup is recorded on the order itself.
+        JavaScript is required to change scheduling. Pickup times are set on the
+        order itself, where physical pickup is also recorded.
       </p>
     </noscript>
   </section>

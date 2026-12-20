@@ -42,7 +42,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
   for (const cookie of cookies) response.headers.append("Set-Cookie", cookie);
   const sensitivePickup =
-    /^\/(?:checkout\/return|api\/pickup|api\/checkout\/access|api\/admin\/pickup|inventory\/pickups)(?:\/|$)/.test(
+    /^\/(?:checkout\/return|orders|api\/pickup|api\/checkout\/access|api\/admin\/pickup|inventory\/pickups)(?:\/|$)/.test(
       context.url.pathname,
     );
   if (

@@ -1,3 +1,5 @@
+import { orderReference } from "../../domain/order-reference.ts";
+
 export function pageQuery(url: URL) {
   const raw = url.searchParams.get("offset") ?? "0";
   const offset = /^\d{1,5}$/.test(raw)
@@ -191,9 +193,7 @@ export function relativeTime(
 
 /** "#A1B2C3D4": the first eight hex characters of an order id, upper-cased. */
 export function shortOrderId(id: unknown): string {
-  if (typeof id !== "string") return "#UNKNOWN";
-  const compact = id.replace(/[^0-9a-z]/gi, "").slice(0, 8);
-  return compact ? `#${compact.toUpperCase()}` : "#UNKNOWN";
+  return `#${orderReference(id) || "UNKNOWN"}`;
 }
 
 /** "3 units", "1 unit". `many` defaults to `one` + "s". */

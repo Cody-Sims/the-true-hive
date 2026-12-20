@@ -1,6 +1,6 @@
 # Production release checklist: develop to main
 
-Status: **not yet run.** Written 2026-12-19 after the UI plan work shipped to UAT. Use it
+Status: **run once, 2026-12-19** (PR #101, main `69e813d`, Render; migrations 012 to 016 applied before the merge; no DNS change). Written after the UI plan work shipped to UAT; keep it for the next release. Use it
 when promoting `develop` to `main` and production. It does not replace the runbooks; it
 sequences them and records what this particular release changes:
 
@@ -23,10 +23,11 @@ release carries:
 | Growth engine | Sampling, QR cards, promotions, referrals, loyalty, member accounts | Migration **013** (new tables) plus **manual grants** for the runtime role |
 | Inventory UI redesign | Orders, History and every private inventory page; design tokens and kit | Migration **014** (`inventory_movements.order_key`, owner-only backfill) |
 | Dispute deadline | "Respond by" date from Stripe `evidence_details.due_by` | Migration **015** (nullable `orders.evidence_due_at`) |
+| Tax snapshot | Order lines keep the tax behavior used at checkout | Migration **016** (nullable `order_lines.tax_behavior`) |
 | Public site polish | Footer, cart, product, 404, rewards, feedback, accessibility copy, header Call link | None |
 | App Hosting support | `apphosting.yaml`, `scripts/check-apphosting-env.mjs`, UAT rehearsal scripts | Only matters when production moves to App Hosting |
 
-Migrations present on `develop` but not on `main`: `012`, `013`, `014`, `015`. Confirm with
+Migrations present on `develop` but not on `main`: `012` to `016`. Confirm with
 `git diff --name-only origin/main origin/develop -- migrations`.
 
 ## 1. Gate: develop must be green and accepted on UAT
@@ -42,7 +43,7 @@ Migrations present on `develop` but not on `main`: `012`, `013`, `014`, `015`. C
       `npm run format:check`, `npm run check`, `npm run check:links`,
       `node scripts/check-inventory-drift.mjs --strict`, `npm test`,
       `INVENTORY_UI_BROWSER_TESTS=1 INQUIRY_BROWSER_TESTS=1 node --test tests/site/*.test.ts`,
-      `npm run test:db` against a disposable local database (`true_hive_test`),
+      `npm run test:db` against a disposable local database (`true_hive_test`, created like CI: `CREATE ROLE true_hive_test WITH LOGIN CREATEROLE`, not superuser),
       `npm run build:site && npm run check:site-artifact`, `npx playwright test`,
       `npm run test:e2e:workflows`. Playwright uses fixed ports 4325 to 4327: nothing else
       may be running on them.
@@ -53,11 +54,9 @@ Migrations present on `develop` but not on `main`: `012`, `013`, `014`, `015`. C
       Growth, Store (checkout switch, promotions jump), Locations, Pickups. Local fixtures and
       the login page are not evidence of this. Record any defects before promoting.
 - [ ] If checkout, loyalty or disputes are in scope, the Stripe **test** journey passed on UAT
-      (payment, expiry, refund, dispute event, signed webhook replay). Keep those
-      tests on UAT. This release does not enable live payments (see section 4).
-- [ ] UAT requires approved tester sign-in on every serving hostname, with no sitemap.
-      Testers can browse synthetic goods but still need separate administrator authorization
-      for inventory and private tools. Confirm that liveness and signed sandbox webhooks still work.
+      (payment, expiry, refund, dispute event, signed webhook replay). If they are not in
+      scope, production keeps `CHECKOUT_MODE` unchanged and this release does not enable live
+      payments (see section 4).
 
 ## 2. Production inventory: what is true today
 
@@ -85,7 +84,7 @@ The new application checks the schema at startup (`checkAdminDatabaseAccess` exp
 migrations makes the inventory runtime fail to start. **Order is: migrate, then deploy.**
 
 - [ ] Take a fresh Neon backup of production (a named branch such as
-      `backup-pre-prod-012-015-YYYYMMDD`) and verify it exists and is ready.
+      `backup-pre-prod-012-016-YYYYMMDD`) and verify it exists and is ready.
 - [ ] Rehearse on a disposable branch created from production data:
       `MIGRATION_DATABASE_URL=<owner url of the rehearsal branch> npm run db:migrate`, then
       verify: columns exist (`orders.subtotal_minor`, `tax_minor`, `refunded_minor`,
@@ -115,13 +114,12 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 - [ ] Add the new variables on the production service **only if missing** and keep safe defaults:
       `STRIPE_TAX_ENABLED=false`, `CHECKOUT_RECONCILE_INTERVAL_SECONDS=0` (App Hosting has no
       in-process timer; see section 6).
-- [ ] Set `CHECKOUT_MODE=disabled` on production for the public search launch. Keep any sandbox
-      checkout on UAT. Live payments require a separate rollout (docs/14 and docs/26-live-payments).
+- [ ] Keep the existing `CHECKOUT_MODE`. Do not switch to `stripe-live` in this release unless a
+      separate live-payments rollout is approved (docs/14 and docs/26-live-payments).
 - [ ] `SITE_URL=https://thetruehive.com`, `CATALOG_SOURCE=database`, and (App Hosting only)
-      `HIVE_HOSTING_ENV=production`. Keep indexing off until the hosted UAT and production
-      privacy checks are ready for promotion. The approved search launch sets `SITE_INDEXABLE=true`
-      in the Render Blueprint; keep it `false` on every preview. No UAT settings, Firebase project,
-      database bindings or Stripe test keys may appear in production configuration.
+      `HIVE_HOSTING_ENV=production`. Keep `SITE_INDEXABLE=false` for the inventory release.
+      See [the separate search launch](#public-search-launch) for enabling indexing. No UAT
+      settings, Firebase project, database bindings or Stripe test keys may appear in production.
 - [ ] Secrets only by Secret Manager/Render secret reference. Do not paste values anywhere.
 - [ ] Stripe webhook endpoint (production): subscribed to `checkout.session.completed`,
       `checkout.session.expired`, `charge.refunded`, `charge.dispute.created`,
@@ -157,13 +155,7 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 ## 7. Verify production after the rollout
 
 - [ ] Health: `/api/health/live` is 200; `/api/catalog` reports `source: database` and the real
-      products; robots/indexing match production policy (indexable).
-- [ ] `robots.txt` advertises the production `/sitemap.xml`. The sitemap is valid XML and contains
-      only canonical, public `200` pages. Confirm a fresh mobile homepage response permits
-      indexing and exposes no sandbox, staff or internal pickup instructions. Check sign-in and
-      `noindex` for inventory, and `noindex` for customer workflow pages.
-- [ ] In Google Search Console, run a live URL Inspection on the production homepage. Once
-      Google reports it can be indexed, submit the sitemap and request indexing for priority URLs.
+      products; robots/indexing match the release policy.
 - [ ] Public pages 200 with no console or network errors and no horizontal overflow at phone and
       desktop widths: `/`, `/goods`, a product page, `/cart`, `/rewards`, `/about`, `/services`,
       `/contact`, `/feedback`, `/privacy`, `/accessibility`; `/does-not-exist` is a 404 with the
@@ -177,7 +169,8 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
       Stripe supplied one.
 - [ ] Personalised responses stay `private, no-store` and are not served to a second browser;
       private assets are not reachable signed out.
-- [ ] Online checkout is disabled on production. No test orders or synthetic stock were created.
+- [ ] Checkout state unchanged from before the release (disabled stays disabled). No test orders
+      or synthetic stock were created in production.
 - [ ] Record the release: commit SHA, deploy or rollout ID, migration names, backup branch,
       who verified what, and what could not be verified.
 
@@ -185,9 +178,7 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 
 - **Application:** restore the previous known-good commit/revision. Do not overwrite inventory data
   with an old build, and never roll back to the old public-content Pages artifact.
-- **Search only:** set `SITE_INDEXABLE=false` in the production Blueprint and verify
-  `noindex` and the disabled sitemap after redeploy. Keep private access gates in place.
-- **Schema is forward-only.** Migrations 012 to 015 add columns and tables and are not reversed.
+- **Schema is forward-only.** Migrations 012 to 016 add columns and tables and are not reversed.
   After `012`, the previous application version cannot create orders (`orders.subtotal_minor` is
   `NOT NULL` without a default), so an old release is only safe while checkout stays disabled.
   Prefer rolling forward with a fix, or set `CHECKOUT_MODE=disabled`.
@@ -213,3 +204,29 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 - Live Stripe checkout, live tax and disputes have only local and test-mode coverage.
 - The `workflows` end-to-end project and the database tests run locally, not on hosted UAT.
 - Production's current schema level and hosting platform must be confirmed in section 2.
+
+## Public search launch
+
+This follow-on release changes public metadata and checkout configuration, not
+inventory workflows or the database schema. Do not promote unrelated inventory
+or pickup changes without their own UAT. The authenticated inventory walkthrough
+above is for the inventory release; for search, verify signed-out denial and
+`noindex` on the inventory sign-in page.
+
+- [ ] Keep UAT non-indexable and off the sitemap. Verify that every UAT hostname
+      requires an approved tester to sign in and that regular testers cannot access
+      inventory. If enabled, keep sandbox checkout and signed webhooks working there.
+- [ ] Verify the reviewed public changes on hosted UAT. In the production Render
+      Blueprint set `CHECKOUT_MODE=disabled` and `SITE_INDEXABLE=true`. Live payments
+      are a separate rollout. Do not enable indexing by changing only the dashboard.
+- [ ] On the production build, confirm that published canonical pages return `200`
+      and permit indexing, and that `robots.txt` advertises `/sitemap.xml`. Verify
+      that only those public pages appear in the XML sitemap and that carts, checkout,
+      search and private routes stay out of it. Check the mobile homepage for sandbox
+      wording, staff links and private pickup information.
+- [ ] Run Search Console's live URL test. Once Google reports that it can index the
+      homepage, submit the sitemap and request indexing for priority URLs.
+
+To roll back search only, set `SITE_INDEXABLE=false` in the production Blueprint
+and verify `noindex` and the disabled sitemap after redeploy. Leave access controls
+in place.

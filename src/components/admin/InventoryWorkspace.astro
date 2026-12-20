@@ -632,6 +632,15 @@ const photoSource = (product: AdminProduct) =>
     padding: 0 0 var(--inv-space-2);
   }
 
+  .inventory-workspace .inventory-inspector :global(.admin-form legend) {
+    float: left;
+    width: 100%;
+  }
+
+  .inventory-workspace .inventory-inspector :global(.admin-form legend + *) {
+    clear: both;
+  }
+
   .inventory-workspace .inventory-inspector-links {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.25rem), 1fr));
@@ -678,8 +687,18 @@ const photoSource = (product: AdminProduct) =>
       padding: var(--inv-space-3);
     }
 
+    .inventory-workspace .inventory-mobile-dialog {
+      scroll-padding-top: 5rem;
+    }
+
+    /* The dialog scrolls, not the inspector: the sticky heading must stick to the dialog. */
     .inventory-workspace .inventory-mobile-dialog .inventory-inspector {
       padding: var(--inv-space-4);
+      overflow: visible;
+    }
+
+    .inventory-workspace .inventory-mobile-dialog .inventory-inspector-heading {
+      top: 0;
     }
 
     .inventory-workspace .inventory-mobile-dialog .inventory-inspector-art {

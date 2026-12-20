@@ -860,6 +860,19 @@ contexts. There is no new notification provider, automatic refund or retention
 policy. Revert application code/disable scheduling if necessary; never drop
 booking/audit data or restore old inventory to roll back a UI deployment.
 
+#### Customer order lookup (`/api/pickup/lookup`)
+
+A guest proves an order number plus the checkout email and receives a one-hour,
+order-scoped, signed `hive-lookup` cookie (key derived from `ADMIN_CSRF_SECRET`;
+the lookup fails closed without it). Lookup grants never receive private arrival
+directions (`instructionsWithheld`); buyer-cookie and member credentials do.
+Lookup rate limits are held in process memory, so with `maxInstances: 2` the
+effective email/reference/global budgets can be up to twice the configured
+values, and a restart resets them. Follow-up: move the email, reference and
+global budgets to a shared store (for example a small PostgreSQL counter table
+with a migration) and add an index on `orders(customer_email_hash, created_at
+DESC)` before order volume grows.
+
 ### Stock and sandbox rehearsals
 
 Add actual records only through the authorized admin after opening-count/recovery approval. New administrative levels start at a disclosed zero balance; counted/received units use the audited increase workflow. Product publication is separate from test-checkout enablement.

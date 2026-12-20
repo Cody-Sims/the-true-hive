@@ -211,6 +211,27 @@
 .pickup-app ul {
   padding-left: 1.25rem;
 }
+.pickup-scheduler {
+  margin-block: 1.25rem;
+}
+.pickup-scheduler h4 {
+  margin-top: 0;
+}
+/* The card's overflow-wrap would let the picker's day chips break words; the chips fit by column count instead. */
+.pickup-app .slot-picker {
+  overflow-wrap: normal;
+}
+@container (max-width: 16rem) {
+  .pickup-app .slot-picker .sp-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.pickup-app .slot-picker .sp-slots {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.75rem), 1fr));
+}
+.pickup-app .slot-picker .sp-day {
+  padding-inline: 0.2rem;
+}
 @media (max-width: 650px) {
   .pickup-grid {
     grid-template-columns: minmax(0, 1fr);

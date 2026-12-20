@@ -296,12 +296,17 @@ domTest(
   },
 );
 
-async function renderLayout(path: string, props: Record<string, unknown>) {
+async function renderLayout(
+  path: string,
+  props: Record<string, unknown>,
+  slots?: Record<string, string>,
+) {
   const layout = await import(
     await moduleUrl(new URL("src/layouts/AdminLayout.astro", root))
   );
   return (await AstroContainer.create()).renderToString(layout.default, {
     props: { orderAlertCount: 0, ...props },
+    ...(slots ? { slots } : {}),
     request: new Request(`https://inventory.example.invalid${path}`),
     locals: {
       admin: { uid: "shell-uid", actorId: "shell-actor" },
@@ -491,6 +496,182 @@ domTest(
       }
     } finally {
       await page.close();
+    }
+  },
+);
+
+domTest(
+  "phone section tabs lead the page, stay pinned, clear focused fields and leave desktop untouched",
+  async () => {
+    const css = (
+      await Promise.all(
+        [
+          "inventory-tokens.css",
+          "admin.css",
+          "inventory-theme.css",
+          "inventory-controls.css",
+          "inventory-shell.css",
+        ].map((name) => readFile(new URL(`src/styles/${name}`, root), "utf8")),
+      )
+    ).join("\n");
+    const script = stripTypeScriptTypes(
+      await readFile(new URL("src/client/inventory-nav.ts", root), "utf8"),
+      { mode: "transform" },
+    );
+    const tabs = await render("OrderWorkspaceNav", { current: "growth" });
+    const body = `<div class="inventory-pages">${tabs}<p class="admin-page-intro">Intro</p><label>Field <input id="field" /></label><div style="height: 2400px">Tall content</div><label>Late <input id="late" /></label><div style="height: 600px"></div></div>`;
+    const html = await renderLayout(
+      "/inventory/orders",
+      {
+        title: "Growth",
+        crumbs: [
+          { label: "Orders", href: "/inventory/orders" },
+          { label: "Growth" },
+        ],
+        compact: true,
+      },
+      { default: body },
+    );
+    const sizes = [
+      [320, 568],
+      [360, 640],
+      [390, 844],
+      [430, 932],
+      [568, 320],
+      [667, 375],
+      [844, 390],
+    ] as const;
+    for (const [width, height] of sizes) {
+      const page = await browser.newPage({ viewport: { width, height } });
+      try {
+        await page.setContent(
+          html.replace(
+            "</head>",
+            `<style>${css}\n${[...styles.values()].join("\n")}</style></head>`,
+          ),
+        );
+        await page.addScriptTag({ content: script });
+        const at = `${width}x${height}`;
+        const layout = await page.evaluate(() => {
+          const bar = document.querySelector(".workspace-subnav")!;
+          const navbar = document.querySelector(".admin-header")!;
+          const crumbs = document.querySelector(".admin-crumbs")!;
+          return {
+            below:
+              bar.getBoundingClientRect().top >=
+              navbar.getBoundingClientRect().bottom - 1,
+            above:
+              bar.getBoundingClientRect().bottom <=
+              crumbs.getBoundingClientRect().top,
+            label: bar.querySelector("nav")!.getAttribute("aria-label"),
+          };
+        });
+        assert.deepEqual(
+          layout,
+          { below: true, above: true, label: "Order workspaces" },
+          `${at} tabs sit between navbar and breadcrumb`,
+        );
+        for (const y of [200, 900, 2500]) {
+          await page.evaluate((top) => scrollTo(0, top), y);
+          await page.waitForFunction(() =>
+            document
+              .querySelector(".workspace-subnav")!
+              .hasAttribute("data-stuck"),
+          );
+          const top = await page.evaluate(
+            () =>
+              document
+                .querySelector(".workspace-subnav")!
+                .getBoundingClientRect().top,
+          );
+          assert.ok(Math.abs(top) < 0.5, `${at} pinned at ${y}: ${top}`);
+        }
+        const state = await page.evaluate(() => {
+          const bar = document.querySelector<HTMLElement>(".workspace-subnav")!;
+          const current = bar
+            .querySelector("[aria-current]")!
+            .getBoundingClientRect();
+          const strip = bar
+            .querySelector(".segmented-nav")!
+            .getBoundingClientRect();
+          return {
+            overflow: document.documentElement.scrollWidth - innerWidth,
+            barWidth:
+              Math.round(bar.getBoundingClientRect().width) - innerWidth,
+            currentVisible:
+              current.left >= strip.left - 1 &&
+              current.right <= strip.right + 1,
+            clearance:
+              parseFloat(
+                getComputedStyle(document.documentElement).scrollPaddingTop,
+              ) - bar.getBoundingClientRect().height,
+            height: parseFloat(
+              document.documentElement.style.getPropertyValue(
+                "--inventory-subnav-height",
+              ),
+            ),
+            shadow: getComputedStyle(bar).boxShadow !== "none",
+          };
+        });
+        assert.equal(state.overflow, 0, `${at} no horizontal overflow`);
+        assert.equal(state.barWidth, 0, `${at} bar spans the viewport`);
+        assert.equal(state.currentVisible, true, `${at} current tab visible`);
+        assert.ok(state.clearance > 0, `${at} anchors clear the bar`);
+        assert.ok(state.height > 40, `${at} published height`);
+        assert.equal(state.shadow, true, `${at} shadow while stuck`);
+        await page.evaluate(() => scrollTo(0, 3100));
+        await page.locator("#late").focus();
+        const reveal = await page.evaluate(() => ({
+          field: document.getElementById("late")!.getBoundingClientRect().top,
+          bar: document
+            .querySelector(".workspace-subnav")!
+            .getBoundingClientRect().bottom,
+        }));
+        assert.ok(
+          reveal.field >= reveal.bar,
+          `${at} focused field clears the bar`,
+        );
+        await page.evaluate(() => scrollTo(0, 0));
+        await page.waitForFunction(
+          () =>
+            !document
+              .querySelector(".workspace-subnav")!
+              .hasAttribute("data-stuck"),
+        );
+      } finally {
+        await page.close();
+      }
+    }
+    for (const width of [768, 1440]) {
+      const page = await browser.newPage({
+        viewport: { width, height: 900 },
+      });
+      try {
+        await page.setContent(
+          html.replace(
+            "</head>",
+            `<style>${css}\n${[...styles.values()].join("\n")}</style></head>`,
+          ),
+        );
+        const desktop = await page.evaluate(() => {
+          const bar = document.querySelector(".workspace-subnav")!;
+          const heading = document.querySelector(".admin-page-heading")!;
+          return {
+            display: getComputedStyle(bar).display,
+            main: getComputedStyle(document.querySelector("main")!).display,
+            after:
+              bar.querySelector(".workspace-tabs")!.getBoundingClientRect()
+                .top >= heading.getBoundingClientRect().bottom,
+          };
+        });
+        assert.deepEqual(
+          desktop,
+          { display: "contents", main: "block", after: true },
+          `${width}px keeps tabs below the heading in normal flow`,
+        );
+      } finally {
+        await page.close();
+      }
     }
   },
 );

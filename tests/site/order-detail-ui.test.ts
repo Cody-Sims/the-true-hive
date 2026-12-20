@@ -356,7 +356,7 @@ test("timeline lists events with human labels, formatted times and actors", asyn
   assert.match(derived, /Waiting for pickup/);
 });
 
-test("related records link the booking, movements and location; Back honours a validated returnTo", async () => {
+test("related records link movements and location; Back honours a validated returnTo", async () => {
   const booked = makeOrder({
     pickup: {
       siteKey: "madisonville",
@@ -374,8 +374,8 @@ test("related records link the booking, movements and location; Back honours a v
     )
   ).text();
   assert.match(html, /data-related-records/);
-  assert.match(html, new RegExp(`href="/inventory/pickups#order-${ID}"`));
-  assert.match(html, /Dec 20, 10:00 AM · Madisonville/);
+  assert.doesNotMatch(html, /Pickup booking|Open this order in Pickups/);
+  assert.doesNotMatch(html, new RegExp(`/inventory/pickups#order-${ID}`));
   assert.match(html, new RegExp(`href="/inventory/history\\?orderId=${ID}"`));
   assert.match(html, /3 movements/);
   assert.match(html, /href="\/inventory\/locations\/fixture-stock"/);
@@ -490,6 +490,7 @@ type Handler = (
   path: string,
   method: string,
   body: string | null,
+  search: string,
 ) => { status?: number; body: unknown };
 
 async function open(page: Page, html: string, handler?: Handler, hash = "") {
@@ -506,6 +507,7 @@ async function open(page: Page, html: string, handler?: Handler, hash = "") {
         "disclosure.css",
         "inventory-pages.css",
         "inventory-order-detail.css",
+        "slot-picker.css",
       ].map((file) => readFile(new URL(`src/styles/${file}`, root), "utf8")),
     )
   ).join("\n");
@@ -520,9 +522,20 @@ async function open(page: Page, html: string, handler?: Handler, hash = "") {
           { mode: "transform" },
         ),
       });
+    if (!handler && path.startsWith("/api/admin/pickup/"))
+      return route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { message: "Fixture has no pickup." } }),
+      });
     if (path.startsWith("/api/")) {
       assert.ok(handler, `Unexpected request: ${path}`);
-      const response = handler(path, request.method(), request.postData());
+      const response = handler(
+        path,
+        request.method(),
+        request.postData(),
+        new URL(request.url()).search,
+      );
       return route.fulfill({
         status: response.status ?? 200,
         contentType: "application/json",
@@ -531,7 +544,7 @@ async function open(page: Page, html: string, handler?: Handler, hash = "") {
     }
     return route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="fixture-csrf"><style>${css}</style></head><body class="inventory-themed"><main class="admin-wrap"><div class="inventory-pages">${html}</div></main><footer id="fixture-footer"><p>Private operational records stay in this workspace.</p></footer><script type="module">import "/src/client/admin.ts";import "/src/client/copy-id.ts";window.fixtureReady=true;</script></body></html>`,
+      body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="fixture-csrf"><style>${css}</style></head><body class="inventory-themed"><main class="admin-wrap"><div class="inventory-pages">${html}</div></main><footer id="fixture-footer"><p>Private operational records stay in this workspace.</p></footer><script type="module">import "/src/client/admin.ts";import "/src/client/copy-id.ts";import "/src/client/order-pickup.ts";window.fixtureReady=true;</script></body></html>`,
     });
   });
   await page.goto(`${origin}/fixture${hash}`);
@@ -690,7 +703,10 @@ test("one banner for a review order, a warn notice for a booking that needs revi
     /data-tone="warn"[^>]*data-order-booking-review|data-order-booking-review[^>]*data-tone="warn"/,
   );
   assert.match(flagged, /Appointment needs review/);
-  assert.match(flagged, /collection\.\s*<a[^>]*>\s*Open this order in Pickups/);
+  assert.match(
+    flagged,
+    /arrives\.\s*<a[^>]*href="#pickup"[^>]*>\s*Review it below/,
+  );
   assert.doesNotMatch(
     await view(booking("scheduled")),
     /Appointment needs review/,
@@ -705,7 +721,7 @@ test("one banner for a review order, a warn notice for a booking that needs revi
   assert.equal((missing.match(/Back to orders/g) ?? []).length, 1);
 });
 
-test("the booking and stock-movement links land on records that exist", async () => {
+test("the pickup section and stock-movement links land on records that exist", async () => {
   const booked = makeOrder({
     pickup: {
       siteKey: "madisonville",
@@ -720,9 +736,12 @@ test("the booking and stock-movement links land on records that exist", async ()
   const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((match) =>
     (match[1] ?? "").replaceAll("&amp;", "&").replaceAll("&#38;", "&"),
   );
-  const pickups = hrefs.find((href) => href.startsWith("/inventory/pickups#"))!;
   const history = hrefs.find((href) => href.startsWith("/inventory/history?"))!;
-  assert.equal(pickups, `/inventory/pickups#order-${ID}`);
+  assert.ok(
+    !hrefs.some((href) => href.startsWith("/inventory/pickups#")),
+    "no link-out to the Pickups desk row",
+  );
+  assert.equal((html.match(/id="pickup"/g) ?? []).length, 1);
   assert.equal(history, `/inventory/history?orderId=${ID}`);
   const movement = (operationId: string, orderId: string | null) => ({
     operationId,
@@ -802,6 +821,54 @@ test("the booking and stock-movement links land on records that exist", async ()
     },
   });
   assert.match(desk, new RegExp(`id="order-${ID}"`));
+  assert.match(
+    desk,
+    new RegExp(`href="/inventory/orders/${ID}#pickup"[^>]*>\\s*Set time`),
+  );
+  assert.doesNotMatch(desk, /pickup-row-more|Reschedule|Arrange a time/);
+});
+
+test("the order page carries a first-class Pickup section with a no-offset time and no link-outs", async () => {
+  const booked = makeOrder({
+    pickup: {
+      siteKey: "madisonville",
+      siteLabel: "Madisonville",
+      startsAt: "2026-12-20T15:00:00Z",
+      endsAt: "2026-12-20T15:30:00Z",
+      timezone: "America/New_York",
+      status: "scheduled",
+    },
+  });
+  const html = await view(booked);
+  const section = html.match(/<section[^>]*id="pickup"[\s\S]*?<\/section>/)![0];
+  assert.match(section, /data-pickup-start="2026-12-20T15:00:00Z"/);
+  assert.match(section, /data-pickup-end="2026-12-20T15:30:00Z"/);
+  assert.match(section, /data-site-zone="America\/New_York"/);
+  assert.match(section, /Scheduled/);
+  assert.match(section, /Madisonville/);
+  const visible = section.replace(/<[^>]+>/g, " ");
+  assert.doesNotMatch(visible, /GMT|UTC|\bE[SD]T\b|America\//);
+  assert.match(visible, /Dec 20 · 10:00–10:30 AM/);
+  assert.ok(
+    html.indexOf('id="pickup"') < html.indexOf('data-order-action="pickup"'),
+  );
+  const none = await view(makeOrder());
+  assert.match(none, /id="pickup"/);
+  assert.match(none, /No time booked/);
+  for (const state of ["open", "refunded", "cancelled", "expired"] as const)
+    assert.doesNotMatch(
+      await view(makeOrder({ state })),
+      /id="pickup"/,
+      `${state} has nothing to schedule`,
+    );
+  const collected = await view(
+    makeOrder({
+      state: "picked_up",
+      pickedUpAt: "2026-12-18T16:00:00Z",
+      pickup: booked.pickup,
+    }),
+  );
+  assert.match(collected, /Completed/);
 });
 
 domTest(
@@ -884,6 +951,572 @@ domTest(
         clear.footerBottom <= clear.barTop + 1,
         `footer ends at ${clear.footerBottom}, bar starts at ${clear.barTop}`,
       );
+    } finally {
+      await tab.close();
+    }
+  },
+);
+
+const POINT = {
+  key: "madisonville",
+  label: "Madisonville",
+  area: "Fixture area",
+  timezone: "America/New_York",
+  revision: 2,
+};
+
+/** A stateful stand-in for the pickup APIs the order page talks to. */
+function pickupApi(options: { booked?: boolean } = {}) {
+  const calls: { path: string; method: string; body: string | null }[] = [];
+  let booking: Record<string, unknown> | null = options.booked
+    ? {
+        id: "booking-1",
+        orderId: ID,
+        siteKey: POINT.key,
+        siteLabel: POINT.label,
+        timezone: POINT.timezone,
+        startsAt: "2026-12-30T15:00:00Z",
+        endsAt: "2026-12-30T15:30:00Z",
+        travelBufferMinutes: 0,
+        status: "scheduled",
+        rescheduleCutoffHours: 0,
+        revision: 1,
+      }
+    : null;
+  let revoked = false;
+  const shift = (date: string, days: number) => {
+    const value = new Date(`${date}T12:00:00Z`);
+    value.setUTCDate(value.getUTCDate() + days);
+    return value.toISOString().slice(0, 10);
+  };
+  const api = {
+    calls,
+    /** The order revision the pickup API reports; tests move it to mimic another session. */
+    orderRevision: 4,
+    failReads: 0,
+    /** Replaces the next write's answer (e.g. a stale-revision refusal). */
+    reply: null as
+      | null
+      | ((payload: Record<string, unknown>) => {
+          status?: number;
+          body: unknown;
+        }),
+    posts: () => calls.filter((call) => call.method === "POST"),
+    handler: ((path, method, body, search) => {
+      calls.push({ path, method, body });
+      if (path === `/api/admin/orders/${ID}/pickup`)
+        return {
+          status: 409,
+          body: {
+            error: { code: "ORDER_CONFLICT", message: "This order changed." },
+          },
+        };
+      if (method === "POST") {
+        const payload = JSON.parse(body ?? "{}");
+        if (api.reply) return api.reply(payload);
+        if (path.endsWith("/booking")) {
+          booking = {
+            id: "booking-1",
+            orderId: ID,
+            siteKey: POINT.key,
+            siteLabel: POINT.label,
+            timezone: POINT.timezone,
+            startsAt: `${payload.date}T15:00:00Z`,
+            endsAt: `${payload.date}T15:30:00Z`,
+            travelBufferMinutes: 0,
+            status: "scheduled",
+            rescheduleCutoffHours: 0,
+            revision: Number(payload.expectedBookingRevision ?? 0) + 1,
+          };
+        } else revoked = true;
+        return {
+          body: {
+            operationId: payload.operationId,
+            resourceKey: ID,
+            revision: booking ? booking["revision"] : 4,
+            replayed: false,
+            ...(path.endsWith("/booking") ? { booking } : {}),
+          },
+        };
+      }
+      if (path === "/api/admin/pickup/availability") {
+        const from = new URLSearchParams(search).get("from")!;
+        return {
+          body: {
+            site: POINT,
+            settingsRevision: 3,
+            orderRevision: api.orderRevision,
+            bookingRevision: booking ? booking["revision"] : null,
+            slots: [1, 2].flatMap((offset) =>
+              ["15:00", "16:00"].map((clock) => {
+                const date = shift(from, offset);
+                return {
+                  id: `${date}-${clock}`,
+                  siteKey: POINT.key,
+                  siteRevision: POINT.revision,
+                  date,
+                  timezone: POINT.timezone,
+                  startsAt: `${date}T${clock}:00Z`,
+                  endsAt: `${date}T${clock.replace(":00", ":30")}Z`,
+                  label: "slot",
+                };
+              }),
+            ),
+          },
+        };
+      }
+      if (api.failReads > 0) {
+        api.failReads--;
+        return {
+          status: 503,
+          body: { error: { message: "Pickup records are unavailable." } },
+        };
+      }
+      return {
+        body: {
+          settings: { enabled: true, revision: 3 },
+          stockLocationLabel: "Synthetic stock room",
+          order: {
+            id: ID,
+            state: "paid",
+            revision: api.orderRevision,
+            createdAt: "2026-12-18T14:23:00Z",
+            stockLocationKey: "fixture-stock",
+            helpRequested: false,
+            buyerAccessRevoked: revoked,
+            customerFirstName: null,
+            lines: [],
+            booking,
+            sites: [POINT],
+          },
+        },
+      };
+    }) as Handler,
+  };
+  return api;
+}
+
+async function pickTime(tab: Page) {
+  await tab
+    .getByRole("button", { name: /^(Choose a time|Change time)$/ })
+    .click();
+  await tab.locator(".sp-day:has(input:not(:disabled))").first().click();
+  await tab.locator(".sp-time:has(input:not(:disabled))").first().click();
+}
+
+domTest(
+  "choosing a time inline books once with the picker's revisions, shows the viewer's own zone and refreshes the section",
+  { timeout: 45000 },
+  async () => {
+    const api = pickupApi();
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 900 },
+      timezoneId: "America/Los_Angeles",
+    });
+    const tab = await context.newPage();
+    const headers: string[] = [];
+    tab.on("request", (request) => {
+      if (request.method() === "POST")
+        headers.push(request.headers()["x-csrf-token"] ?? "");
+    });
+    try {
+      await open(tab, await view(makeOrder()), api.handler);
+      await tab.getByText("No pickup time is booked yet.").waitFor();
+      assert.match(
+        await tab.locator("[data-pickup-badge]").innerText(),
+        /No time booked/,
+      );
+      await tab.getByRole("button", { name: "Choose a time" }).click();
+      const section = tab.locator("#pickup");
+      await tab.locator("[data-slot-picker]").waitFor();
+      assert.equal(await section.locator("details").count(), 0);
+      await tab.locator(".sp-day:has(input:not(:disabled))").first().click();
+      await tab.locator(".sp-time:has(input:not(:disabled))").first().click();
+      const shown = await section.innerText();
+      assert.doesNotMatch(shown, /GMT|UTC|\bP[SD]T\b|\bE[SD]T\b|America\//);
+      assert.match(shown, /at the pickup point/);
+      await tab.getByRole("button", { name: "Confirm pickup time" }).click();
+      await tab.getByRole("button", { name: "Change time" }).waitFor();
+      assert.equal(api.posts().length, 1);
+      const payload = JSON.parse(api.posts()[0]!.body!);
+      assert.equal(api.posts()[0]!.path, "/api/admin/pickup/booking");
+      assert.match(payload.operationId, /^[0-9a-f-]{36}$/);
+      assert.deepEqual(
+        { ...payload, operationId: "uuid", date: "d", slotId: "s" },
+        {
+          operationId: "uuid",
+          orderId: ID,
+          siteKey: "madisonville",
+          date: "d",
+          slotId: "s",
+          expectedOrderRevision: 4,
+          expectedSiteRevision: 2,
+          expectedSettingsRevision: 3,
+          expectedBookingRevision: null,
+        },
+      );
+      assert.deepEqual(headers, ["fixture-csrf"]);
+      assert.match(
+        await tab.locator("[data-pickup-badge]").innerText(),
+        /Scheduled/,
+      );
+      assert.equal(await tab.locator("[data-slot-picker]").count(), 0);
+      const when = await tab.locator(".order-pickup-when").innerText();
+      assert.doesNotMatch(when, /GMT|UTC|\bP[SD]T\b|\bE[SD]T\b|America\//);
+      assert.match(when, /at the pickup point/);
+      assert.equal(
+        await tab
+          .locator("[data-order-detail]")
+          .getAttribute("data-pickup-editing"),
+        null,
+      );
+    } finally {
+      await context.close();
+    }
+  },
+);
+
+domTest(
+  "an unknown booking outcome locks edits and retries the exact frozen request; a stale revision writes nothing",
+  { timeout: 45000 },
+  async () => {
+    const api = pickupApi();
+    const tab = await browser.newPage({
+      viewport: { width: 390, height: 900 },
+    });
+    try {
+      await open(tab, await view(makeOrder()), api.handler);
+      await tab.getByRole("button", { name: "Choose a time" }).waitFor();
+      api.reply = () => ({
+        status: 409,
+        body: {
+          error: {
+            code: "PICKUP_REVISION_CONFLICT",
+            message: "This order changed since the times were loaded.",
+          },
+        },
+      });
+      await pickTime(tab);
+      await tab.getByRole("button", { name: "Confirm pickup time" }).click();
+      await tab.locator(".sp-error").waitFor();
+      assert.match(
+        await tab.locator(".sp-error").innerText(),
+        /This order changed since the times were loaded\. Nothing was written/,
+      );
+      assert.equal(api.posts().length, 1);
+      assert.match(
+        await tab.locator("[data-pickup-badge]").innerText(),
+        /No time booked/,
+      );
+      assert.equal(await tab.locator("[data-pickup-retry]").isVisible(), false);
+
+      api.reply = () => ({ status: 500, body: { error: { message: "boom" } } });
+      await tab.getByRole("button", { name: "Confirm pickup time" }).click();
+      const retry = tab.getByRole("button", { name: "Retry exact request" });
+      await retry.waitFor();
+      assert.match(
+        await tab.locator("[data-pickup-status]").innerText(),
+        /outcome is unknown/,
+      );
+      assert.equal(await tab.locator("[data-slot-picker]").count(), 0);
+      assert.equal(
+        await tab.locator("[data-pickup-choose]").isDisabled(),
+        true,
+      );
+      assert.equal(
+        await tab.locator("[data-pickup-revoke]").isDisabled(),
+        true,
+      );
+      api.reply = null;
+      await retry.click();
+      await tab.getByRole("button", { name: "Change time" }).waitFor();
+      const posts = api.posts();
+      assert.equal(posts.length, 3);
+      assert.equal(
+        posts[2]!.body,
+        posts[1]!.body,
+        "the retry resends the same bytes",
+      );
+      assert.notEqual(
+        JSON.parse(posts[1]!.body!).operationId,
+        JSON.parse(posts[0]!.body!).operationId,
+      );
+      assert.equal(await tab.locator("[data-pickup-retry]").isVisible(), false);
+    } finally {
+      await tab.close();
+    }
+  },
+);
+
+domTest(
+  "booking a time never adopts another session's order revision: Record pickup still sends the rendered one and is refused",
+  { timeout: 45000 },
+  async () => {
+    const api = pickupApi();
+    const tab = await browser.newPage({
+      viewport: { width: 390, height: 900 },
+    });
+    try {
+      await open(tab, await view(makeOrder()), api.handler);
+      await tab.getByRole("button", { name: "Choose a time" }).waitFor();
+      api.orderRevision = 5;
+      await pickTime(tab);
+      await tab.getByRole("button", { name: "Confirm pickup time" }).click();
+      await tab.getByRole("button", { name: "Change time" }).waitFor();
+      assert.equal(JSON.parse(api.posts()[0]!.body!).expectedOrderRevision, 5);
+      const banner = tab.locator("[data-order-updated]");
+      await banner.waitFor();
+      assert.match(await banner.innerText(), /changed in another session/);
+      assert.equal(
+        await tab
+          .locator('[data-admin-form="pickup"] input[name="expectedRevision"]')
+          .inputValue(),
+        "4",
+      );
+      assert.equal(
+        await tab.locator("[data-order-revision]").textContent(),
+        "4",
+      );
+      await tab.getByRole("checkbox", { name: /I confirm all/ }).check();
+      await tab
+        .getByRole("button", { name: "Record pickup", exact: true })
+        .click();
+      const sent = () =>
+        api.calls.find((call) => call.path.endsWith("/pickup"));
+      for (let wait = 0; wait < 50 && !sent(); wait++)
+        await tab.waitForTimeout(100);
+      const record = sent()!;
+      assert.ok(record, "Record pickup was submitted");
+      assert.equal(JSON.parse(record.body!).expectedRevision, 4);
+    } finally {
+      await tab.close();
+    }
+  },
+);
+
+domTest(
+  "a failed first read leaves a Try again button that reloads the pickup card",
+  { timeout: 45000 },
+  async () => {
+    const api = pickupApi();
+    api.failReads = 1;
+    const tab = await browser.newPage({
+      viewport: { width: 390, height: 900 },
+    });
+    try {
+      await open(tab, await view(makeOrder()), api.handler);
+      await tab.getByText(/Pickup records are unavailable/).waitFor();
+      assert.equal(
+        await tab.getByRole("button", { name: "Choose a time" }).count(),
+        0,
+      );
+      await tab.getByRole("button", { name: "Try again" }).click();
+      await tab.getByRole("button", { name: "Choose a time" }).waitFor();
+      assert.equal(
+        await tab.getByRole("button", { name: "Try again" }).count(),
+        0,
+      );
+    } finally {
+      await tab.close();
+    }
+  },
+);
+
+domTest(
+  "an old replayed receipt never replaces the server's current booking on screen",
+  { timeout: 45000 },
+  async () => {
+    const api = pickupApi({ booked: true });
+    const tab = await browser.newPage({
+      viewport: { width: 390, height: 900 },
+    });
+    try {
+      await open(tab, await view(makeOrder()), api.handler);
+      const before = await tab.locator(".order-pickup-when").innerText();
+      api.reply = (payload) => ({
+        body: {
+          operationId: payload["operationId"],
+          resourceKey: ID,
+          revision: 2,
+          replayed: true,
+          booking: {
+            id: "booking-1",
+            orderId: ID,
+            siteKey: POINT.key,
+            siteLabel: POINT.label,
+            timezone: POINT.timezone,
+            startsAt: `${payload["date"]}T15:00:00Z`,
+            endsAt: `${payload["date"]}T15:30:00Z`,
+            travelBufferMinutes: 0,
+            status: "scheduled",
+            rescheduleCutoffHours: 0,
+            revision: 2,
+          },
+        },
+      });
+      await pickTime(tab);
+      const payloadRevisions = tab.waitForRequest(
+        (request) => request.method() === "POST",
+      );
+      await tab
+        .getByRole("button", { name: "Move pickup to this time" })
+        .click();
+      const sent = JSON.parse((await payloadRevisions).postData()!);
+      assert.equal(sent.expectedBookingRevision, 1);
+      await tab.getByText("Pickup time saved.").waitFor();
+      assert.equal(await tab.locator(".order-pickup-when").innerText(), before);
+      assert.equal(api.posts().length, 1);
+    } finally {
+      await tab.close();
+    }
+  },
+);
+
+domTest(
+  "revoking customer access asks first, sends the order revision once and shows the result",
+  { timeout: 45000 },
+  async () => {
+    const api = pickupApi({ booked: true });
+    const tab = await browser.newPage({
+      viewport: { width: 390, height: 900 },
+    });
+    try {
+      await open(tab, await view(makeOrder()), api.handler);
+      const revoke = tab.getByRole("button", { name: "Revoke buyer access" });
+      await revoke.waitFor();
+      await revoke.click();
+      const dialog = tab.getByRole("alertdialog");
+      await dialog.getByText(/cannot be undone here/).waitFor();
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      assert.equal(api.posts().length, 0);
+      await revoke.click();
+      await tab
+        .getByRole("button", { name: "Confirm access revocation" })
+        .click();
+      await tab.getByText(/Buyer browser access was revoked/).waitFor();
+      assert.equal(api.posts().length, 1);
+      assert.equal(api.posts()[0]!.path, "/api/admin/pickup/access");
+      assert.deepEqual(
+        { ...JSON.parse(api.posts()[0]!.body!), operationId: "uuid" },
+        { operationId: "uuid", orderId: ID, expectedOrderRevision: 4 },
+      );
+      assert.equal(await revoke.count(), 0);
+    } finally {
+      await tab.close();
+    }
+  },
+);
+
+domTest(
+  "the Pickup section and its inline picker never overflow, keep 44px targets and are not covered by the action bar",
+  { timeout: 120000 },
+  async () => {
+    const sizes: [number, number][] = [
+      [320, 640],
+      [360, 740],
+      [390, 844],
+      [568, 320],
+      [667, 375],
+      [844, 390],
+    ];
+    const api = pickupApi({ booked: true });
+    const tab = await browser.newPage();
+    try {
+      await open(tab, await view(makeOrder()), api.handler, "#pickup");
+      await tab.getByRole("button", { name: "Change time" }).waitFor();
+      for (const [width, height] of sizes) {
+        await tab.setViewportSize({ width, height });
+        await tab.evaluate(() => {
+          location.hash = "";
+          location.hash = "#pickup";
+        });
+        const landed = await tab.evaluate(() => {
+          const heading = document
+            .getElementById("pickup")!
+            .getBoundingClientRect();
+          return { top: heading.top };
+        });
+        assert.ok(
+          landed.top >= -1 && landed.top < height,
+          `#pickup visible at ${width}x${height}`,
+        );
+        if (!(await tab.locator("[data-slot-picker]").count()))
+          await tab.getByRole("button", { name: "Change time" }).click();
+        await tab.locator("[data-slot-picker]").waitFor();
+        await tab.locator(".sp-day:has(input:not(:disabled))").first().click();
+        await tab.locator(".sp-time:has(input:not(:disabled))").first().click();
+        const confirm = tab.getByRole("button", {
+          name: /Move pickup to this time|Confirm pickup time/,
+        });
+        await confirm.scrollIntoViewIfNeeded();
+        const layout = await tab.evaluate(() => {
+          const bar = document.querySelector("[data-order-sticky-bar]")!;
+          const barBox = bar.getBoundingClientRect();
+          const covered = [
+            ...document.querySelectorAll<HTMLElement>(
+              "#pickup button, #pickup input, #pickup select",
+            ),
+          ]
+            .filter((control) => control.getClientRects().length)
+            .filter((control) => {
+              const box = control.getBoundingClientRect();
+              const style = getComputedStyle(bar);
+              return (
+                style.position === "fixed" &&
+                box.bottom > barBox.top &&
+                box.top < barBox.bottom
+              );
+            })
+            .map((control) => control.outerHTML.slice(0, 60));
+          const small = [
+            ...document.querySelectorAll<HTMLElement>(
+              "#pickup button, #pickup select",
+            ),
+          ]
+            .filter(
+              (control) =>
+                control.getClientRects().length &&
+                control.getBoundingClientRect().height < 43.5,
+            )
+            .map((control) => control.outerHTML.slice(0, 60));
+          return {
+            scroll: document.documentElement.scrollWidth,
+            viewport: window.innerWidth,
+            covered,
+            small,
+            wide: [...document.querySelectorAll<HTMLElement>("#pickup *")]
+              .filter(
+                (node) =>
+                  node.getBoundingClientRect().right > window.innerWidth + 1,
+              )
+              .map((node) => node.className || node.tagName),
+          };
+        });
+        assert.ok(
+          layout.scroll <= layout.viewport + 1,
+          `overflow at ${width}x${height}`,
+        );
+        assert.deepEqual(layout.wide, [], `wide content at ${width}x${height}`);
+        assert.deepEqual(layout.covered, [], `covered at ${width}x${height}`);
+        assert.deepEqual(
+          layout.small,
+          [],
+          `small targets at ${width}x${height}`,
+        );
+        const barPosition = () =>
+          tab
+            .locator("[data-order-sticky-bar]")
+            .evaluate((bar) => getComputedStyle(bar).position);
+        if (width <= 640)
+          assert.notEqual(
+            await barPosition(),
+            "fixed",
+            `the bar steps aside while picking at ${width}x${height}`,
+          );
+        await tab.getByRole("button", { name: "Close" }).click();
+        assert.equal(await tab.locator("[data-slot-picker]").count(), 0);
+        if (width <= 640) assert.equal(await barPosition(), "fixed");
+      }
     } finally {
       await tab.close();
     }

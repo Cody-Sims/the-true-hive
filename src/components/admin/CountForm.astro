@@ -166,8 +166,15 @@ const Editor = compact ? "details" : "div";
   .stock-overview-header .admin-muted {
     margin: 0;
   }
+  [data-intent-fields] > .admin-grid {
+    row-gap: var(--inv-space-4);
+    margin-bottom: var(--inv-space-4);
+  }
+  .inventory-count-form :global(.inventory-field-label) {
+    margin-bottom: 0;
+  }
   .inventory-presets-block {
-    margin-bottom: var(--inv-space-3);
+    margin-block: var(--inv-space-3);
   }
   .inventory-presets-block .inventory-balance-preview {
     margin-bottom: 0;
@@ -185,6 +192,12 @@ const Editor = compact ? "details" : "div";
     flex-wrap: wrap;
     align-items: center;
     gap: var(--inv-space-3);
+  }
+  /* Below ~24rem the two compact columns leave Units under 120px. */
+  @media (max-width: 24rem) {
+    .inventory-count-form [data-intent-fields] > .admin-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   @media (max-width: 40rem) {
     .count-form-actions button {

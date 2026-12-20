@@ -108,6 +108,9 @@ test("only the explicit buyer endpoints bypass administrator auth while retainin
     ["/api/pickup/availability", "GET"],
     ["/api/pickup/booking", "POST"],
     ["/api/pickup/help", "POST"],
+    ["/api/pickup/lookup", "POST"],
+    ["/api/pickup/lookup/clear", "POST"],
+    ["/orders", "GET"],
   ] as const) {
     const result = await boundary.gate(
       new Request(`${config.origin}${path}`, { method }),
@@ -118,6 +121,7 @@ test("only the explicit buyer endpoints bypass administrator auth while retainin
   for (const path of [
     "/api/pickup/internal",
     "/api/pickup/context/extra",
+    "/api/pickup/lookup/extra",
     "/api/checkout/access/extra",
     "/api/admin/pickup",
   ]) {
@@ -127,6 +131,11 @@ test("only the explicit buyer endpoints bypass administrator auth while retainin
     );
     assert.equal(result.response?.status, 401, path);
   }
+  const nested = await boundary.gate(
+    new Request(`${config.origin}/orders/extra`),
+    {},
+  );
+  assert.equal(nested.response?.status, 303);
   assert.equal(f.writes(), 0);
 });
 

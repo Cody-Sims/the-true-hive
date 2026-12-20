@@ -31,6 +31,7 @@ import {
 import type { PickupAvailability } from "../../src/domain/pickup.ts";
 import { OrderConflictError } from "../../src/server/commerce/rules.ts";
 import { readBuyerOrders } from "../../src/server/pickup/buyer.ts";
+import { getAdminPickupOrder } from "../../src/server/pickup/admin-order.ts";
 
 const connection = process.env["TEST_DATABASE_URL"];
 assert(connection, "Use the isolated true_hive_test database.");
@@ -1023,6 +1024,59 @@ test("customer context protects directions and supports durable help and revocat
     ).rows[0].status,
     "scheduled",
   );
+});
+
+test("the operator order view matches the desk row for one order, labels stock, and rejects unknown or malformed ids", async () => {
+  await stockFixture();
+  const orderId = await paidOrder("a".repeat(64));
+  const other = await paidOrder("b".repeat(64));
+  const point = await configuredPoint();
+  const now = Date.now();
+  const date = new Date(now + 86400_000).toLocaleDateString("en-CA", {
+    timeZone: point.timezone,
+  });
+  const unbooked = await getAdminPickupOrder(pool, orderId);
+  assert.equal(unbooked.order.booking, null);
+  assert.equal(unbooked.order.sites[0]!.key, point.key);
+  assert.equal(unbooked.stockLocationLabel, "Test fulfillment stock");
+  assert.equal(unbooked.settings.enabled, true);
+  const available = await getPickupAvailability(
+    pool,
+    { orderId, siteKey: point.key, from: date, days: 1 },
+    { kind: "buyer", hash: "a".repeat(64) },
+    now,
+  );
+  await bookPickup(
+    pool,
+    bookingInput(available, orderId),
+    { kind: "buyer", hash: "a".repeat(64) },
+    now,
+  );
+  const booked = await getAdminPickupOrder(pool, orderId.toUpperCase());
+  assert.equal(booked.order.booking!.status, "scheduled");
+  const dashboard = await getAdminPickupDashboard(pool);
+  assert.deepEqual(
+    booked.order,
+    dashboard.orders.find((order) => order.id === orderId),
+  );
+  assert.deepEqual(
+    (await getAdminPickupOrder(pool, other)).order,
+    dashboard.orders.find((order) => order.id === other),
+  );
+  assert.doesNotMatch(
+    JSON.stringify(booked),
+    /TEST_PRIVATE_ARRIVAL_VALUE|a{64}/,
+    "no private directions or buyer hash reach the operator order view",
+  );
+  await assert.rejects(
+    getAdminPickupOrder(pool, randomUUID()),
+    (error) => error instanceof PickupError && error.status === 404,
+  );
+  for (const bad of ["", "not-a-uuid", `${orderId}'; --`])
+    await assert.rejects(
+      getAdminPickupOrder(pool, bad),
+      (error) => error instanceof PickupError && error.status === 400,
+    );
 });
 
 test("site closures require exact current impact acknowledgement, retain appointments and never silently reconfirm them", async () => {
