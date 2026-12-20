@@ -1,4 +1,7 @@
-import type { HoneycombProgress } from "../domain/loyalty.ts";
+import {
+  describeOrderPoints,
+  type HoneycombProgress,
+} from "../domain/loyalty.ts";
 import type {
   BuyerRewardsSummary,
   ClaimFreeBarVoucherResult,
@@ -284,6 +287,16 @@ function initRewardsRoot(root: HTMLElement) {
     }
     if (summary.authMode === "member" || summary.authMode === "buyer") {
       authMode = summary.authMode;
+    }
+    if (summary.orderPointsEarned !== undefined) {
+      // Buyer-cookie summaries carry only this order's points, never a balance.
+      const notice = describeOrderPoints(
+        summary.orderPointsEarned,
+        summary.loyaltyEnabled,
+      );
+      if (balanceEl) balanceEl.textContent = notice.heading;
+      if (copyEl) copyEl.textContent = notice.copy;
+      return;
     }
     const meta = statusMeta(summary);
     if (balanceEl) {

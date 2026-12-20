@@ -28,6 +28,11 @@ async function compileModule(
   file: URL,
   cache: Map<string, Promise<string>>,
 ): Promise<string> {
+  // The checkout return page reads the member session; no member signs in during these renders.
+  if (file.pathname.endsWith("/server/auth/member.ts"))
+    return scriptUrl(
+      "export async function readMemberSession() { return null; }",
+    );
   const source = await readFile(file, "utf8");
   let code = file.pathname.endsWith(".astro")
     ? transform(source, {

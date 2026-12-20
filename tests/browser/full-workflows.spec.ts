@@ -236,9 +236,19 @@ test.describe
     await page.locator('input[name="cardNumber"]').fill("4242 4242 4242 4242");
     await page.locator('button[value="pay"]').click();
     await page.waitForURL(/\/checkout\/return/);
-    await expect(page.locator("body")).toContainText(/300/i, {
-      timeout: 10000,
-    });
+    // The guest sees only the points from their own order, never a balance,
+    // voucher, or claim button; those require a signed-in member.
+    const orderPoints = page.locator('[data-rewards-scope="order"]');
+    await expect(orderPoints).toContainText(
+      "You earned 300 Hive Points on this order",
+      { timeout: 10000 },
+    );
+    await expect(orderPoints).toContainText("Sign in to Hive Rewards");
+    await expect(page.locator("[data-rewards-claim]")).toHaveCount(0);
+    await expect(page.locator("[data-rewards-vouchers-section]")).toHaveCount(
+      0,
+    );
+    await expect(page.locator("body")).not.toContainText(/\/ 500 Hive Points/);
     await assertCleanPage(page, "/checkout/return desktop");
     await maybeCapture(page, "07-checkout-return-honeycomb");
 
@@ -284,11 +294,22 @@ test.describe
     });
     await page.locator("[data-cart-clear]").click();
 
-    // E. Open /rewards -> verify 500 pts & 5-Cell Honeycomb -> Claim Free Bar -> Apply to cart!
+    // E. A buyer cookie never spends points: /rewards shows only the order's points and no claim.
     await page.goto("/rewards", { waitUntil: "networkidle" });
-    await expect(page.locator("body")).toContainText(/500/i, {
-      timeout: 10000,
-    });
+    await expect(page.locator("[data-rewards-claim]")).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText(/\/ 500 Hive Points/);
+
+    // Sign in as the member who owns the checkout email -> the earned points
+    // (500, plus the one-time +50 welcome bonus) are on the account -> Claim Free Bar -> Apply to cart!
+    await page.goto(
+      "/_local-preview/member-login?email=friend.buyer@example.com&name=Friend",
+      { waitUntil: "networkidle" },
+    );
+    await expect(page.locator("[data-member-account-bar]")).toBeVisible();
+    await expect(page.locator("[data-rewards-balance]")).toContainText(
+      "550 / 500 Hive Points",
+      { timeout: 10000 },
+    );
     await assertCleanPage(page, "/rewards with 500 Hive Points");
     await maybeCapture(page, "08-rewards-honeycomb-500pts");
 

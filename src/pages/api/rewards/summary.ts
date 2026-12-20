@@ -128,6 +128,9 @@ export function createRewardsSummaryHandler(
         referralUrl: summary.referralUrl,
         activeVouchers: summary.activeVouchers,
         recentLedger: summary.recentLedger,
+        ...(summary.orderPointsEarned !== undefined
+          ? { orderPointsEarned: summary.orderPointsEarned }
+          : {}),
         csrfToken: member ? member.csrfToken : buyer!.csrfToken,
         authMode: member ? "member" : "buyer",
       });

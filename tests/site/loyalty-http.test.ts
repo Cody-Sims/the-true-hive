@@ -1474,11 +1474,16 @@ test("/checkout/return mounts HoneycombRewardsCard for verified buyers with loya
   const overrides: RenderOverrides = {
     modules: {
       "/server/admin/pool.ts": "export const getAdminPool = () => ({});",
+      "/server/auth/member.ts":
+        "export async function readMemberSession() { return null; }",
       "/server/pickup/buyer.ts": `export async function readBuyerOrders() {
         return [{ id: "11111111-1111-4111-8111-111111111111", state: "paid", locationKey: "madisonville", revision: 1, createdAt: "2026-12-15T12:00:00.000Z", reconciliationReason: null }];
       }`,
       "/server/growth/loyalty.ts": `
         import { computeHoneycombProgress, DEFAULT_LOYALTY_POLICY } from ${JSON.stringify(new URL("src/domain/loyalty.ts", root).href)};
+        export async function getCustomerRewardsSummaryById() {
+          throw new Error("no member session in this test");
+        }
         export async function getBuyerRewardsSummary() {
           return {
             enrolled: true,
@@ -1519,6 +1524,88 @@ test("/checkout/return mounts HoneycombRewardsCard for verified buyers with loya
   assert.match(buyerHtml, /100 \/ 500 Hive Points/);
   assert.match(buyerHtml, /https:\/\/thetruehive\.com\/r\/HIVE-RET1/);
   assert.doesNotMatch(buyerHtml, /csrfToken/);
+});
+
+test("/checkout/return shows a buyer-cookie guest only the points earned on their own order, with no balance, voucher, or claim", async () => {
+  const overrides: RenderOverrides = {
+    modules: {
+      "/server/admin/pool.ts": "export const getAdminPool = () => ({});",
+      "/server/auth/member.ts":
+        "export async function readMemberSession() { return null; }",
+      "/server/pickup/buyer.ts": `export async function readBuyerOrders() {
+        return [{ id: "11111111-1111-4111-8111-111111111111", state: "paid", locationKey: "madisonville", revision: 1, createdAt: "2026-12-15T12:00:00.000Z", reconciliationReason: null }];
+      }`,
+      "/server/growth/loyalty.ts": `
+        import { computeHoneycombProgress, DEFAULT_LOYALTY_POLICY } from ${JSON.stringify(new URL("src/domain/loyalty.ts", root).href)};
+        export async function getCustomerRewardsSummaryById() {
+          throw new Error("no member session in this test");
+        }
+        export async function getBuyerRewardsSummary() {
+          return {
+            enrolled: false,
+            loyaltyEnabled: true,
+            pointsBalance: 0,
+            policy: DEFAULT_LOYALTY_POLICY,
+            freeBarMaxValueMinor: 1200,
+            progress: computeHoneycombProgress(0),
+            referralCode: null,
+            referralUrl: null,
+            activeVouchers: [],
+            recentLedger: [],
+            orderPointsEarned: 300
+          };
+        }
+      `,
+    },
+  };
+  const html = await (
+    await renderAstro("src/pages/checkout/return.astro", {
+      url: "/checkout/return",
+      headers: { Cookie: buyerHeaders(origin).Cookie! },
+      overrides,
+    })
+  ).text();
+  assert.match(html, /data-rewards-scope="order"/);
+  assert.match(html, /You earned 300 Hive Points on this order/);
+  assert.match(html, /Sign in to Hive Rewards/);
+  assert.doesNotMatch(html, /data-rewards-claim/);
+  assert.doesNotMatch(html, /data-rewards-vouchers-section/);
+  assert.doesNotMatch(html, /\/ 500 Hive Points/);
+});
+
+test("/checkout/return gives a signed-in member their own account card even when a buyer cookie is present", async () => {
+  const overrides: RenderOverrides = {
+    modules: {
+      "/server/admin/pool.ts": "export const getAdminPool = () => ({});",
+      "/server/auth/member.ts": `export async function readMemberSession() {
+        return { customerId: "22222222-2222-4222-8222-222222222222", csrfToken: "member-csrf" };
+      }`,
+      "/server/pickup/buyer.ts": `export async function readBuyerOrders() {
+        return [{ id: "11111111-1111-4111-8111-111111111111", state: "paid", locationKey: "madisonville", revision: 1, createdAt: "2026-12-15T12:00:00.000Z", reconciliationReason: null }];
+      }`,
+      "/server/growth/loyalty.ts": `
+        import { computeHoneycombProgress, DEFAULT_LOYALTY_POLICY } from ${JSON.stringify(new URL("src/domain/loyalty.ts", root).href)};
+        const base = { loyaltyEnabled: true, policy: DEFAULT_LOYALTY_POLICY, freeBarMaxValueMinor: 1200, activeVouchers: [], recentLedger: [] };
+        export async function getCustomerRewardsSummaryById() {
+          return { ...base, enrolled: true, pointsBalance: 550, progress: computeHoneycombProgress(550), referralCode: "HIVE-MEM1", referralUrl: "https://thetruehive.com/r/HIVE-MEM1" };
+        }
+        export async function getBuyerRewardsSummary() {
+          return { ...base, enrolled: false, pointsBalance: 0, progress: computeHoneycombProgress(0), referralCode: null, referralUrl: null, orderPointsEarned: 300 };
+        }
+      `,
+    },
+  };
+  const html = await (
+    await renderAstro("src/pages/checkout/return.astro", {
+      url: "/checkout/return",
+      headers: { Cookie: buyerHeaders(origin).Cookie! },
+      overrides,
+    })
+  ).text();
+  assert.match(html, /data-rewards-root/);
+  assert.doesNotMatch(html, /data-rewards-scope="order"/);
+  assert.match(html, /HIVE-MEM1/);
+  assert.match(html, /500 \/ 500 Hive Points|550/);
 });
 
 // =========================================================================
