@@ -196,8 +196,15 @@
 }
 
 /* Status card at the top of the desk */
-.pickup-status-card {
-  margin-bottom: var(--inv-space-4);
+/* Phones must still show the first record in the first screen with wide fallback fonts, so this card stays tight. */
+.inventory-themed .pickup-status-card {
+  margin-bottom: var(--inv-space-3);
+  padding-block: var(--inv-space-3);
+}
+
+.inventory-themed .pickup-status-card .pickup-actions {
+  gap: var(--inv-space-1);
+  margin-top: var(--inv-space-2);
 }
 
 .pickup-status-heading {
@@ -217,7 +224,7 @@
 
 /* Filter chips */
 .inventory-themed .pickup-chips {
-  margin-bottom: var(--inv-space-4);
+  margin-bottom: var(--inv-space-3);
   scroll-margin-top: var(--inv-space-4);
 }
 

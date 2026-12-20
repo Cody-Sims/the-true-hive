@@ -62,7 +62,7 @@ const previewStrip = uat
         : "Demo inventory. No real payments or pickups.",
       short: config.uatShowcase
         ? "Demo scents \u00b7 no live stock or checkout"
-        : "Demo inventory \u00b7 no real payments or pickups",
+        : "Demo store \u00b7 no real payments or pickups",
       ariaLabel: "Preview information",
     }
   : shoppingPage && testCheckout
@@ -278,15 +278,17 @@ const schema = JSON.stringify({
                 <span class="menu-call-number">{config.contact.phone}</span>
               </a>
             )}
-            <a
-              class="header-contact header-find-order"
-              href="/orders"
-              aria-current={
-                path === "/orders" || path === "/orders/" ? "page" : undefined
-              }
-            >
-              Find my order
-            </a>
+            {config.orderLookupEnabled && (
+              <a
+                class="header-contact header-find-order"
+                href="/orders"
+                aria-current={
+                  path === "/orders" || path === "/orders/" ? "page" : undefined
+                }
+              >
+                Find my order
+              </a>
+            )}
             <button
               type="button"
               class="site-appearance"
@@ -373,7 +375,7 @@ const schema = JSON.stringify({
             <a href="/goods">All Goods</a>
             <a href="/rewards">Hive Rewards</a>
             <a href="/cart#pickup">Cart &amp; Pickup</a>
-            <a href="/orders">Find my order</a>
+            {config.orderLookupEnabled && <a href="/orders">Find my order</a>}
           </div>
           <div class="footer-group">
             <h2>Beekeeping</h2>

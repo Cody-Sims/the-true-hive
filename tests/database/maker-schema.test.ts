@@ -303,7 +303,7 @@ test("the admin access guard accepts exact maker grants and rejects table and co
     await runtime?.end();
     if (migrated) {
       await operator.query(`
-        DROP TABLE public.loyalty_ledger,public.referral_attributions,public.reward_vouchers,
+        DROP TABLE public.pickup_lookup_attempts,public.loyalty_ledger,public.referral_attributions,public.reward_vouchers,
           public.promotions,public.sample_feedback,public.sample_distributions,
           public.customer_sessions,public.customer_accounts,public.growth_settings,
           public.stand_sale_lines,public.stand_sales,public.production_batch_releases,

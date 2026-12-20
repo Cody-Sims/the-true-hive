@@ -1,6 +1,7 @@
 ---
 import SiteLayout from "../layouts/SiteLayout.astro";
 import HoneycombRewardsCard from "../components/HoneycombRewardsCard.astro";
+import OrderPointsCard from "../components/OrderPointsCard.astro";
 import FormField from "../components/forms/FormField.astro";
 import FormSubmit from "../components/forms/FormSubmit.astro";
 import { readConfig } from "../server/config.ts";
@@ -171,12 +172,16 @@ const showCard = Boolean((member || hasBuyerCookie) && summary);
         </div>
       ) : showCard && summary ? (
         <>
-          <HoneycombRewardsCard
-            summary={summary}
-            mode="portal"
-            headingLevel="h2"
-            clientHydrate
-          />
+          {summary.orderPointsEarned !== undefined ? (
+            <OrderPointsCard summary={summary} showRewardsLink={false} />
+          ) : (
+            <HoneycombRewardsCard
+              summary={summary}
+              mode="portal"
+              headingLevel="h2"
+              clientHydrate
+            />
+          )}
           {!summary.enrolled && !member && (
             <div class="rewards-panel">
               <h2>Your Honeycomb card starts on your first settled order</h2>

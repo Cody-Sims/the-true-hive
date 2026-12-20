@@ -1,0 +1,44 @@
+---
+import { describeOrderPoints } from "../domain/loyalty.ts";
+import type { BuyerRewardsSummary } from "../server/growth/loyalty.ts";
+import "../styles/rewards.css";
+
+export interface Props {
+  summary: BuyerRewardsSummary;
+  showRewardsLink?: boolean;
+}
+
+const { summary, showRewardsLink = true } = Astro.props;
+const notice = describeOrderPoints(
+  summary.orderPointsEarned ?? 0,
+  summary.loyaltyEnabled,
+);
+---
+
+<section
+  class="honeycomb-rewards"
+  data-rewards-root
+  data-rewards-mode="checkout-return"
+  data-rewards-scope="order"
+  data-rewards-hydrate="true"
+  aria-label="Hive Points earned on this order"
+>
+  <div class="honeycomb-card">
+    <p class="eyebrow">Hive Points</p>
+    <h2 data-rewards-balance>{notice.heading}</h2>
+    <p class="rewards-progress-copy" data-rewards-progress-copy>
+      {notice.copy}
+    </p>
+    {showRewardsLink && (
+      <div class="rewards-actions action-row">
+        <a class="rewards-btn rewards-btn-primary" href="/rewards">
+          Open Hive Rewards
+        </a>
+      </div>
+    )}
+  </div>
+</section>
+
+<script>
+  import "../client/rewards.ts";
+</script>

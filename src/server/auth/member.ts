@@ -90,7 +90,8 @@ function sanitizeFirstName(raw: unknown): string | null {
   return trimmed.slice(0, 60);
 }
 
-function readRawMemberToken(
+/** The member session token carried by the cookie, only when it has the issued format (session lookup is separate). */
+export function readRawMemberToken(
   request: Request,
   siteOrigin: string,
 ): string | null {

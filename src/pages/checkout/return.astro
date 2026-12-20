@@ -2,6 +2,7 @@
 import SiteLayout from "../../layouts/SiteLayout.astro";
 import CustomerPickup from "../../components/pickup/CustomerPickup.astro";
 import HoneycombRewardsCard from "../../components/HoneycombRewardsCard.astro";
+import OrderPointsCard from "../../components/OrderPointsCard.astro";
 import "../../styles/pickup.css";
 import "../../styles/slot-picker.css";
 import "../../styles/rewards.css";
@@ -12,8 +13,11 @@ import { readBuyerAccess } from "../../server/pickup/access.ts";
 import { readBuyerOrders } from "../../server/pickup/buyer.ts";
 import {
   getBuyerRewardsSummary,
+  getCustomerRewardsSummaryById,
   type BuyerRewardsSummary,
 } from "../../server/growth/loyalty.ts";
+import { resolveReturnRewards } from "../../server/growth/return-rewards.ts";
+import { readMemberSession } from "../../server/auth/member.ts";
 import {
   checkoutReturnCopy,
   resolveCheckoutMode,
@@ -31,22 +35,21 @@ let noBuyerSession = false;
 
 try {
   const { siteOrigin } = readConfig();
-  const buyer = readBuyerAccess(Astro.request, siteOrigin);
-  noBuyerSession = !buyer;
-  if (buyer) {
-    const pool = getAdminPool();
-    const [summary, orders] = await Promise.all([
-      getBuyerRewardsSummary(pool, buyer.hash, { siteOrigin }),
-      readBuyerOrders(pool, buyer.hash),
-    ]);
-    const hasPaidOrder = orders.some((order) =>
-      ["paid", "picked_up", "partially_refunded"].includes(order.state),
-    );
-    if (summary.enrolled || hasPaidOrder) {
-      rewardsSummary = summary;
-      showRewardsCard = true;
-    }
-  }
+  const pool = getAdminPool();
+  const result = await resolveReturnRewards({
+    readMember: () => readMemberSession(pool, Astro.request, siteOrigin),
+    memberSummary: (customerId) =>
+      getCustomerRewardsSummaryById(pool, customerId, { siteOrigin }),
+    readBuyer: () => readBuyerAccess(Astro.request, siteOrigin),
+    buyerSummary: (hash) => getBuyerRewardsSummary(pool, hash, { siteOrigin }),
+    buyerHasPaidOrder: async (hash) =>
+      (await readBuyerOrders(pool, hash)).some((order) =>
+        ["paid", "picked_up", "partially_refunded"].includes(order.state),
+      ),
+  });
+  rewardsSummary = result.summary;
+  showRewardsCard = result.show;
+  noBuyerSession = result.noBuyerSession;
 } catch {
   // Never block checkout pickup return if rewards lookup is unavailable.
   showRewardsCard = false;
@@ -103,17 +106,23 @@ try {
     ) : (
       <CustomerPickup noBuyerSession={noBuyerSession} />
     )}
-    <p class="checkout-return-find">
-      Using a different device? <a href="/orders">Find your order</a>
-    </p>
+    {readConfig().orderLookupEnabled && (
+      <p class="checkout-return-find">
+        Using a different device? <a href="/orders">Find your order</a>
+      </p>
+    )}
     {showRewardsCard && rewardsSummary && (
       <div class="checkout-rewards-section">
-        <HoneycombRewardsCard
-          summary={rewardsSummary}
-          mode="checkout-return"
-          headingLevel="h2"
-          clientHydrate
-        />
+        {rewardsSummary.orderPointsEarned !== undefined ? (
+          <OrderPointsCard summary={rewardsSummary} />
+        ) : (
+          <HoneycombRewardsCard
+            summary={rewardsSummary}
+            mode="checkout-return"
+            headingLevel="h2"
+            clientHydrate
+          />
+        )}
       </div>
     )}
   </div>

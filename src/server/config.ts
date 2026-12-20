@@ -10,6 +10,7 @@ export interface SiteConfig {
   catalogSource: "showcase" | "database";
   uatShowcase?: boolean;
   indexable: boolean;
+  orderLookupEnabled: boolean;
   databaseUrl: string | null;
   databaseTls: "verify-full" | "disable";
   storefrontLocationKey?: string | null;
@@ -44,6 +45,13 @@ function profile(value: string | undefined, field: string, hosts: string[]) {
     );
   }
   return url.href;
+}
+
+/** The public order lookup is opt-in: only the exact string "true" enables it; unset or any other value leaves it off. */
+export function readOrderLookupEnabled(
+  environment: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return environment["ORDER_LOOKUP_ENABLED"] === "true";
 }
 
 export function readConfig(
@@ -122,6 +130,7 @@ export function readConfig(
       indexable &&
       environment["HIVE_HOSTING_ENV"] !== "uat" &&
       (site.origin === publicSiteOrigin || loopback),
+    orderLookupEnabled: readOrderLookupEnabled(environment),
     databaseUrl: environment["DATABASE_URL"]?.trim() || null,
     databaseTls,
     storefrontLocationKey,

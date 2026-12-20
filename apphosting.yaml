@@ -19,3 +19,6 @@ env:
   - variable: CHECKOUT_RECONCILE_INTERVAL_SECONDS
     value: "0"
     availability: [RUNTIME]
+
+# Opt-in, intentionally not set here: ORDER_LOOKUP_ENABLED=true turns the public order lookup on (unset or any
+# other value leaves it off). Set it per environment, not in this shared file; UAT sets it in its release overlay.

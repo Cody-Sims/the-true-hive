@@ -20,7 +20,7 @@ import { PickupError } from "./rules.ts";
 export const LOOKUP_NOT_FOUND_MESSAGE =
   "We couldn't find that order. Check the order number and the email used at checkout.";
 const LOOKUP_BODY_LIMIT = 1024;
-const LOOKUP_WINDOW_MS = 600_000;
+export const LOOKUP_WINDOW_MS = 600_000;
 const MINIMUM_RESPONSE_MS = 250;
 // Never matches a real SHA-256 digest; keeps the comparison and query work uniform for unusable input.
 const NO_HASH = "0".repeat(64);
@@ -39,8 +39,29 @@ export interface LookupAttempt {
 }
 
 export interface LookupLimiter {
-  allow(attempt: LookupAttempt): boolean;
+  allow(attempt: LookupAttempt): boolean | Promise<boolean>;
 }
+
+/** Process-local limiter whose address and authoritative budgets can also be spent separately. */
+export interface MemoryLookupLimiter extends LookupLimiter {
+  allow(attempt: LookupAttempt): boolean;
+  allowAddress(address: string | undefined): boolean;
+  allowStrict(attempt: LookupAttempt): boolean;
+}
+
+export interface LookupLimits {
+  address: number;
+  email: number;
+  reference: number;
+  global: number;
+}
+
+export const LOOKUP_LIMITS: LookupLimits = {
+  address: 300,
+  email: 5,
+  reference: 10,
+  global: 600,
+};
 
 export interface LookupDependencies {
   getOrigin(): string;
@@ -51,6 +72,7 @@ export interface LookupDependencies {
     reference: string;
   }): Promise<LookupCandidate[]>;
   limiter: LookupLimiter;
+  enabled?: () => boolean;
   now?: () => number;
   sleep?: (milliseconds: number) => Promise<void>;
   minimumResponseMs?: number;
@@ -132,8 +154,9 @@ const STRICT_BUCKET_CAP = 5000;
 const ADDRESS_BUCKET_CAP = 2000;
 
 /**
- * Process-local budgets. They are per instance (apphosting maxInstances is 2), so the effective
- * limits can be up to that many times higher; a shared-store limiter is a documented follow-up.
+ * Process-local budgets. They are per instance, so alone they are up to maxInstances times looser;
+ * production uses them as the degraded fallback and as the coarse address budget in front of the
+ * shared database limiter (lookup-limiter-db.ts).
  * The email, reference and global budgets are authoritative: their buckets are only ever dropped
  * once expired, and when the table is full of live buckets new keys fail closed instead of
  * evicting security state. The address budget is coarse best-effort only: it is skipped when no
@@ -142,8 +165,8 @@ const ADDRESS_BUCKET_CAP = 2000;
  */
 export function createLookupLimiter(
   now: () => number = Date.now,
-  limits = { address: 60, email: 5, reference: 10, global: 600 },
-): LookupLimiter {
+  limits: LookupLimits = LOOKUP_LIMITS,
+): MemoryLookupLimiter {
   const strict = new Map<string, Bucket>();
   const addresses = new Map<string, Bucket>();
   const expired = (bucket: Bucket, time: number) =>
@@ -175,19 +198,20 @@ export function createLookupLimiter(
     bucket.count++;
     return bucket.count <= limit;
   }
-  return {
-    allow(attempt) {
-      if (
-        attempt.address !== undefined &&
-        !consume(
+  const limiter: MemoryLookupLimiter = {
+    allowAddress(address) {
+      return (
+        address === undefined ||
+        consume(
           addresses,
           ADDRESS_BUCKET_CAP,
-          attempt.address.slice(0, 64),
+          address.slice(0, 64),
           limits.address,
           true,
         )
-      )
-        return false;
+      );
+    },
+    allowStrict(attempt) {
       if (!consume(strict, STRICT_BUCKET_CAP, "global", limits.global, false))
         return false;
       const results = [
@@ -208,21 +232,44 @@ export function createLookupLimiter(
       ];
       return results.every(Boolean);
     },
+    allow(attempt) {
+      return (
+        limiter.allowAddress(attempt.address) && limiter.allowStrict(attempt)
+      );
+    },
   };
+  return limiter;
 }
 
-// X-Forwarded-For's first entry is client-controlled, so only the right-most entry (appended by the
-// trusted proxy) is used; without one, the adapter address. No address means no address budget.
+const DEFAULT_PROXY_HOPS = 1;
+
+/** PICKUP_TRUSTED_PROXY_HOPS: integer 0..5 (0 ignores X-Forwarded-For); anything else is the default of 1. */
+export function readTrustedProxyHops(
+  environment: NodeJS.ProcessEnv = process.env,
+): number {
+  const value = environment["PICKUP_TRUSTED_PROXY_HOPS"]?.trim();
+  if (value === undefined || !/^[0-5]$/.test(value)) return DEFAULT_PROXY_HOPS;
+  return Number(value);
+}
+
+// X-Forwarded-For's left entries are client-controlled, so only the entry that many trusted proxies
+// from the right is used (1 = right-most, appended by the proxy nearest the app; clamped to the list
+// length); with 0 hops, no entry or an unusable one, the adapter address. No address means no
+// address budget. Measure the real header on the host before relying on a hop count above 1.
 export function lookupAddress(
   request: Request,
   clientAddress: () => string,
+  hops = DEFAULT_PROXY_HOPS,
 ): string | undefined {
-  const forwarded = request.headers
-    .get("x-forwarded-for")
-    ?.split(",")
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .at(-1);
+  const entries =
+    hops > 0
+      ? (request.headers
+          .get("x-forwarded-for")
+          ?.split(",")
+          .map((part) => part.trim())
+          .filter(Boolean) ?? [])
+      : [];
+  const forwarded = entries.at(-Math.min(hops, entries.length));
   if (forwarded && isIP(forwarded)) return forwarded;
   try {
     const address = clientAddress();
@@ -244,6 +291,8 @@ export function createLookupHandler(dependencies: LookupDependencies) {
     clientAddress?: string,
   ): Promise<Response> => {
     try {
+      if (dependencies.enabled && !dependencies.enabled())
+        return lookupDisabledResponse();
       const origin = dependencies.getOrigin();
       assertPickupOrigin(request, origin, true);
       const input = parseLookupBody(
@@ -253,11 +302,11 @@ export function createLookupHandler(dependencies: LookupDependencies) {
       const email = checkoutEmailHash(input.email);
       const lowered = input.email.toLowerCase();
       if (
-        !dependencies.limiter.allow({
+        !(await dependencies.limiter.allow({
           address: clientAddress,
           emailKey: email.usable ? email.hash : digest("email", lowered),
           referenceKey: input.reference.slice(0, 8),
-        })
+        }))
       ) {
         const limited = pickupErrorResponse(
           new PickupError(
@@ -314,9 +363,20 @@ export function createLookupHandler(dependencies: LookupDependencies) {
   };
 }
 
-export function createLookupClearHandler(getOrigin: () => string) {
+/** Same shape as an unknown pickup action, so a disabled lookup is indistinguishable from an absent one. */
+function lookupDisabledResponse() {
+  return pickupErrorResponse(
+    new PickupError(404, "NOT_FOUND", "This pickup action does not exist."),
+  );
+}
+
+export function createLookupClearHandler(
+  getOrigin: () => string,
+  enabled?: () => boolean,
+) {
   return async (request: Request): Promise<Response> => {
     try {
+      if (enabled && !enabled()) return lookupDisabledResponse();
       const origin = getOrigin();
       assertPickupOrigin(request, origin, true);
       const response = jsonResponse({ cleared: true });

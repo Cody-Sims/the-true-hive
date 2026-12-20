@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { readConfig } from "../../../server/config.ts";
+import { readConfig, readOrderLookupEnabled } from "../../../server/config.ts";
 import { getAdminPool } from "../../../server/admin/pool.ts";
 import { readJsonBody } from "../../../server/http-input.ts";
 import {
@@ -12,16 +12,19 @@ import {
   bookPickup,
   requestPickupHelp,
 } from "../../../server/pickup/service.ts";
-import { PickupError } from "../../../server/pickup/rules.ts";
 import { createCheckoutAttemptLimiter } from "../checkout.ts";
-import { memberCookieName } from "../../../server/auth/member.ts";
 import {
   readLookupAccess,
   readPickupSecret,
 } from "../../../server/pickup/access.ts";
 import { readMemberPickupAccess } from "../../../server/pickup/member-orders.ts";
+import { createMemberReadGuard } from "../../../server/pickup/member-read-budget.ts";
+import {
+  lookupAddress,
+  readTrustedProxyHops,
+} from "../../../server/pickup/lookup.ts";
 
-const allowMemberRead = createCheckoutAttemptLimiter(Date.now, 120);
+const guardMemberRead = createMemberReadGuard();
 
 const dependencies: CustomerPickupDependencies = {
   getOrigin: () => readConfig().siteOrigin,
@@ -29,6 +32,7 @@ const dependencies: CustomerPickupDependencies = {
   readJsonBody,
   readLookup: (request) => {
     try {
+      if (!readOrderLookupEnabled()) return null;
       return readLookupAccess(
         request,
         readConfig().siteOrigin,
@@ -38,29 +42,26 @@ const dependencies: CustomerPickupDependencies = {
       return null;
     }
   },
-  readMember: async (request) => {
-    const origin = readConfig().siteOrigin;
-    if (
-      !(request.headers.get("Cookie") ?? "").includes(
-        `${memberCookieName(origin)}=`,
-      )
-    )
-      return null;
-    if (!allowMemberRead())
-      throw new PickupError(
-        429,
-        "PICKUP_RATE_LIMITED",
-        "Too many pickup requests. Retry in a minute.",
-      );
-    return readMemberPickupAccess(getAdminPool(), request, origin);
-  },
   context: (access) => getCustomerPickupContext(getAdminPool(), access),
   availability: (input, actor) =>
     getPickupAvailability(getAdminPool(), input, actor),
   booking: (input, actor) => bookPickup(getAdminPool(), input, actor),
   help: (input, actor) => requestPickupHelp(getAdminPool(), input, actor),
 };
-const handle: APIRoute = ({ request, params }) =>
-  createCustomerPickupHandler(params["action"] ?? "", dependencies)(request);
+const handle: APIRoute = ({ request, params, clientAddress }) => {
+  const address = lookupAddress(
+    request,
+    () => clientAddress,
+    readTrustedProxyHops(),
+  );
+  return createCustomerPickupHandler(params["action"] ?? "", {
+    ...dependencies,
+    readMember: async (memberRequest) => {
+      const origin = readConfig().siteOrigin;
+      if (!guardMemberRead(memberRequest, origin, address)) return null;
+      return readMemberPickupAccess(getAdminPool(), memberRequest, origin);
+    },
+  })(request);
+};
 export const GET = handle;
 export const POST = handle;

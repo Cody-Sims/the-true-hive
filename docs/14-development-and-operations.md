@@ -866,12 +866,58 @@ A guest proves an order number plus the checkout email and receives a one-hour,
 order-scoped, signed `hive-lookup` cookie (key derived from `ADMIN_CSRF_SECRET`;
 the lookup fails closed without it). Lookup grants never receive private arrival
 directions (`instructionsWithheld`); buyer-cookie and member credentials do.
-Lookup rate limits are held in process memory, so with `maxInstances: 2` the
-effective email/reference/global budgets can be up to twice the configured
-values, and a restart resets them. Follow-up: move the email, reference and
-global budgets to a shared store (for example a small PostgreSQL counter table
-with a migration) and add an index on `orders(customer_email_hash, created_at
-DESC)` before order volume grows.
+
+The lookup is **opt-in**: it is off unless `ORDER_LOOKUP_ENABLED` is exactly `true`
+(unset, `false`, `TRUE`, `yes` or any other value leaves it off, without an error).
+While off, `POST /api/pickup/lookup` and `/lookup/clear` return the same 404 as an
+unknown pickup action without touching the database, a `?source=lookup` credential
+is ignored, `/orders` is a 200 noindex page reading "Order lookup is temporarily
+unavailable. Use the same browser you checked out with, or contact the shop." (no
+form), and the header, footer and checkout-return "Find my order" links are not
+rendered. UAT must set `ORDER_LOOKUP_ENABLED=true`; production stays off until the
+production checklist (`docs/28-production-release-checklist.md`) is signed off. To
+switch it off again, unset the variable (or set `false`) and restart; no deploy is
+needed beyond the restart.
+
+Rate limits (migration `017_order_lookup_hardening.sql`): the email (5), order
+reference (10) and global (600) budgets per 10 minutes are a shared fixed-window
+counter in `pickup_lookup_attempts`, so they hold across instances and restarts.
+One statement per attempt spends the global row first and, while the global budget
+holds, the email and reference rows (`INSERT ... ON CONFLICT DO UPDATE`, atomic
+across instances). The `bucket` column holds only domain-separated SHA-256 digests,
+never an email, order reference or address. Expired windows are pruned
+opportunistically (once per window per process and on about 1% of attempts, at most
+500 rows each time). A bucket that is already over its limit stays limited. If the
+table is missing, the runtime role lacks the grants below, or the database errors,
+the limiter degrades to the per-process limits (up to `maxInstances` times looser)
+and logs one PII-free warning line per 10 minutes (`Order lookup shared rate limiter
+unavailable; using per-instance limits (SQLSTATE ...)`): customers are neither
+blocked nor left unlimited. There is deliberately no startup probe, so a missing
+grant is visible only as that warning; check the logs after the grants step. The
+coarse address budget (300 per 10 minutes) stays in process and best effort; it is
+sized so one shared edge address cannot lock honest customers out, and the shared
+email, reference and global budgets remain the authoritative controls. The same
+migration adds `orders_customer_email_hash_idx` on `orders(customer_email_hash,
+created_at DESC)` for the lookup query; on a large `orders` table create it first
+with `CREATE INDEX CONCURRENTLY` by hand (the migration uses `IF NOT EXISTS`).
+
+The address comes from `X-Forwarded-For`: `PICKUP_TRUSTED_PROXY_HOPS` (integer 0 to
+5, default 1) selects the entry that many proxies from the right (1 = right-most,
+clamped to the list length; 0 ignores the header and uses the adapter address;
+invalid values mean 1). Behind Render the header can read `<client-written>,
+<visitor>, <edge>`, so the right-most entry may be a shared edge address. **Measure
+the real header on the Render service before production** (for example a temporary
+authenticated diagnostic or the platform's request logs, never a public debug
+route) and set the hop count to the position of the visitor address.
+
+Orders paid before migration 012, or without a checkout email, carry no
+`customer_email_hash` and can never be found by lookup: those customers must use
+the browser they checked out with or contact the shop.
+
+Signed-in member reads of `/api/pickup/*` spend a 120 per minute budget keyed by
+address and a hash of the member cookie, and only when the cookie value has the
+issued format; a request that merely names the cookie, or one noisy client, no
+longer uses a budget shared by every member.
 
 ### Stock and sandbox rehearsals
 
@@ -905,11 +951,13 @@ Before deploying migrations `012_order_totals_tax_refunds.sql` and `013_soap_lin
 
 ### Additional runtime environment variables
 
-| Variable                              | Default    | Purpose & Boundary                                                                                                                                                                                                                         |
-| ------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `CHECKOUT_MODE`                       | `disabled` | `disabled`, `stripe-test` (`rk_test_`/`sk_test_` + `cs_test_` + `livemode=false`), or `stripe-live` (`rk_live_`/`sk_live_` + `cs_live_` + `livemode=true`, rejects synthetic `test`/`sandbox` location keys)                               |
-| `STRIPE_TAX_ENABLED`                  | `false`    | Enables Stripe Automatic Tax (`automatic_tax.enabled=true`) with strict component-wise exclusive & inclusive tax verification; keep `false` until Tennessee registration & canonical `txcd_########` product codes are confirmed (`AP-06`) |
-| `CHECKOUT_RECONCILE_INTERVAL_SECONDS` | `0`        | Optional leader-safe periodic reconciliation sweep (`0` disabled, or integer `60`–`3600` seconds) with Neon sleep backoff & full loyalty/referral settlement hooks                                                                         |
+| Variable                              | Default     | Purpose & Boundary                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CHECKOUT_MODE`                       | `disabled`  | `disabled`, `stripe-test` (`rk_test_`/`sk_test_` + `cs_test_` + `livemode=false`), or `stripe-live` (`rk_live_`/`sk_live_` + `cs_live_` + `livemode=true`, rejects synthetic `test`/`sandbox` location keys)                                                                                                                                                                           |
+| `STRIPE_TAX_ENABLED`                  | `false`     | Enables Stripe Automatic Tax (`automatic_tax.enabled=true`) with strict component-wise exclusive & inclusive tax verification; keep `false` until Tennessee registration & canonical `txcd_########` product codes are confirmed (`AP-06`)                                                                                                                                             |
+| `CHECKOUT_RECONCILE_INTERVAL_SECONDS` | `0`         | Optional leader-safe periodic reconciliation sweep (`0` disabled, or integer `60`–`3600` seconds) with Neon sleep backoff & full loyalty/referral settlement hooks                                                                                                                                                                                                                     |
+| `ORDER_LOOKUP_ENABLED`                | unset (off) | Opt-in switch for the public order lookup (`/orders`, `/api/pickup/lookup`): only the exact value `true` enables it; unset or anything else disables it (API 404 without database access, `/orders` explains, "Find my order" links hidden). Set `true` on UAT; production stays off until the checklist is signed off. Unset or `false` plus a restart is also the lookup kill switch |
+| `PICKUP_TRUSTED_PROXY_HOPS`           | `1`         | Integer `0` to `5`: which `X-Forwarded-For` entry from the right is the visitor address for the coarse lookup and member-read budgets (`1` right-most, `0` ignore the header); invalid values mean `1`. Measure the real header on Render and set it before enabling the lookup                                                                                                        |
 
 ### Least-privilege PostgreSQL grants for migration 013
 
@@ -936,6 +984,17 @@ GRANT SELECT, INSERT, UPDATE ON
   TO <admin_writer_role>;
 ```
 
+### Least-privilege PostgreSQL grants for migration 017
+
+Run explicitly as the schema owner (`MIGRATION_DATABASE_URL`) after `npm run db:migrate` and before the new code serves; migrations never hardcode SQL role names. Without it the order lookup still works, but with per-process rate limits and one warning in the log:
+
+```sql
+-- Private runtime/admin role (ADMIN_DATABASE_URL); DELETE only prunes expired windows:
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.pickup_lookup_attempts TO <admin_writer_role>;
+```
+
+`pickup_lookup_attempts` holds only digests and counters. The public-read role needs nothing. `checkAdminDatabaseAccess` does not require this table, by design: a missing grant degrades the limiter instead of stopping startup.
+
 ### Rollback guidance
 
-Roll back application code or disable feature toggles (`CHECKOUT_MODE=disabled`, `STRIPE_TAX_ENABLED=false`, `growth_settings.loyalty_enabled=false`, `growth_settings.referrals_enabled=false`) without dropping migration `012`/`013` tables or deleting append-only ledger rows (`sample_distributions`, `sample_feedback`, `loyalty_ledger`, `payment_events`, `inventory_movements`).
+Roll back application code or disable feature toggles (`CHECKOUT_MODE=disabled`, `STRIPE_TAX_ENABLED=false`, `growth_settings.loyalty_enabled=false`, `growth_settings.referrals_enabled=false`, and `ORDER_LOOKUP_ENABLED` unset) without dropping migration `012`/`013`/`017` tables or deleting append-only ledger rows (`sample_distributions`, `sample_feedback`, `loyalty_ledger`, `payment_events`, `inventory_movements`).

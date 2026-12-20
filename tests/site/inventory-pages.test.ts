@@ -652,6 +652,7 @@ async function open(page: Page, html: string, handler?: Handler) {
         "inventory-primitives.css",
         "inventory-order-detail.css",
         "inventory-shell.css",
+        "inventory-history.css",
       ].map((file) => readFile(new URL(`src/styles/${file}`, root), "utf8")),
     )
   ).join("\n");
