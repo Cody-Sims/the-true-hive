@@ -70,20 +70,29 @@ function createLoader(fakes: Record<string, string>) {
     return pending;
   }
   return {
-    async renderPage() {
-      const component = await import(
-        await moduleUrl(new URL("src/pages/orders/index.astro", root))
-      );
-      const container = await AstroContainer.create();
-      const response = await container.renderToResponse(component.default, {
-        request: new Request(`${origin}/orders`),
-        locals: { nonce: "n" },
-      });
-      return {
-        response,
-        html: await response.text(),
-        css: [...cssFiles.values(), ...scoped].join("\n"),
-      };
+    // The lookup is opt-in, so renders enable it explicitly unless a case passes another value.
+    async renderPage(lookupEnabled: string | null = "true") {
+      const previous = process.env["ORDER_LOOKUP_ENABLED"];
+      if (lookupEnabled === null) delete process.env["ORDER_LOOKUP_ENABLED"];
+      else process.env["ORDER_LOOKUP_ENABLED"] = lookupEnabled;
+      try {
+        const component = await import(
+          await moduleUrl(new URL("src/pages/orders/index.astro", root))
+        );
+        const container = await AstroContainer.create();
+        const response = await container.renderToResponse(component.default, {
+          request: new Request(`${origin}/orders`),
+          locals: { nonce: "n" },
+        });
+        return {
+          response,
+          html: await response.text(),
+          css: [...cssFiles.values(), ...scoped].join("\n"),
+        };
+      } finally {
+        if (previous === undefined) delete process.env["ORDER_LOOKUP_ENABLED"];
+        else process.env["ORDER_LOOKUP_ENABLED"] = previous;
+      }
     },
   };
 }
@@ -154,6 +163,43 @@ test("the lookup form is labelled and uses the right input hints", async () => {
   );
 });
 
+test("the lookup is opt-in: unless ORDER_LOOKUP_ENABLED is exactly true the page, header and footer say or show nothing about it", async () => {
+  for (const value of [null, "false", "", "yes", "TRUE", "true "]) {
+    const { response, html } = await createLoader(fakes(true)).renderPage(
+      value,
+    );
+    const label = String(value);
+    assert.equal(response.status, 200, label);
+    assert.equal(response.headers.get("cache-control"), "no-store", label);
+    assert.match(response.headers.get("x-robots-tag") ?? "", /noindex/, label);
+    assert.match(
+      html,
+      /<meta name="robots" content="noindex, nofollow"/,
+      label,
+    );
+    assert.match(
+      html,
+      /Order lookup is temporarily unavailable\. Use the same browser you\s+checked out with, or <a href="\/contact">contact the shop<\/a>\./,
+      label,
+    );
+    assert.match(html, /<h1[^>]*>Find your order<\/h1>/, label);
+    assert.doesNotMatch(html, /<form[^>]*method="post"/, label);
+    assert.doesNotMatch(html, /data-order-lookup(?!-unavailable)/, label);
+    assert.doesNotMatch(html, /Signed in as/, label);
+    assert.doesNotMatch(html, /href="\/orders"/, label);
+    assert.doesNotMatch(html, /Find my order/, label);
+  }
+});
+
+test("the enabled lookup shows the header and footer links", async () => {
+  const { html } = await createLoader(fakes(false)).renderPage("true");
+  assert.match(
+    html,
+    /class="header-contact header-find-order"[^>]*href="\/orders"/,
+  );
+  assert.match(html, /<a href="\/orders">Find my order<\/a>/);
+});
+
 test("signed-in members see Your orders first and the guest form second", async () => {
   const { html } = await createLoader(fakes(true)).renderPage();
   assert.ok(
@@ -190,6 +236,19 @@ test("the public header, footer and checkout return page link to the lookup", as
   assert.match(
     returned,
     /Using a different device\? <a href="\/orders">Find your order<\/a>/,
+  );
+  // Both entry points are hidden while the lookup is off.
+  assert.match(
+    returned,
+    /orderLookupEnabled && \(\s*<p class="checkout-return-find"/,
+  );
+  assert.match(
+    layout,
+    /config\.orderLookupEnabled && \(\s*<a\s+class="header-contact header-find-order"/,
+  );
+  assert.match(
+    layout,
+    /config\.orderLookupEnabled &&[\s\S]{0,40}<a href="\/orders">Find my order<\/a>/,
   );
 });
 

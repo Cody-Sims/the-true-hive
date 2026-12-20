@@ -27,7 +27,9 @@ import {
   createLookupHandler,
   createLookupLimiter,
   findLookupCandidates,
+  LOOKUP_WINDOW_MS,
 } from "../../src/server/pickup/lookup.ts";
+import { createDatabaseLookupLimiter } from "../../src/server/pickup/lookup-limiter-db.ts";
 import { listMemberOrderKeys } from "../../src/server/pickup/member-orders.ts";
 import { createCustomerPickupHandler } from "../../src/server/pickup/customer-http.ts";
 import {
@@ -684,4 +686,300 @@ test("a lookup grant is not marked withheld when there is nothing to withhold", 
   const fresh = (await getCustomerPickupContext(pool, scoped([unbooked]), now))
     .orders[0]!;
   assert.equal("instructionsWithheld" in fresh, false);
+});
+
+const attemptFor = (key: string, reference = "a6f95e95", address?: string) => ({
+  address,
+  emailKey: computeEmailHash(key),
+  referenceKey: reference,
+});
+const noWarning = () => {};
+
+test("migration 017 adds the email-hash lookup index and the digest-only attempts table", async () => {
+  const index = await pool.query(
+    `SELECT indexdef FROM pg_indexes WHERE schemaname=$1 AND indexname='orders_customer_email_hash_idx'`,
+    [schema],
+  );
+  assert.match(
+    index.rows[0]?.indexdef,
+    /\(customer_email_hash, created_at DESC\)/,
+  );
+  assert.match(
+    index.rows[0]?.indexdef,
+    /WHERE \(customer_email_hash IS NOT NULL\)/,
+  );
+  const columns = await pool.query(
+    `SELECT column_name FROM information_schema.columns
+     WHERE table_schema=$1 AND table_name='pickup_lookup_attempts' ORDER BY ordinal_position`,
+    [schema],
+  );
+  assert.deepEqual(
+    columns.rows.map((row) => row.column_name),
+    ["bucket", "window_start", "attempts"],
+  );
+  await assert.rejects(
+    pool.query(
+      "INSERT INTO pickup_lookup_attempts(bucket,window_start,attempts) VALUES ('guest@example.test',now(),1)",
+    ),
+    { code: "23514" },
+  );
+});
+
+test("the shared limiter enforces the email and reference budgets across instances", async () => {
+  const time = 1_800_000_000_000;
+  const instances = [0, 1].map(() =>
+    createDatabaseLookupLimiter(() => pool, {
+      now: () => time,
+      warn: noWarning,
+    }),
+  );
+  const emails: boolean[] = [];
+  for (let index = 0; index < 7; index++)
+    emails.push(
+      await instances[index % 2]!.allow(
+        attemptFor("one@example.test", `e${index}000000`),
+      ),
+    );
+  assert.deepEqual(emails, [true, true, true, true, true, false, false]);
+  const references: boolean[] = [];
+  for (let index = 0; index < 11; index++)
+    references.push(
+      await instances[index % 2]!.allow(
+        attemptFor(`ref${index}@example.test`, "bbbbbbbb"),
+      ),
+    );
+  assert.deepEqual(references, [...Array(10).fill(true), false]);
+});
+
+test("the global shared budget stays authoritative and allocates no further rows once spent", async () => {
+  const time = 1_800_000_000_000;
+  const limiter = createDatabaseLookupLimiter(() => pool, {
+    now: () => time,
+    warn: noWarning,
+    limits: { address: 60, email: 5, reference: 10, global: 3 },
+  });
+  const results: boolean[] = [];
+  for (let index = 0; index < 5; index++)
+    results.push(
+      await limiter.allow(
+        attemptFor(`g${index}@example.test`, `c${index}000000`),
+      ),
+    );
+  assert.deepEqual(results, [true, true, true, false, false]);
+  const rows = await pool.query(
+    "SELECT count(*)::int AS rows, max(attempts)::int AS most FROM pickup_lookup_attempts",
+  );
+  assert.deepEqual(rows.rows[0], { rows: 7, most: 5 });
+});
+
+test("the shared limiter is atomic under concurrent attempts from several instances", async () => {
+  const time = 1_800_000_000_000;
+  const instances = [0, 1, 2].map(() =>
+    createDatabaseLookupLimiter(() => pool, {
+      now: () => time,
+      warn: noWarning,
+    }),
+  );
+  const results = await Promise.all(
+    Array.from({ length: 24 }, (_, index) =>
+      instances[index % 3]!.allow(
+        attemptFor("race@example.test", `d${index}00000`.slice(0, 8)),
+      ),
+    ),
+  );
+  assert.equal(results.filter(Boolean).length, 5);
+});
+
+test("a new window resets the budgets and prunes expired windows in bounded batches", async () => {
+  let time = 1_800_000_000_000;
+  const limiter = createDatabaseLookupLimiter(() => pool, {
+    now: () => time,
+    warn: noWarning,
+    random: () => 0.5,
+  });
+  for (let index = 0; index < 5; index++)
+    assert.equal(
+      await limiter.allow(attemptFor("roll@example.test", `a${index}000000`)),
+      true,
+    );
+  assert.equal(
+    await limiter.allow(attemptFor("roll@example.test", "ab000000")),
+    false,
+  );
+  const start = Math.floor(time / LOOKUP_WINDOW_MS) * LOOKUP_WINDOW_MS;
+  await pool.query(
+    `INSERT INTO pickup_lookup_attempts(bucket,window_start,attempts)
+     SELECT md5(n::text)||md5((n+1)::text), $1::timestamptz - interval '1 hour', 1 FROM generate_series(1,501) AS n`,
+    [new Date(start)],
+  );
+  const expired = () =>
+    pool
+      .query(
+        "SELECT count(*)::int AS n FROM pickup_lookup_attempts WHERE window_start < $1",
+        [new Date(start)],
+      )
+      .then((result) => result.rows[0].n as number);
+  assert.equal(await expired(), 501 + 0);
+  // Inside the same window nothing is pruned (random gate closed and window already seen).
+  assert.equal(
+    await limiter.allow(attemptFor("other@example.test", "f1000000")),
+    true,
+  );
+  time += LOOKUP_WINDOW_MS;
+  assert.equal(
+    await limiter.allow(attemptFor("roll@example.test", "ac000000")),
+    true,
+  );
+  // Rolling the window pruned at most one batch of 500, including nothing from the live window.
+  assert.equal(await expired(), 1);
+  const live = await pool.query(
+    "SELECT count(*)::int AS n FROM pickup_lookup_attempts WHERE window_start=$1",
+    [new Date(start + LOOKUP_WINDOW_MS)],
+  );
+  assert.equal(live.rows[0].n, 3);
+  // The occasional (1%) prune finishes the remainder.
+  const chance = createDatabaseLookupLimiter(() => pool, {
+    now: () => time,
+    warn: noWarning,
+    random: () => 0,
+  });
+  await chance.allow(attemptFor("chance@example.test", "f2000000"));
+  assert.equal(await expired(), 0);
+});
+
+test("the shared limiter stores only digests, never the email, reference or address", async () => {
+  const limiter = createDatabaseLookupLimiter(() => pool, { warn: noWarning });
+  await limiter.allow(
+    attemptFor("guest@example.test", "a6f95e95", "203.0.113.5"),
+  );
+  await limiter.allow({
+    emailKey: "not-a-real-hash",
+    referenceKey: "a6f95e95",
+  });
+  const rows = await pool.query("SELECT bucket FROM pickup_lookup_attempts");
+  assert.equal(rows.rowCount, 4);
+  for (const row of rows.rows) assert.match(row.bucket, /^[0-9a-f]{64}$/);
+  const dump = JSON.stringify(rows.rows);
+  for (const secret of [
+    emailHash,
+    "a6f95e95",
+    "203.0.113.5",
+    "guest",
+    "not-a-real-hash",
+  ])
+    assert.equal(dump.includes(secret), false, secret);
+});
+
+test("the shared limiter degrades to the in-process limiter when the table is missing, warning once", async () => {
+  await pool.query("DROP TABLE pickup_lookup_attempts");
+  let time = 1_800_000_000_000;
+  const warnings: string[] = [];
+  const limiter = createDatabaseLookupLimiter(() => pool, {
+    now: () => time,
+    warn: (message) => warnings.push(message),
+  });
+  const results: boolean[] = [];
+  for (let index = 0; index < 7; index++)
+    results.push(
+      await limiter.allow(
+        attemptFor("down@example.test", `a${index}000000`, "203.0.113.9"),
+      ),
+    );
+  assert.deepEqual(results, [true, true, true, true, true, false, false]);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0]!, /per-instance limits \(SQLSTATE 42P01\)/);
+  assert.doesNotMatch(warnings[0]!, /down@|203\.0|a6f95e95/);
+  time += 600_000;
+  await limiter.allow(attemptFor("down@example.test", "b1000000"));
+  assert.equal(warnings.length, 2);
+});
+
+test("the shared limiter degrades without blocking customers when the runtime role lacks privilege", async () => {
+  const role = `lookup_role_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+  await admin.query(`CREATE ROLE "${role}" NOLOGIN NOINHERIT`);
+  let restricted: Pool | undefined;
+  try {
+    await admin.query(`GRANT "${role}" TO CURRENT_USER WITH SET TRUE`);
+    await admin.query(`GRANT USAGE ON SCHEMA "${schema}" TO "${role}"`);
+    restricted = new Pool({
+      ...options,
+      max: 1,
+      // A startup option: a failed pool.query discards its connection, and a session-level SET ROLE with it.
+      options: `-c search_path=${schema} -c role=${role}`,
+    });
+    const warnings: string[] = [];
+    const limiter = createDatabaseLookupLimiter(() => restricted!, {
+      warn: (message) => warnings.push(message),
+    });
+    const results: boolean[] = [];
+    for (let index = 0; index < 6; index++)
+      results.push(
+        await limiter.allow(
+          attemptFor("denied@example.test", `a${index}000000`),
+        ),
+      );
+    assert.deepEqual(results, [true, true, true, true, true, false]);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0]!, /SQLSTATE 42501/);
+    // Once the owner grants the documented privileges the shared limiter takes over.
+    await admin.query(
+      `GRANT SELECT, INSERT, UPDATE, DELETE ON "${schema}".pickup_lookup_attempts TO "${role}"`,
+    );
+    assert.equal(
+      await limiter.allow(attemptFor("granted@example.test", "e1000000")),
+      true,
+    );
+    const stored = await pool.query(
+      "SELECT count(*)::int AS n FROM pickup_lookup_attempts",
+    );
+    assert.equal(stored.rows[0].n, 3);
+  } finally {
+    await restricted?.end();
+    await admin
+      .query(`REVOKE ALL ON SCHEMA "${schema}" FROM "${role}"`)
+      .catch(() => {});
+    await admin.query(`DROP OWNED BY "${role}"`).catch(() => {});
+    await admin.query(`DROP ROLE IF EXISTS "${role}"`);
+  }
+});
+
+test("the lookup handler answers a generic 429 from the shared budget on any instance", async () => {
+  const origin = "https://shop.example";
+  const secret = readPickupSecret({
+    ADMIN_CSRF_SECRET: Buffer.from(
+      Array.from({ length: 48 }, (_, index) => (index * 7 + 3) % 251),
+    ).toString("base64"),
+  });
+  const orderId = await paidOrder(uuid("a6f95e95", 1));
+  const make = () =>
+    createLookupHandler({
+      getOrigin: () => origin,
+      getSecret: () => secret,
+      readJsonBody,
+      findCandidates: (query) => findLookupCandidates(pool, query),
+      limiter: createDatabaseLookupLimiter(() => pool, { warn: noWarning }),
+      minimumResponseMs: 0,
+    });
+  const instances = [make(), make()];
+  const ask = (index: number, reference: string) =>
+    instances[index % 2]!(
+      new Request(`${origin}/api/pickup/lookup`, {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ reference, email: "wrong@example.test" }),
+      }),
+      "203.0.113.5",
+    );
+  for (let index = 0; index < 5; index++)
+    assert.equal(
+      (await ask(index, orderId.replaceAll("-", "").slice(0, 8))).status,
+      404,
+    );
+  const limited = await ask(5, orderId.replaceAll("-", "").slice(0, 8));
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "600");
+  assert.equal(
+    ((await limited.json()) as any).error.code,
+    "PICKUP_RATE_LIMITED",
+  );
 });

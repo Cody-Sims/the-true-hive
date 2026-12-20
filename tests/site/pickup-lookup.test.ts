@@ -20,6 +20,8 @@ import {
   createLookupLimiter,
   lookupAddress,
   LOOKUP_NOT_FOUND_MESSAGE,
+  readTrustedProxyHops,
+  LOOKUP_WINDOW_MS,
   type LookupCandidate,
   type LookupDependencies,
 } from "../../src/server/pickup/lookup.ts";
@@ -28,6 +30,12 @@ import {
   orderReference,
 } from "../../src/domain/order-reference.ts";
 import { computeEmailHash } from "../../src/domain/referrals.ts";
+import { createDatabaseLookupLimiter } from "../../src/server/pickup/lookup-limiter-db.ts";
+import {
+  createMemberReadBudget,
+  createMemberReadGuard,
+} from "../../src/server/pickup/member-read-budget.ts";
+import { memberCookieName } from "../../src/server/auth/member.ts";
 import { PickupError } from "../../src/server/pickup/rules.ts";
 import { readJsonBody } from "../../src/server/http-input.ts";
 
@@ -1043,9 +1051,9 @@ test("the address budget is best effort and never the authoritative control", ()
   // the default address budget is coarse
   const defaults = createLookupLimiter(() => clock);
   let allowed = 0;
-  for (let index = 0; index < 100; index++)
+  for (let index = 0; index < 400; index++)
     if (defaults.allow(attempt(index, "198.51.100.9"))) allowed++;
-  assert.equal(allowed, 60);
+  assert.equal(allowed, 300);
 });
 
 test("live security buckets are never evicted: a full table fails closed and expiry frees it", () => {
@@ -1105,4 +1113,274 @@ test("the lookup address comes from the right-most forwarded entry, never the cl
     lookupAddress(request(), () => "unknown"),
     undefined,
   );
+});
+
+test("the trusted proxy hop count picks the Nth entry from the right, clamped, and falls back safely", () => {
+  const request = (forwarded: string) =>
+    new Request(`${origin}/api/pickup/lookup`, {
+      method: "POST",
+      headers: { "X-Forwarded-For": forwarded },
+    });
+  const adapter = () => "192.0.2.50";
+  const chain = "6.6.6.6, 203.0.113.7, 198.51.100.1";
+  assert.equal(lookupAddress(request(chain), adapter, 1), "198.51.100.1");
+  assert.equal(lookupAddress(request(chain), adapter, 2), "203.0.113.7");
+  assert.equal(lookupAddress(request(chain), adapter, 3), "6.6.6.6");
+  assert.equal(lookupAddress(request(chain), adapter, 5), "6.6.6.6", "clamped");
+  assert.equal(lookupAddress(request(chain), adapter, 0), "192.0.2.50");
+  assert.equal(
+    lookupAddress(request("junk, 203.0.113.7"), adapter, 2),
+    "192.0.2.50",
+  );
+  for (const [value, hops] of [
+    [undefined, 1],
+    ["", 1],
+    ["0", 0],
+    ["2", 2],
+    [" 5 ", 5],
+    ["6", 1],
+    ["-1", 1],
+    ["1.5", 1],
+    ["two", 1],
+  ] as const)
+    assert.equal(
+      readTrustedProxyHops({ PICKUP_TRUSTED_PROXY_HOPS: value }),
+      hops,
+      String(value),
+    );
+});
+
+test("a disabled lookup answers the unknown-action 404 before any database, limiter or body work", async () => {
+  const touched: string[] = [];
+  const fixture = lookupFixture(() => [], {
+    enabled: () => false,
+    getSecret: () => {
+      touched.push("secret");
+      return secret;
+    },
+    readJsonBody: async () => {
+      touched.push("body");
+      return {};
+    },
+    limiter: {
+      allow: () => {
+        touched.push("limiter");
+        return true;
+      },
+    },
+  });
+  const lookup = await createLookupHandler(fixture.dependencies)(
+    lookupRequest({ reference: "a6f95e95", email }),
+  );
+  const clear = await createLookupClearHandler(
+    () => origin,
+    () => false,
+  )(lookupRequest({}));
+  const unknown = await createCustomerPickupHandler(
+    "nope",
+    {} as never,
+  )(new Request(`${origin}/api/pickup/nope`));
+  for (const response of [lookup, clear]) {
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get("set-cookie"), null);
+    assert.deepEqual(
+      await response.clone().json(),
+      await unknown.clone().json(),
+    );
+  }
+  assert.deepEqual(touched, []);
+  assert.equal(fixture.queries.length, 0);
+});
+
+interface FakeAttempts {
+  rows: Map<string, number>;
+  queries: { sql: string; params: unknown[] }[];
+  fail?: { code: string } | undefined;
+  query(
+    sql: string,
+    params: unknown[],
+  ): Promise<{ rows: { bucket: string; attempts: number }[] }>;
+}
+// Mimics the limiter's CONSUME and PRUNE statements, which the real-database tests run for real.
+function fakeAttemptsDatabase(): FakeAttempts {
+  const rows = new Map<string, number>();
+  const queries: FakeAttempts["queries"] = [];
+  const database: FakeAttempts = {
+    rows,
+    queries,
+    async query(sql, params) {
+      queries.push({ sql, params });
+      if (database.fail) throw Object.assign(new Error("db"), database.fail);
+      if (/^\s*DELETE/.test(sql)) {
+        const cutoff = (params[0] as Date).getTime();
+        for (const key of [...rows.keys()])
+          if (Number(key.split("|")[1]) < cutoff) rows.delete(key);
+        return { rows: [] };
+      }
+      const [globalBucket, start, keys, limit] = params as [
+        string,
+        Date,
+        string[],
+        number,
+      ];
+      const spend = (bucket: string) => {
+        const key = `${bucket}|${start.getTime()}`;
+        rows.set(key, (rows.get(key) ?? 0) + 1);
+        return { bucket, attempts: rows.get(key)! };
+      };
+      const result = [spend(globalBucket)];
+      if (result[0]!.attempts <= limit)
+        for (const key of keys) result.push(spend(key));
+      return { rows: result };
+    },
+  };
+  return database;
+}
+
+test("the shared limiter keeps budgets across instances, stores only digests and prunes on a window roll", async () => {
+  const database = fakeAttemptsDatabase();
+  let clock = 1_800_000_000_000;
+  const make = () =>
+    createDatabaseLookupLimiter(() => database, {
+      now: () => clock,
+      random: () => 0.5,
+      warn: () => assert.fail("no degrade expected"),
+    });
+  const instances = [make(), make()];
+  const attempt = (n: number) => ({
+    address: "203.0.113.5",
+    emailKey: orderHash,
+    referenceKey: `a${n}000000`,
+  });
+  const results: boolean[] = [];
+  for (let n = 0; n < 7; n++)
+    results.push(await instances[n % 2]!.allow(attempt(n)));
+  assert.deepEqual(results, [true, true, true, true, true, false, false]);
+  for (const { params } of database.queries.filter(
+    ({ sql }) => !/DELETE/.test(sql),
+  )) {
+    const buckets = [params[0] as string, ...(params[2] as string[])];
+    for (const bucket of buckets) assert.match(bucket, /^[0-9a-f]{64}$/);
+    assert.ok(
+      !buckets.includes(orderHash),
+      "domain separated from the stored email hash",
+    );
+  }
+  assert.equal(
+    database.queries.filter(({ sql }) => /DELETE/.test(sql)).length,
+    2,
+    "once per instance per window",
+  );
+  clock += LOOKUP_WINDOW_MS;
+  assert.equal(await instances[0]!.allow(attempt(9)), true, "fresh window");
+  const stale = [...database.rows.keys()].filter(
+    (key) => Number(key.split("|")[1]) < clock - (clock % LOOKUP_WINDOW_MS),
+  );
+  assert.deepEqual(stale, [], "expired windows were pruned");
+});
+
+test("the shared limiter degrades to the in-process limiter on any database error and warns once", async () => {
+  const database = fakeAttemptsDatabase();
+  database.fail = { code: "42501" };
+  let clock = 1_800_000_000_000;
+  const warnings: string[] = [];
+  const limiter = createDatabaseLookupLimiter(() => database, {
+    now: () => clock,
+    warn: (message) => warnings.push(message),
+  });
+  const attempt = (n: number) => ({
+    address: "203.0.113.5",
+    emailKey: orderHash,
+    referenceKey: `b${n}000000`,
+  });
+  const results: boolean[] = [];
+  for (let n = 0; n < 7; n++) results.push(await limiter.allow(attempt(n)));
+  assert.deepEqual(results, [true, true, true, true, true, false, false]);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0]!, /SQLSTATE 42501/);
+  assert.equal(warnings[0]!.includes(orderHash), false);
+  // A database that is unreachable altogether (no pool) degrades the same way.
+  const unreachable = createDatabaseLookupLimiter(
+    () => {
+      throw new Error("no pool");
+    },
+    { now: () => clock, warn: (message) => warnings.push(message) },
+  );
+  assert.equal(await unreachable.allow(attempt(1)), true);
+  assert.match(warnings[1]!, /per-instance limits\.$/);
+  clock += LOOKUP_WINDOW_MS;
+  database.fail = undefined;
+  assert.equal(
+    await limiter.allow(attempt(1)),
+    true,
+    "recovered database is used again",
+  );
+  assert.ok(database.rows.size > 0);
+});
+
+test("the shared limiter keeps the coarse address budget in process, ahead of the database", async () => {
+  const database = fakeAttemptsDatabase();
+  const limiter = createDatabaseLookupLimiter(() => database, {
+    limits: { address: 2, email: 5, reference: 10, global: 600 },
+  });
+  const attempt = (n: number) => ({
+    address: "198.51.100.9",
+    emailKey: `e${n}`,
+    referenceKey: `c${n}000000`,
+  });
+  assert.deepEqual(
+    [
+      await limiter.allow(attempt(1)),
+      await limiter.allow(attempt(2)),
+      await limiter.allow(attempt(3)),
+    ],
+    [true, true, false],
+  );
+  assert.equal(
+    database.queries.filter(({ sql }) => !/DELETE/.test(sql)).length,
+    2,
+    "a limited address costs no database write",
+  );
+});
+
+test("member reads spend a per-address, per-cookie budget only for well-formed member cookies", () => {
+  let clock = 1_800_000_000_000;
+  const guard = createMemberReadGuard(createMemberReadBudget(() => clock, 3));
+  const name = memberCookieName(origin);
+  const token = (letter: string) => letter.repeat(43);
+  const request = (cookie?: string) =>
+    new Request(`${origin}/api/pickup/context`, {
+      headers: cookie === undefined ? {} : { Cookie: cookie },
+    });
+  // Cookie name alone, malformed values and other cookies never spend a budget.
+  for (let index = 0; index < 50; index++)
+    for (const cookie of [
+      undefined,
+      `${name}=`,
+      `${name}=short`,
+      `${name}=${"!".repeat(43)}`,
+      `other=${token("a")}`,
+    ])
+      assert.equal(guard(request(cookie), origin, "203.0.113.5"), false);
+  // One noisy client is limited, others (another cookie or another address) are not.
+  const mine = request(`${name}=${token("a")}`);
+  assert.deepEqual(
+    [1, 2, 3].map(() => guard(mine, origin, "203.0.113.5")),
+    [true, true, true],
+  );
+  assert.throws(
+    () => guard(mine, origin, "203.0.113.5"),
+    (error: unknown) =>
+      error instanceof PickupError &&
+      error.status === 429 &&
+      error.code === "PICKUP_RATE_LIMITED",
+  );
+  assert.equal(
+    guard(request(`${name}=${token("b")}`), origin, "203.0.113.5"),
+    true,
+  );
+  assert.equal(guard(mine, origin, "203.0.113.6"), true);
+  assert.equal(guard(mine, origin, undefined), true);
+  clock += 60_000;
+  assert.equal(guard(mine, origin, "203.0.113.5"), true);
 });
