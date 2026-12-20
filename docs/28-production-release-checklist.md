@@ -137,10 +137,9 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 - [ ] Keep the existing `CHECKOUT_MODE`. Do not switch to `stripe-live` in this release unless a
       separate live-payments rollout is approved (docs/14 and docs/26-live-payments).
 - [ ] `SITE_URL=https://thetruehive.com`, `CATALOG_SOURCE=database`, and (App Hosting only)
-      `HIVE_HOSTING_ENV=production`. **Keep the current `SITE_INDEXABLE` value** (render.yaml sets
-      `"false"`, so production is noindex today); turning indexing on is a separate launch decision, and
-      a dashboard override is reset by a Blueprint sync, so change render.yaml deliberately. No UAT values, UAT Firebase project, UAT
-      Neon URLs or Stripe test keys may appear in production configuration.
+      `HIVE_HOSTING_ENV=production`. Keep `SITE_INDEXABLE=false` for the inventory release.
+      See [the separate search launch](#public-search-launch) for enabling indexing. No UAT
+      settings, Firebase project, database bindings or Stripe test keys may appear in production.
 - [ ] Secrets only by Secret Manager/Render secret reference. Do not paste values anywhere.
 - [ ] Stripe webhook endpoint (production): subscribed to `checkout.session.completed`,
       `checkout.session.expired`, `charge.refunded`, `charge.dispute.created`,
@@ -176,7 +175,7 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 ## 7. Verify production after the rollout
 
 - [ ] Health: `/api/health/live` is 200; `/api/catalog` reports `source: database` and the real
-      products; robots/indexing match production policy (indexable).
+      products; robots/indexing match the release policy.
 - [ ] Public pages 200 with no console or network errors and no horizontal overflow at phone and
       desktop widths: `/`, `/goods`, a product page, `/cart`, `/rewards`, `/about`, `/services`,
       `/contact`, `/feedback`, `/privacy`, `/accessibility`; `/does-not-exist` is a 404 with the
@@ -237,3 +236,29 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 - Live Stripe checkout, live tax and disputes have only local and test-mode coverage.
 - The `workflows` end-to-end project and the database tests run locally, not on hosted UAT.
 - Production's current schema level and hosting platform must be confirmed in section 2.
+
+## Public search launch
+
+This follow-on release changes public metadata and checkout configuration, not
+inventory workflows or the database schema. Do not promote unrelated inventory
+or pickup changes without their own UAT. The authenticated inventory walkthrough
+above is for the inventory release; for search, verify signed-out denial and
+`noindex` on the inventory sign-in page.
+
+- [ ] Keep UAT non-indexable and off the sitemap. Verify that every UAT hostname
+      requires an approved tester to sign in and that regular testers cannot access
+      inventory. If enabled, keep sandbox checkout and signed webhooks working there.
+- [ ] Verify the reviewed public changes on hosted UAT. In the production Render
+      Blueprint set `CHECKOUT_MODE=disabled` and `SITE_INDEXABLE=true`. Live payments
+      are a separate rollout. Do not enable indexing by changing only the dashboard.
+- [ ] On the production build, confirm that published canonical pages return `200`
+      and permit indexing, and that `robots.txt` advertises `/sitemap.xml`. Verify
+      that only those public pages appear in the XML sitemap and that carts, checkout,
+      search and private routes stay out of it. Check the mobile homepage for sandbox
+      wording, staff links and private pickup information.
+- [ ] Run Search Console's live URL test. Once Google reports that it can index the
+      homepage, submit the sitemap and request indexing for priority URLs.
+
+To roll back search only, set `SITE_INDEXABLE=false` in the production Blueprint
+and verify `noindex` and the disabled sitemap after redeploy. Leave access controls
+in place.

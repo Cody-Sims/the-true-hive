@@ -17,8 +17,10 @@ services:
       - key: SITE_URL
         value: https://thetruehive.com
       - key: SITE_INDEXABLE
-        value: "false"
+        value: "true"
       - key: CATALOG_SOURCE
         value: database
+      - key: CHECKOUT_MODE
+        value: disabled
       - key: ASTRO_TELEMETRY_DISABLED
         value: "1"

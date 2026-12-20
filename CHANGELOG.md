@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Enable search discovery for public production pages through a canonical sitemap, while excluding staff and customer workflow URLs. Keep sandbox checkout and internal pickup instructions off the public homepage.
+
 ### Security
 
 - Require the existing Google/TOTP administrator session and current membership for inventory, sprint, every design/planning workspace and direct dependencies on the canonical apex. Preserve public cart/contact/storefront behavior and share verified administrator navigation.
