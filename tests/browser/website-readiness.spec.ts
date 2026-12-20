@@ -66,6 +66,66 @@ test("search and error responses are not presented as canonical indexable pages"
   }
 });
 
+test("the launched site indexes service pages but not customer workflow URLs", async ({
+  page,
+  request,
+}) => {
+  const productionFixture = "http://127.0.0.1:4326";
+  const robots = await request.get(`${productionFixture}/robots.txt`);
+  expect(await robots.text()).toContain(
+    `Sitemap: ${productionFixture}/sitemap.xml`,
+  );
+  for (const [path, indexable] of [
+    ["/services", true],
+    ["/about", true],
+    ["/feedback", false],
+    ["/checkout/cancel", false],
+    ["/rewards", false],
+  ] as const) {
+    const response = await page.goto(`${productionFixture}${path}`);
+    expect(response?.status()).toBe(200);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      "content",
+      indexable ? /^index, follow$/ : /^noindex, /,
+    );
+    if (indexable) {
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+        "href",
+        `${productionFixture}${path}`,
+      );
+    } else {
+      await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+    }
+  }
+});
+
+test("the public homepage gives ordering guidance without private handoff details", async ({
+  page,
+}) => {
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const response = await page.goto("/");
+    expect(response?.status()).toBe(200);
+    const shopping = page.getByRole("complementary", {
+      name: "Shopping information",
+    });
+    await expect(
+      shopping.getByText("Online checkout is not available yet."),
+    ).toBeVisible();
+    await expect(
+      shopping.getByRole("link", {
+        name: "Contact us about ordering and pickup",
+      }),
+    ).toHaveAttribute("href", "/contact");
+    expect(await response?.text()).not.toMatch(
+      /Stripe test checkout|rehearsal|Look for a \d{4} .* at your confirmed meetup point/i,
+    );
+    await expect(
+      page.getByRole("navigation", { name: "Administrator navigation" }),
+    ).toHaveCount(0);
+  }
+});
+
 test("a genuinely missing page offers stable recovery routes without a redirect", async ({
   page,
 }) => {

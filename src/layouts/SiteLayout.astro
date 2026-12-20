@@ -6,6 +6,7 @@ import favicon from "../assets/favicon.svg?url";
 import shareImage from "../assets/social-card.png?url";
 import { readConfig } from "../server/config.ts";
 import { getCheckoutPresentation } from "../server/commerce/config.ts";
+import { canonicalPublicPath } from "../server/seo.ts";
 import { pickupLocations } from "../content/pickup.ts";
 import {
   renderSiteThemeCss,
@@ -53,13 +54,11 @@ const checkoutMode = getCheckoutPresentation().mode;
 const testCheckout =
   checkoutMode === "stripe-test" && !path.startsWith("/checkout/");
 const isErrorDocument = notFound || (Astro.response.status ?? 200) >= 400;
-const isSearchResults =
-  (Astro.url.pathname === "/goods" || Astro.url.pathname === "/goods/") &&
-  Astro.url.searchParams.has("q");
-const omitCanonical = isErrorDocument || isSearchResults || cartPage || noIndex;
-const canonicalUrl = new URL(config.siteOrigin);
-canonicalUrl.pathname = new URL(path, config.siteOrigin).pathname;
-const canonical = canonicalUrl.href;
+const seoPath = canonicalPublicPath(Astro.url);
+const canonical =
+  !isErrorDocument && !noIndex && seoPath
+    ? new URL(seoPath, config.siteOrigin).href
+    : null;
 const shareImageUrl = new URL(shareImage, config.siteOrigin).href;
 const shareImageAlt =
   "The True Hive - original illustrated brand card for Madisonville, Tennessee.";
@@ -114,19 +113,19 @@ const schema = JSON.stringify({
       content={
         noIndex
           ? "noindex, nofollow"
-          : config.indexable && !omitCanonical
+          : config.indexable && canonical
             ? "index, follow"
             : "noindex, follow"
       }
     />
-    {!omitCanonical && <link rel="canonical" href={canonical} />}
+    {canonical && <link rel="canonical" href={canonical} />}
     <link rel="icon" type="image/svg+xml" href={favicon} />
     <meta property="og:title" content={`${title} | The True Hive`} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="The True Hive" />
-    {!omitCanonical && <meta property="og:url" content={canonical} />}
-    {!omitCanonical && (
+    {canonical && <meta property="og:url" content={canonical} />}
+    {canonical && (
       <>
         <meta property="og:image" content={shareImageUrl} />
         <meta property="og:image:width" content="1200" />
@@ -150,6 +149,14 @@ const schema = JSON.stringify({
     <a class="skip-link" href="#main">
       Skip to content
     </a>
+    {!uat && path === "/" && checkoutMode === "disabled" && (
+      <aside class="opening-note" aria-label="Shopping information">
+        <div class="wrap">
+          <strong>Online checkout is not available yet.</strong>
+          <a href="/contact">Contact us about ordering and pickup</a>
+        </div>
+      </aside>
+    )}
     <div class="top-strips">
       {uat ? (
         <aside class="opening-note" aria-label="Preview information">
