@@ -39,6 +39,7 @@ function middleware() {
         "export const getAdminBoundary = () => ({gate: async () => ({cookies: [], response: null})});",
       ),
       "./server/auth/http.ts": new URL("src/server/auth/http.ts", root).href,
+      "./server/uat-access.ts": new URL("src/server/uat-access.ts", root).href,
       "../scripts/private-studio.mjs": new URL(
         "scripts/private-studio.mjs",
         root,
@@ -86,5 +87,38 @@ test("other public pages keep the ordinary indexable headers", async () => {
     const found = await headers(path);
     assert.equal(found.get("x-robots-tag"), null, path);
     assert.notEqual(found.get("referrer-policy"), "no-referrer", path);
+  }
+});
+
+test("the signed-out UAT gate stops catalog reads before rendering and disables caching and indexing", async () => {
+  const uatSettings = {
+    HIVE_HOSTING_ENV: "uat",
+    APP_HOSTING_UPSTREAM_HOST: "uat-fixture.us-central1.run.app",
+    UAT_TESTER_GATE: "f".repeat(64),
+  };
+  const previous = Object.keys(uatSettings).map(
+    (key) => [key, process.env[key]] as const,
+  );
+  Object.assign(process.env, uatSettings);
+  try {
+    const url = new URL("https://uat.thetruehive.com/api/catalog");
+    const response = await (
+      await middleware()
+    ).onRequest(
+      {
+        request: new Request(url, { headers: { Host: url.host } }),
+        url,
+        locals: {},
+      },
+      async () => assert.fail("signed-out UAT request reached the catalog"),
+    );
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });

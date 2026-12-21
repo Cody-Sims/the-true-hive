@@ -66,6 +66,7 @@ async function productionHeaders(
         })});`,
       ),
       "./server/apphosting.ts": new URL("src/server/apphosting.ts", root).href,
+      "./server/uat-access.ts": new URL("src/server/uat-access.ts", root).href,
       "./server/auth/runtime.ts": inline(
         "export const getAdminBoundary = () => ({gate: async () => ({cookies: [], response: null})});",
       ),

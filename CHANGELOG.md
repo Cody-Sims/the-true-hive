@@ -8,6 +8,7 @@
 
 ### Security
 
+- Require a short-lived tester session for UAT storefront and catalog access, independently of inventory sign-in.
 - Require the existing Google/TOTP administrator session and current membership for inventory, sprint, every design/planning workspace and direct dependencies on the canonical apex. Preserve public cart/contact/storefront behavior and share verified administrator navigation.
 - Replace public Pages content with canonical redirects only. Preserve current gallery/editor/pickup workspaces and binary images in the private server bundle. The exact old production inventory-origin environment value migrates safely to apex-only authorization; no cookie-domain widening.
 
