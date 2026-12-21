@@ -2,6 +2,7 @@
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import OrderWorkspaceNav from "../../../components/admin/OrderWorkspaceNav.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
+import SoapComparisonTable from "../../../components/admin/SoapComparisonTable.astro";
 import AdminSelect from "../../../components/admin/AdminSelect.astro";
 import Button from "../../../components/admin/Button.astro";
 import DataTable from "../../../components/admin/DataTable.astro";
@@ -543,70 +544,13 @@ const initialBatches = workspace
               <header class="inventory-card-heading">
                 <div>
                   <p class="admin-eyebrow">Formula and scent performance</p>
-                  <h2 id="longevity-product-heading">By soap product</h2>
+                  <h2 id="longevity-product-heading">Compare soaps</h2>
                 </div>
               </header>
-              <DataTable
-                caption="Soap longevity by product"
+              <SoapComparisonTable
                 class="samples-data-table"
-              >
-                <thead>
-                  <tr>
-                    <th scope="col">Soap product</th>
-                    <th scope="col" class="num">
-                      Responses
-                    </th>
-                    <th scope="col" class="num">
-                      Median days
-                    </th>
-                    <th scope="col" class="num">
-                      Mean days
-                    </th>
-                    <th scope="col" class="num">
-                      Median washes
-                    </th>
-                    <th scope="col" class="num">
-                      Mean washes
-                    </th>
-                    <th scope="col" class="num">
-                      Avg score
-                    </th>
-                  </tr>
-                </thead>
-                <tbody data-longevity-product-body>
-                  {workspace.longevity.byProduct.length === 0 ? (
-                    <tr>
-                      <td colspan="7" class="admin-muted">
-                        No feedback responses yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    workspace.longevity.byProduct.map((bucket) => (
-                      <tr>
-                        <td data-label="Soap product">{bucket.groupKey}</td>
-                        <td class="num" data-label="Responses">
-                          {bucket.count}
-                        </td>
-                        <td class="num" data-label="Median days">
-                          {bucket.medianDaysLasted}
-                        </td>
-                        <td class="num" data-label="Mean days">
-                          {bucket.meanDaysLasted}
-                        </td>
-                        <td class="num" data-label="Median washes">
-                          {bucket.medianWashesLasted}
-                        </td>
-                        <td class="num" data-label="Mean washes">
-                          {bucket.meanWashesLasted}
-                        </td>
-                        <td class="num" data-label="Avg score">
-                          {formatScore(bucket.meanOverallScore)}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </DataTable>
+                rows={workspace.longevity.byProduct}
+              />
             </section>
 
             <section

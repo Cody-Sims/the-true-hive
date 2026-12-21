@@ -1044,6 +1044,9 @@ test("/inventory/sales/samples requires admin auth, renders log form, Print QR t
       byProduct: [
         {
           groupKey: "The True Soap — Vanilla & Tonka",
+          meanComfortScore: 9,
+          meanLatherScore: 8,
+          meanScentScore: 7,
           count: 3,
           medianDaysLasted: 30,
           meanDaysLasted: 31,
@@ -1135,7 +1138,7 @@ test("/inventory/sales/samples requires admin auth, renders log form, Print QR t
     /href="\/inventory\/growth\/cards\?template=tester&amp;code=SMP-4K9R"[^>]*>[\s\S]*?Print QR tester insert/,
   );
   assert.match(html, /By Wash Method/i);
-  assert.match(html, /By Soap Product/i);
+  assert.match(html, /Compare soaps/i);
   assert.match(html, /By Batch Cure Age/i);
   assert.match(html, /The True Soap — Vanilla &amp; Tonka/);
   assert.match(html, /6–7 weeks|6-7w/);

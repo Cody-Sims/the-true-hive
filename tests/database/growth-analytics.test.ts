@@ -12,6 +12,7 @@ import {
   MAX_CUSTOMER_QUERY_LENGTH,
   getGrowthAnalytics,
 } from "../../src/server/growth/analytics.ts";
+import { getSamplesWorkspace } from "../../src/server/growth/sampling.ts";
 
 const connectionString = process.env["TEST_DATABASE_URL"];
 assert(connectionString, "Use an isolated local true_hive_test database.");
@@ -593,6 +594,70 @@ test("sampling analytics computes COGS, verified conversion rate, and median/mea
       { groupKey: "4-5w", count: 1, medianDaysLasted: 30 },
       { groupKey: "8+w", count: 1, medianDaysLasted: 40 },
       { groupKey: "unknown", count: 1, medianDaysLasted: 16 },
+    ],
+  );
+});
+
+test("both Studio views compare exact bars under the same wash method without mixing unknown formats", async () => {
+  await pool.query(`
+    INSERT INTO products (product_key, slug, title, summary, category, image_key, kind, published)
+    VALUES ('lavender', 'lavender', 'Lavender Soap', 'Bar', 'soap', 'soap', 'active', true),
+           ('rosemary', 'rosemary', 'Rosemary Soap', 'Bar', 'soap', 'soap', 'active', true);
+
+    INSERT INTO product_variants (variant_key, product_key, sku, label, price_minor, active, scent)
+    VALUES ('lav-small', 'lavender', 'LAV-S', '2 oz', 800, true, 'Lavender'),
+           ('lav-large', 'lavender', 'LAV-L', '4 oz', 1200, true, 'Lavender'),
+           ('lav-mint', 'lavender', 'LAV-M', '4 oz', 1200, true, 'Mint'),
+           ('ros-large', 'rosemary', 'ROS-L', '4 oz', 1200, true, NULL);
+
+    INSERT INTO sample_feedback (
+       feedback_id, product_key, variant_key, wash_method, days_lasted, washes_lasted,
+       storage_method, comfort_score, lather_score, scent_score, overall_score, would_buy
+     ) VALUES
+       (gen_random_uuid(), 'lavender', 'lav-small', 'direct_skin', 7, 8, 'draining_dish', 4, 7, 3, 5, 'no'),
+       (gen_random_uuid(), 'lavender', 'lav-small', 'direct_skin', 9, 12, 'draining_dish', 8, 9, 5, 9, 'yes'),
+       (gen_random_uuid(), 'lavender', 'lav-small', 'hand_wash', 18, 30, 'sink_edge', 5, 5, 5, 5, 'maybe'),
+       (gen_random_uuid(), 'lavender', 'lav-large', 'direct_skin', 12, 14, 'draining_dish', 6, 6, 6, 6, 'yes'),
+       (gen_random_uuid(), 'lavender', 'lav-mint', 'direct_skin', 10, 11, 'draining_dish', 5, 6, 7, 8, 'yes'),
+       (gen_random_uuid(), 'lavender', NULL, 'direct_skin', 24, 50, 'wet_ledge', 7, 7, 7, 7, 'maybe'),
+       (gen_random_uuid(), 'rosemary', 'ros-large', 'direct_skin', 13, 16, 'wet_ledge', 8, 8, 8, 8, 'yes');
+  `);
+
+  const { sampling } = await getGrowthAnalytics(pool, { now: NOW });
+  const workspace = await getSamplesWorkspace(pool);
+  assert.deepEqual(workspace.longevity.byProduct, sampling.longevity.byProduct);
+  assert.deepEqual(
+    sampling.longevity.byProduct.map(
+      ({
+        groupKey,
+        count,
+        medianWashesLasted,
+        meanComfortScore,
+        meanLatherScore,
+        meanScentScore,
+      }) => [
+        groupKey,
+        count,
+        medianWashesLasted,
+        meanComfortScore,
+        meanLatherScore,
+        meanScentScore,
+      ],
+    ),
+    [
+      [
+        "Lavender Soap · Scent and format not specified · Direct on skin",
+        1,
+        50,
+        7,
+        7,
+        7,
+      ],
+      ["Lavender Soap · Lavender · 2 oz · Direct on skin", 2, 10, 6, 8, 4],
+      ["Lavender Soap · Lavender · 2 oz · Hand wash", 1, 30, 5, 5, 5],
+      ["Lavender Soap · Lavender · 4 oz · Direct on skin", 1, 14, 6, 6, 6],
+      ["Lavender Soap · Mint · 4 oz · Direct on skin", 1, 11, 5, 6, 7],
+      ["Rosemary Soap · 4 oz · Direct on skin", 1, 16, 8, 8, 8],
     ],
   );
 });
