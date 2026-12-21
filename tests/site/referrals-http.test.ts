@@ -274,7 +274,7 @@ test("createReferralCookie & readVerifiedReferralCode sign 30-day host-only cook
   );
 });
 
-test("GET /r/[code] sets signed 30-day cookie & redirects to /goods?ref=applied on active codes, and fails closed to 302 /goods with zero enumeration or 500", async () => {
+test("GET /r/[code] keeps the referral and sends friends to in-stock soaps, while invalid codes redirect to the unfiltered shop", async () => {
   let dbCalls = 0;
   const now = 1_765_000_000_000;
   const activeHandler = createReferralRedirectHandler({
@@ -290,7 +290,7 @@ test("GET /r/[code] sets signed 30-day cookie & redirects to /goods?ref=applied 
   // Valid lowercase code -> normalized, sets signed cookie, strips raw code from Location
   const ok = await activeHandler("hive-7k4m");
   assert.equal(ok.status, 302);
-  assert.equal(ok.headers.get("location"), "/goods?ref=applied");
+  assert.equal(ok.headers.get("location"), "/goods?view=in-stock&ref=applied");
   assert.equal(ok.headers.get("cache-control"), "no-store");
   assert.equal(ok.headers.get("referrer-policy"), "no-referrer");
   assert.equal(ok.headers.get("x-robots-tag"), "noindex, nofollow");

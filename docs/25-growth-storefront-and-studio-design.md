@@ -70,16 +70,17 @@ Preserves `ProductGallery.astro`, `AddToCart.astro`, `ProductProfile.astro`, and
         |  (scans QR on business card / soap sleeve insert)
         v
 [/feedback?s=SMP-4K9R]
-  1. Pre-filled Soap & Scent pill ("The True Soap — Vanilla & Tonka · 4 oz Bar")
-     (or clean dropdown picker if visited directly without ?s=)
-  2. How did you use it?  [Direct on skin] [Washcloth / rag] [Loofah] [Hand wash] [Mixed]
-  3. How long did it last?  [ __ Days ]   [ __ Est. washes ]   + Storage: [Draining dish | Wet ledge | Sink]
+  1. Pre-filled soap, scent and format ("The True Soap · Vanilla & Tonka · 4 oz Bar")
+     (or explicitly select the soap, then its scent and format if known)
+  2. How did you use the bar most often? [Direct on skin] [Washcloth / rag] [Loofah] [Hand wash] [Mixed]
+  3. Days from first use until used up, estimated uses before it ran out, and storage.
+     Count each shower, bath, or handwashing session as one use.
   4. Quick 1–10 sliders/radios:
        - Skin comfort & gentleness (1–10)
        - Lather richness (1–10)
        - Scent strength (1–10)
        - Overall satisfaction (1–10)
-  5. Would you buy / recommend?  [Yes] [Maybe] [No]  + Optional short note (<= 500 chars)
+  5. Would you buy / recommend?  [Yes] [Maybe] [No]  + Optional note on what to keep or change (<= 500 chars)
   6. Optional Email (to credit +50 Hive Points & receive personal referral link)
      + Explicit opt-in checkbox (unchecked by default):
        [ ] "You may quote my anonymous feedback on thetruehive.com (labeled as a gifted sample)"
@@ -95,6 +96,7 @@ Preserves `ProductGallery.astro`, `AddToCart.astro`, `ProductProfile.astro`, and
 
 ### UX & Accessibility Details
 
+- In both Samples and Growth, **Compare soaps** uses stored product and variant IDs plus the reported wash method. It shows response counts, median days and washes, and average comfort, lather, scent strength, and overall satisfaction. Feedback without a variant is reported separately. Use the counts and compare similar routines; the results are self-reported, and stronger scent is not necessarily preferable.
 - All numeric inputs use `inputmode="numeric"` for effortless phone entry.
 - 1–10 ratings use accessible segmented radio controls (keyboard arrow navigable, visible focus ring) rather than fussy tiny mobile sliders.
 - Honest FTC copy: submitting a 2/10 rating gives the exact same thank-you bonus as a 10/10 rating — zero review-gating!
@@ -125,7 +127,7 @@ Rendered with crisp inline SVG (zero external icon fonts) on `/checkout/return` 
 ### 4.2 Referral Landing (`/r/[code]`) & Share Panel
 
 - Visiting `https://thetruehive.com/r/HIVE-7K4M`:
-  - Server validates code exists and is active, sets signed 30-day `HttpOnly; SameSite=Lax` cookie `hive_ref`, and `302` redirects to `/goods?ref=applied` (stripping the raw code from browser history/referer cleanly!).
+  - The server validates the active code, sets the signed 30-day `HttpOnly; SameSite=Lax` cookie `hive_ref`, and redirects to `/goods?view=in-stock&ref=applied`. Friends start with soaps they can buy, and the destination URL does not include the raw referral code.
   - `/goods` displays a warm, dismissible Golden Apothecary welcome ribbon: _"Welcome from a True Hive friend! 25% off your first bar is ready in your cart (your friend earns a free bar when you order)."_
   - If an invalid or expired code is visited, redirects cleanly to `/goods` with a polite neutral message (no 500 error, no enumeration oracle!).
 
@@ -174,7 +176,7 @@ Reusing the zero-dependency print workflow proven in `src/server/barcodes.ts` an
 - **Three Selectable Back-Side Templates** (generated in `/inventory/growth/cards`):
   1. **General Brand & First-Bar Card** _(hand out at markets or include in bags)_:
      - Front: The True Hive honeycomb mark, _"Small-Batch Soaps & Local Apiary · Madisonville, TN"_, `thetruehive.com`, confirmed phone & social handles.
-     - Back: Crisp SVG QR -> `https://thetruehive.com/goods` + _"25% off your first bar — use code FIRST25 at checkout · Earn a free bar every 5 bars!"_
+     - Back: QR opens `/goods?promo=FIRST25`, or carries the custom public promo code printed on the card. The shop remembers it for that tab and prefills the cart, where the normal quote checks eligibility. Removing the code clears the saved offer. Reprint older cards that link to `/goods` without a code.
   2. **Tester Evaluation Insert Card** _(tucked right inside each gifted sample bar)_:
      - Back: Pre-coded SVG QR -> `https://thetruehive.com/feedback?s=<SAMPLE_CODE>` + _"Thanks for testing this small-batch bar! Scan when finished (60 sec) to tell us how it held up and unlock +50 Hive Points + your friend referral link."_
   3. **Ambassador Referral Card** _(give 3–5 cards to each close friend/family ambassador to hand out)_:

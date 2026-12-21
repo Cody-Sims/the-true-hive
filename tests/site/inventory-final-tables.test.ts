@@ -8,9 +8,15 @@ const read = (path: string) =>
 test("samples and growth tables all use the DataTable kit with a caption", async () => {
   const samples = await read("src/pages/inventory/sales/samples.astro");
   const growth = await read("src/pages/inventory/growth/index.astro");
+  const comparison = await read(
+    "src/components/admin/SoapComparisonTable.astro",
+  );
+  assert.equal(samples.match(/<SoapComparisonTable\b/g)?.length, 1);
+  assert.equal(growth.match(/<SoapComparisonTable\b/g)?.length, 1);
   for (const [source, count] of [
-    [samples, 5],
+    [samples, 4],
     [growth, 3],
+    [comparison, 1],
   ] as const) {
     assert.doesNotMatch(source, /<table\b/);
     assert.equal(source.match(/<DataTable\b/g)?.length, count);

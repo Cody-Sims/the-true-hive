@@ -1,0 +1,51 @@
+---
+import DataTable from "./DataTable.astro";
+import { SOAP_COMPARISON_COLUMNS } from "./growth-presentation.ts";
+import type { SoapComparisonBucket } from "../../server/growth/soap-comparison.ts";
+
+interface Props {
+  rows: SoapComparisonBucket[];
+  class: string;
+}
+
+const { rows, class: className } = Astro.props;
+---
+
+<p class="admin-muted" data-soap-comparison-guide hidden={rows.length === 0}>
+  Compare bars used the same way. Results are self-reported; check the response
+  count before drawing conclusions. Scores are averages, and a higher scent
+  score means a stronger scent, not a better one.
+</p>
+<p class="admin-muted" data-soap-comparison-empty hidden={rows.length > 0}>
+  No feedback responses yet.
+</p>
+<DataTable
+  caption="Soap feedback by bar and wash method"
+  class={className}
+  hidden={rows.length === 0}
+>
+  <thead>
+    <tr>
+      <th scope="col">Bar and wash method</th>
+      {SOAP_COMPARISON_COLUMNS.map(([label]) => (
+        <th scope="col" class="num">
+          {label}
+        </th>
+      ))}
+    </tr>
+  </thead>
+  <tbody data-longevity-product-body>
+    {rows.map((row) => (
+      <tr>
+        <th scope="row" data-label="Bar and wash method">
+          {row.groupKey}
+        </th>
+        {SOAP_COMPARISON_COLUMNS.map(([label, format]) => (
+          <td class="num" data-label={label}>
+            {format(row)}
+          </td>
+        ))}
+      </tr>
+    ))}
+  </tbody>
+</DataTable>

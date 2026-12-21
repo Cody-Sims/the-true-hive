@@ -94,7 +94,9 @@ function initFeedbackForm(formEl: HTMLFormElement) {
       return;
     }
     let completed = 0;
-    const total = requiredRadioGroups.length + 2;
+    const total =
+      requiredRadioGroups.length + 2 + Number(Boolean(productSelect));
+    if (productSelect?.value) completed++;
     for (const group of requiredRadioGroups) {
       if (formEl.querySelector(`input[name="${group}"]:checked`)) completed++;
     }
@@ -221,11 +223,7 @@ function initFeedbackForm(formEl: HTMLFormElement) {
   if (productSelect && variantSelect && catalog.length > 0) {
     const syncVariants = () => {
       const selected = catalog.find((p) => p.key === productSelect.value);
-      variantSelect.replaceChildren();
-      const anyOption = document.createElement("option");
-      anyOption.value = "";
-      anyOption.textContent = "Any format";
-      variantSelect.appendChild(anyOption);
+      variantSelect.replaceChildren(new Option("Not sure or not listed", ""));
       for (const variant of selected?.variants ?? []) {
         const option = document.createElement("option");
         option.value = variant.key;

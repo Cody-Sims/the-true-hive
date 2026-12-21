@@ -64,7 +64,7 @@ export function createReferralRedirectHandler(
     return new Response(null, {
       status: 302,
       headers: {
-        Location: "/goods?ref=applied",
+        Location: "/goods?view=in-stock&ref=applied",
         "Set-Cookie": setCookie,
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",

@@ -40,6 +40,9 @@ const bucket = {
   medianWashesLasted: 42,
   meanWashesLasted: 43,
   meanOverallScore: 9,
+  meanComfortScore: 9,
+  meanLatherScore: 8,
+  meanScentScore: 7,
 };
 const feedback = {
   feedbackId: "12345678-1234-4123-8123-123456789abc",
@@ -553,11 +556,12 @@ test("Samples cells carry the label of their column header (PGB-24)", async () =
   );
   assert.equal(tables?.length, 5);
   for (const table of tables ?? []) {
-    const headers = [...table.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map(
+    const thead = table.match(/<thead>([\s\S]*?)<\/thead>/)?.[1] ?? "";
+    const headers = [...thead.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map(
       (match) => decode(match[1] ?? ""),
     );
     const row = table.match(/<tbody[^>]*>\s*<tr>([\s\S]*?)<\/tr>/)?.[1] ?? "";
-    const labels = [...row.matchAll(/<td\b[^>]*data-label="([^"]*)"/g)].map(
+    const labels = [...row.matchAll(/<t[dh]\b[^>]*data-label="([^"]*)"/g)].map(
       (match) => decode(match[1] ?? ""),
     );
     assert.deepEqual(labels, headers);
@@ -777,6 +781,15 @@ domTest(
       );
       const distributions = parity[0]!;
       assert.deepEqual(distributions.labels, distributions.headers);
+      const soapRow = page.locator("[data-longevity-product-body] tr").first();
+      assert.equal(
+        await soapRow.locator("th[scope=row]").textContent(),
+        "The True Soap",
+      );
+      assert.equal(
+        await soapRow.locator('[data-label="Scent strength"]').textContent(),
+        "7.0/10",
+      );
       assert.equal(
         await page.locator("[data-kpi-rate-detail]").textContent(),
         "1 of 1 samples",

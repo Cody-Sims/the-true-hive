@@ -598,8 +598,25 @@ test(
       const generalSvg = generalQrMatch[1].match(/<svg[\s\S]*?<\/svg>/)![0];
       assert.equal(
         await decodeQrSvgWithZxing(generalSvg),
-        "https://thetruehive.com/goods",
+        "https://thetruehive.com/goods?promo=FIRST25",
       );
+
+      const customRes = await renderResponse(pagePath, {
+        request: new Request(
+          "https://inventory.example.invalid/inventory/growth/cards?template=general&code=bee&count=1",
+        ),
+        locals: adminLocals,
+      });
+      const customHtml = await customRes.text();
+      const customSvg = customHtml.match(
+        /<div class="biz-card-qr"[^>]*>[\s\S]*?(<svg[\s\S]*?<\/svg>)/,
+      )?.[1];
+      assert.ok(customSvg);
+      assert.equal(
+        await decodeQrSvgWithZxing(customSvg),
+        "https://thetruehive.com/goods?promo=BEE",
+      );
+      assert.doesNotMatch(customHtml, /25% off your first bar/);
 
       // Template 2: tester (omitted code -> generic /feedback)
       const testerDefaultRes = await renderResponse(pagePath, {

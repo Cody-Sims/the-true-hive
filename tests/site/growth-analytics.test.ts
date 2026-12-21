@@ -182,6 +182,9 @@ const populatedAnalytics: GrowthAnalytics = {
       byProduct: [
         {
           groupKey: "The True Soap",
+          meanComfortScore: 9,
+          meanLatherScore: 8,
+          meanScentScore: 7,
           count: 5,
           medianDaysLasted: 28,
           meanDaysLasted: 26.8,

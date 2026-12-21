@@ -10,6 +10,10 @@ import {
   computeEmailHash,
 } from "../../domain/referrals.ts";
 import { getGrowthSettings, type GrowthSettings } from "./referrals.ts";
+import {
+  querySoapComparisons,
+  type SoapComparisonBucket,
+} from "./soap-comparison.ts";
 
 export const DEFAULT_ESTIMATED_BAR_COGS_MINOR = 450;
 export const MAX_CUSTOMER_QUERY_LENGTH = 120;
@@ -35,7 +39,7 @@ export interface SamplingAnalytics {
   averageSampleUnitCogsMinor: number | null;
   longevity: {
     byWashMethod: LongevityBucket[];
-    byProduct: LongevityBucket[];
+    byProduct: SoapComparisonBucket[];
     byCureAge: LongevityBucket[];
   };
 }
@@ -283,15 +287,12 @@ function mapLongevityBucket(row: LongevitySqlRow): LongevityBucket {
 
 async function queryLongevityDimension(
   client: PoolClient,
-  dimension: "wash_method" | "product" | "cure_age_weeks",
+  dimension: "wash_method" | "cure_age_weeks",
 ): Promise<LongevityBucket[]> {
   let groupExpr: string;
   switch (dimension) {
     case "wash_method":
       groupExpr = "sf.wash_method";
-      break;
-    case "product":
-      groupExpr = "p.title";
       break;
     case "cure_age_weeks":
       groupExpr = `CASE
@@ -315,7 +316,6 @@ async function queryLongevityDimension(
          AVG(sf.washes_lasted)::double precision AS "meanWashesLasted",
          AVG(sf.overall_score)::double precision AS "meanOverallScore"
        FROM sample_feedback sf
-       JOIN products p ON p.product_key = sf.product_key
        LEFT JOIN sample_distributions sd ON sd.sample_id = sf.sample_id
        LEFT JOIN production_batches b ON b.batch_id = sd.batch_id
        GROUP BY 1`,
@@ -329,15 +329,11 @@ async function queryLongevityDimension(
         WASH_METHODS.indexOf(a.groupKey as WashMethod) -
         WASH_METHODS.indexOf(b.groupKey as WashMethod),
     );
-  } else if (dimension === "cure_age_weeks") {
+  } else {
     mapped.sort(
       (a, b) =>
         CURE_AGE_ORDER.indexOf(a.groupKey as (typeof CURE_AGE_ORDER)[number]) -
         CURE_AGE_ORDER.indexOf(b.groupKey as (typeof CURE_AGE_ORDER)[number]),
-    );
-  } else {
-    mapped.sort((a, b) =>
-      a.groupKey < b.groupKey ? -1 : a.groupKey > b.groupKey ? 1 : 0,
     );
   }
   return mapped;
@@ -405,7 +401,7 @@ export async function getGrowthAnalytics(
         : null;
 
     const byWashMethod = await queryLongevityDimension(client, "wash_method");
-    const byProduct = await queryLongevityDimension(client, "product");
+    const byProduct = await querySoapComparisons(client);
     const byCureAge = await queryLongevityDimension(client, "cure_age_weeks");
 
     const sampling: SamplingAnalytics = {

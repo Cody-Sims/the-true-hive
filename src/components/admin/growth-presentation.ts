@@ -1,12 +1,8 @@
 import { money } from "./presentation.ts";
+import { WASH_LABELS as washLabels } from "../../domain/soap-feedback-labels.ts";
+import type { SoapComparisonBucket } from "../../server/growth/soap-comparison.ts";
 
-export const WASH_LABELS: Record<string, string> = {
-  direct_skin: "Direct on skin",
-  washcloth_rag: "Washcloth / rag",
-  loofah_sponge: "Loofah / sponge",
-  hand_wash: "Hand wash",
-  mixed: "Mixed",
-};
+export const WASH_LABELS: Record<string, string> = washLabels;
 
 export const CURE_LABELS: Record<string, string> = {
   "0-3w": "0–3 weeks",
@@ -43,6 +39,22 @@ export const formatPercentRate = (rate: number | null) =>
 
 export const formatScore = (score: number | null) =>
   score === null ? "—" : `${score.toFixed(1)}/10`;
+
+export const SOAP_COMPARISON_COLUMNS = [
+  ["Responses", (row: SoapComparisonBucket) => String(row.count)],
+  ["Median days", (row: SoapComparisonBucket) => String(row.medianDaysLasted)],
+  [
+    "Median washes",
+    (row: SoapComparisonBucket) => String(row.medianWashesLasted),
+  ],
+  ["Comfort", (row: SoapComparisonBucket) => formatScore(row.meanComfortScore)],
+  ["Lather", (row: SoapComparisonBucket) => formatScore(row.meanLatherScore)],
+  [
+    "Scent strength",
+    (row: SoapComparisonBucket) => formatScore(row.meanScentScore),
+  ],
+  ["Overall", (row: SoapComparisonBucket) => formatScore(row.meanOverallScore)],
+] as const;
 
 export const formatPoints = (value: number | null) =>
   value === null ? "—" : `${value.toLocaleString("en-US")} pts`;

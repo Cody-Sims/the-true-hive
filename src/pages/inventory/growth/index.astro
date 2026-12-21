@@ -3,6 +3,7 @@ import AdminLayout from "../../../layouts/AdminLayout.astro";
 import OrderWorkspaceNav from "../../../components/admin/OrderWorkspaceNav.astro";
 import WorkspaceTabs from "../../../components/admin/WorkspaceTabs.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
+import SoapComparisonTable from "../../../components/admin/SoapComparisonTable.astro";
 import Button from "../../../components/admin/Button.astro";
 import DataTable from "../../../components/admin/DataTable.astro";
 import Field from "../../../components/admin/Field.astro";
@@ -75,15 +76,6 @@ const longevityTables = analytics
         rows: analytics.sampling.longevity.byCureAge,
         format: formatCure,
         emptyTitle: "No batch-linked feedback yet.",
-      },
-      {
-        id: "growth-longevity-product-heading",
-        label: "Bar longevity by product and scent",
-        heading: "By product and scent",
-        firstColumn: "Product and scent",
-        rows: analytics.sampling.longevity.byProduct,
-        format: (key: string) => key,
-        emptyTitle: "No product-level feedback yet.",
       },
     ]
   : [];
@@ -410,7 +402,7 @@ const longevityTables = analytics
           >
             <summary>
               <h3>How long bars last</h3>
-              <span>From feedback on gifted samples</span>
+              <span>From tester and customer feedback</span>
             </summary>
 
             <div class="growth-collapsible-body">
@@ -480,6 +472,25 @@ const longevityTables = analytics
                   )}
                 </article>
               ))}
+              <article
+                class="inventory-page-card"
+                aria-labelledby="growth-longevity-product-heading"
+              >
+                <header class="inventory-card-heading">
+                  <h4 id="growth-longevity-product-heading">Compare soaps</h4>
+                </header>
+                {analytics.sampling.longevity.byProduct.length === 0 ? (
+                  <ReadState
+                    empty="No product-level feedback yet."
+                    emptyDetail="It appears here once customers return the feedback form."
+                  />
+                ) : (
+                  <SoapComparisonTable
+                    class="growth-data-table"
+                    rows={analytics.sampling.longevity.byProduct}
+                  />
+                )}
+              </article>
             </div>
           </details>
         </section>
