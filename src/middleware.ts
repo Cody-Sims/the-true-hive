@@ -4,6 +4,7 @@ import { readAdminConfig } from "./server/admin/config.ts";
 import { normalizeAppHostingRequestHost } from "./server/apphosting.ts";
 import { getAdminBoundary } from "./server/auth/runtime.ts";
 import { isAdminPath, isInventoryRequest } from "./server/auth/http.ts";
+import { gateUatRequest, requiresUatAccess } from "./server/uat-access.ts";
 import { isStudioPath } from "../scripts/private-studio.mjs";
 
 // Astro re-runs the middleware when a route rewrites to the 404 page. The
@@ -24,17 +25,22 @@ export const onRequest = defineMiddleware(async (context, next) => {
     normalizeAppHostingRequestHost(context.request, config.origin);
     inventory = isInventoryRequest(context.request, config);
     if (inventory) firebaseProject = config.projectId;
-    // Missing fallback URLs contain no private resource; retain the public 404.
-    // Actual new routes still pass through the default-private boundary.
-    const missing =
-      inventory &&
-      context.routePattern === "/[...studio]" &&
-      !isStudioPath(new URL(context.request.url).pathname);
-    const result = missing
-      ? { cookies: [], response: null }
-      : await getAdminBoundary().gate(context.request, context.locals);
-    cookies = result.cookies;
-    response = result.response ?? (await next());
+    const uatResponse = await gateUatRequest(context.request);
+    if (uatResponse) {
+      response = uatResponse;
+    } else {
+      // Missing fallback URLs contain no private resource; retain the public 404.
+      // Actual new routes still pass through the default-private boundary.
+      const missing =
+        inventory &&
+        context.routePattern === "/[...studio]" &&
+        !isStudioPath(new URL(context.request.url).pathname);
+      const result = missing
+        ? { cookies: [], response: null }
+        : await getAdminBoundary().gate(context.request, context.locals);
+      cookies = result.cookies;
+      response = result.response ?? (await next());
+    }
   } catch {
     response = new Response("Inventory administration is unavailable.", {
       status: 503,
@@ -45,7 +51,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
     /^\/(?:checkout\/return|orders|api\/pickup|api\/checkout\/access|api\/admin\/pickup|inventory\/pickups)(?:\/|$)/.test(
       context.url.pathname,
     );
+  const uat = requiresUatAccess();
   if (
+    uat ||
     context.locals.admin ||
     isAdminPath(context.url.pathname) ||
     sensitivePickup
@@ -53,13 +61,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
     response.headers.set("Cache-Control", "private, no-store");
     response.headers.append("Vary", "Cookie");
   }
-  if (isAdminPath(context.url.pathname) || sensitivePickup) {
+  if (uat || isAdminPath(context.url.pathname) || sensitivePickup) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set(
     "Referrer-Policy",
-    sensitivePickup
+    uat || sensitivePickup
       ? "no-referrer"
       : (response.headers.get("Referrer-Policy") ??
           "strict-origin-when-cross-origin"),

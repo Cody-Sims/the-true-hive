@@ -178,6 +178,17 @@ cannot release an unlinked source backend.
    retrieve secret values, add `.env` files, or copy production settings into
    the upload. If the known-good configuration or its isolation cannot be
    verified, stop rather than guessing values or creating new credentials.
+
+   For tester access, provision a 32-byte random code encoded as 64 lowercase
+   hexadecimal characters in the **UAT** project's Secret Manager. The release
+   overlay binds the pinned version as `UAT_TESTER_GATE` with `availability:
+   [RUNTIME]`; do not add it to production or build settings. Grant access to
+   this secret only to the verified UAT runtime identity as needed, and share
+   the code only with approved testers through the team's secret store. A
+   tester session lasts eight hours and confers no inventory permissions.
+   Rotate the code and deploy the new pinned version to revoke tester sessions.
+   Never paste the code or session cookie into issue reports, logs, or shell
+   arguments.
 4. Save this CLI-only config as `firebase.uat-deploy.json` in the extracted
    `source` directory. Check that the release contains only archived source
    plus the reviewed App Hosting configuration overlay, then deploy only the
