@@ -127,27 +127,21 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 - [ ] Add the new variables on the production service **only if missing** and keep safe defaults:
       `STRIPE_TAX_ENABLED=false`, `CHECKOUT_RECONCILE_INTERVAL_SECONDS=0` (App Hosting has no
       in-process timer; see section 6).
-- [ ] Order lookup (opt-in, off by default): confirm on Render that `INVENTORY_ENABLED=true`,
+- [ ] Order lookup (opt-in, on for this release): confirm on Render that `INVENTORY_ENABLED=true`,
       `ADMIN_DATABASE_URL` (the runtime role, never the owner) and a valid `ADMIN_CSRF_SECRET`
       are set, because the lookup, its grant cookie and the shared limiter all need them. Decide
       `ORDER_LOOKUP_ENABLED=true` explicitly (anything else leaves the lookup off and `/orders`
-      explains), and set `PICKUP_TRUSTED_PROXY_HOPS` only after measuring Render's real
-      `X-Forwarded-For` shape (`<client-written>, <visitor>, <edge>` means the visitor is second
-      from the right, so `2`; the default `1` uses the right-most entry, which may be the shared
-      edge address). UAT sets `ORDER_LOOKUP_ENABLED=true`; production stays off until this
-      checklist is signed off.
+      explains). Production launches with `PICKUP_TRUSTED_PROXY_HOPS=0`, which uses one shared
+      coarse bucket without reading an unverified forwarding header or adapter address.
       **Checked 2026-12-21 (read-only, names only):** the Render service `the-true-hive-app` has
       `INVENTORY_ENABLED`, `ADMIN_DATABASE_URL` and `ADMIN_CSRF_SECRET` set (and
       `/inventory/login` renders on the apex). It has neither `ORDER_LOOKUP_ENABLED` nor
-      `PICKUP_TRUSTED_PROXY_HOPS`, which is the intended first-release state: the lookup stays
-      off. Production sits behind Cloudflare (`server: cloudflare`, `cf-ray`), so expect the app
+      `PICKUP_TRUSTED_PROXY_HOPS`; the lookup was off before this release.
+      Production sits behind Cloudflare (`server: cloudflare`, `cf-ray`), so expect the app
       to see `<client-written>, <visitor>, <cloudflare edge>`; that is a hypothesis, and the
-      shape cannot be measured before code that reads the header runs on Render. Measure it
-      before enabling the lookup (for example on a preview deploy of the release candidate with
-      the lookup on, compare the entries of a request from a known address) and only then set
-      `PICKUP_TRUSTED_PROXY_HOPS` (likely `2`). The address budget is a coarse 300 per 10
-      minutes and the email, reference and global budgets are the real limits, so a wrong hop
-      count cannot lock out customers on its own.
+      shape cannot be inferred from those headers. Measure it privately on the actual ingress
+      before moving from `0` to a per-visitor bucket. The address budget is coarse and the
+      database-backed email, reference and global budgets remain active.
 - [ ] Keep the existing `CHECKOUT_MODE`. Do not switch to `stripe-live` in this release unless a
       separate live-payments rollout is approved (docs/14 and docs/26-live-payments).
 - [ ] `SITE_URL=https://thetruehive.com`, `CATALOG_SOURCE=database`, and (App Hosting only)
@@ -253,11 +247,10 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 
 ## Public search launch
 
-This follow-on release changes public metadata and checkout configuration, not
-inventory workflows or the database schema. Do not promote unrelated inventory
-or pickup changes without their own UAT. The authenticated inventory walkthrough
-above is for the inventory release; for search, verify signed-out denial and
-`noindex` on the inventory sign-in page.
+This follow-on release includes the reviewed order lookup and pickup updates,
+migration 017, and public search metadata. Follow the production backup, rehearsal,
+migration and grant steps above before deploying. For search, verify signed-out
+denial and `noindex` on the inventory sign-in page.
 
 - [ ] Keep UAT non-indexable and off the sitemap. Verify that every UAT hostname
       requires an approved tester to sign in and that regular testers cannot access

@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Enable customer order lookup on production with shared database-backed limits and a coarse budget that does not trust unverified forwarding headers.
 - Enable search discovery for public production pages through a canonical sitemap, while excluding staff and customer workflow URLs. Keep sandbox checkout and internal pickup instructions off the public homepage.
 
 ### Security

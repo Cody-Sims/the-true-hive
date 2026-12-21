@@ -901,14 +901,14 @@ migration adds `orders_customer_email_hash_idx` on `orders(customer_email_hash,
 created_at DESC)` for the lookup query; on a large `orders` table create it first
 with `CREATE INDEX CONCURRENTLY` by hand (the migration uses `IF NOT EXISTS`).
 
-The address comes from `X-Forwarded-For`: `PICKUP_TRUSTED_PROXY_HOPS` (integer 0 to
-5, default 1) selects the entry that many proxies from the right (1 = right-most,
-clamped to the list length; 0 ignores the header and uses the adapter address;
-invalid values mean 1). Behind Render the header can read `<client-written>,
-<visitor>, <edge>`, so the right-most entry may be a shared edge address. **Measure
-the real header on the Render service before production** (for example a temporary
-authenticated diagnostic or the platform's request logs, never a public debug
-route) and set the hop count to the position of the visitor address.
+For a verified ingress, `PICKUP_TRUSTED_PROXY_HOPS` (integer 1 to 5) selects the
+entry that many proxies from the right of `X-Forwarded-For`, clamped to the list
+length. The default and invalid values mean 1. Production launches with
+`PICKUP_TRUSTED_PROXY_HOPS=0`: lookup ignores both the forwarding header and
+Astro's proxy-derived address and uses one coarse bucket. The database-backed
+email, reference, and global limits remain active. Monitor shared-address
+throttling; switch to a per-visitor bucket only after measuring the real ingress
+privately on Render, never via a public debug route.
 
 Orders paid before migration 012, or without a checkout email, carry no
 `customer_email_hash` and can never be found by lookup: those customers must use
@@ -957,7 +957,7 @@ Before deploying migrations `012_order_totals_tax_refunds.sql` and `013_soap_lin
 | `STRIPE_TAX_ENABLED`                  | `false`     | Enables Stripe Automatic Tax (`automatic_tax.enabled=true`) with strict component-wise exclusive & inclusive tax verification; keep `false` until Tennessee registration & canonical `txcd_########` product codes are confirmed (`AP-06`)                                                                                                                                             |
 | `CHECKOUT_RECONCILE_INTERVAL_SECONDS` | `0`         | Optional leader-safe periodic reconciliation sweep (`0` disabled, or integer `60`–`3600` seconds) with Neon sleep backoff & full loyalty/referral settlement hooks                                                                                                                                                                                                                     |
 | `ORDER_LOOKUP_ENABLED`                | unset (off) | Opt-in switch for the public order lookup (`/orders`, `/api/pickup/lookup`): only the exact value `true` enables it; unset or anything else disables it (API 404 without database access, `/orders` explains, "Find my order" links hidden). Set `true` on UAT; production stays off until the checklist is signed off. Unset or `false` plus a restart is also the lookup kill switch |
-| `PICKUP_TRUSTED_PROXY_HOPS`           | `1`         | Integer `0` to `5`: which `X-Forwarded-For` entry from the right is the visitor address for the coarse lookup and member-read budgets (`1` right-most, `0` ignore the header); invalid values mean `1`. Measure the real header on Render and set it before enabling the lookup                                                                                                        |
+| `PICKUP_TRUSTED_PROXY_HOPS`           | `1`         | `0` uses a shared coarse bucket without consulting a proxy-derived address. Positive values through `5` select a hop from the right and require verified ingress. Production uses `0` for launch. |
 
 ### Least-privilege PostgreSQL grants for migration 013
 
