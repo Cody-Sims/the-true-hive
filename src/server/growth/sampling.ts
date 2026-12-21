@@ -13,11 +13,16 @@ import {
   type SampleFeedbackInput,
   type WashMethod,
 } from "../../domain/sampling.ts";
+import { formatSoapVariant } from "../../domain/soap-feedback-labels.ts";
 import {
   computeAliasGuardHash,
   computeEmailHash,
   generateReadableCode,
 } from "../../domain/referrals.ts";
+import {
+  querySoapComparisons,
+  type SoapComparisonBucket,
+} from "./soap-comparison.ts";
 
 export class FeedbackBoundaryError extends Error {
   readonly status: 400 | 404 | 409 | 503;
@@ -114,7 +119,7 @@ export interface SamplesWorkspace {
   recentFeedback: SamplesWorkspaceFeedbackRow[];
   longevity: {
     byWashMethod: LongevityBucket[];
-    byProduct: LongevityBucket[];
+    byProduct: SoapComparisonBucket[];
     byCureAge: LongevityBucket[];
     totalFeedback: number;
     totalSamplesDistributed: number;
@@ -688,6 +693,7 @@ export async function lookupPublicSampleByCode(
     productTitle: string;
     variantKey: string;
     variantLabel: string;
+    scent: string | null;
     alreadySubmitted: boolean;
   }>(
     `SELECT
@@ -696,6 +702,7 @@ export async function lookupPublicSampleByCode(
        p.title AS "productTitle",
        v.variant_key AS "variantKey",
        v.label AS "variantLabel",
+       v.scent,
        EXISTS (
          SELECT 1 FROM sample_feedback sf WHERE sf.sample_id = sd.sample_id
        ) AS "alreadySubmitted"
@@ -712,7 +719,7 @@ export async function lookupPublicSampleByCode(
     productKey: row.productKey,
     productTitle: row.productTitle,
     variantKey: row.variantKey,
-    variantLabel: row.variantLabel,
+    variantLabel: formatSoapVariant(row.variantLabel, row.scent),
     alreadySubmitted: Boolean(row.alreadySubmitted),
   };
 }
@@ -1255,6 +1262,7 @@ export async function getSamplesWorkspace(
           productKey: string;
           productTitle: string;
           variantLabel: string | null;
+          scent: string | null;
           washMethod: WashMethod;
           storageMethod: string;
           daysLasted: number;
@@ -1277,6 +1285,7 @@ export async function getSamplesWorkspace(
              sf.product_key AS "productKey",
              p.title AS "productTitle",
              v.label AS "variantLabel",
+             v.scent,
              sf.wash_method AS "washMethod",
              sf.storage_method AS "storageMethod",
              sf.days_lasted AS "daysLasted",
@@ -1329,7 +1338,10 @@ export async function getSamplesWorkspace(
             sampleCode: row.sampleCode ?? null,
             productKey: row.productKey,
             productTitle: row.productTitle,
-            variantLabel: row.variantLabel ?? null,
+            variantLabel:
+              row.variantLabel === null
+                ? null
+                : formatSoapVariant(row.variantLabel, row.scent),
             washMethod: row.washMethod,
             storageMethod: row.storageMethod,
             daysLasted: row.daysLasted,
@@ -1364,7 +1376,7 @@ export async function getSamplesWorkspace(
             longevityRecords,
             "wash_method",
           ),
-          byProduct: summarizeLongevityByGroup(longevityRecords, "scent"),
+          byProduct: await querySoapComparisons(client),
           byCureAge: summarizeLongevityByGroup(
             longevityRecords,
             "cure_age_weeks",

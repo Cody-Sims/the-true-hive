@@ -399,6 +399,9 @@ const growthBucket = (groupKey: string) => ({
   medianWashesLasted: 36,
   meanWashesLasted: 37.3,
   meanOverallScore: 9.3,
+  meanComfortScore: 9,
+  meanLatherScore: 8,
+  meanScentScore: 7,
 });
 const growthAnalytics = {
   asOf: "2026-12-15T12:00:00.000Z",

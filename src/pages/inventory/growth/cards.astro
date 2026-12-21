@@ -38,10 +38,7 @@ const count = /^\d+$/.test(rawCount)
   ? Math.max(1, Math.min(40, Number(rawCount)))
   : 10;
 
-const rawCode = params.get("code")?.trim() ?? "";
-const codeValid = /^[A-Z0-9][A-Z0-9-]{3,31}$/i.test(rawCode);
-const code = codeValid ? rawCode.toUpperCase() : "";
-const codeInvalid = rawCode.length > 0 && !codeValid;
+const code = params.get("code") ?? "";
 
 const config = readConfig();
 ---
@@ -69,7 +66,6 @@ const config = readConfig();
     <BusinessCardSheets
       template={template}
       code={code}
-      codeInvalid={codeInvalid}
       side={side}
       count={count}
       siteOrigin={config.siteOrigin}

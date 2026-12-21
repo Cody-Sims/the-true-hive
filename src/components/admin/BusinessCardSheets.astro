@@ -16,7 +16,6 @@ export type CardSheetSide = "back" | "front" | "both";
 interface Props {
   template: CardTemplateId;
   code: string;
-  codeInvalid?: boolean;
   side: CardSheetSide;
   count: number;
   siteOrigin: string;
@@ -40,7 +39,6 @@ function formatSocialDisplay(url: string | null): string | null {
 const {
   template,
   code: rawCode,
-  codeInvalid = false,
   side,
   count: rawCount,
   siteOrigin,
@@ -51,11 +49,12 @@ const safeCount =
   Number.isInteger(rawCount) && rawCount >= 1 ? Math.min(40, rawCount) : 10;
 
 const trimmedCode = rawCode.trim();
-const validCode = CODE_PATTERN.test(trimmedCode)
+const isGeneral = template === "general";
+const codePattern = isGeneral ? /^[A-Z0-9][A-Z0-9-]{2,31}$/i : CODE_PATTERN;
+const validCode = codePattern.test(trimmedCode)
   ? trimmedCode.toUpperCase()
   : "";
-const hasInvalidCode =
-  codeInvalid || (trimmedCode.length > 0 && validCode.length === 0);
+const hasInvalidCode = trimmedCode.length > 0 && validCode.length === 0;
 
 const origin = siteOrigin.replace(/\/+$/, "");
 const siteHost = new URL(origin).host;
@@ -119,17 +118,26 @@ function buildTemplateSpec(): CardTemplateSpec {
     };
   }
 
+  const offerCode = validCode || "FIRST25";
+  const isFirstBarOffer = offerCode === "FIRST25";
   return {
     id: "general",
     label: "General Brand & First-Bar Card",
-    backHeadline: "25% off your first bar",
-    backBody:
-      "25% off your first bar — code FIRST25 · Earn a free bar every 5 bars!",
+    backHeadline: isFirstBarOffer
+      ? "25% off your first bar"
+      : "Shop The True Hive",
+    backBody: isFirstBarOffer
+      ? "25% off your first bar — code FIRST25 · Earn a free bar every 5 bars!"
+      : `Scan to shop with code ${offerCode}. Offer eligibility is checked in your cart.`,
     disclosure:
       "1 promotion per order · Local pickup & small-batch soap collection.",
-    qrUrl: `${origin}/goods`,
-    codeCaption: "FIRST25",
-    validationMessage: null,
+    qrUrl: hasInvalidCode
+      ? null
+      : `${origin}/goods?promo=${encodeURIComponent(offerCode)}`,
+    codeCaption: hasInvalidCode ? "Invalid code" : offerCode,
+    validationMessage: hasInvalidCode
+      ? "Promo codes use 3 to 32 letters, numbers or hyphens."
+      : null,
   };
 }
 
@@ -231,7 +239,7 @@ const printableSheets: PrintableSheet[] =
             />
             <span class="cards-radio-copy">
               <strong>General offer</strong>
-              <small>Opens the shop · 25% off the first bar</small>
+              <small>Opens the shop with a promo code</small>
             </span>
           </label>
           <label class="cards-radio-pill">
@@ -270,11 +278,15 @@ const printableSheets: PrintableSheet[] =
                 ? "Sample code"
                 : template === "ambassador"
                   ? "Ambassador referral code"
-                  : "Sample or ambassador code"
+                  : "Promo code"
             }
             optional={template !== "ambassador"}
             required={template === "ambassador"}
-            help={`4 to 32 letters, numbers or hyphens.${template === "general" ? " Used by the other two card types." : ""}`}
+            help={
+              isGeneral
+                ? "Use an active promo code or leave blank for FIRST25."
+                : "4 to 32 letters, numbers or hyphens."
+            }
           >
             <input
               id="card-code"
@@ -282,7 +294,11 @@ const printableSheets: PrintableSheet[] =
               name="code"
               value={validCode}
               maxlength="32"
-              pattern="[A-Za-z0-9][A-Za-z0-9\-]{3,31}"
+              pattern={
+                isGeneral
+                  ? "[A-Za-z0-9][A-Za-z0-9\\-]{2,31}"
+                  : "[A-Za-z0-9][A-Za-z0-9\\-]{3,31}"
+              }
               autocomplete="off"
               spellcheck="false"
               placeholder={
@@ -290,7 +306,7 @@ const printableSheets: PrintableSheet[] =
                   ? "e.g. SMP-4K9R"
                   : template === "ambassador"
                     ? "e.g. HIVE-7K4M"
-                    : "e.g. HIVE-7K4M"
+                    : "e.g. FIRST25"
               }
               aria-describedby="card-code-help card-code-error"
               aria-invalid={codeError ? "true" : undefined}

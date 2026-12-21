@@ -46,6 +46,150 @@ test("the stocked homepage keeps both shopping actions on one mobile row", async
   expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
 });
 
+test("manual feedback preserves the selected scent and shows its ratings in both Studio comparisons", async ({
+  page,
+}) => {
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(message.text());
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 400)
+      problems.push(`${response.status()} ${response.url()}`);
+  });
+  page.on("requestfailed", (request) => {
+    if (request.failure()?.errorText !== "net::ERR_ABORTED")
+      problems.push(`${request.failure()?.errorText} ${request.url()}`);
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/feedback", { waitUntil: "networkidle" });
+  const soap = page.getByLabel("Which soap did you use?");
+  const bar = page.getByLabel("Which scent and format?");
+  await expect(soap).toHaveValue("");
+  await expect(bar.locator("option")).toHaveCount(1);
+  await soap.selectOption({ label: "The True Soap" });
+  await bar.selectOption({ label: "Peppermint · Single 4 oz Bar" });
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(bar.locator("option:checked")).toHaveText(
+    "Peppermint · Single 4 oz Bar",
+  );
+  await assertCleanPage(page, "manual feedback with restored bar selection");
+  await maybeCapture(page, "soap-manual-mobile");
+
+  const wash = page.locator('input[name="washMethod"][value="hand_wash"]');
+  await wash.focus();
+  await page.keyboard.press("Space");
+  await expect(wash).toBeChecked();
+  await page.getByLabel("Days from first use until used up").fill("8");
+  await page.getByLabel("Estimated uses before it ran out").fill("16");
+  for (const [name, value] of [
+    ["storageMethod", "draining_dish"],
+    ["comfortScore", "7"],
+    ["latherScore", "8"],
+    ["scentScore", "3"],
+    ["overallScore", "9"],
+    ["wouldBuy", "yes"],
+  ]) {
+    await page.locator(`input[name="${name}"][value="${value}"]`).check();
+  }
+  const submitted = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/feedback" &&
+      response.request().method() === "POST",
+  );
+  await page.locator('button[type="submit"]').click();
+  expect((await submitted).ok()).toBe(true);
+  await expect(page.locator("[data-feedback-receipt]")).toBeVisible();
+
+  await page.goto("/_local-preview/login?next=/inventory/sales/samples", {
+    waitUntil: "networkidle",
+  });
+  for (const route of ["/inventory/sales/samples", "/inventory/growth"]) {
+    await page.goto(route, { waitUntil: "networkidle" });
+    const table = page.getByRole("table", {
+      name: "Soap feedback by bar and wash method",
+    });
+    const row = table.getByRole("row", {
+      name: /The True Soap · Peppermint · Single 4 oz Bar · Hand wash/,
+    });
+    if (route.endsWith("/samples"))
+      await page.locator("[data-samples-insights] > summary").click();
+    await expect(row.getByRole("cell")).toHaveText([
+      "1",
+      "8",
+      "16",
+      "7.0/10",
+      "8.0/10",
+      "3.0/10",
+      "9.0/10",
+    ]);
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await assertCleanPage(
+        page,
+        `${route} soap feedback comparison ${width}px`,
+      );
+      await maybeCapture(
+        page,
+        `${route.split("/").at(-1)}-soap-comparison-${width}`,
+      );
+    }
+  }
+  expect(problems).toEqual([]);
+});
+
+test("the printed offer follows a shopper to the cart and can be removed", async ({
+  page,
+  browser,
+}) => {
+  const studio = await browser.newPage();
+  await studio.goto(
+    "/_local-preview/login?next=/inventory/growth/cards?template=general",
+    { waitUntil: "networkidle" },
+  );
+  const destination = await studio
+    .locator("[data-qr-destination]")
+    .textContent();
+  await studio.close();
+  expect(destination).toMatch(/\/goods\?promo=FIRST25$/);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${destination}&view=in-stock`, { waitUntil: "networkidle" });
+  await expect(page).toHaveURL(/\/goods\?view=in-stock$/);
+  await page.goto("/cart", { waitUntil: "networkidle" });
+  const code = page.locator("[data-cart-promo-input]");
+  await expect(code).toHaveValue("FIRST25");
+  await expect(page.locator("[data-cart-promo-status]")).toContainText(
+    "Add an item",
+  );
+  await page.getByRole("link", { name: /Shop In-Stock Soaps/ }).click();
+  const add = page.locator("[data-add-to-cart]").first();
+  await add.locator('button[type="submit"]').click();
+  await add.getByRole("link", { name: "View cart", exact: true }).click();
+  const discount = page.locator("[data-cart-discount]");
+  await expect(discount).toHaveText("-$3.00");
+  await assertCleanPage(page, "cart with the printed offer");
+  await maybeCapture(page, "offer-qr-cart-mobile");
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(discount).toHaveText("-$3.00");
+  await page.getByRole("button", { name: "Remove code" }).click();
+  await page.goto("/goods?promo=FIRST25&promo=NOTVALID", {
+    waitUntil: "networkidle",
+  });
+  await page.goto("/cart", { waitUntil: "networkidle" });
+  await expect(code).toHaveValue("");
+  await expect(discount).toBeHidden();
+  await page.goto("/goods?promo=NOTVALID", { waitUntil: "networkidle" });
+  await page.goto("/cart", { waitUntil: "networkidle" });
+  await expect(page.locator("[data-cart-promo-status]")).toContainText(
+    "not eligible for your current cart or has expired",
+  );
+  await expect(discount).toBeHidden();
+  await assertCleanPage(page, "cart after removing printed QR offer");
+});
+
 test.describe
   .serial("Full End-to-End True Hive Production Workflows (Real PostgreSQL + Signed Stripe Webhooks)", () => {
   test("1. Live storefront catalog, icon-only OS-default theme toggle, and responsive product shelf on / and /goods", async ({
@@ -98,6 +242,9 @@ test.describe
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/feedback?s=SMP-DEMO", { waitUntil: "networkidle" });
     await expect(page.locator("body")).toContainText("The True Soap");
+    await expect(page.locator(".feedback-bar-pill-title")).toContainText(
+      "Vanilla & Tonka · Single 4 oz Bar",
+    );
     await expect(page.locator("[data-feedback-receipt]")).toBeHidden();
     await expect(page.locator("[data-feedback-error]")).toBeHidden();
     await assertCleanPage(page, "/feedback?s=SMP-DEMO mobile 390px");
@@ -187,11 +334,13 @@ test.describe
 
     // A. Visit referral link -> signed 30-day cookie -> FTC welcome ribbon on /goods
     await page.goto("/r/HIVE-DEMO", { waitUntil: "networkidle" });
-    expect(new URL(page.url()).pathname).toBe("/goods");
+    await expect(page).toHaveURL(/\/goods\?view=in-stock&ref=applied$/);
     await expect(page.locator("[data-referral-welcome]")).toBeVisible();
     await expect(page.locator("[data-referral-welcome]")).toContainText(
       /25% off/i,
     );
+    await expect(page.locator("[data-goods-shelf]")).toBeVisible();
+    await maybeCapture(page, "ambassador-qr-shop-desktop");
 
     // B. Add 3 different scents of The True Soap to cart -> verify server-authoritative 3-for-$25 bundle quote
     await page.goto("/goods/the-true-soap", { waitUntil: "networkidle" });

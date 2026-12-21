@@ -8,6 +8,7 @@ import {
   type PublicSampleMetadata,
 } from "../server/growth/sampling.ts";
 import { SamplingInputError, validateSampleCode } from "../domain/sampling.ts";
+import { formatSoapVariant } from "../domain/soap-feedback-labels.ts";
 import type { Product } from "../domain/catalog.ts";
 import FormField from "../components/forms/FormField.astro";
 import FormSelect from "../components/forms/FormSelect.astro";
@@ -70,11 +71,9 @@ const catalogSelectionData = catalogSoaps.map((product) => ({
   title: product.title,
   variants: product.variants.map((variant) => ({
     key: variant.key,
-    label: variant.label,
+    label: formatSoapVariant(variant.label, variant.scent),
   })),
 }));
-
-const initialProduct = catalogSoaps[0] ?? null;
 
 const washOptions = [
   ["direct_skin", "Direct on skin", "hand"],
@@ -340,9 +339,12 @@ const prefilledLabel = prefilledSample
                 required
               >
                 {catalogSoaps.length > 0 ? (
-                  catalogSoaps.map((soap) => (
-                    <option value={soap.key}>{soap.title}</option>
-                  ))
+                  <>
+                    <option value="">Choose your soap</option>
+                    {catalogSoaps.map((soap) => (
+                      <option value={soap.key}>{soap.title}</option>
+                    ))}
+                  </>
                 ) : (
                   <option value="">No active soaps available right now</option>
                 )}
@@ -350,18 +352,18 @@ const prefilledLabel = prefilledSample
               <FormSelect
                 id="fb-variant"
                 name="variantKey"
-                label="Format (optional)"
+                label="Which scent and format?"
+                help="Match the bar's label if you can. It's fine to leave this unknown."
+                helpId="fb-variant-help"
+                aria-describedby="fb-variant-help"
               >
-                <option value="">Any format</option>
-                {(initialProduct?.variants ?? []).map((variant) => (
-                  <option value={variant.key}>{variant.label}</option>
-                ))}
+                <option value="">Not sure or not listed</option>
               </FormSelect>
             </div>
           )}
 
           <fieldset class="feedback-fieldset">
-            <legend>How did you use the bar?</legend>
+            <legend>How did you use the bar most often?</legend>
             <div class="feedback-choice-grid feedback-choice-grid-5">
               {washOptions.map(([value, label, icon]) => (
                 <label class="feedback-choice-card">
@@ -461,7 +463,7 @@ const prefilledLabel = prefilledSample
 
           <div class="feedback-grid-2">
             <div class="feedback-metric-card">
-              <label for="fb-days">How many days did it last?</label>
+              <label for="fb-days">Days from first use until used up</label>
               <div class="feedback-stepper">
                 <button
                   type="button"
@@ -513,7 +515,10 @@ const prefilledLabel = prefilledSample
             </div>
 
             <div class="feedback-metric-card">
-              <label for="fb-washes">Estimated washes</label>
+              <label for="fb-washes">Estimated uses before it ran out</label>
+              <p id="fb-washes-help" class="hive-field-help">
+                Count each shower, bath, or handwashing session as one use.
+              </p>
               <div class="feedback-stepper">
                 <button
                   type="button"
@@ -528,6 +533,7 @@ const prefilledLabel = prefilledSample
                   <input
                     id="fb-washes"
                     name="washesLasted"
+                    aria-describedby="fb-washes-help"
                     type="number"
                     inputmode="numeric"
                     min="1"
@@ -791,12 +797,12 @@ const prefilledLabel = prefilledSample
           <FormTextarea
             id="fb-notes"
             name="notes"
-            label="Optional short note"
+            label="What stood out about this bar? (optional)"
             maxlength="500"
             rows={3}
             counterAttr="data-notes-counter"
             counterText="0 / 500"
-            placeholder="Share how the bar held up, rinsed, or smelled in everyday use..."
+            placeholder="What should we keep or change? For example: the scent faded after a week, or the bar softened between uses."
           />
         </section>
 

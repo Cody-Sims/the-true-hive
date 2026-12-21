@@ -2,8 +2,6 @@
 // code field, and the Print button. Without JavaScript the form still submits as a
 // normal GET and the browser's Print command still works.
 
-const CODE_MESSAGE =
-  "Use 4 to 32 letters, numbers or hyphens, starting with a letter or number.";
 const LIVE_REGIONS = [
   "code-field",
   "notices",
@@ -31,8 +29,19 @@ function markCodeInvalid(form: HTMLFormElement, message: string): void {
 function checkCode(form: HTMLFormElement): boolean {
   const input = form.querySelector<HTMLInputElement>("[data-card-code]");
   if (!input) return true;
-  const valid = input.value.trim() === "" || input.checkValidity();
-  markCodeInvalid(form, valid ? "" : CODE_MESSAGE);
+  const isGeneral = new FormData(form).get("template") === "general";
+  const pattern = isGeneral
+    ? /^[A-Z0-9][A-Z0-9-]{2,31}$/i
+    : /^[A-Z0-9][A-Z0-9-]{3,31}$/i;
+  const value = input.value.trim();
+  const valid = value === "" || pattern.test(value);
+  const minimum = isGeneral ? 3 : 4;
+  markCodeInvalid(
+    form,
+    valid
+      ? ""
+      : `Use ${minimum} to 32 letters, numbers or hyphens, starting with a letter or number.`,
+  );
   return valid;
 }
 
