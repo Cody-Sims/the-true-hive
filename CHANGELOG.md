@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Enable customer order lookup on production with shared database-backed limits and a coarse budget that does not trust unverified forwarding headers.
 - Enable search discovery for public production pages through a canonical sitemap, while excluding staff and customer workflow URLs. Keep sandbox checkout and internal pickup instructions off the public homepage.
 - Make soap feedback ask for the specific scent and format and explain how to count uses. Compare longevity, comfort, lather, scent strength, and overall satisfaction in Studio by bar and wash method, with response counts for context.
 - Print general offer QR cards that carry `FIRST25` or a custom promo code into the shopper's cart for eligibility checks. Ambassador links now open in-stock soaps after recording the referral; tester cards still open the feedback form for their bar.

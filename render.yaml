@@ -22,5 +22,9 @@ services:
         value: database
       - key: CHECKOUT_MODE
         value: disabled
+      - key: ORDER_LOOKUP_ENABLED
+        value: "true"
+      - key: PICKUP_TRUSTED_PROXY_HOPS
+        value: "0"
       - key: ASTRO_TELEMETRY_DISABLED
         value: "1"

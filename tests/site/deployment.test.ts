@@ -11,6 +11,8 @@ import astroConfig from "../../astro.config.mjs";
 import { readAdminConfig } from "../../src/server/admin/config.ts";
 import { isInventoryRequest } from "../../src/server/auth/http.ts";
 import { normalizeAppHostingRequestHost } from "../../src/server/apphosting.ts";
+import { readOrderLookupEnabled } from "../../src/server/config.ts";
+import { readTrustedProxyHops } from "../../src/server/pickup/lookup.ts";
 import {
   assertPublicFiles,
   assertCheckedDeployment,
@@ -21,6 +23,19 @@ test("App Hosting launches the server with a single executable command", () => {
     readFileSync(new URL("../../apphosting.yaml", import.meta.url), "utf8"),
   );
   assert.doesNotMatch(scripts.runCommand, /[&|;]/);
+});
+
+test("the production Blueprint enables order lookup without trusting an unverified proxy chain", () => {
+  const blueprint = parse(
+    readFileSync(new URL("../../render.yaml", import.meta.url), "utf8"),
+  );
+  const environment = Object.fromEntries(
+    blueprint.services[0].envVars.map(
+      ({ key, value }: { key: string; value: string }) => [key, value],
+    ),
+  );
+  assert.equal(readOrderLookupEnabled(environment), true);
+  assert.equal(readTrustedProxyHops(environment), 0);
 });
 
 test("the configured App Hosting proxy preserves the exact canonical origin without trusting other upstreams or changing Origin", () => {

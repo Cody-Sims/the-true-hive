@@ -243,7 +243,7 @@ export function createLookupLimiter(
 
 const DEFAULT_PROXY_HOPS = 1;
 
-/** PICKUP_TRUSTED_PROXY_HOPS: integer 0..5 (0 ignores X-Forwarded-For); anything else is the default of 1. */
+/** PICKUP_TRUSTED_PROXY_HOPS: integer 0..5 (0 uses a shared coarse bucket); anything else defaults to 1. */
 export function readTrustedProxyHops(
   environment: NodeJS.ProcessEnv = process.env,
 ): number {
@@ -253,22 +253,20 @@ export function readTrustedProxyHops(
 }
 
 // X-Forwarded-For's left entries are client-controlled, so only the entry that many trusted proxies
-// from the right is used (1 = right-most, appended by the proxy nearest the app; clamped to the list
-// length); with 0 hops, no entry or an unusable one, the adapter address. No address means no
-// address budget. Measure the real header on the host before relying on a hop count above 1.
+// from the right is used (1 = right-most; clamped to the list length). With zero hops, even the
+// adapter address may come from an unverified forwarding header, so use one coarse bucket instead.
 export function lookupAddress(
   request: Request,
   clientAddress: () => string,
   hops = DEFAULT_PROXY_HOPS,
 ): string | undefined {
+  if (hops === 0) return "shared-unattributed";
   const entries =
-    hops > 0
-      ? (request.headers
-          .get("x-forwarded-for")
-          ?.split(",")
-          .map((part) => part.trim())
-          .filter(Boolean) ?? [])
-      : [];
+    request.headers
+      .get("x-forwarded-for")
+      ?.split(",")
+      .map((part) => part.trim())
+      .filter(Boolean) ?? [];
   const forwarded = entries.at(-Math.min(hops, entries.length));
   if (forwarded && isIP(forwarded)) return forwarded;
   try {

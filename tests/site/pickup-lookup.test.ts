@@ -1127,7 +1127,6 @@ test("the trusted proxy hop count picks the Nth entry from the right, clamped, a
   assert.equal(lookupAddress(request(chain), adapter, 2), "203.0.113.7");
   assert.equal(lookupAddress(request(chain), adapter, 3), "6.6.6.6");
   assert.equal(lookupAddress(request(chain), adapter, 5), "6.6.6.6", "clamped");
-  assert.equal(lookupAddress(request(chain), adapter, 0), "192.0.2.50");
   assert.equal(
     lookupAddress(request("junk, 203.0.113.7"), adapter, 2),
     "192.0.2.50",
@@ -1148,6 +1147,19 @@ test("the trusted proxy hop count picks the Nth entry from the right, clamped, a
       hops,
       String(value),
     );
+});
+
+test("zero-hop lookup uses one coarse bucket without consulting a proxy-derived adapter address", () => {
+  const request = new Request(`${origin}/api/pickup/lookup`, {
+    method: "POST",
+  });
+  const readAdapter = () => assert.fail("zero-hop mode consulted the adapter");
+  const bucket = lookupAddress(request, readAdapter, 0);
+  assert.ok(bucket);
+  assert.equal(
+    lookupAddress(request, () => "192.0.2.50", 0),
+    bucket,
+  );
 });
 
 test("a disabled lookup answers the unknown-action 404 before any database, limiter or body work", async () => {
