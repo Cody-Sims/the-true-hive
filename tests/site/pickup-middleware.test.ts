@@ -101,20 +101,29 @@ test("the signed-out UAT gate stops catalog reads before rendering and disables 
   );
   Object.assign(process.env, uatSettings);
   try {
-    const url = new URL("https://uat.thetruehive.com/api/catalog");
-    const response = await (
-      await middleware()
-    ).onRequest(
-      {
-        request: new Request(url, { headers: { Host: url.host } }),
-        url,
-        locals: {},
-      },
-      async () => assert.fail("signed-out UAT request reached the catalog"),
-    );
+    const handler = await middleware();
+    const denied = (path: string) => {
+      const url = new URL(path, "https://uat.thetruehive.com");
+      return handler.onRequest(
+        {
+          request: new Request(url, { headers: { Host: url.host } }),
+          url,
+          locals: {},
+        },
+        async () => assert.fail("signed-out UAT request reached the app"),
+      );
+    };
+    const response = await denied("/api/catalog");
     assert.equal(response.status, 401);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
+    const redirect = await denied("/checkout/return?session=synthetic");
+    assert.equal(redirect.status, 303);
+    assert.equal(redirect.headers.get("location"), "/uat-access");
+    assert.equal(redirect.headers.get("referrer-policy"), "no-referrer");
+    const signIn = await denied("/uat-access");
+    assert.equal(signIn.status, 401);
+    assert.equal(signIn.headers.get("referrer-policy"), "same-origin");
   } finally {
     for (const [key, value] of previous) {
       if (value === undefined) delete process.env[key];
