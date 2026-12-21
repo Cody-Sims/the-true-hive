@@ -66,7 +66,10 @@ ${rejected ? '<p role="alert">That access code was not accepted.</p>' : ""}
 </form></main></body></html>`,
     {
       status: 401,
-      headers: { "Content-Type": "text/html; charset=utf-8" },
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Referrer-Policy": "same-origin",
+      },
     },
   );
 }
@@ -136,7 +139,12 @@ export async function gateUatRequest(
     safeRead &&
     !url.pathname.startsWith("/api/") &&
     !url.pathname.startsWith("/media/")
-  )
-    return signInPage(request.method);
+  ) {
+    if (url.pathname === accessPath) return signInPage(request.method);
+    return new Response(null, {
+      status: 303,
+      headers: { Location: accessPath },
+    });
+  }
   return new Response(null, { status: 401 });
 }

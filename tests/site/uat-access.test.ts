@@ -24,13 +24,16 @@ function login(body: string, origin = uatOrigin) {
 }
 
 test("the UAT gate denies storefront, data, and alias access while preserving exact machine routes", async () => {
-  for (const path of [
-    "/",
-    "/goods",
-    "/api/catalog",
-    "/media/products/fixture",
-  ]) {
-    assert.equal((await gateUatRequest(request(path), uat))?.status, 401, path);
+  for (const [path, status] of [
+    ["/", 303],
+    ["/goods", 303],
+    ["/api/catalog", 401],
+    ["/media/products/fixture", 401],
+  ] as const) {
+    const response = await gateUatRequest(request(path), uat);
+    assert.equal(response?.status, status, path);
+    if (status === 303)
+      assert.equal(response?.headers.get("location"), "/uat-access");
     assert.equal(
       (await gateUatRequest(request(path), { HIVE_HOSTING_ENV: "uat" }))
         ?.status,
@@ -39,7 +42,7 @@ test("the UAT gate denies storefront, data, and alias access while preserving ex
     );
   }
   assert.match(
-    (await (await gateUatRequest(request("/"), uat))?.text()) ?? "",
+    (await (await gateUatRequest(request("/uat-access"), uat))?.text()) ?? "",
     /method="post" action="\/uat-access"/,
   );
   const alias = "https://uat.example.invalid";
@@ -114,12 +117,12 @@ test("a tester cookie admits only UAT access and is revoked by expiry or code ro
   const authorized = request("/goods", { headers: { cookie: testCookie } });
   assert.equal(await gateUatRequest(authorized, uat, now), null);
   assert.equal(
-    (await gateUatRequest(request("/goods"), uat, now))?.status,
+    (await gateUatRequest(request("/api/catalog"), uat, now))?.status,
     401,
   );
   assert.equal(
     (await gateUatRequest(authorized, uat, now + 28800))?.status,
-    401,
+    303,
   );
   assert.equal(
     (
@@ -129,11 +132,11 @@ test("a tester cookie admits only UAT access and is revoked by expiry or code ro
         now,
       )
     )?.status,
-    401,
+    303,
   );
   const duplicated = request("/goods", {
     headers: { cookie: `${testCookie}; ${testCookie}` },
   });
-  assert.equal((await gateUatRequest(duplicated, uat, now))?.status, 401);
+  assert.equal((await gateUatRequest(duplicated, uat, now))?.status, 303);
   assert.doesNotMatch(cookie, /hive-admin|hive-member/);
 });

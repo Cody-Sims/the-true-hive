@@ -19,13 +19,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
   let inventory = false;
   let firebaseProject: string | null = null;
   let cookies: string[] = [];
+  let uatResponse: Response | null = null;
   let response: Response;
   try {
     const config = readAdminConfig();
     normalizeAppHostingRequestHost(context.request, config.origin);
     inventory = isInventoryRequest(context.request, config);
     if (inventory) firebaseProject = config.projectId;
-    const uatResponse = await gateUatRequest(context.request);
+    uatResponse = await gateUatRequest(context.request);
     if (uatResponse) {
       response = uatResponse;
     } else {
@@ -67,10 +68,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set(
     "Referrer-Policy",
-    uat || sensitivePickup
-      ? "no-referrer"
-      : (response.headers.get("Referrer-Policy") ??
-          "strict-origin-when-cross-origin"),
+    uatResponse?.headers.get("Referrer-Policy") ??
+      (uat || sensitivePickup
+        ? "no-referrer"
+        : (response.headers.get("Referrer-Policy") ??
+          "strict-origin-when-cross-origin")),
   );
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set(
