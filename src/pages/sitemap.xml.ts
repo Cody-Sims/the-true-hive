@@ -2,21 +2,14 @@ import type { APIRoute } from "astro";
 import { getCatalog } from "../server/catalog.ts";
 import { readConfig } from "../server/config.ts";
 import { errorResponse } from "../server/http.ts";
+import { sitemapPaths } from "../server/seo.ts";
 
 export const GET: APIRoute = async () => {
   const config = readConfig();
   if (!config.indexable) return new Response("Not available", { status: 404 });
   try {
     const catalog = await getCatalog(config);
-    const paths = [
-      "/",
-      "/goods",
-      "/about",
-      "/services",
-      "/contact",
-      "/privacy",
-      ...catalog.products.map((product) => `/goods/${product.slug}`),
-    ];
+    const paths = sitemapPaths(catalog.products.map((product) => product.slug));
     const entries = paths
       .map(
         (path) =>

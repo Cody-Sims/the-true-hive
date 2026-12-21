@@ -74,6 +74,8 @@ export interface PickupBooking {
 
 export interface CustomerPickupOrder {
   id: string;
+  /** Eight-character upper-case order number shown to customers ("A6F95E95"). */
+  reference?: string;
   state: string;
   revision: number;
   createdAt: string;
@@ -81,6 +83,8 @@ export interface CustomerPickupOrder {
   helpRequested: boolean;
   sites: PublicPickupSite[];
   instructions: string | null;
+  /** True when arrival directions exist but are withheld from a lookup-only visitor. */
+  instructionsWithheld?: true;
   canSchedule: boolean;
 }
 

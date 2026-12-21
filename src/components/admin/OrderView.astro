@@ -1,6 +1,7 @@
 ---
 import { randomUUID } from "node:crypto";
 import Button from "./Button.astro";
+import ConfirmDialog from "./ConfirmDialog.astro";
 import Field from "./Field.astro";
 import FormFeedback from "./FormFeedback.astro";
 import Notice from "./Notice.astro";
@@ -13,6 +14,7 @@ import {
   money,
   pluralize,
 } from "./presentation.ts";
+import { appointmentWindow } from "../../client/pickup-desk.ts";
 import {
   DISPUTE_COPY,
   canReleaseStock,
@@ -27,10 +29,12 @@ import {
   zeroTotalNote,
 } from "./order-detail.ts";
 import type { OrderViewModel } from "./order-detail.ts";
+import { pickupBadge } from "../../client/order-pickup-view.ts";
 import type { StatusTone } from "../../domain/order-states.ts";
 import "../../styles/inventory-controls.css";
 import "../../styles/disclosure.css";
 import "../../styles/inventory-order-detail.css";
+import "../../styles/slot-picker.css";
 interface Props {
   order: OrderViewModel;
   csrfToken?: string;
@@ -76,7 +80,12 @@ const disputesUrl =
   checkoutMode === "stripe-live"
     ? "https://dashboard.stripe.com/disputes"
     : "https://dashboard.stripe.com/test/disputes";
-const pickupsHref = `/inventory/pickups#order-${order.id}`;
+const showPickup = pickupEligible || Boolean(order.pickup);
+const pickupState = pickupBadge(
+  order.pickup ?? null,
+  order.state,
+  pickupEligible,
+);
 // One banner when the state notice and the reconciliation reason say the same thing.
 const mergedReview =
   Boolean(order.reconciliationReason) &&
@@ -89,21 +98,6 @@ const related: {
   href?: string;
   hint?: string;
 }[] = [];
-if (order.pickup) {
-  related.push({
-    label: "Pickup booking",
-    value: `${formatStamp(order.pickup.startsAt, order.pickup.timezone)} · ${order.pickup.siteLabel}`,
-    href: pickupsHref,
-    hint: order.pickup.status === "needs_review" ? "Needs review" : "Scheduled",
-  });
-} else if (pickupEligible) {
-  related.push({
-    label: "Pickup booking",
-    value: "No appointment booked",
-    href: pickupsHref,
-    hint: "Open in Pickups",
-  });
-}
 if (typeof movementCount === "number") {
   related.push(
     movementCount > 0
@@ -253,8 +247,8 @@ for (const [key, title] of productLinks)
       <p>
         The pickup booking for this order needs attention before the customer
         arrives.{" "}
-        <a class="inventory-text-link" href={pickupsHref}>
-          Review it in Pickups
+        <a class="inventory-text-link" href="#pickup">
+          Review it below
         </a>
       </p>
     </Notice>
@@ -303,6 +297,86 @@ for (const [key, title] of productLinks)
 
   <div class="order-body">
     <div class="order-main">
+      {showPickup && (
+        <section
+          class="order-card order-pickup"
+          id="pickup"
+          data-order-pickup
+          data-order-id={order.id}
+          aria-labelledby="order-pickup-heading"
+        >
+          <header class="order-pickup-head">
+            <h2 id="order-pickup-heading">Pickup</h2>
+            <StatusBadge
+              tone={pickupState.tone}
+              label={pickupState.label}
+              icon={pickupState.icon}
+              data-pickup-badge
+            />
+          </header>
+          <div data-pickup-summary>
+            {order.pickup ? (
+              <div class="order-pickup-current">
+                <time
+                  class="order-pickup-when"
+                  datetime={order.pickup.startsAt}
+                  data-pickup-start={order.pickup.startsAt}
+                  data-pickup-end={order.pickup.endsAt}
+                  data-site-zone={order.pickup.timezone}
+                >
+                  {appointmentWindow(order.pickup)}
+                </time>
+                <span class="order-pickup-site">{order.pickup.siteLabel}</span>
+              </div>
+            ) : (
+              <div class="order-pickup-current">
+                <span class="order-pickup-empty">
+                  No pickup time is booked yet.
+                </span>
+              </div>
+            )}
+          </div>
+          <p class="order-help" data-pickup-stock>
+            Stock comes from {locationName}.
+          </p>
+          <div class="order-pickup-help" data-pickup-help hidden></div>
+          <div class="order-pickup-actions" data-pickup-actions></div>
+          <div
+            class="order-pickup-picker"
+            id="order-pickup-picker"
+            data-pickup-picker
+            hidden
+          ></div>
+          <p
+            class="order-pickup-status"
+            data-pickup-status
+            role="status"
+            aria-live="polite"
+          ></p>
+          <Button variant="secondary" data-pickup-retry hidden>
+            Retry exact request
+          </Button>
+          <section
+            class="order-pickup-access"
+            data-pickup-access
+            aria-label="Customer access"
+            hidden
+          ></section>
+          <noscript>
+            <p class="order-help">
+              JavaScript is required to change the pickup time or revoke
+              customer access.
+            </p>
+          </noscript>
+          <p class="order-help">
+            <a class="inventory-text-link" href="/inventory/pickups">
+              See all pickups
+            </a>
+          </p>
+          <ConfirmDialog />
+        </section>
+      )}
+
       {pickupEligible && (
         <section
           class="order-card order-action"
@@ -360,13 +434,7 @@ for (const [key, title] of productLinks)
                   Record pickup
                 </Button>
               </div>
-              <p class="order-help">
-                Appointments do not record collection.{" "}
-                <a class="inventory-text-link" href={pickupsHref}>
-                  Open this order in Pickups
-                </a>
-                .
-              </p>
+              <p class="order-help">Appointments do not record collection.</p>
             </div>
             <FormFeedback />
           </form>
@@ -696,3 +764,7 @@ for (const [key, title] of productLinks)
     </div>
   </div>
 </div>
+
+<script>
+  import "../../client/order-pickup.ts";
+</script>

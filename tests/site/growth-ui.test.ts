@@ -44,6 +44,9 @@ const bucket = (groupKey: string) => ({
   medianWashesLasted: 36,
   meanWashesLasted: 37.3,
   meanOverallScore: 9.3,
+  meanComfortScore: 9,
+  meanLatherScore: 8,
+  meanScentScore: 7,
 });
 
 const ambassador = (code: string, name: string) => ({

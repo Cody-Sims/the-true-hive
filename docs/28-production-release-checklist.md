@@ -1,6 +1,6 @@
 # Production release checklist: develop to main
 
-Status: **not yet run.** Written 2026-12-19 after the UI plan work shipped to UAT. Use it
+Status: **run once, 2026-12-19** (PR #101, main `69e813d`, Render; migrations 012 to 016 applied before the merge; no DNS change). Written after the UI plan work shipped to UAT; keep it for the next release. Use it
 when promoting `develop` to `main` and production. It does not replace the runbooks; it
 sequences them and records what this particular release changes:
 
@@ -17,17 +17,19 @@ terminal log you keep. Tick boxes in a copy or PR description, not in this templ
 `main` is at `81d83d3` (two-tier inventory, #82). `develop` is about 120 commits ahead. The
 release carries:
 
-| Area | Change | Database or config impact |
-| --- | --- | --- |
-| Live-payments readiness | Fail-closed `CHECKOUT_MODE=stripe-live`, tax, refunds, disputes, reconcile | Migration **012**; new env vars `STRIPE_TAX_ENABLED`, `CHECKOUT_RECONCILE_INTERVAL_SECONDS` |
-| Growth engine | Sampling, QR cards, promotions, referrals, loyalty, member accounts | Migration **013** (new tables) plus **manual grants** for the runtime role |
-| Inventory UI redesign | Orders, History and every private inventory page; design tokens and kit | Migration **014** (`inventory_movements.order_key`, owner-only backfill) |
-| Dispute deadline | "Respond by" date from Stripe `evidence_details.due_by` | Migration **015** (nullable `orders.evidence_due_at`) |
-| Tax snapshot | Order lines keep the tax behavior used at checkout | Migration **016** (nullable `order_lines.tax_behavior`) |
-| Public site polish | Footer, cart, product, 404, rewards, feedback, accessibility copy, header Call link | None |
-| App Hosting support | `apphosting.yaml`, `scripts/check-apphosting-env.mjs`, UAT rehearsal scripts | Only matters when production moves to App Hosting |
+| Area                                         | Change                                                                              | Database or config impact                                                                                                                                                                    |
+| -------------------------------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Live-payments readiness                      | Fail-closed `CHECKOUT_MODE=stripe-live`, tax, refunds, disputes, reconcile          | Migration **012**; new env vars `STRIPE_TAX_ENABLED`, `CHECKOUT_RECONCILE_INTERVAL_SECONDS`                                                                                                  |
+| Growth engine                                | Sampling, QR cards, promotions, referrals, loyalty, member accounts                 | Migration **013** (new tables) plus **manual grants** for the runtime role                                                                                                                   |
+| Inventory UI redesign                        | Orders, History and every private inventory page; design tokens and kit             | Migration **014** (`inventory_movements.order_key`, owner-only backfill)                                                                                                                     |
+| Dispute deadline                             | "Respond by" date from Stripe `evidence_details.due_by`                             | Migration **015** (nullable `orders.evidence_due_at`)                                                                                                                                        |
+| Tax snapshot                                 | Order lines keep the tax behavior used at checkout                                  | Migration **016** (nullable `order_lines.tax_behavior`)                                                                                                                                      |
+| Customer order lookup (next release; opt-in) | `/orders` and `/api/pickup/lookup` with shared rate limits                          | Migration **017** (`pickup_lookup_attempts`, `orders_customer_email_hash_idx`) plus a **manual grant**; new env vars `ORDER_LOOKUP_ENABLED` (off unless `true`), `PICKUP_TRUSTED_PROXY_HOPS` |
+| Public site polish                           | Footer, cart, product, 404, rewards, feedback, accessibility copy, header Call link | None                                                                                                                                                                                         |
+| App Hosting support                          | `apphosting.yaml`, `scripts/check-apphosting-env.mjs`, UAT rehearsal scripts        | Only matters when production moves to App Hosting                                                                                                                                            |
 
-Migrations present on `develop` but not on `main`: `012` to `016`. Confirm with
+Migrations present on `develop` but not on `main`: `012` to `016` for the run recorded above; `017`
+(order lookup hardening) was added afterwards and ships with the next release. Confirm with
 `git diff --name-only origin/main origin/develop -- migrations`.
 
 ## 1. Gate: develop must be green and accepted on UAT
@@ -104,6 +106,17 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
       `sample_feedback`, `loyalty_ledger`, `customer_accounts`, `customer_sessions`,
       `promotions`, `reward_vouchers`, `referral_attributions`). Migrations never hardcode role
       names, so this is a manual step. 014 and 015 need no new grants.
+- [ ] **Migration 017** (order lookup hardening, when releasing it; apply it in the release
+      window, not earlier: `npm run db:migrate` run from `main` rejects a database that has an
+      applied migration missing from source, and the grant below needs the table): verify as the owner that
+      `orders_customer_email_hash_idx` and `pickup_lookup_attempts` exist (on a large `orders`
+      table create the index first with `CREATE INDEX CONCURRENTLY`; the migration uses
+      `IF NOT EXISTS`). Then run the **migration 017 grant** from
+      [docs/14](14-development-and-operations.md#least-privilege-postgresql-grants-for-migration-017)
+      as the owner: `GRANT SELECT, INSERT, UPDATE, DELETE ON public.pickup_lookup_attempts TO
+    <admin_writer_role>;`. Order: migrate, grant, then deploy. A missing grant does not stop the
+      app; the lookup limiter falls back to per-process limits and logs one warning
+      (`shared rate limiter unavailable`), so check the logs after the first lookup.
 - [ ] Verify with the runtime role (not the owner): the startup access check passes, and denials
       hold (no update/delete on `inventory_movements`, no schema creation). Do not grant or
       revoke operator access as part of this release.
@@ -114,13 +127,27 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 - [ ] Add the new variables on the production service **only if missing** and keep safe defaults:
       `STRIPE_TAX_ENABLED=false`, `CHECKOUT_RECONCILE_INTERVAL_SECONDS=0` (App Hosting has no
       in-process timer; see section 6).
+- [ ] Order lookup (opt-in, on for this release): confirm on Render that `INVENTORY_ENABLED=true`,
+      `ADMIN_DATABASE_URL` (the runtime role, never the owner) and a valid `ADMIN_CSRF_SECRET`
+      are set, because the lookup, its grant cookie and the shared limiter all need them. Decide
+      `ORDER_LOOKUP_ENABLED=true` explicitly (anything else leaves the lookup off and `/orders`
+      explains). Production launches with `PICKUP_TRUSTED_PROXY_HOPS=0`, which uses one shared
+      coarse bucket without reading an unverified forwarding header or adapter address.
+      **Checked 2026-12-21 (read-only, names only):** the Render service `the-true-hive-app` has
+      `INVENTORY_ENABLED`, `ADMIN_DATABASE_URL` and `ADMIN_CSRF_SECRET` set (and
+      `/inventory/login` renders on the apex). It has neither `ORDER_LOOKUP_ENABLED` nor
+      `PICKUP_TRUSTED_PROXY_HOPS`; the lookup was off before this release.
+      Production sits behind Cloudflare (`server: cloudflare`, `cf-ray`), so expect the app
+      to see `<client-written>, <visitor>, <cloudflare edge>`; that is a hypothesis, and the
+      shape cannot be inferred from those headers. Measure it privately on the actual ingress
+      before moving from `0` to a per-visitor bucket. The address budget is coarse and the
+      database-backed email, reference and global budgets remain active.
 - [ ] Keep the existing `CHECKOUT_MODE`. Do not switch to `stripe-live` in this release unless a
       separate live-payments rollout is approved (docs/14 and docs/26-live-payments).
 - [ ] `SITE_URL=https://thetruehive.com`, `CATALOG_SOURCE=database`, and (App Hosting only)
-      `HIVE_HOSTING_ENV=production`. **Keep the current `SITE_INDEXABLE` value** (render.yaml sets
-      `"false"`, so production is noindex today); turning indexing on is a separate launch decision, and
-      a dashboard override is reset by a Blueprint sync, so change render.yaml deliberately. No UAT values, UAT Firebase project, UAT
-      Neon URLs or Stripe test keys may appear in production configuration.
+      `HIVE_HOSTING_ENV=production`. Keep `SITE_INDEXABLE=false` for the inventory release.
+      See [the separate search launch](#public-search-launch) for enabling indexing. No UAT
+      settings, Firebase project, database bindings or Stripe test keys may appear in production.
 - [ ] Secrets only by Secret Manager/Render secret reference. Do not paste values anywhere.
 - [ ] Stripe webhook endpoint (production): subscribed to `checkout.session.completed`,
       `checkout.session.expired`, `charge.refunded`, `charge.dispute.created`,
@@ -135,11 +162,11 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
       protection. If checks cannot run, stop and ask the owner to decide; do not weaken
       protection silently.
 - [ ] Merge. **Render production:** the Blueprint follows `main` with `autoDeployTrigger:
-      checksPass`, so the merge deploys after checks pass. Watch the deploy; do not trigger
+    checksPass`, so the merge deploys after checks pass. Watch the deploy; do not trigger
       manual deploys of unchecked commits. **App Hosting production:** use the manual source
       release in docs/12 (clean `git archive` of the merged SHA, approved production config
       overlay with secret references, `firebase deploy --project the-true-hive --only
-      apphosting:<backend> --config <cli-only config>`), with `npm run build:apphosting` and the
+    apphosting:<backend> --config <cli-only config>`), with `npm run build:apphosting` and the
       production env as the pre-deploy build check.
 - [ ] Only one release operator and one rollout at a time.
 
@@ -156,11 +183,17 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 ## 7. Verify production after the rollout
 
 - [ ] Health: `/api/health/live` is 200; `/api/catalog` reports `source: database` and the real
-      products; robots/indexing match production policy (indexable).
+      products; robots/indexing match the release policy.
 - [ ] Public pages 200 with no console or network errors and no horizontal overflow at phone and
       desktop widths: `/`, `/goods`, a product page, `/cart`, `/rewards`, `/about`, `/services`,
       `/contact`, `/feedback`, `/privacy`, `/accessibility`; `/does-not-exist` is a 404 with the
       search form and no CSP errors in the console.
+- [ ] Order lookup, only if `ORDER_LOOKUP_ENABLED=true` was set: on the apex over HTTPS, look up a
+      fresh order (order number plus checkout email): 200 with `Set-Cookie: __Host-hive-lookup`;
+      a wrong email returns 404 after about 250 ms (identical body to an unknown order);
+      `/orders` has `Cache-Control: private, no-store` and noindex; `www` redirects to the apex.
+      If it stayed off, `/orders` shows the "temporarily unavailable" page and no "Find my order"
+      link appears in the header, footer or checkout return page.
 - [ ] Footer contains no product links that 404; Rewards shows no staff names or 2FA wording.
 - [ ] `/inventory/login` is 200 with one `h1`; `/inventory/orders` redirects to login when signed out.
 - [ ] A human operator signs in with Google + TOTP and checks Orders, an order detail, History
@@ -179,10 +212,16 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 
 - **Application:** restore the previous known-good commit/revision. Do not overwrite inventory data
   with an old build, and never roll back to the old public-content Pages artifact.
-- **Schema is forward-only.** Migrations 012 to 016 add columns and tables and are not reversed.
+- **Schema is forward-only.** Migrations 012 to 017 add columns, indexes and tables and are not reversed.
   After `012`, the previous application version cannot create orders (`orders.subtotal_minor` is
   `NOT NULL` without a default), so an old release is only safe while checkout stays disabled.
   Prefer rolling forward with a fix, or set `CHECKOUT_MODE=disabled`.
+- Order lookup kill switch: unset `ORDER_LOOKUP_ENABLED` (or set it to anything but `true`) and
+  restart; no deploy is needed. The lookup API then returns 404 without touching the database,
+  `/orders` explains, and the links disappear. Reverting the code also works; migration 017 stays.
+  Revoking buyer access now lives on the order page (`/inventory/orders/<id>#pickup`); it is
+  irreversible, recorded append-only in `admin_operations`, and it also stops lookup grants
+  already issued for that order.
 - Feature switches that need no code change: `CHECKOUT_MODE=disabled`, `STRIPE_TAX_ENABLED=false`,
   `growth_settings.loyalty_enabled=false`, `growth_settings.referrals_enabled=false`. Do not drop
   tables or delete append-only rows (`payment_events`, `inventory_movements`, `loyalty_ledger`,
@@ -205,3 +244,28 @@ migrations makes the inventory runtime fail to start. **Order is: migrate, then 
 - Live Stripe checkout, live tax and disputes have only local and test-mode coverage.
 - The `workflows` end-to-end project and the database tests run locally, not on hosted UAT.
 - Production's current schema level and hosting platform must be confirmed in section 2.
+
+## Public search launch
+
+This follow-on release includes the reviewed order lookup and pickup updates,
+migration 017, and public search metadata. Follow the production backup, rehearsal,
+migration and grant steps above before deploying. For search, verify signed-out
+denial and `noindex` on the inventory sign-in page.
+
+- [ ] Keep UAT non-indexable and off the sitemap. Verify that every UAT hostname
+      requires an approved tester to sign in and that regular testers cannot access
+      inventory. If enabled, keep sandbox checkout and signed webhooks working there.
+- [ ] Verify the reviewed public changes on hosted UAT. In the production Render
+      Blueprint set `CHECKOUT_MODE=disabled` and `SITE_INDEXABLE=true`. Live payments
+      are a separate rollout. Do not enable indexing by changing only the dashboard.
+- [ ] On the production build, confirm that published canonical pages return `200`
+      and permit indexing, and that `robots.txt` advertises `/sitemap.xml`. Verify
+      that only those public pages appear in the XML sitemap and that carts, checkout,
+      search and private routes stay out of it. Check the mobile homepage for sandbox
+      wording, staff links and private pickup information.
+- [ ] Run Search Console's live URL test. Once Google reports that it can index the
+      homepage, submit the sitemap and request indexing for priority URLs.
+
+To roll back search only, set `SITE_INDEXABLE=false` in the production Blueprint
+and verify `noindex` and the disabled sitemap after redeploy. Leave access controls
+in place.

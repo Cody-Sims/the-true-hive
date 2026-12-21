@@ -2,6 +2,7 @@ import {
   STATUS_ICON_PATHS,
   TONE_ICONS,
 } from "../components/admin/presentation.ts";
+import { SOAP_COMPARISON_COLUMNS } from "../components/admin/growth-presentation.ts";
 import type {
   RecordSampleDistributionResult,
   SamplesWorkspace,
@@ -209,14 +210,13 @@ function initSamplesAdmin(host: HTMLElement) {
     tbody: HTMLTableSectionElement | null,
     buckets: SamplesWorkspace["longevity"]["byWashMethod"],
     labelFn: (key: string) => string,
-    includeMeans: boolean,
   ) => {
     if (!tbody) return;
     tbody.replaceChildren();
     if (!buckets.length) {
       const tr = document.createElement("tr");
       const td = makeCell("No feedback responses yet.", "admin-muted");
-      td.colSpan = includeMeans ? 7 : 5;
+      td.colSpan = 5;
       tr.appendChild(td);
       tbody.appendChild(tr);
       return;
@@ -226,13 +226,7 @@ function initSamplesAdmin(host: HTMLElement) {
       tr.appendChild(makeCell(labelFn(bucket.groupKey)));
       tr.appendChild(makeCell(String(bucket.count), "num"));
       tr.appendChild(makeCell(String(bucket.medianDaysLasted), "num"));
-      if (includeMeans) {
-        tr.appendChild(makeCell(String(bucket.meanDaysLasted), "num"));
-      }
       tr.appendChild(makeCell(String(bucket.medianWashesLasted), "num"));
-      if (includeMeans) {
-        tr.appendChild(makeCell(String(bucket.meanWashesLasted), "num"));
-      }
       tr.appendChild(makeCell(formatScore(bucket.meanOverallScore), "num"));
       tbody.appendChild(tr);
     }
@@ -366,22 +360,40 @@ function initSamplesAdmin(host: HTMLElement) {
       host.querySelector<HTMLTableSectionElement>("[data-longevity-wash-body]"),
       fresh.longevity.byWashMethod,
       (key) => WASH_LABELS[key] ?? key,
-      false,
     );
     renderLongevityRows(
       host.querySelector<HTMLTableSectionElement>("[data-longevity-cure-body]"),
       fresh.longevity.byCureAge,
       (key) => CURE_LABELS[key] ?? key,
-      false,
     );
-    renderLongevityRows(
-      host.querySelector<HTMLTableSectionElement>(
-        "[data-longevity-product-body]",
-      ),
-      fresh.longevity.byProduct,
-      (key) => key,
-      true,
-    );
+    const soapBody = host.querySelector("[data-longevity-product-body]");
+    if (soapBody) {
+      const rows = fresh.longevity.byProduct.map((bucket) => {
+        const row = document.createElement("tr");
+        const heading = document.createElement("th");
+        heading.scope = "row";
+        heading.dataset["label"] = "Bar and wash method";
+        heading.textContent = bucket.groupKey;
+        row.appendChild(heading);
+        for (const [label, format] of SOAP_COMPARISON_COLUMNS) {
+          const cell = makeCell(format(bucket), "num");
+          cell.dataset["label"] = label;
+          row.appendChild(cell);
+        }
+        return row;
+      });
+      soapBody.replaceChildren(...rows);
+      const scroller = soapBody.closest<HTMLElement>("[data-table-scroll]");
+      if (scroller) scroller.hidden = rows.length === 0;
+      const guide = host.querySelector<HTMLElement>(
+        "[data-soap-comparison-guide]",
+      );
+      if (guide) guide.hidden = rows.length === 0;
+      const empty = host.querySelector<HTMLElement>(
+        "[data-soap-comparison-empty]",
+      );
+      if (empty) empty.hidden = rows.length > 0;
+    }
   };
 
   form.addEventListener("submit", async (event) => {

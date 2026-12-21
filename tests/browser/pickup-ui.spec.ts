@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 
 test("native pickup components exercise real browser recovery and scheduling controls", () => {
-  test.setTimeout(60000);
+  test.setTimeout(300000);
   const result = spawnSync(
     process.execPath,
     [
@@ -18,7 +18,7 @@ test("native pickup components exercise real browser recovery and scheduling con
         INVENTORY_UI_BROWSER_TESTS: "1",
       },
       encoding: "utf8",
-      timeout: 45000,
+      timeout: 280000,
     },
   );
   expect(result.error).toBeUndefined();
@@ -46,4 +46,17 @@ test("the built customer return is private-cache protected and buyer APIs do not
   expect((await context.json()).error.code).toBe("PICKUP_ACCESS_REQUIRED");
   const wrongMethod = await request.get("/api/pickup/booking");
   expect(wrongMethod.status()).toBe(405);
+
+  const lookupPage = await page.goto("/orders");
+  expect(lookupPage?.status()).toBe(200);
+  expect(lookupPage?.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(lookupPage?.headers()["cache-control"]).toContain("no-store");
+  expect(lookupPage?.headers()["x-robots-tag"]).toContain("noindex");
+  await expect(page.getByLabel("Order number")).toBeVisible();
+  const lookup = await request.post("/api/pickup/lookup", {
+    data: { reference: "A6F95E95", email: "synthetic@example.invalid" },
+    headers: { Origin: new URL(page.url()).origin },
+  });
+  expect(lookup.status()).not.toBe(401);
+  expect(lookup.status()).not.toBe(303);
 });

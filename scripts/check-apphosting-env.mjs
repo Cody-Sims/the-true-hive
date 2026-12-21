@@ -1,6 +1,7 @@
 import { readAppHostingUpstreamHost } from "../src/server/apphosting.ts";
 import { readReconcileIntervalSeconds } from "../src/server/commerce/reconcile-scheduler.ts";
 import { readConfig } from "../src/server/config.ts";
+import { readUatAccessCode, uatOrigin } from "../src/server/uat-access.ts";
 
 const productionOrigin = "https://thetruehive.com";
 const productionFirebaseProject = "the-true-hive";
@@ -24,12 +25,8 @@ function check(phase, environment) {
     throw new Error("Production SITE_URL must use the canonical origin.");
   }
   if (tier === "uat") {
-    const host = new URL(siteUrl).hostname;
-    if (host !== "uat.thetruehive.com" && !host.endsWith(".hosted.app")) {
-      throw new Error(
-        "UAT must use an App Hosting origin or the UAT subdomain.",
-      );
-    }
+    if (siteUrl !== uatOrigin)
+      throw new Error("UAT must use the canonical UAT origin.");
     if (site.indexable) throw new Error("UAT cannot be indexable.");
     if (
       ![undefined, "disabled", "stripe-test"].includes(
@@ -45,6 +42,11 @@ function check(phase, environment) {
     );
   }
   if (phase === "build") return;
+  if (tier === "uat" && !readUatAccessCode(environment)) {
+    throw new Error(
+      "Set UAT_TESTER_GATE to a 32-byte hex access code using Secret Manager.",
+    );
+  }
   readAppHostingUpstreamHost(environment);
   const expectedProject =
     tier === "uat" ? uatFirebaseProject : productionFirebaseProject;

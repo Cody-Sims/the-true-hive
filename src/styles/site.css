@@ -996,48 +996,6 @@ figcaption {
 }
 
 @media (max-width: 700px) {
-  /* One compact row: notice (truncating) beside "Local Pickup Only". */
-  .top-strips {
-    display: flex;
-    align-items: stretch;
-    color: var(--paper);
-    background: var(--forest);
-  }
-  .top-strips > .opening-note {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  .top-strips > .fulfillment-bar {
-    flex: 0 0 auto;
-  }
-  .top-strips > .opening-note .wrap,
-  .top-strips > .fulfillment-bar .wrap {
-    width: auto;
-    margin-inline: 0;
-  }
-  .top-strips > .opening-note .wrap {
-    padding-left: var(--gutter);
-  }
-  .top-strips > .fulfillment-bar .wrap {
-    padding-right: var(--gutter);
-  }
-  .top-strips > .fulfillment-bar .wrap > span {
-    display: none;
-  }
-  .opening-note .wrap,
-  .fulfillment-bar .wrap {
-    flex-wrap: nowrap;
-    gap: 0.5rem;
-    padding-block: 0.35rem;
-    font-size: 0.75rem;
-  }
-  .opening-note .wrap > span:last-child,
-  .fulfillment-bar .wrap > span:last-child {
-    overflow: hidden;
-    text-align: right;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .footer-brand {
     grid-column: 1 / -1;
   }
@@ -1075,14 +1033,9 @@ figcaption {
   margin-block: -0.7rem;
 }
 
-@media (max-width: 700px) {
-  .opening-note .wrap > span:first-child {
+/* The header is full between the phone menu and wide desktops; the footer and phone menu still link to order lookup. */
+@media (min-width: 941px) and (max-width: 1099px) {
+  .site-header .header-find-order {
     display: none;
-  }
-  .opening-note .wrap > span:last-child {
-    text-align: left;
-  }
-  .header-call {
-    order: 2;
   }
 }

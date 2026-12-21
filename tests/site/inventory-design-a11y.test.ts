@@ -399,6 +399,9 @@ const growthBucket = (groupKey: string) => ({
   medianWashesLasted: 36,
   meanWashesLasted: 37.3,
   meanOverallScore: 9.3,
+  meanComfortScore: 9,
+  meanLatherScore: 8,
+  meanScentScore: 7,
 });
 const growthAnalytics = {
   asOf: "2026-12-15T12:00:00.000Z",
@@ -1218,9 +1221,122 @@ const summarize = (title: string, items: string[]) =>
       ]
     : [];
 
+/**
+ * Layout audit (runs in the page): controls must not overlap each other, sit off-screen or be
+ * squeezed far below their container, and words must not break mid-word in buttons and labels.
+ * Floating (sticky/fixed) controls and open popovers are excluded: they overlay by design.
+ */
+function layoutAudit(): string[] {
+  const out: string[] = [];
+  const visible = (el: Element) => {
+    const style = getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+    const box = el.getBoundingClientRect();
+    if (box.width < 1 || box.height < 1) return false;
+    if (el.closest("[hidden]")) return false;
+    const closed = el.closest("details:not([open])");
+    if (closed && el.closest("summary")?.parentElement !== closed) return false;
+    return !el.closest(
+      ".inventory-sr-only, .pickup-sr-only, .admin-skip, [aria-hidden='true'], .admin-field-help-body, .admin-account-menu",
+    );
+  };
+  const label = (el: Element) =>
+    `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.getAttribute("name") ? `[name=${el.getAttribute("name")}]` : ""}`;
+  const floating = (el: Element) => {
+    for (
+      let n: Element | null = el;
+      n && n !== document.body;
+      n = n.parentElement
+    ) {
+      const position = getComputedStyle(n).position;
+      if (position === "fixed" || position === "sticky") return true;
+    }
+    return false;
+  };
+  const controls = [
+    ...document.querySelectorAll(
+      "input:not([type=hidden]), select, textarea, button, a.inventory-btn, [role=button], [role=tab], summary",
+    ),
+  ].filter((el) => visible(el) && !floating(el));
+  const box = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return {
+      l: r.left + scrollX,
+      t: r.top + scrollY,
+      r: r.right + scrollX,
+      b: r.bottom + scrollY,
+    };
+  };
+  const boxes = controls.map(box);
+  const width = document.documentElement.clientWidth;
+  if (document.documentElement.scrollWidth > width + 1)
+    out.push(
+      `page overflows: ${document.documentElement.scrollWidth} > ${width}`,
+    );
+  for (let i = 0; i < controls.length; i++) {
+    const a = controls[i]!;
+    for (let j = i + 1; j < controls.length; j++) {
+      const b = controls[j]!;
+      if (a.contains(b) || b.contains(a)) continue;
+      const lbl = a.tagName === "LABEL" ? a : b.tagName === "LABEL" ? b : null;
+      if (lbl && (lbl.contains(a) || lbl.contains(b))) continue;
+      const w =
+        Math.min(boxes[i]!.r, boxes[j]!.r) - Math.max(boxes[i]!.l, boxes[j]!.l);
+      const h =
+        Math.min(boxes[i]!.b, boxes[j]!.b) - Math.max(boxes[i]!.t, boxes[j]!.t);
+      if (w > 3 && h > 3)
+        out.push(
+          `${label(a)} overlaps ${label(b)} (${Math.round(w)}x${Math.round(h)}px)`,
+        );
+    }
+    const rect = a.getBoundingClientRect();
+    if (rect.right > width + 1 || rect.left < -1) {
+      let scroller = false;
+      for (let n = a.parentElement; n; n = n.parentElement) {
+        const overflow = getComputedStyle(n).overflowX;
+        if (overflow === "auto" || overflow === "scroll") scroller = true;
+      }
+      if (!scroller)
+        out.push(
+          `${label(a)} sits off-screen (${Math.round(rect.left)}..${Math.round(rect.right)} of ${width})`,
+        );
+    }
+    const input = a as HTMLInputElement;
+    if (
+      /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) &&
+      !["checkbox", "radio", "range", "color", "file"].includes(input.type)
+    ) {
+      const host = (a.closest(".inventory-field") ??
+        a.parentElement)!.getBoundingClientRect();
+      if (host.width > 240 && rect.width < Math.min(0.55 * host.width, 200))
+        out.push(
+          `${label(a)} is squeezed to ${Math.round(rect.width)}px inside ${Math.round(host.width)}px`,
+        );
+    }
+    if (/^(BUTTON|A|SUMMARY)$/.test(a.tagName)) {
+      const walker = document.createTreeWalker(a, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const text = n.textContent ?? "";
+        for (const word of text.trim().split(/\s+/)) {
+          if (word.length < 6) continue;
+          const range = document.createRange();
+          const at = text.indexOf(word);
+          range.setStart(n, at);
+          range.setEnd(n, at + word.length);
+          const tops = new Set(
+            [...range.getClientRects()].map((q) => Math.round(q.top)),
+          );
+          if (tops.size > 1) out.push(`${label(a)} breaks "${word}" mid-word`);
+        }
+      }
+    }
+  }
+  return [...new Set(out)];
+}
+
 for (const route of ROUTES) {
   domTest(
-    `a11y: ${route.name} meets the design-system contract at 390px and 1280px`,
+    `a11y: ${route.name} meets the design-system contract at 390px and 1280px, with a clean layout at 320px`,
     { timeout: 180000 },
     async () => {
       const loader = createLoader(route.fakes);
@@ -1231,13 +1347,21 @@ for (const route of ROUTES) {
       );
       const markup = documentFor(html, css);
       const failures: string[] = [];
-      for (const width of [390, 1280]) {
+      for (const width of [320, 390, 1280]) {
         const context = await browser.newContext({
           viewport: { width, height: 900 },
         });
         const page = await context.newPage();
         try {
           await page.setContent(markup, { waitUntil: "load" });
+          if (width <= 390)
+            failures.push(
+              ...summarize(
+                `[${route.name} @${width}] layout`,
+                await page.evaluate(layoutAudit),
+              ),
+            );
+          if (width === 320) continue;
           const audit = await page.evaluate(pageAudit, width <= 640);
           const focus = await focusAudit(page, audit.focusColor, false);
           const at = `[${route.name} @${width}]`;

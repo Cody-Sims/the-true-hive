@@ -1,0 +1,52 @@
+---
+import SiteLayout from "../../layouts/SiteLayout.astro";
+import OrderLookup from "../../components/pickup/OrderLookup.astro";
+import { readConfig } from "../../server/config.ts";
+import { getAdminPool } from "../../server/admin/pool.ts";
+import { readMemberSession } from "../../server/auth/member.ts";
+
+Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+
+const lookupEnabled = readConfig().orderLookupEnabled;
+
+let member: { name: string | null } | null = null;
+if (lookupEnabled) {
+  try {
+    const session = await readMemberSession(
+      getAdminPool(),
+      Astro.request,
+      readConfig().siteOrigin,
+    );
+    if (session) member = { name: session.displayFirstName };
+  } catch {
+    // Members are an optional convenience; the guest lookup always works.
+    member = null;
+  }
+}
+---
+
+<SiteLayout
+  title="Find your order"
+  description="Look up your True Hive order to check pickup status and choose a pickup time."
+  path="/orders"
+  noIndex
+>
+  <div class="wrap order-lookup-page">
+    {lookupEnabled ? (
+      <OrderLookup member={member} />
+    ) : (
+      <div class="order-lookup">
+        <header class="order-lookup-intro">
+          <p class="order-lookup-eyebrow">Local pickup</p>
+          <h1 id="order-lookup-title">Find your order</h1>
+          <p data-order-lookup-unavailable>
+            Order lookup is temporarily unavailable. Use the same browser you
+            checked out with, or <a href="/contact">contact the shop</a>.
+          </p>
+        </header>
+      </div>
+    )}
+  </div>
+</SiteLayout>

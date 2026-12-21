@@ -13,6 +13,7 @@ import {
 } from "../domain/cart.ts";
 import { readStoredCart, saveStoredCart } from "./cart-storage.ts";
 import { createCartCheckout } from "./cart-checkout.ts";
+import { clearShopPromo, readShopPromo } from "./shop-promo.ts";
 import {
   requestCartQuote,
   requestCheckout,
@@ -26,6 +27,7 @@ let persistent = saved.persistent;
 let catalog: Catalog | null = null;
 let quote: CartQuoteResult | null = null;
 let activeCode: string | null = null;
+let usingShopPromo = false;
 let quoteSequence = 0;
 let redeeming = false;
 let pendingFreeRedeemOpId: string | null = null;
@@ -191,10 +193,16 @@ function parseQuoteResult(value: unknown): CartQuoteResult | null {
 
 async function refreshQuote(explicitSubmission = false): Promise<void> {
   if (!page) return;
+  const reportCodeStatus = explicitSubmission || usingShopPromo;
   const displayedLines = checkout.pendingLines ?? lines;
   if (!displayedLines.length || !catalog || catalog.source !== "database") {
     quote = null;
-    if (promoStatus && !explicitSubmission) promoStatus.textContent = "";
+    if (promoStatus && !explicitSubmission)
+      promoStatus.textContent = usingShopPromo
+        ? !displayedLines.length
+          ? `${activeCode} saved. Add an item to check the offer.`
+          : `${activeCode} saved. The offer will be checked when prices are available.`
+        : "";
     render();
     return;
   }
@@ -215,7 +223,7 @@ async function refreshQuote(explicitSubmission = false): Promise<void> {
     if (sequence !== quoteSequence) return;
     if (!response.ok) {
       quote = null;
-      if (explicitSubmission && promoStatus) {
+      if (reportCodeStatus && promoStatus) {
         const body = (await response.json().catch(() => ({}))) as {
           error?: { message?: string };
         };
@@ -233,7 +241,7 @@ async function refreshQuote(explicitSubmission = false): Promise<void> {
           promoStatus.textContent = `Applied ${quote.appliedLabel ?? activeCode}.`;
         } else if (quote.stackingBlockedReason) {
           promoStatus.textContent = quote.stackingBlockedReason;
-        } else if (explicitSubmission) {
+        } else if (reportCodeStatus) {
           promoStatus.textContent =
             "That code is not eligible for your current cart or has expired.";
         }
@@ -246,7 +254,7 @@ async function refreshQuote(explicitSubmission = false): Promise<void> {
   } catch {
     if (sequence !== quoteSequence) return;
     quote = null;
-    if (explicitSubmission && promoStatus) {
+    if (reportCodeStatus && promoStatus) {
       promoStatus.textContent = "Unable to verify code right now.";
     }
   } finally {
@@ -639,6 +647,8 @@ promoForm?.addEventListener("submit", (event) => {
   if (cartLocked() || !promoInput) return;
   const entered = promoInput.value.trim().toUpperCase();
   if (!entered) {
+    clearShopPromo();
+    usingShopPromo = false;
     activeCode = null;
     pendingFreeRedeemOpId = null;
     void refreshQuote();
@@ -652,6 +662,8 @@ promoForm?.addEventListener("submit", (event) => {
     return;
   }
   promoInput.value = entered;
+  clearShopPromo();
+  usingShopPromo = false;
   activeCode = entered;
   pendingFreeRedeemOpId = null;
   void refreshQuote(true);
@@ -659,6 +671,8 @@ promoForm?.addEventListener("submit", (event) => {
 
 promoClear?.addEventListener("click", () => {
   if (cartLocked()) return;
+  clearShopPromo();
+  usingShopPromo = false;
   activeCode = null;
   pendingFreeRedeemOpId = null;
   if (promoInput) promoInput.value = "";
@@ -940,6 +954,7 @@ window.addEventListener("beforeunload", (event) => {
 
 checkout.announceRecovery();
 updateCounts();
+const shopPromo = readShopPromo();
 if (page) {
   let pendingCode: string | null = null;
   try {
@@ -956,14 +971,19 @@ if (page) {
   } catch {
     pendingCode = null;
   }
-  const queryCode =
+  const explicitCode =
     new URLSearchParams(window.location.search)
       .get("code")
       ?.trim()
       .toUpperCase() || pendingCode;
-  if (queryCode && /^[A-Z0-9][A-Z0-9-]{2,39}$/.test(queryCode)) {
-    activeCode = queryCode;
-    if (promoInput) promoInput.value = queryCode;
+  if (explicitCode && /^[A-Z0-9][A-Z0-9-]{2,39}$/.test(explicitCode)) {
+    activeCode = explicitCode;
+  } else if (shopPromo && !checkout.hasPendingIntent) {
+    activeCode = shopPromo;
+    usingShopPromo = true;
+  }
+  if (activeCode) {
+    if (promoInput) promoInput.value = activeCode;
     if (promoDetails) promoDetails.open = true;
   }
   if (!checkout.hasPendingIntent) persist();

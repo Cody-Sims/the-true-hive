@@ -239,3 +239,31 @@ export function calculateRefundClawback(
     unrecoveredShortfall,
   };
 }
+
+export interface OrderPointsNotice {
+  heading: string;
+  copy: string;
+}
+
+/** Copy for the guest checkout-return card: points from the buyer's own order only. */
+export function describeOrderPoints(
+  orderPointsEarned: number,
+  loyaltyEnabled: boolean,
+): OrderPointsNotice {
+  if (!loyaltyEnabled) {
+    return {
+      heading: "Hive Points are paused",
+      copy: "Points are not being earned right now. Your order is unaffected.",
+    };
+  }
+  if (orderPointsEarned > 0) {
+    return {
+      heading: `You earned ${orderPointsEarned} Hive Points on this order`,
+      copy: "Sign in to Hive Rewards with the email you used at checkout to keep and spend them.",
+    };
+  }
+  return {
+    heading: "Hive Points for this order",
+    copy: "Points from this order appear here once your payment is confirmed. Sign in to Hive Rewards with the email you used at checkout to keep and spend them.",
+  };
+}

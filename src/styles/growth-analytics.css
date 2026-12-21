@@ -343,7 +343,10 @@
   white-space: nowrap;
 }
 
+/* The visually hidden "for <name>" suffix is absolutely positioned; without a
+   positioned button it escapes the table scroller and widens the page. */
 .inventory-table.growth-data-table .growth-action-cell .inventory-btn {
+  position: relative;
   white-space: nowrap;
 }
 

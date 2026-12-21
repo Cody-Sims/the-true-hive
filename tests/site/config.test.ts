@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readConfig } from "../../src/server/config.ts";
+import { readConfig, readOrderLookupEnabled } from "../../src/server/config.ts";
 
 test("public stock location is explicit and must be a stable record key", () => {
   assert.equal(readConfig({}).storefrontLocationKey, null);
@@ -99,4 +99,29 @@ test("only deliberate phone and safe platform profile links become contact actio
     () => readConfig({ CONTACT_PHONE: "not a phone" }),
     /CONTACT_PHONE/,
   );
+});
+
+test("the order lookup is opt-in: only the exact string true enables it and nothing throws", () => {
+  assert.equal(readConfig({}).orderLookupEnabled, false);
+  assert.equal(
+    readConfig({ ORDER_LOOKUP_ENABLED: "true" }).orderLookupEnabled,
+    true,
+  );
+  for (const value of [
+    "false",
+    "",
+    "TRUE",
+    "True",
+    "yes",
+    "1",
+    "true ",
+    " true",
+  ])
+    assert.equal(
+      readConfig({ ORDER_LOOKUP_ENABLED: value }).orderLookupEnabled,
+      false,
+      JSON.stringify(value),
+    );
+  assert.equal(readOrderLookupEnabled({}), false);
+  assert.equal(readOrderLookupEnabled({ ORDER_LOOKUP_ENABLED: "true" }), true);
 });

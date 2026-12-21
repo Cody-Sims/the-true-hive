@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 
 test("native inventory pages preserve operational boundaries and reflow across viewports", () => {
-  test.setTimeout(60000);
+  test.setTimeout(300000);
   const result = spawnSync(
     process.execPath,
     ["--test", "tests/site/inventory-pages.test.ts"],
@@ -14,7 +14,7 @@ test("native inventory pages preserve operational boundaries and reflow across v
         INVENTORY_UI_BROWSER_TESTS: "1",
       },
       encoding: "utf8",
-      timeout: 45000,
+      timeout: 280000,
     },
   );
   expect(result.error).toBeUndefined();

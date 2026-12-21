@@ -1,4 +1,5 @@
 import type { OperatorPickupOrder, PickupBooking } from "../domain/pickup.ts";
+import { formatPickupWindow, viewerZone } from "../domain/pickup-display.ts";
 import type { StatusIcon } from "../components/admin/presentation.ts";
 
 export type DeskGroupKey =
@@ -97,51 +98,24 @@ export function classifyOrder(order: OperatorPickupOrder): DeskStatus {
   };
 }
 
-function part(
-  parts: Intl.DateTimeFormatPart[],
-  type: Intl.DateTimeFormatPartTypes,
-) {
-  return parts.find((item) => item.type === type)?.value ?? "";
-}
-
-/** "Fri, Nov 20, 10:00–10:30 AM EST": the AM/PM and the zone abbreviation each appear once. */
+/**
+ * "Fri, Dec 18 · 10:00–10:30 AM" in the viewer's zone, with the pickup point's
+ * own clock in brackets only when it differs. With no DOM (server render) the
+ * point's zone is the viewer, so the no-JS text never guesses a device zone.
+ */
 export function appointmentWindow(
   booking: Pick<PickupBooking, "startsAt" | "endsAt" | "timezone">,
+  viewer: string = typeof document === "undefined"
+    ? booking.timezone
+    : viewerZone(),
 ): string {
-  const zone = booking.timezone;
-  const day = (instant: string) =>
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: zone,
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    }).format(new Date(instant));
-  const clock = (instant: string) =>
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: zone,
-      hour: "numeric",
-      minute: "2-digit",
-      timeZoneName: "short",
-    }).formatToParts(new Date(instant));
-  const text = (parts: Intl.DateTimeFormatPart[], keep: boolean) =>
-    parts
-      .filter((item) => keep || item.type !== "dayPeriod")
-      .filter((item) => item.type !== "timeZoneName")
-      .map((item) => item.value)
-      .join("")
-      .replace(/\s+$/, "")
-      .replace(/\u202f/g, " ");
-  const starts = clock(booking.startsAt);
-  const ends = clock(booking.endsAt);
-  const abbreviation = part(starts, "timeZoneName");
-  const startDay = day(booking.startsAt);
-  const endDay = day(booking.endsAt);
-  const samePeriod =
-    startDay === endDay &&
-    part(starts, "dayPeriod") === part(ends, "dayPeriod");
-  const end =
-    startDay === endDay ? text(ends, true) : `${endDay}, ${text(ends, true)}`;
-  return `${startDay}, ${text(starts, !samePeriod)}–${end} ${abbreviation}`.trim();
+  const { primary, secondary } = formatPickupWindow(
+    booking.startsAt,
+    booking.endsAt,
+    booking.timezone,
+    viewer,
+  );
+  return secondary ? `${primary} (${secondary})` : primary;
 }
 
 export function parseDeskFilter(

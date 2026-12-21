@@ -191,16 +191,20 @@
   overflow-wrap: anywhere;
 }
 
-.inventory-themed
-  .pickup-app
-  :is([data-pickup-content], .pickup-row-panel)
-  > .inventory-notice {
+.inventory-themed .pickup-app [data-pickup-content] > .inventory-notice {
   margin-bottom: var(--inv-space-4);
 }
 
 /* Status card at the top of the desk */
-.pickup-status-card {
-  margin-bottom: var(--inv-space-4);
+/* Phones must still show the first record in the first screen with wide fallback fonts, so this card stays tight. */
+.inventory-themed .pickup-status-card {
+  margin-bottom: var(--inv-space-3);
+  padding-block: var(--inv-space-3);
+}
+
+.inventory-themed .pickup-status-card .pickup-actions {
+  gap: var(--inv-space-1);
+  margin-top: var(--inv-space-2);
 }
 
 .pickup-status-heading {
@@ -220,7 +224,7 @@
 
 /* Filter chips */
 .inventory-themed .pickup-chips {
-  margin-bottom: var(--inv-space-4);
+  margin-bottom: var(--inv-space-3);
   scroll-margin-top: var(--inv-space-4);
 }
 
@@ -283,8 +287,8 @@
 }
 
 .inventory-themed .pickup-row-link {
-  /* A fixed share, so the columns do not jump when a row's disclosure opens. */
-  flex: 0 1 calc(100% - 13.25rem);
+  /* A fixed share, so the columns stay aligned beside the set-time link. */
+  flex: 0 1 calc(100% - 8.75rem);
   display: grid;
   grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr) 10.5rem 6.5rem;
   align-items: center;
@@ -294,6 +298,10 @@
   border-radius: var(--inv-radius-control);
   color: var(--inv-text);
   text-decoration: none;
+}
+
+.inventory-themed .pickup-row-link:only-child {
+  flex-basis: 100%;
 }
 
 .inventory-themed .pickup-row-link:hover {
@@ -351,59 +359,23 @@
   line-height: 1;
 }
 
-.inventory-themed .pickup-app .pickup-row-more {
-  flex: 0 0 12.5rem;
-  border-top: 0;
-  padding-block: 0;
-}
-
-.inventory-themed .pickup-app .pickup-row-more[open] {
-  flex-basis: 100%;
-}
-
-.pickup-row-more > summary {
+/* Setting a time happens on the order page; the row only links there. */
+.inventory-themed .pickup-row-set {
   display: flex;
+  flex: 0 0 8rem;
   align-items: center;
   min-height: var(--inv-control-min);
   padding: var(--inv-space-1) var(--inv-space-3);
   border-radius: var(--inv-radius-control);
+  color: var(--inv-text);
   font-size: var(--inv-text-sm);
   font-weight: var(--inv-weight-medium);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 
-.pickup-row-panel {
-  margin: 0 0 var(--inv-space-3) var(--inv-space-2);
-  padding: var(--inv-space-1) 0 var(--inv-space-1) var(--inv-space-4);
-  border-left: 3px solid var(--inv-line-control);
-}
-
-.pickup-row-panel .pickup-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 22rem));
-}
-
-.pickup-row-panel label {
-  max-width: 26rem;
-}
-
-.pickup-row-panel .pickup-actions {
-  margin-block: var(--inv-space-2);
-}
-
-.inventory-themed .pickup-row-panel fieldset legend {
-  font-size: var(--inv-text-base);
-}
-
-/* Revoking access is set apart from the booking controls above it. */
-.pickup-access {
-  margin-top: var(--inv-space-4);
-  padding-top: var(--inv-space-3);
-  border-top: 1px dashed var(--inv-line);
-}
-
-.inventory-themed .pickup-access h4 {
-  margin-top: 0;
+.inventory-themed .pickup-row-set:hover {
+  background: var(--inv-surface-soft);
 }
 
 /* Rows switch to a two-line layout whenever the list itself is narrow, not just on phones. */
@@ -451,13 +423,25 @@
     color: var(--inv-text-muted);
   }
 
-  .inventory-themed .pickup-app .pickup-row-more {
+  .inventory-themed .pickup-row-set {
     flex-basis: 100%;
+    padding-left: var(--inv-space-2);
+  }
+}
+
+/* Phone-width lists: the badge drops under the customer so the item summary keeps the full row. */
+@container pickup-rows (max-width: 32rem) {
+  .inventory-themed .pickup-row-who {
+    grid-column: 1 / 3;
   }
 
-  .pickup-row-panel {
-    margin-left: 0;
-    padding-left: var(--inv-space-3);
+  .inventory-themed .pickup-row-link .inventory-badge {
+    grid-column: 1 / 3;
+    grid-row: 3;
+  }
+
+  .pickup-row-open {
+    grid-row: 1 / 4;
   }
 }
 
@@ -597,6 +581,12 @@
   .inventory-themed .pickup-point-actions > button {
     width: 100%;
   }
+
+  /* Day and hours stack together so "Sunday  Closed" does not sit beside a stacked "Mon-Fri". */
+  .inventory-themed .pickup-point-hours li {
+    display: grid;
+    gap: 0;
+  }
 }
 
 /* phone (<= 40rem) */
@@ -606,9 +596,46 @@
   }
 
   .pickup-status-card .pickup-actions > :is(button, a) {
-    flex: 1 1 0;
+    flex: 1 1 10rem;
     justify-content: center;
     text-align: center;
+  }
+}
+
+/*
+ * Point editor on phones: one field per row, and each start/end window pair
+ * stacks on the narrowest screens so the time inputs and Remove button never
+ * overlap or shrink below a readable width.
+ */
+@media (max-width: 40rem) {
+  .inventory-themed .pickup-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inventory-themed .pickup-window {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventory-themed .pickup-window button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+@media (max-width: 26rem) {
+  .inventory-themed .pickup-window {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On the narrowest phones the order search keeps the full row so its placeholder is not cut off. */
+@media (max-width: 21rem) {
+  .inventory-themed .pickup-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .inventory-themed .pickup-search {
+    flex-basis: 100%;
   }
 }
 

@@ -3,7 +3,7 @@ name: true-hive-uat
 description: "Verifies changes on the isolated True Hive UAT deployment. Use when rehearsing hosted releases, validating UAT admin or checkout, or distinguishing local simulation from deployed acceptance; not for local-only tests or production cutover."
 license: MIT
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
   author: "True Hive contributors"
   tier: "core"
 ---
@@ -13,7 +13,7 @@ metadata:
 ## Preflight
 
 1. Use the approved `develop` revision for regular UAT releases. For an explicitly authorized candidate preview, identify the head and exact included worktree changes; do not treat that preview as evidence for a different `develop` revision. Inspect the current rollout and requested acceptance cases before drawing conclusions.
-2. Read the [App Hosting runbook](../../../docs/12-sharing-and-deployment.md#google-app-hosting-rollout) for deployment and recovery, and the [operations guide](../../../docs/14-development-and-operations.md) for access and commerce prerequisites. Target only `https://uat.thetruehive.com` and the `the-true-hive-uat` Firebase project and backend. Keep production, DNS, production identities and stock unchanged. UAT is public and noindex, not an access boundary.
+2. Read the [App Hosting runbook](../../../docs/12-sharing-and-deployment.md#google-app-hosting-rollout) for deployment and recovery, and the [operations guide](../../../docs/14-development-and-operations.md) for access and commerce prerequisites. Target only `https://uat.thetruehive.com` and the `the-true-hive-uat` Firebase project and backend. Keep production, DNS, production identities and stock unchanged. The separate tester gate protects UAT content; it does not grant inventory privileges or replace `noindex`.
 3. Before any hosted writes, prove that the configured catalog uses the isolated UAT Neon database and that any writer targets the same database with a separate non-owner role. Use synthetic stock, appointments, and order data. Keep Google Auth, membership, TOTP enrollment, and sessions separate from production. Never use an auth bypass or transfer a real account's browser state to automation.
 
 ## Use the right test layer
@@ -27,7 +27,7 @@ metadata:
 
 ## Hosted acceptance
 
-- Confirm the canonical UAT origin, liveness at `/api/health/live`, a database-backed `/api/catalog`, expected synthetic product data, and noindex. If readiness or inventory is private, verify signed-out denial rather than weakening it.
+- Confirm public liveness at `/api/health/live`, signed-out denial for the storefront and catalog, and noindex with no sitemap. With a disposable tester session, confirm the database-backed catalog contains the expected synthetic data and that inventory and readiness still require separate administrator access. Repeat the anonymous storefront and catalog checks after the authenticated visit.
 - Test browser journeys in disposable contexts with synthetic identities and stock. For UI changes check desktop and mobile, keyboard navigation, overflow, and console and network failures. Keep saved evidence free of tokens, account identifiers, or authenticator data.
 - For admin changes, verify the Google prompt, denial without UAT membership, and an authorized operator completing TOTP and reaching inventory. The operator enters identity credentials and authenticator codes privately. A prompt opening or a membership grant is not authenticated acceptance.
 - Leave checkout disabled unless hosted Stripe sandbox testing is explicitly in scope. Use only a sandbox test key and the signing secret for the UAT webhook in Secret Manager. Before calling payment ready, verify the real hosted card journey, failure or expiry, signed delivery and replay, refund, and stock and pickup behavior as applicable. Test orders must be sandbox objects, not production charges. A return page alone is not proof of settlement.

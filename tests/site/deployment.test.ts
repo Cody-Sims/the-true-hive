@@ -11,6 +11,8 @@ import astroConfig from "../../astro.config.mjs";
 import { readAdminConfig } from "../../src/server/admin/config.ts";
 import { isInventoryRequest } from "../../src/server/auth/http.ts";
 import { normalizeAppHostingRequestHost } from "../../src/server/apphosting.ts";
+import { readOrderLookupEnabled } from "../../src/server/config.ts";
+import { readTrustedProxyHops } from "../../src/server/pickup/lookup.ts";
 import {
   assertPublicFiles,
   assertCheckedDeployment,
@@ -21,6 +23,19 @@ test("App Hosting launches the server with a single executable command", () => {
     readFileSync(new URL("../../apphosting.yaml", import.meta.url), "utf8"),
   );
   assert.doesNotMatch(scripts.runCommand, /[&|;]/);
+});
+
+test("the production Blueprint enables order lookup without trusting an unverified proxy chain", () => {
+  const blueprint = parse(
+    readFileSync(new URL("../../render.yaml", import.meta.url), "utf8"),
+  );
+  const environment = Object.fromEntries(
+    blueprint.services[0].envVars.map(
+      ({ key, value }: { key: string; value: string }) => [key, value],
+    ),
+  );
+  assert.equal(readOrderLookupEnabled(environment), true);
+  assert.equal(readTrustedProxyHops(environment), 0);
 });
 
 test("the configured App Hosting proxy preserves the exact canonical origin without trusting other upstreams or changing Origin", () => {
@@ -72,21 +87,33 @@ test("App Hosting preflight requires an explicit matching origin and blocks live
     );
   const uat = {
     HIVE_HOSTING_ENV: "uat",
-    SITE_URL: "https://true-hive-uat--test-project.us-central1.hosted.app",
+    SITE_URL: "https://uat.thetruehive.com",
     CATALOG_SOURCE: "database",
     APP_HOSTING_UPSTREAM_HOST: "true-hive-uat-123456.us-central1.run.app",
   };
   assert.equal(check("build", uat).status, 0);
+  const runtime = { ...uat, UAT_TESTER_GATE: "f".repeat(64) };
+  for (const invalid of ["", "not-a-fixture-code"]) {
+    const result = check("runtime", {
+      ...uat,
+      CATALOG_SOURCE: "showcase",
+      UAT_TESTER_GATE: invalid,
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /UAT_TESTER_GATE/);
+    if (invalid) assert.ok(!result.stderr.includes(invalid));
+  }
   assert.equal(
     check("runtime", {
-      ...uat,
+      ...runtime,
       CATALOG_SOURCE: "showcase",
       CHECKOUT_MODE: "disabled",
     }).status,
     0,
   );
   assert.match(
-    check("runtime", { ...uat, APP_HOSTING_UPSTREAM_HOST: "*.run.app" }).stderr,
+    check("runtime", { ...runtime, APP_HOSTING_UPSTREAM_HOST: "*.run.app" })
+      .stderr,
     /APP_HOSTING_UPSTREAM_HOST/,
   );
   assert.match(check("build", { ...uat, SITE_URL: "" }).stderr, /SITE_URL/);
@@ -95,26 +122,26 @@ test("App Hosting preflight requires an explicit matching origin and blocks live
     /UAT.*origin/,
   );
   assert.match(
-    check("runtime", { ...uat, CHECKOUT_MODE: "stripe-live" }).stderr,
+    check("runtime", { ...runtime, CHECKOUT_MODE: "stripe-live" }).stderr,
     /UAT.*checkout/i,
   );
   assert.match(
     check("runtime", {
-      ...uat,
+      ...runtime,
       FIREBASE_PROJECT_ID: "the-true-hive",
     }).stderr,
     /UAT.*Firebase/,
   );
   assert.match(
     check("runtime", {
-      ...uat,
+      ...runtime,
       CHECKOUT_RECONCILE_INTERVAL_SECONDS: "300",
     }).stderr,
     /reconcil/i,
   );
   assert.match(
     check("runtime", {
-      ...uat,
+      ...runtime,
       DATABASE_URL: "postgresql://uat.example/fixture",
       DATABASE_TLS: "disable",
     }).stderr,

@@ -171,6 +171,7 @@ test("013 installs the growth schema cleanly, preserves checksums and legacy mov
       "014_movement_order_key.sql",
       "015_dispute_evidence_due.sql",
       "016_order_line_tax_behavior.sql",
+      "017_order_lookup_hardening.sql",
     ]);
     assert.deepEqual(await migrateDatabase(pool), []);
 
@@ -958,7 +959,7 @@ test("checkAdminDatabaseAccess enforces exact 013 least-privilege grants and rej
     if (migrated) {
       await operator.query(`
         DROP TABLE IF EXISTS
-          public.loyalty_ledger,public.referral_attributions,public.reward_vouchers,
+          public.pickup_lookup_attempts,public.loyalty_ledger,public.referral_attributions,public.reward_vouchers,
           public.promotions,public.sample_feedback,public.sample_distributions,
           public.customer_sessions,public.customer_accounts,public.growth_settings,
           public.stand_sale_lines,public.stand_sales,public.production_batch_releases,

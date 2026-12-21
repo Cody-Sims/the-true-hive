@@ -40,6 +40,11 @@ async function compileFixtureModule(
   const cached = cache.get(file.href);
   if (cached) return cached;
   const pending = (async () => {
+    // The checkout return page reads the member session; no member signs in during these renders.
+    if (file.pathname.endsWith("/server/auth/member.ts"))
+      return scriptUrl(
+        "export async function readMemberSession() { return null; }",
+      );
     if (file.pathname.endsWith("/server/commerce/config.ts")) {
       const presentation = fixture.presentation ?? {
         enabled: false,

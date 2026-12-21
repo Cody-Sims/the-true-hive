@@ -6,6 +6,7 @@ const componentGates = [
   "**/inventory-navigation-ui.spec.ts",
   "**/inventory-pages-ui.spec.ts",
   "**/inventory-design-ui.spec.ts",
+  "**/public-ui.spec.ts",
 ];
 
 export default defineConfig({
@@ -57,6 +58,7 @@ export default defineConfig({
         CATALOG_SOURCE: "showcase",
         SITE_INDEXABLE: "false",
         SITE_URL: "http://127.0.0.1:4325",
+        ORDER_LOOKUP_ENABLED: "true",
         DATABASE_URL: "",
         CONTACT_PHONE: "",
         FACEBOOK_URL: "",

@@ -10,9 +10,11 @@ import type {
   PublicPickupSite,
   CustomerPickupContext,
   AdminPickupDashboard,
+  OperatorPickupOrder,
   PickupSiteImpact,
 } from "../../domain/pickup.ts";
 import { isRecordKey } from "../inventory/rules.ts";
+import { orderReference } from "../../domain/order-reference.ts";
 import {
   PickupError,
   validateSiteMutation,
@@ -25,7 +27,7 @@ import {
   type PickupIdentity,
 } from "./rules.ts";
 import { generatePickupSlots, slotHasCapacity } from "./time.ts";
-import { readBuyerOrders, type BuyerOrder } from "./buyer.ts";
+import { readBuyerOrders, readScopedOrders, type BuyerOrder } from "./buyer.ts";
 import { lockPickupScheduling } from "./lock.ts";
 
 const siteFields = `p.site_key AS key,p.label,p.area,p.timezone,p.private_instructions AS "privateInstructions",
@@ -34,7 +36,7 @@ const siteFields = `p.site_key AS key,p.label,p.area,p.timezone,p.private_instru
   p.travel_buffer_minutes AS "travelBufferMinutes",p.weekly,p.exceptions,p.revision,
   ARRAY(SELECT m.location_key FROM pickup_site_stock_locations m WHERE m.site_key=p.site_key ORDER BY m.location_key) AS "stockLocationKeys"`;
 
-async function transaction<T>(
+export async function transaction<T>(
   pool: Pool,
   action: (client: PoolClient) => Promise<T>,
   readOnly = false,
@@ -381,8 +383,25 @@ export async function updatePickupSettings(
   });
 }
 
+export interface ScopedPickupActor {
+  kind: "scoped";
+  orderKeys: string[];
+  via: "lookup" | "member";
+  subject: string;
+}
+
 export type PickupActor =
-  { kind: "buyer"; hash: string } | { kind: "admin"; actorId: string };
+  | { kind: "buyer"; hash: string }
+  | { kind: "admin"; actorId: string }
+  | ScopedPickupActor;
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// Buyers and order-scoped customers share the customer-facing rules; only operators bypass them.
+function isCustomerActor(actor: PickupActor) {
+  return actor.kind !== "admin";
+}
 
 function actorKey(actor: PickupActor): string {
   if (
@@ -391,6 +410,18 @@ function actorKey(actor: PickupActor): string {
     /^[0-9a-f]{64}$/.test(actor.hash)
   )
     return `buyer:${actor.hash}`;
+  if (
+    actor?.kind === "scoped" &&
+    (actor.via === "lookup" || actor.via === "member") &&
+    typeof actor.subject === "string" &&
+    UUID_PATTERN.test(actor.subject) &&
+    Array.isArray(actor.orderKeys) &&
+    actor.orderKeys.length <= 50 &&
+    actor.orderKeys.every(
+      (key) => typeof key === "string" && UUID_PATTERN.test(key),
+    )
+  )
+    return `scoped:${actor.via}:${actor.subject.toLowerCase()}`;
   if (
     actor?.kind === "admin" &&
     typeof actor.actorId === "string" &&
@@ -414,13 +445,17 @@ async function loadOrder(
   const row =
     actor.kind === "buyer"
       ? (await readBuyerOrders(client, actor.hash, now, orderId, lock))[0]
-      : (
-          await client.query<BuyerOrder>(
-            `SELECT order_key AS id,state,location_key AS "locationKey",revision,created_at AS "createdAt",
+      : actor.kind === "scoped"
+        ? (
+            await readScopedOrders(client, actor.orderKeys, now, orderId, lock)
+          )[0]
+        : (
+            await client.query<BuyerOrder>(
+              `SELECT order_key AS id,state,location_key AS "locationKey",revision,created_at AS "createdAt",
        reconciliation_reason AS "reconciliationReason" FROM orders WHERE order_key=$1${lock ? " FOR UPDATE" : ""}`,
-            [orderId],
-          )
-        ).rows[0];
+              [orderId],
+            )
+          ).rows[0];
   if (!row)
     throw new PickupError(
       404,
@@ -518,7 +553,7 @@ function requireChangeWindow(
   now: number,
 ) {
   if (
-    actor.kind === "buyer" &&
+    isCustomerActor(actor) &&
     booking &&
     Date.parse(booking.startsAt) - now <
       booking.rescheduleCutoffHours * 3_600_000
@@ -563,7 +598,7 @@ export async function getPickupAvailability(
       const order = await loadOrder(client, query.orderId, actor, now);
       requirePaid(order);
       const settings = await getPickupSettings(client);
-      if (actor.kind === "buyer" && !settings.enabled)
+      if (isCustomerActor(actor) && !settings.enabled)
         throw new PickupError(
           503,
           "PICKUP_SCHEDULING_DISABLED",
@@ -629,7 +664,7 @@ export async function bookPickup(
     );
     if (operation.previous) return operation.previous;
     const settings = await getPickupSettings(client);
-    if (actor.kind === "buyer" && !settings.enabled)
+    if (isCustomerActor(actor) && !settings.enabled)
       throw new PickupError(
         503,
         "PICKUP_SCHEDULING_DISABLED",
@@ -737,13 +772,17 @@ export async function bookPickup(
 
 export async function getCustomerPickupContext(
   pool: Pool,
-  buyerHash: string,
+  access: string | ScopedPickupActor,
   now = Date.now(),
 ): Promise<CustomerPickupContext> {
+  if (typeof access !== "string") actorKey(access);
   return transaction(
     pool,
     async (client) => {
-      const orders = await readBuyerOrders(client, buyerHash, now);
+      const orders =
+        typeof access === "string"
+          ? await readBuyerOrders(client, access, now)
+          : await readScopedOrders(client, access.orderKeys, now);
       const settings = await getPickupSettings(client);
       const sites = await listSites(client);
       const result: CustomerPickupContext = {
@@ -775,11 +814,20 @@ export async function getCustomerPickupContext(
             )
           ).rows.length,
         );
+        const showsInstructions = Boolean(
+          paid &&
+          booking?.status === "scheduled" &&
+          Date.parse(booking.endsAt) > now &&
+          bookedSite,
+        );
+        // Arrival directions are not released to a guest who only proved an order number and email.
+        const withheld = typeof access !== "string" && access.via === "lookup";
         const customerBooking = booking
           ? (({ travelBufferMinutes: _buffer, ...safe }) => safe)(booking)
           : null;
         result.orders.push({
           id: order.id,
+          reference: orderReference(order.id),
           state: order.reconciliationReason
             ? "reconciliation_required"
             : order.state,
@@ -789,12 +837,12 @@ export async function getCustomerPickupContext(
           sites: allowed.map(publicSite),
           helpRequested,
           instructions:
-            paid &&
-            booking?.status === "scheduled" &&
-            Date.parse(booking.endsAt) > now &&
-            bookedSite
-              ? bookedSite.privateInstructions
+            showsInstructions && !withheld
+              ? bookedSite!.privateInstructions
               : null,
+          ...(showsInstructions && withheld && bookedSite!.privateInstructions
+            ? { instructionsWithheld: true as const }
+            : {}),
           canSchedule: Boolean(
             settings.enabled &&
             paid &&
@@ -812,7 +860,7 @@ export async function getCustomerPickupContext(
   );
 }
 
-async function listSites(client: PoolClient): Promise<PickupSite[]> {
+export async function listSites(client: PoolClient): Promise<PickupSite[]> {
   const sites = (
     await client.query<PickupSite>(
       `SELECT ${siteFields} FROM pickup_sites p ORDER BY site_key LIMIT 51`,
@@ -825,6 +873,76 @@ async function listSites(client: PoolClient): Promise<PickupSite[]> {
       "Pickup configuration exceeds its safe bounds.",
     );
   return sites;
+}
+
+export type OperatorOrderRow = BuyerOrder & {
+  helpRequested: boolean;
+  buyerAccessRevoked: boolean;
+  customerFirstName: string | null;
+};
+
+export const operatorOrderSelect = `SELECT o.order_key AS id,o.state,o.location_key AS "locationKey",o.revision,o.created_at AS "createdAt",
+       o.reconciliation_reason AS "reconciliationReason",
+       NULLIF(btrim(ca.display_first_name),'') AS "customerFirstName",
+       (h.order_key IS NOT NULL AND h.resolved_at IS NULL) AS "helpRequested",
+       EXISTS(SELECT 1 FROM admin_operations a WHERE a.action='revoke_pickup_access' AND a.resource_key=o.order_key::text) AS "buyerAccessRevoked"
+       FROM orders o LEFT JOIN pickup_bookings b USING(order_key) LEFT JOIN pickup_help_requests h USING(order_key)
+       LEFT JOIN customer_accounts ca ON ca.customer_id=o.customer_id`;
+
+export async function buildOperatorOrders(
+  client: PoolClient,
+  sites: PickupSite[],
+  rows: OperatorOrderRow[],
+): Promise<OperatorPickupOrder[]> {
+  const ids = rows.map((row) => row.id);
+  const bookings = rows.length
+    ? (
+        await client.query<PickupBooking>(
+          `SELECT ${bookingFields} FROM pickup_bookings b JOIN orders o USING(order_key) WHERE b.order_key=ANY($1::uuid[])`,
+          [ids],
+        )
+      ).rows.map(bookingValue)
+    : [];
+  const byOrder = new Map(
+    bookings.map((booking) => [booking.orderId, booking]),
+  );
+  // Titles and quantities only: no prices, emails or payment references reach the desk.
+  const linesByOrder = new Map<string, { title: string; quantity: number }[]>();
+  if (rows.length)
+    for (const line of (
+      await client.query<{
+        orderId: string;
+        title: string;
+        quantity: number;
+      }>(
+        `SELECT order_key AS "orderId",title,quantity FROM order_lines WHERE order_key=ANY($1::uuid[]) ORDER BY order_key,variant_key COLLATE "C" LIMIT 2000`,
+        [ids],
+      )
+    ).rows) {
+      const lines = linesByOrder.get(line.orderId) ?? [];
+      lines.push({ title: line.title, quantity: line.quantity });
+      linesByOrder.set(line.orderId, lines);
+    }
+  return rows.map((row) => ({
+    id: row.id,
+    state: row.reconciliationReason ? "reconciliation_required" : row.state,
+    revision: row.revision,
+    createdAt: new Date(row.createdAt).toISOString(),
+    stockLocationKey: row.locationKey,
+    helpRequested: row.helpRequested,
+    buyerAccessRevoked: row.buyerAccessRevoked,
+    customerFirstName: row.customerFirstName,
+    lines: linesByOrder.get(row.id) ?? [],
+    booking: byOrder.get(row.id) ?? null,
+    sites: isPickupEligibleOrder(row.state, row.reconciliationReason)
+      ? sites
+          .filter(
+            (site) =>
+              site.active && site.stockLocationKeys.includes(row.locationKey),
+          )
+          .map(publicSite)
+      : [],
+  }));
 }
 
 export async function getAdminPickupDashboard(
@@ -847,84 +965,19 @@ export async function getAdminPickupDashboard(
           "Review the fulfillment-stock configuration.",
         );
       const rows = (
-        await client.query<
-          BuyerOrder & {
-            helpRequested: boolean;
-            buyerAccessRevoked: boolean;
-            customerFirstName: string | null;
-          }
-        >(
-          `SELECT o.order_key AS id,o.state,o.location_key AS "locationKey",o.revision,o.created_at AS "createdAt",
-       o.reconciliation_reason AS "reconciliationReason",
-       NULLIF(btrim(ca.display_first_name),'') AS "customerFirstName",
-       (h.order_key IS NOT NULL AND h.resolved_at IS NULL) AS "helpRequested",
-       EXISTS(SELECT 1 FROM admin_operations a WHERE a.action='revoke_pickup_access' AND a.resource_key=o.order_key::text) AS "buyerAccessRevoked"
-       FROM orders o LEFT JOIN pickup_bookings b USING(order_key) LEFT JOIN pickup_help_requests h USING(order_key)
-       LEFT JOIN customer_accounts ca ON ca.customer_id=o.customer_id
+        await client.query<OperatorOrderRow>(
+          `${operatorOrderSelect}
        WHERE o.state IN ('paid','partially_refunded') OR b.order_key IS NOT NULL
        ORDER BY CASE WHEN h.order_key IS NOT NULL AND h.resolved_at IS NULL THEN 0 WHEN b.status='needs_review' AND o.state<>'picked_up' THEN 1 WHEN b.order_key IS NULL THEN 2 ELSE 3 END,
        b.starts_at NULLS FIRST,o.created_at,o.order_key LIMIT 201`,
         )
       ).rows;
-      const bookings = rows.length
-        ? (
-            await client.query<PickupBooking>(
-              `SELECT ${bookingFields} FROM pickup_bookings b JOIN orders o USING(order_key) WHERE b.order_key=ANY($1::uuid[])`,
-              [rows.slice(0, 200).map((row) => row.id)],
-            )
-          ).rows.map(bookingValue)
-        : [];
-      const byOrder = new Map(
-        bookings.map((booking) => [booking.orderId, booking]),
-      );
-      // Titles and quantities only: no prices, emails or payment references reach the desk.
-      const linesByOrder = new Map<
-        string,
-        { title: string; quantity: number }[]
-      >();
-      if (rows.length)
-        for (const line of (
-          await client.query<{
-            orderId: string;
-            title: string;
-            quantity: number;
-          }>(
-            `SELECT order_key AS "orderId",title,quantity FROM order_lines WHERE order_key=ANY($1::uuid[]) ORDER BY order_key,variant_key COLLATE "C" LIMIT 2000`,
-            [rows.slice(0, 200).map((row) => row.id)],
-          )
-        ).rows) {
-          const lines = linesByOrder.get(line.orderId) ?? [];
-          lines.push({ title: line.title, quantity: line.quantity });
-          linesByOrder.set(line.orderId, lines);
-        }
       return {
         settings,
         sites,
         stockLocations,
         truncated: rows.length > 200,
-        orders: rows.slice(0, 200).map((row) => ({
-          id: row.id,
-          state: row.reconciliationReason
-            ? "reconciliation_required"
-            : row.state,
-          revision: row.revision,
-          createdAt: new Date(row.createdAt).toISOString(),
-          stockLocationKey: row.locationKey,
-          helpRequested: row.helpRequested,
-          buyerAccessRevoked: row.buyerAccessRevoked,
-          customerFirstName: row.customerFirstName,
-          lines: linesByOrder.get(row.id) ?? [],
-          booking: byOrder.get(row.id) ?? null,
-          sites: isPickupEligibleOrder(row.state, row.reconciliationReason)
-            ? sites
-                .filter(
-                  (site) =>
-                    site.active &&
-                    site.stockLocationKeys.includes(row.locationKey),
-                )
-                .map(publicSite)
-            : [],
-        })),
+        orders: await buildOperatorOrders(client, sites, rows.slice(0, 200)),
       };
     },
     true,

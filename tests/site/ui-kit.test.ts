@@ -1201,6 +1201,60 @@ test("FilterBar selects support a custom all value and required selects without 
   assert.match(collapsing, /data-collapse-phone="true"/);
 });
 
+domTest(
+  "a Field with a help popover keeps its control full width and on one grid column at 320px",
+  async () => {
+    const root = new URL("../../", import.meta.url);
+    const css = (
+      await Promise.all(
+        [
+          "admin.css",
+          "inventory-tokens.css",
+          "inventory-theme.css",
+          "inventory-controls.css",
+          "inventory-primitives.css",
+          "inventory-field.css",
+        ].map((file) => readFile(new URL(`src/styles/${file}`, root), "utf8")),
+      )
+    )
+      .join("\n")
+      .replace(/@import[^;]+;/g, "");
+    const field = await render(
+      "src/components/admin/Field.astro",
+      { id: "key", name: "key", label: "Product key", help: "Read-only." },
+      {
+        slots: {
+          help: '<details class="admin-field-help"><summary aria-label="Help: Product key"><span aria-hidden="true">i</span></summary></details>',
+        },
+      },
+    );
+    const page = await browser.newPage({
+      viewport: { width: 320, height: 700 },
+    });
+    try {
+      await page.setContent(
+        `<!doctype html><html lang="en"><head><style>${css}</style></head><body class="admin-app inventory-themed"><main class="admin-wrap">${field}</main></body></html>`,
+      );
+      const measured = await page.evaluate(() => {
+        const host = document.querySelector<HTMLElement>(".inventory-field")!;
+        const input = host.querySelector<HTMLElement>("input")!;
+        return {
+          columns: getComputedStyle(host).gridTemplateColumns.split(" ").length,
+          input: input.getBoundingClientRect().width,
+          host: host.getBoundingClientRect().width,
+        };
+      });
+      assert.equal(measured.columns, 1);
+      assert.ok(
+        measured.input >= measured.host - 1,
+        `input ${measured.input}px in a ${measured.host}px field`,
+      );
+    } finally {
+      await page.close();
+    }
+  },
+);
+
 domTest("a hidden Button primitive stays hidden", async () => {
   const root = new URL("../../", import.meta.url);
   const css = (

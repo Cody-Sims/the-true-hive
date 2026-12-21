@@ -84,6 +84,98 @@
   }
 }
 
+/*
+ * Sticky offset contract. --inventory-sticky-top is how far from the top of the
+ * viewport the page's own pinned bar ends: 0px normally, the section tab bar's
+ * height on phones. Any other top-sticky layer or scroll anchor on a page that
+ * can show section tabs sits at calc(var(--inventory-sticky-top) + its own gap).
+ * inventory-nav.ts publishes the measured --inventory-subnav-height; the value
+ * here is the fallback before it runs.
+ */
+:root {
+  --inventory-sticky-top: 0px;
+  --inventory-subnav-height: 4.5rem;
+  --inventory-z-subnav: 16;
+}
+
+/* Section tab bar: invisible to layout until the phone rules below pin it. */
+.workspace-subnav {
+  display: contents;
+}
+
+/*
+ * Phones and short landscape screens: the section tabs lead the page content,
+ * directly under the navbar and above the breadcrumb, and stay pinned while the
+ * page scrolls. The markup keeps the tabs after the heading; the page root
+ * becomes a column so the tabs can be ordered first, and the wrapper around
+ * them stops generating a box so the sticky bar is a direct child of the tall
+ * page root. z-index sits above docks and toasts (<= 15) and under the account
+ * menu (20) and dialogs.
+ */
+@media screen and (max-width: 40rem),
+  screen and (max-height: 30rem) and (max-width: 56.25rem) {
+  :root:has(.workspace-subnav) {
+    --inventory-sticky-top: var(--inventory-subnav-height);
+    scroll-padding-top: calc(
+      var(--inventory-subnav-height) + var(--inv-space-3)
+    );
+  }
+
+  .inventory-themed .inventory-root:has(.workspace-subnav) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .inventory-themed .inventory-root > :has(> .workspace-subnav) {
+    display: contents;
+  }
+
+  .inventory-themed .workspace-subnav {
+    display: block;
+    order: -1;
+    position: sticky;
+    top: 0;
+    z-index: var(--inventory-z-subnav);
+    margin-inline: calc(-1 * var(--inventory-gutter));
+    padding: var(--inv-space-2) var(--inventory-gutter);
+    border-bottom: 1px solid var(--inv-line);
+    background: var(--inv-surface);
+  }
+
+  .inventory-themed .workspace-subnav[data-stuck] {
+    box-shadow: var(--inv-shadow-2);
+  }
+
+  .inventory-themed .workspace-subnav > .workspace-tabs {
+    width: 100%;
+    margin: 0;
+  }
+
+  /* Flex items do not collapse margins; keep the spacing the block flow had. */
+  .inventory-themed .inventory-root:has(.workspace-subnav) > :last-child,
+  .inventory-themed
+    .inventory-root:has(.workspace-subnav)
+    > :last-child:has(> .workspace-subnav)
+    > :last-child {
+    margin-bottom: 0;
+  }
+
+  .inventory-themed .workspace-subnav + .store-section-jump,
+  .inventory-themed
+    .inventory-root
+    > :has(> .workspace-subnav)
+    > .inventory-filterbar
+    ~ .inventory-notice {
+    margin-top: 0;
+  }
+}
+
+@media screen and (max-height: 30rem) and (max-width: 56.25rem) {
+  .inventory-themed .workspace-subnav {
+    padding-block: var(--inv-space-1);
+  }
+}
+
 /* Scrollable filter chips: right/left edge fade driven by inventory-nav.ts. */
 @media (max-width: 40rem) {
   .inventory-themed

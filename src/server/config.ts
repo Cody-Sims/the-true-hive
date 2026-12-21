@@ -1,6 +1,8 @@
 import { serviceContact } from "../content/service-contact.ts";
 import { isRecordKey } from "./inventory/rules.ts";
 
+export const publicSiteOrigin = "https://thetruehive.com";
+
 export class ConfigurationError extends Error {}
 
 export interface SiteConfig {
@@ -8,6 +10,7 @@ export interface SiteConfig {
   catalogSource: "showcase" | "database";
   uatShowcase?: boolean;
   indexable: boolean;
+  orderLookupEnabled: boolean;
   databaseUrl: string | null;
   databaseTls: "verify-full" | "disable";
   storefrontLocationKey?: string | null;
@@ -44,6 +47,13 @@ function profile(value: string | undefined, field: string, hosts: string[]) {
   return url.href;
 }
 
+/** The public order lookup is opt-in: only the exact string "true" enables it; unset or any other value leaves it off. */
+export function readOrderLookupEnabled(
+  environment: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return environment["ORDER_LOOKUP_ENABLED"] === "true";
+}
+
 export function readConfig(
   environment: NodeJS.ProcessEnv = process.env,
 ): SiteConfig {
@@ -65,7 +75,7 @@ export function readConfig(
   }
   let site: URL;
   try {
-    site = new URL(environment["SITE_URL"] ?? "https://thetruehive.com");
+    site = new URL(environment["SITE_URL"] ?? publicSiteOrigin);
   } catch {
     throw new ConfigurationError("SITE_URL must be a valid site origin.");
   }
@@ -116,7 +126,11 @@ export function readConfig(
     environment["HIVE_HOSTING_ENV"] === "uat"
       ? { uatShowcase: true }
       : {}),
-    indexable,
+    indexable:
+      indexable &&
+      environment["HIVE_HOSTING_ENV"] !== "uat" &&
+      (site.origin === publicSiteOrigin || loopback),
+    orderLookupEnabled: readOrderLookupEnabled(environment),
     databaseUrl: environment["DATABASE_URL"]?.trim() || null,
     databaseTls,
     storefrontLocationKey,

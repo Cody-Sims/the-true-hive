@@ -213,6 +213,39 @@
   padding-block: 0.5rem;
 }
 
+/* Phones: each strip is a single line of short copy that only wraps when enlarged text no longer fits; the full copy stays for assistive tech. */
+.strip-short {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .opening-note .wrap,
+  .fulfillment-bar .wrap {
+    position: relative;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 0;
+    padding-block: 0.3rem;
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
+  .opening-note .strip-full,
+  .fulfillment-bar .strip-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .opening-note .strip-short,
+  .fulfillment-bar .strip-short {
+    display: block;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+}
+
 .golden-shell {
   position: static;
   top: 0;
@@ -284,6 +317,7 @@
 .site-appearance,
 .header-call,
 .header-contact,
+.menu-call,
 .header-cart {
   display: inline-flex;
   align-items: center;
@@ -304,6 +338,19 @@
   color: var(--paper);
   background: var(--forest);
   border-color: var(--forest);
+}
+
+.menu-call,
+.appearance-label {
+  display: none;
+}
+
+.menu-icon {
+  flex: 0 0 18px;
+}
+
+.header-cart {
+  white-space: nowrap;
 }
 
 .site-appearance {
@@ -465,7 +512,7 @@
     padding-block: 0.75rem;
   }
   .golden-shell .brand {
-    flex: 1 1 8rem;
+    flex: 1 1 6rem;
     min-height: 44px;
   }
   .golden-shell .market-mark {
@@ -473,11 +520,16 @@
   }
   .golden-shell .site-header-panel {
     flex: 0 0 100%;
+    min-width: 0;
     order: 3;
     align-items: stretch;
   }
+  .golden-shell .header-call {
+    display: none;
+  }
   .golden-shell .header-cart {
-    order: 2;
+    order: 1;
+    flex: 0 0 auto;
   }
   .golden-shell[data-nav-enhanced] .site-header-panel {
     display: none;
@@ -492,7 +544,8 @@
     display: grid;
     place-items: center;
     flex: 0 0 44px;
-    order: 1;
+    order: 2;
+    margin-left: auto;
     width: 44px;
     height: 44px;
     padding: 0;
@@ -507,15 +560,56 @@
     align-items: stretch;
   }
   .golden-shell .site-header-controls {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0.5rem;
     padding-top: 0.75rem;
     border-top: 1px solid var(--line);
   }
   .golden-shell .site-nav a,
   .golden-shell .site-header-controls > * {
     min-height: 44px;
+  }
+  /* In the phone menu the controls are full-width iconed rows with visible text. */
+  .golden-shell .site-header-controls > * {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 0.65rem;
+    padding: 0.5rem 0.9rem;
+    border-radius: 0.65rem;
+    font-size: 0.9rem;
+    text-align: left;
+  }
+  .golden-shell .menu-call {
+    display: inline-flex;
+    flex-wrap: wrap;
+  }
+  .golden-shell .menu-call-number {
+    margin-left: auto;
+    font-weight: 500;
+    /* Enlarged text wraps the number between its groups ("(423)" / "555-0100"), not after the hyphen. */
+    text-wrap: balance;
+  }
+  .golden-shell .appearance-label {
+    display: inline;
+  }
+  /* The row names the mode it switches to, so its icon shows that mode too. */
+  .golden-shell .site-appearance [data-appearance-icon="sun"] {
+    display: none;
+  }
+  .golden-shell .site-appearance [data-appearance-icon="moon"] {
+    display: block;
+  }
+  .golden-shell
+    .site-appearance[data-icon-mode="dark"]
+    [data-appearance-icon="sun"] {
+    display: block;
+  }
+  .golden-shell
+    .site-appearance[data-icon-mode="dark"]
+    [data-appearance-icon="moon"] {
+    display: none;
   }
 }
 
