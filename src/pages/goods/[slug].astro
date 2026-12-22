@@ -62,9 +62,7 @@ const breadcrumbs: Breadcrumb[] = [
   ...(product ? [{ name: product.title }] : []),
 ];
 const productType = product
-  ? product.category === "gifts"
-    ? "Gift"
-    : categories[product.category]
+  ? categories[product.category].replace(/s$/, "")
   : null;
 const productTitle =
   product && productType

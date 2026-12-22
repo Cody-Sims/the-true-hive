@@ -11,7 +11,6 @@ import {
   canonicalPublicPath,
   type Breadcrumb,
 } from "../server/seo.ts";
-import { pickupLocations } from "../content/pickup.ts";
 import {
   renderSiteThemeCss,
   resolveSiteThemeId,
@@ -420,29 +419,9 @@ const schema =
             </p>
           </div>
           <div class="footer-group">
-            <h2>Shop</h2>
-            <a href="/goods">All Goods</a>
-            <a href="/rewards">Hive Rewards</a>
-            <a href="/cart#pickup">Cart &amp; Pickup</a>
-            {config.orderLookupEnabled && <a href="/orders">Find my order</a>}
-          </div>
-          <div class="footer-group">
             <h2>Beekeeping</h2>
             <a href="/services#colony-removal">No-Cost Colony Rescue</a>
             <a href="/services#farm-pollination">Farm Pollination</a>
-            <a href="/about">Our Story</a>
-            <a href="/contact">Contact</a>
-          </div>
-          <div class="footer-group">
-            <h2>US-411 Pickup Spots</h2>
-            {pickupLocations.map((location) => (
-              <p>
-                <strong>{location.name}</strong>
-                <small>
-                  {location.street}, {location.city}
-                </small>
-              </p>
-            ))}
           </div>
         </div>
       )}
@@ -450,10 +429,16 @@ const schema =
         <span>The True Hive &middot; Madisonville, Tennessee</span>
         <nav aria-label="Footer navigation">
           <a
-            href="/contact"
-            aria-current={path === "/contact" ? "page" : undefined}
+            href="/pickup"
+            aria-current={path === "/pickup" ? "page" : undefined}
           >
-            Contact us
+            Local pickup
+          </a>
+          <a
+            href="/refunds"
+            aria-current={path === "/refunds" ? "page" : undefined}
+          >
+            Refunds
           </a>
           <a
             href="/privacy"

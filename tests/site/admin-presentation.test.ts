@@ -216,25 +216,20 @@ const product: AdminProduct = {
   ],
 };
 
-test("the cart lists confirmed meetup points and the vehicle without exposing inventory storage", async () => {
+test("the cart links to the pickup guide without exposing private arrival directions", async () => {
   const html = await render(
     "src/pages/cart.astro",
     {},
     { request: new Request("https://thetruehive.com/cart") },
   );
-  assert.match(html, /Weigel/);
-  assert.match(html, /2031 US-411/);
-  assert.match(html, /Vonore, TN 37885/);
-  assert.match(html, /Dunkin/);
-  assert.match(html, /4529 US-411/);
-  assert.match(html, /Pizza Hut/);
-  assert.match(html, /4629 US-411 Ste 12/);
-  assert.match(html, /2018 Nissan Altima/);
-  assert.match(html, /Madisonville, TN 37354/);
-  assert.match(html, /Arrange a pickup time/);
+  assert.match(html, /id="pickup"/);
+  assert.match(
+    html,
+    /href="\/pickup">See meetup locations and pickup instructions/,
+  );
   assert.doesNotMatch(
     html,
-    /Open daily|Walk-ins welcome|7031 New Highway 68|Stripe sandbox/i,
+    /Nissan Altima|Walk-ins welcome|7031 New Highway 68|Stripe sandbox/i,
   );
 });
 

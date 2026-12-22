@@ -5,6 +5,8 @@ const publicSeoPaths = [
   "/services",
   "/contact",
   "/privacy",
+  "/refunds",
+  "/pickup",
   "/accessibility",
 ] as const;
 

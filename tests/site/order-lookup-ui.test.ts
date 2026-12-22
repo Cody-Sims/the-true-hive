@@ -131,7 +131,7 @@ test("the lookup page is private, noindex, and honest without script", async () 
   assert.match(html, /<meta name="robots" content="noindex, nofollow"/);
   assert.doesNotMatch(html, /rel="canonical"/);
   assert.match(html, /<h1[^>]*>Find your order<\/h1>/);
-  assert.match(html, /An order number alone cannot restore access/);
+  assert.match(html, /email you\s+used at checkout/);
   assert.match(html, /<noscript>[\s\S]*JavaScript is required/);
   // Without script the panels stay hidden, so the form is never submitted as a GET with an email.
   assert.match(html, /data-lookup-form-panel[\s\S]{0,60}hidden/);
@@ -191,13 +191,13 @@ test("the lookup is opt-in: unless ORDER_LOOKUP_ENABLED is exactly true the page
   }
 });
 
-test("the enabled lookup shows the header and footer links", async () => {
+test("the enabled lookup shows one header link without repeating it in the footer", async () => {
   const { html } = await createLoader(fakes(false)).renderPage("true");
   assert.match(
     html,
     /class="header-contact header-find-order"[^>]*href="\/orders"/,
   );
-  assert.match(html, /<a href="\/orders">Find my order<\/a>/);
+  assert.equal((html.match(/<a\b[^>]*href="\/orders"/g) ?? []).length, 1);
 });
 
 test("signed-in members see Your orders first and the guest form second", async () => {
@@ -210,7 +210,7 @@ test("signed-in members see Your orders first and the guest form second", async 
   assert.doesNotMatch(html, /synthetic@example\.invalid/);
 });
 
-test("the public header, footer and checkout return page link to the lookup", async () => {
+test("the public header and checkout return page link to the lookup", async () => {
   const layout = await readFile(
     new URL("src/layouts/SiteLayout.astro", root),
     "utf8",
@@ -219,8 +219,7 @@ test("the public header, footer and checkout return page link to the lookup", as
     layout,
     /class="header-contact header-find-order"[\s\S]*?href="\/orders"/,
   );
-  assert.match(layout, /<a href="\/orders">Find my order<\/a>/);
-  // The tested main and footer navigation lists stay unchanged.
+  // Lookup is a header action rather than a repeated navigation link.
   const main = layout.match(
     /aria-label="Main navigation">([\s\S]*?)<\/nav>/,
   )![1]!;
@@ -245,10 +244,6 @@ test("the public header, footer and checkout return page link to the lookup", as
   assert.match(
     layout,
     /config\.orderLookupEnabled && \(\s*<a\s+class="header-contact header-find-order"/,
-  );
-  assert.match(
-    layout,
-    /config\.orderLookupEnabled &&[\s\S]{0,40}<a href="\/orders">Find my order<\/a>/,
   );
 });
 

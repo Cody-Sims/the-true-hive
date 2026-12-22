@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gateUatRequest, uatOrigin } from "../../src/server/uat-access.ts";
+import {
+  createAdminBoundary,
+  type AdminAuth,
+} from "../../src/server/auth/http.ts";
+import { AdminAuthError } from "../../src/server/auth/service.ts";
 
 const code = "c".repeat(64);
 const now = 1800000000;
@@ -45,6 +50,10 @@ test("the UAT gate denies storefront, data, and alias access while preserving ex
     (await (await gateUatRequest(request("/uat-access"), uat))?.text()) ?? "",
     /method="post" action="\/uat-access"/,
   );
+  assert.match(
+    (await (await gateUatRequest(request("/uat-access"), uat))?.text()) ?? "",
+    /href="\/inventory\/login">Sign in as an administrator/,
+  );
   const alias = "https://uat.example.invalid";
   assert.equal(
     (await gateUatRequest(request("/", {}, alias), uat))?.status,
@@ -85,6 +94,101 @@ test("the UAT gate denies storefront, data, and alias access while preserving ex
   assert.equal(
     await gateUatRequest(request("/", {}, "https://thetruehive.com"), {}),
     null,
+  );
+});
+
+test("the canonical UAT entry exposes only the existing administrator sign-in bootstrap", async () => {
+  for (const [path, method] of [
+    ["/inventory/login", "GET"],
+    ["/inventory/login", "HEAD"],
+    ["/api/admin/session", "POST"],
+    ["/api/admin/enrollment", "POST"],
+  ] as const) {
+    assert.equal(await gateUatRequest(request(path, { method }), uat), null);
+    assert.equal(
+      (
+        await gateUatRequest(
+          request(path, { method }, "https://other.example.invalid"),
+          uat,
+        )
+      )?.status,
+      404,
+    );
+  }
+  for (const [path, method, status] of [
+    ["/inventory/products", "GET", 303],
+    ["/api/admin/session", "GET", 401],
+    ["/api/admin/logout", "POST", 401],
+    ["/api/admin/products", "POST", 401],
+  ] as const) {
+    assert.equal(
+      (await gateUatRequest(request(path, { method }), uat))?.status,
+      status,
+      path,
+    );
+  }
+});
+
+test("verified administrator sessions admit UAT without granting tester sessions inventory access", async () => {
+  const identity = { uid: "uat-admin-fixture", actorId: "uat-actor-fixture" };
+  const boundary = createAdminBoundary(
+    {
+      origin: uatOrigin,
+      enabled: true,
+      secureCookies: true,
+      csrfSecret: "z".repeat(32),
+      databaseUrl: null,
+      projectId: "the-true-hive-uat",
+      apiKey: null,
+      serviceAccount: null,
+    },
+    {
+      login: async () => assert.fail("test only validates existing sessions"),
+      enrollment: async () => assert.fail("test does not enroll operators"),
+      logout: async () => assert.fail("test does not revoke sessions"),
+      authenticate: async (session: string) => {
+        if (session !== "verified-fixture") throw new AdminAuthError();
+        return identity;
+      },
+    } satisfies AdminAuth,
+  );
+  const admin = request("/goods", {
+    headers: { cookie: "__Host-hive-admin=verified-fixture" },
+  });
+  assert.equal(
+    await gateUatRequest(admin, uat, now, () =>
+      boundary.hasAuthenticatedSession(admin),
+    ),
+    null,
+  );
+  const rejected = request("/goods", {
+    headers: { cookie: "__Host-hive-admin=revoked-fixture" },
+  });
+  assert.equal(
+    (
+      await gateUatRequest(rejected, uat, now, () =>
+        boundary.hasAuthenticatedSession(rejected),
+      )
+    )?.status,
+    303,
+  );
+  const testerResponse = await gateUatRequest(login(`code=${code}`), uat, now);
+  const tester = request("/inventory/products", {
+    headers: {
+      cookie: testerResponse!.headers.get("set-cookie")!.split(";", 1)[0]!,
+    },
+  });
+  assert.equal(
+    await gateUatRequest(tester, uat, now, () =>
+      assert.fail("tester access must not depend on administrator auth"),
+    ),
+    null,
+  );
+  const result = await boundary.gate(tester, {});
+  assert.equal(result.response?.status, 303);
+  assert.match(
+    result.response?.headers.get("location") ?? "",
+    /^\/inventory\/login\?/,
   );
 });
 

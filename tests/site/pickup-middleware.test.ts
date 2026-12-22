@@ -32,11 +32,11 @@ function middleware() {
         "export const defineMiddleware = handler => handler;",
       ),
       "./server/admin/config.ts": inline(
-        `export const readAdminConfig = () => (${JSON.stringify({ origin: inventoryOrigin, projectId: "hive-test" })});`,
+        `export const readAdminConfig = () => ({ origin: process.env.HIVE_HOSTING_ENV === "uat" ? "https://uat.thetruehive.com" : ${JSON.stringify(inventoryOrigin)}, projectId: "hive-test" });`,
       ),
       "./server/apphosting.ts": new URL("src/server/apphosting.ts", root).href,
       "./server/auth/runtime.ts": inline(
-        "export const getAdminBoundary = () => ({gate: async () => ({cookies: [], response: null})});",
+        "export const getAdminBoundary = () => ({hasAuthenticatedSession: async request => request.headers.get('cookie') === '__Host-hive-admin=verified-fixture', gate: async () => ({cookies: [], response: null})});",
       ),
       "./server/auth/http.ts": new URL("src/server/auth/http.ts", root).href,
       "./server/uat-access.ts": new URL("src/server/uat-access.ts", root).href,
@@ -124,6 +124,29 @@ test("the signed-out UAT gate stops catalog reads before rendering and disables 
     const signIn = await denied("/uat-access");
     assert.equal(signIn.status, 401);
     assert.equal(signIn.headers.get("referrer-policy"), "same-origin");
+    const admitted = async (path: string, cookie?: string) => {
+      const url = new URL(path, "https://uat.thetruehive.com");
+      const headers = new Headers({ host: url.host });
+      if (cookie) headers.set("cookie", cookie);
+      return handler.onRequest(
+        { request: new Request(url, { headers }), url, locals: {} },
+        async () => new Response("rendered"),
+      );
+    };
+    const inventoryLogin = await admitted("/inventory/login");
+    assert.equal(inventoryLogin.status, 200);
+    assert.equal(inventoryLogin.headers.get("referrer-policy"), "same-origin");
+    assert.equal(
+      inventoryLogin.headers.get("x-robots-tag"),
+      "noindex, nofollow",
+    );
+    const storefront = await admitted(
+      "/goods",
+      "__Host-hive-admin=verified-fixture",
+    );
+    assert.equal(await storefront.text(), "rendered");
+    assert.equal(storefront.headers.get("cache-control"), "private, no-store");
+    assert.equal(storefront.headers.get("x-robots-tag"), "noindex, nofollow");
   } finally {
     for (const [key, value] of previous) {
       if (value === undefined) delete process.env[key];

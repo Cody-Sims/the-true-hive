@@ -371,7 +371,7 @@
 
 :root[data-site-design="golden-apothecary"] .footer-inner {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 1.65rem;
 }
 :root[data-site-design="golden-apothecary"] .footer-brand strong {
@@ -431,17 +431,6 @@
   letter-spacing: 0.08em;
   color: var(--muted);
 }
-.footer-group p strong {
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-.footer-group p small {
-  display: block;
-  color: var(--muted);
-  font-size: 0.75rem;
-}
 :root[data-site-design="golden-apothecary"] .footer-colophon {
   margin-top: 1.8rem;
   padding-top: 1rem;
@@ -487,18 +476,10 @@
 }
 
 @media (max-width: 940px) {
-  :root[data-site-design="golden-apothecary"] .footer-inner {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   :root[data-site-design="golden-apothecary"] .product-shelf {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  @media (max-width: 600px) {
-    :root[data-site-design="golden-apothecary"] .footer-inner {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
   .golden-shell {
     max-height: 100dvh;
     overflow-y: auto;

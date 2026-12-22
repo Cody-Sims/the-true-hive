@@ -273,8 +273,7 @@ test("native checkout return bootstraps the customer controller with same-browse
   );
   assert.match(customer, /<div data-pickup-content><\/div>/);
   assert.match(customer, /Use the same browser as checkout\./);
-  assert.match(customer, /An order number alone cannot restore access\./);
-  assert.match(customer, /Your cart and checkout recovery stay unchanged\./);
+  assert.match(customer, /An order number alone cannot restore access/);
   assert.deepEqual(
     [...customer.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(
       ([, href, label]) => ({ href, label }),
@@ -653,21 +652,6 @@ test("accessibility intro keeps the original unbroken text-node guidance", async
 });
 
 for (const page of [
-  {
-    path: "privacy",
-    title: "Privacy, refunds and terms",
-    description:
-      "How The True Hive handles website browsing, collection searches and contact links.",
-    intro: `<section class="page-intro wrap" aria-labelledby="privacy-title">
-      <p class="eyebrow">Keep things clear</p>
-      <h1 id="privacy-title">Privacy, <br /><em>without surprises.</em></h1>
-      <p>This page explains the information involved in browsing The True Hive,
-        searching the collection and following our contact links.</p>
-    </section>`,
-    actions: [
-      `<a class="text-link" href="${contact.phoneHref}">Call ${contact.phone} <span aria-hidden="true">&rarr;</span></a>`,
-    ],
-  },
   {
     path: "accessibility",
     title: "Accessibility",

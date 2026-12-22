@@ -186,6 +186,10 @@ cannot release an unlinked source backend.
    this secret only to the verified UAT runtime identity as needed, and share
    the code only with approved testers through the team's secret store. A
    tester session lasts eight hours and confers no inventory permissions.
+   Administrators can choose administrator sign-in from `/uat-access` and use
+   an authorized UAT Google identity and authenticator without a tester code.
+   This reuses the verified UAT inventory session; shopper accounts cannot
+   unlock UAT.
    Rotate the code and deploy the new pinned version to revoke tester sessions.
    Never paste the code or session cookie into issue reports, logs, or shell
    arguments.

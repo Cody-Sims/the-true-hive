@@ -24,6 +24,3 @@ export const pickupLocations = [
     postalCode: "37354",
   },
 ] as const;
-
-export const pickupInstructions =
-  "Arrange a pickup time and wait for confirmation before visiting. Look for a 2018 Nissan Altima at your confirmed meetup point. These are meetup points, not a walk-in shop. Shipping is not currently offered.";

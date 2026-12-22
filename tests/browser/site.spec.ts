@@ -294,6 +294,8 @@ test("the draft is non-indexable and publishes no fake product offers or rating 
     },
   ]);
   expect(structured).not.toMatch(/Offer|aggregateRating|price/);
+  await page.goto("/goods/beeswax-candle");
+  await expect(page).toHaveTitle("Beeswax candle | The True Hive");
   expect((await request.get("/sitemap.xml")).status()).toBe(404);
   expect(await (await request.get("/robots.txt")).text()).not.toContain(
     "Sitemap:",

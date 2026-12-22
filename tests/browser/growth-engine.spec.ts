@@ -79,12 +79,17 @@ test("privacy page exposes customer order policies and terms, and /feedback tuck
 }) => {
   await page.goto("/privacy#order-policies", { waitUntil: "networkidle" });
   await expect(page.locator("#order-policies")).toBeVisible();
-  await expect(page.locator("#order-policies")).toContainText(/pickup/i);
-  await expect(page.locator("#order-policies")).toContainText(/refund/i);
+  await expect(
+    page.locator("#order-policies").getByRole("link", { name: /pickup/i }),
+  ).toHaveAttribute("href", "/pickup");
+  await expect(
+    page.locator("#order-policies").getByRole("link", { name: /refund/i }),
+  ).toHaveAttribute("href", "/refunds");
   await expect(page.locator("#terms")).toBeVisible();
-  await expect(page.locator("#terms")).toContainText(/zero review-gating/i);
+  await expect(page.locator("#terms")).toContainText(/same reward/i);
 
   await page.goto("/feedback", { waitUntil: "networkidle" });
+  await expect(page.locator('input[name="email"]')).toHaveCount(0);
   const consent = page.locator('input[name="publicQuoteConsent"]');
   await expect(consent).toHaveCount(1);
   await expect(consent).not.toBeChecked();
@@ -106,6 +111,12 @@ test("/rewards portal is non-indexable, exposes 5-cell honeycomb guidance, and n
   expect(response?.status()).toBe(200);
   expect(response?.headers()["cache-control"]).toMatch(/no-store/i);
   expect(response?.headers()["x-robots-tag"]).toMatch(/noindex/i);
-  await expect(page.locator("body")).toContainText(/500/i);
-  await expect(page.locator("body")).toContainText(/100/i);
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("heading", { name: "How Hive Points Work" }),
+  ).toBeVisible();
+  await expect(main).toContainText(/500 points/i);
+  await expect(main).toContainText(/100 pts per 4 oz bar/i);
+  await expect(main).not.toContainText(/guest checkout|personal personal/i);
+  await expect(page.locator(".rewards-hero")).not.toContainText(/500|25%/);
 });
