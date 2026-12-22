@@ -32,10 +32,16 @@ test("global navigation keeps cart access while pickup links stay in the store",
     ).toEqual(["/goods", "/rewards", "/services", "/about", "/contact"]);
     const footer = page.getByRole("navigation", { name: "Footer navigation" });
     await expect(footer.getByRole("link")).toHaveText([
-      "Contact us",
+      "Local pickup",
+      "Refunds",
       "Privacy",
       "Accessibility",
     ]);
+    await expect(
+      page.locator(
+        'footer a[href="/goods"], footer a[href="/rewards"], footer a[href="/services"], footer a[href="/about"], footer a[href="/contact"], footer a[href="/orders"]',
+      ),
+    ).toHaveCount(0);
     const store = page.getByRole("navigation", { name: "Store navigation" });
     await expect(store).toHaveCount(0);
     await expect(page.locator(".header-cart")).toHaveAttribute("href", "/cart");
@@ -69,19 +75,19 @@ test("contact navigation opens its own page with a no-JavaScript email fallback"
   await expect(
     page.locator("#connect, #pickup, [data-inquiry-form]"),
   ).toHaveCount(0);
-  const footerNavigation = page.getByRole("navigation", {
-    name: "Footer navigation",
+  const mainNavigation = page.getByRole("navigation", {
+    name: "Main navigation",
   });
   await expect(
-    footerNavigation.getByRole("link", { name: "Contact us" }),
+    mainNavigation.getByRole("link", { name: "Contact", exact: true }),
   ).toHaveAttribute("href", "/contact");
-  await footerNavigation.getByRole("link", { name: "Contact us" }).click();
+  await mainNavigation
+    .getByRole("link", { name: "Contact", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/contact$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(
-    page
-      .getByRole("navigation", { name: "Footer navigation" })
-      .getByRole("link", { name: "Contact us" }),
+    mainNavigation.getByRole("link", { name: "Contact", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
@@ -115,7 +121,7 @@ test("contact navigation opens its own page with a no-JavaScript email fallback"
   }
 });
 
-test("the store shows pickup-only fulfillment while pickup details stay in the cart", async ({
+test("the store shows pickup-only fulfillment and the guide keeps private arrival details off public pages", async ({
   page,
 }) => {
   await page.goto("/");
@@ -130,8 +136,8 @@ test("the store shows pickup-only fulfillment while pickup details stay in the c
     .getByRole("link", { name: "Shop", exact: true })
     .click();
   const pickupLink = page
-    .locator(".footer-group")
-    .getByRole("link", { name: "Cart & Pickup", exact: true });
+    .getByRole("navigation", { name: "Footer navigation" })
+    .getByRole("link", { name: "Local pickup", exact: true });
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await expect(
@@ -146,25 +152,20 @@ test("the store shows pickup-only fulfillment while pickup details stay in the c
       page.getByRole("link", { name: "Local pickup information" }),
     ).toHaveCount(0);
   }
-  await expect(pickupLink).toHaveAttribute("href", "/cart#pickup");
+  await expect(pickupLink).toHaveAttribute("href", "/pickup");
   await pickupLink.click();
-  await expect(page).toHaveURL(/\/cart#pickup$/);
-  await expect(page.locator("#pickup")).toBeVisible();
-  for (const path of ["/cart"]) {
-    await page.goto(path);
-    const pickup = page.getByRole("complementary", {
-      name: "Pickup locations",
-    });
-    await expect(pickup).toHaveCount(1);
-    await expect(pickup).toContainText("2031 US-411");
-    await expect(pickup).toContainText("4529 US-411");
-    await expect(pickup).toContainText("4629 US-411 Ste 12");
-    await expect(pickup).toContainText("2018 Nissan Altima");
-    await expect(pickup).toContainText("Madisonville, TN 37354");
-    await expect(pickup).toContainText("wait for confirmation before visiting");
-    await expect(pickup).toContainText("not a walk-in shop");
-    await expect(page.locator("main")).not.toContainText("Find your direction");
-  }
+  await expect(page).toHaveURL(/\/pickup$/);
+  const pickup = page.getByRole("complementary", { name: "Pickup locations" });
+  for (const address of ["2031 US-411", "4529 US-411", "4629 US-411 Ste 12"])
+    await expect(pickup).toContainText(address);
+  await expect(page.getByRole("main")).toContainText("Wait for confirmation");
+  await expect(page.getByRole("main")).not.toContainText("Nissan Altima");
+  await page.goto("/cart#pickup");
+  await expect(page.locator("#pickup").getByRole("link")).toHaveAttribute(
+    "href",
+    "/pickup",
+  );
+  await expect(page.getByRole("main")).not.toContainText("Nissan Altima");
 });
 
 test.describe("automated accessibility", () => {
@@ -179,6 +180,8 @@ test.describe("automated accessibility", () => {
       "/services",
       "/contact",
       "/privacy",
+      "/refunds",
+      "/pickup",
       "/accessibility",
     ]) {
       await page.goto(path);

@@ -41,10 +41,18 @@ test("privacy guidance explains the actual URL-based collection search", async (
 }) => {
   await page.goto("/privacy");
   await expect(
-    page.getByRole("heading", { name: /collection search/i }),
+    page.getByRole("heading", { name: "Browsing and contact" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/search terms.*included in the URL/i),
   ).toBeVisible();
   await expect(page.getByText(/browser history/i)).toBeVisible();
-  await expect(page.getByText(/avoid.*sensitive information/i)).toBeVisible();
+  await expect(
+    page.getByText(/do not enter sensitive information/i),
+  ).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText(
+    /workbench|test checkout/i,
+  );
   expect(await page.locator('input[type="email"],form').count()).toBe(0);
 });
 
@@ -78,6 +86,8 @@ test("the launched site indexes service pages but not customer workflow URLs", a
   for (const [path, indexable] of [
     ["/services", true],
     ["/about", true],
+    ["/refunds", true],
+    ["/pickup", true],
     ["/feedback", false],
     ["/checkout/cancel", false],
     ["/rewards", false],

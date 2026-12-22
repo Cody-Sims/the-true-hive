@@ -314,7 +314,8 @@ test("cart page renders mode-aware copy, attributes, and policy disclosure acros
   );
   assert.match(liveMain, /Proceed to checkout/);
   assert.match(liveMain, /Retry checkout/);
-  assert.match(liveMain, /href="\/privacy#order-policies"/);
+  assert.match(liveMain, /href="\/refunds"/);
+  assert.match(liveMain, /href="\/pickup"/);
   assert.doesNotMatch(
     liveMain,
     /Stripe test checkout|no real payment|TEST checkout/i,
@@ -403,7 +404,8 @@ test("checkout return and cancel pages switch cleanly between stripe-live and st
   const liveReturnMain = mainOf(liveReturn);
   assert.match(liveReturnMain, /data-checkout-mode="stripe-live"/);
   assert.match(liveReturnMain, /Secure checkout via Stripe/);
-  assert.match(liveReturnMain, /href="\/privacy#order-policies"/);
+  assert.match(liveReturnMain, /href="\/refunds"/);
+  assert.match(liveReturnMain, /href="\/pickup"/);
   assert.doesNotMatch(
     liveReturnMain,
     /test checkout|no real payment|test order/i,
@@ -445,7 +447,7 @@ test("checkout return and cancel pages switch cleanly between stripe-live and st
   );
   const liveCancelMain = mainOf(liveCancel);
   assert.match(liveCancelMain, /Secure checkout via Stripe/);
-  assert.match(liveCancelMain, /href="\/privacy#order-policies"/);
+  assert.match(liveCancelMain, /href="\/refunds"/);
   assert.match(liveCancelMain, /data-checkout-mode="stripe-live"/);
   assert.doesNotMatch(liveCancelMain, /test checkout|no real payment/i);
 
@@ -523,7 +525,7 @@ test("legacy TestCheckout component renders only in stripe-test and never in str
   assert.match(testByProp, /Test checkout — no real purchase/);
 });
 
-test("privacy page publishes accessible Refunds, Cancellations & Local Pickup Policies and adapts Stripe copy in live mode", async () => {
+test("privacy links to separate order policies and does not advertise sandbox checkout when disabled or live", async () => {
   const defaultMain = mainOf(
     await (
       await renderAstro("pages/privacy.astro", {
@@ -538,13 +540,14 @@ test("privacy page publishes accessible Refunds, Cancellations & Local Pickup Po
     defaultMain,
     /<section\b(?=[^>]*\bid="order-policies")(?=[^>]*\baria-labelledby="order-policies-title")[^>]*>/,
   );
-  assert.match(defaultMain, /Refunds, Cancellations &amp; Local Pickup/);
-  assert.match(defaultMain, /Madisonville/);
-  assert.match(defaultMain, /local pickup only/i);
-  assert.match(defaultMain, /unpicked|no-show|missed appointment/i);
+  assert.match(defaultMain, /href="\/refunds"/);
+  assert.match(defaultMain, /href="\/pickup"/);
   assert.match(defaultMain, /href="tel:\+14233682262"/);
   assert.match(defaultMain, /href="\/contact"/);
-  assert.match(defaultMain, /Use Stripe's\s+test details/);
+  assert.doesNotMatch(
+    defaultMain,
+    /test checkout|Workbench|inventory workspace/i,
+  );
 
   const liveMain = mainOf(
     await (
@@ -561,11 +564,26 @@ test("privacy page publishes accessible Refunds, Cancellations & Local Pickup Po
     ).text(),
   );
   assert.match(liveMain, /id="order-policies"/);
-  assert.match(liveMain, /Stripe's hosted checkout page/);
+  assert.match(liveMain, /Stripe's\s+hosted checkout page/);
   assert.doesNotMatch(
     liveMain,
     /Use Stripe's test details|pending test checkout/i,
   );
+  const testMain = mainOf(
+    await (
+      await renderAstro("pages/privacy.astro", {
+        fixture: {
+          presentation: {
+            enabled: true,
+            mode: "stripe-test",
+            locationKey: "sandbox",
+          },
+        },
+        url: "/privacy",
+      })
+    ).text(),
+  );
+  assert.match(testMain, /In test checkout, use Stripe test details only/);
 });
 
 test("cart checkout client adapts user-facing status messages for stripe-live without leaking TEST mode text", async () => {

@@ -54,12 +54,18 @@ export function checkoutCartCopy(mode: CheckoutMode) {
 }
 
 export function checkoutReturnCopy(mode: CheckoutMode) {
-  if (mode === "stripe-live") {
+  if (mode !== "stripe-test") {
     return {
-      title: "Back from checkout",
+      title:
+        mode === "stripe-live"
+          ? "Back from checkout"
+          : "Order status and pickup",
       description:
-        "Check your checkout status and arrange local pickup for a paid order.",
-      eyebrow: "Secure checkout via Stripe",
+        mode === "stripe-live"
+          ? "Check your checkout status and arrange local pickup for a paid order."
+          : "Check your order status and arrange local pickup for a paid order.",
+      eyebrow:
+        mode === "stripe-live" ? "Secure checkout via Stripe" : "Local pickup",
       intro:
         "Check your order status, then arrange a pickup time when your order is paid. Returning here does not confirm payment.",
       loadingStatus: "Loading your current order status…",
@@ -81,6 +87,16 @@ export function checkoutReturnCopy(mode: CheckoutMode) {
 }
 
 export function checkoutCancelCopy(mode: CheckoutMode) {
+  if (mode === "disabled") {
+    return {
+      title: "Return to your cart",
+      description:
+        "Review your cart or contact The True Hive about ordering and local pickup.",
+      eyebrow: "Online checkout unavailable",
+      intro:
+        "You can review your selections and contact the shop about ordering and local pickup.",
+    };
+  }
   if (mode === "stripe-live") {
     return {
       title: "Return to your cart",

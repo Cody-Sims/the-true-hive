@@ -271,12 +271,61 @@ test("the draft is non-indexable and publishes no fake product offers or rating 
   const structured = await page
     .locator('script[type="application/ld+json"]')
     .textContent();
-  expect(JSON.parse(structured ?? "{}")["@type"]).toBe("Organization");
+  const breadcrumbs = JSON.parse(structured ?? "{}");
+  expect(breadcrumbs["@type"]).toBe("BreadcrumbList");
+  expect(breadcrumbs.itemListElement).toEqual([
+    {
+      "@type": "ListItem",
+      position: 1,
+      name: "Home",
+      item: "http://127.0.0.1:4325/",
+    },
+    {
+      "@type": "ListItem",
+      position: 2,
+      name: "Store",
+      item: "http://127.0.0.1:4325/goods",
+    },
+    {
+      "@type": "ListItem",
+      position: 3,
+      name: await page.getByRole("heading", { level: 1 }).textContent(),
+      item: "http://127.0.0.1:4325/goods/everyday-soap",
+    },
+  ]);
   expect(structured).not.toMatch(/Offer|aggregateRating|price/);
+  await page.goto("/goods/beeswax-candle");
+  await expect(page).toHaveTitle("Beeswax candle | The True Hive");
   expect((await request.get("/sitemap.xml")).status()).toBe(404);
   expect(await (await request.get("/robots.txt")).text()).not.toContain(
     "Sitemap:",
   );
+});
+
+test("the apiary photo downloads a small responsive candidate on a phone", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const route of ["/", "/about"]) {
+    await page.goto(route);
+    const photo = page.getByRole("img", {
+      name: "Honeybees tending golden honeycomb.",
+    });
+    await photo.scrollIntoViewIfNeeded();
+    await expect(photo).toHaveAttribute("srcset", /\b\d+w\b/);
+    await expect
+      .poll(() =>
+        photo.evaluate((image: HTMLImageElement) => image.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    const source = await photo.evaluate(
+      (image: HTMLImageElement) => image.currentSrc,
+    );
+    const result = await request.get(source);
+    expect(result.ok()).toBe(true);
+    expect((await result.body()).byteLength).toBeLessThan(160_000);
+  }
 });
 
 test("core customer pages meet the automated accessibility gate", async ({

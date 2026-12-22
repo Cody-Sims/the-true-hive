@@ -55,15 +55,21 @@ function signInPage(method: string, rejected = false) {
     method === "HEAD"
       ? null
       : `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The True Hive UAT sign-in</title></head>
-<body><main><h1>UAT tester sign-in</h1>
-<p>Enter the access code supplied by your UAT operator. Inventory access requires its own sign-in.</p>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>The True Hive UAT sign-in</title></head>
+<body><main><h1>UAT sign-in</h1>
+<section aria-labelledby="admin-title">
+<h2 id="admin-title">Administrators</h2>
+<p><a href="/inventory/login">Sign in as an administrator</a> using your UAT Google account and authenticator. No tester code is needed.</p>
+</section>
+<section aria-labelledby="tester-title">
+<h2 id="tester-title">Storefront testers</h2>
+<p>Enter the access code from your UAT operator. This does not grant inventory access.</p>
 ${rejected ? '<p role="alert">That access code was not accepted.</p>' : ""}
 <form method="post" action="${accessPath}">
 <label for="code">Tester access code</label>
 <input id="code" name="code" type="password" maxlength="64" autocomplete="current-password" required>
 <button type="submit">Sign in</button>
-</form></main></body></html>`,
+</form></section></main></body></html>`,
     {
       status: 401,
       headers: {
@@ -78,6 +84,7 @@ export async function gateUatRequest(
   request: Request,
   environment: NodeJS.ProcessEnv = process.env,
   now = Math.floor(Date.now() / 1000),
+  hasAdminSession?: () => Promise<boolean>,
 ): Promise<Response | null> {
   if (!requiresUatAccess(environment)) return null;
   const url = new URL(request.url);
@@ -97,6 +104,13 @@ export async function gateUatRequest(
 
   const key = readUatAccessCode(environment);
   if (!key) return new Response(null, { status: 503 });
+  if (
+    (safeRead && url.pathname === "/inventory/login") ||
+    (request.method === "POST" &&
+      ["/api/admin/session", "/api/admin/enrollment"].includes(url.pathname))
+  )
+    return null;
+
   if (url.pathname === accessPath && request.method === "POST") {
     if (request.headers.get("origin") !== uatOrigin)
       return new Response(null, { status: 403 });
@@ -130,7 +144,7 @@ export async function gateUatRequest(
       return new Response(null, { status: error.status });
     }
   }
-  if (authorized(request, key, now)) {
+  if (authorized(request, key, now) || (await hasAdminSession?.())) {
     if (safeRead && url.pathname === accessPath)
       return new Response(null, { status: 303, headers: { Location: "/" } });
     return null;

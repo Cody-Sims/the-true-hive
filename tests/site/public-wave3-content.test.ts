@@ -51,9 +51,7 @@ test("accessibility page claims are backed by code", async () => {
 
 test("privacy contents list anchors resolve", async () => {
   const page = await read("src/pages/privacy.astro");
-  const hrefs = [
-    ...page.matchAll(/class="policy-jump-pill" href="#([\w-]+)"/g),
-  ];
+  const hrefs = [...page.matchAll(/\{ id: "([\w-]+)", label: "/g)];
   assert(hrefs.length >= 4);
   for (const [, id] of hrefs) {
     assert.match(page, new RegExp(`id="${id}"`), `missing #${id}`);

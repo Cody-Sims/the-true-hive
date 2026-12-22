@@ -1,0 +1,72 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  sections?: readonly { id: string; label: string }[];
+}
+
+const { title, description, sections = [] } = Astro.props;
+---
+
+<SiteLayout title={title} description={description}>
+  <article class="wrap policy-page" aria-labelledby="policy-title">
+    <header class="policy-intro">
+      <h1 id="policy-title">{title}</h1>
+      <p>{description}</p>
+    </header>
+    {sections.length > 0 && (
+      <nav class="policy-contents" aria-label="On this page">
+        {sections.map(({ id, label }) => (
+          <a href={`#${id}`}>{label}</a>
+        ))}
+      </nav>
+    )}
+    <div class="policy-prose">
+      <slot />
+    </div>
+  </article>
+</SiteLayout>
+
+<style is:global>
+  .policy-page {
+    max-width: 55rem;
+    padding-block: clamp(2.5rem, 5vw, 4rem) clamp(3rem, 7vw, 5rem);
+  }
+  .policy-intro h1 {
+    margin-bottom: 0.75rem;
+    font-size: clamp(2.25rem, 5vw, 3.8rem);
+    text-wrap: balance;
+  }
+  .policy-intro p,
+  .policy-prose {
+    max-width: 70ch;
+    line-height: 1.65;
+  }
+  .policy-intro p {
+    color: var(--muted);
+  }
+  .policy-contents {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+    margin-block: 0.75rem 1rem;
+  }
+  .policy-contents a {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+  }
+  .policy-prose > section {
+    padding-block: 1.35rem;
+    border-top: 1px solid var(--line);
+  }
+  .policy-prose > section h2 {
+    margin: 0 0 0.6rem;
+    font-size: clamp(1.35rem, 3vw, 1.75rem);
+  }
+  .policy-prose > section :is(p, ul, ol) {
+    margin-block: 0.65rem 0;
+  }
+</style>

@@ -1,5 +1,5 @@
 ---
-import { pickupLocations, pickupInstructions } from "../content/pickup.ts";
+import { pickupLocations } from "../content/pickup.ts";
 ---
 
 <aside class="pickup-location" aria-label="Pickup locations">
@@ -33,7 +33,6 @@ import { pickupLocations, pickupInstructions } from "../content/pickup.ts";
       </li>
     ))}
   </ul>
-  <p>{pickupInstructions}</p>
 </aside>
 
 <style>
@@ -99,16 +98,5 @@ import { pickupLocations, pickupInstructions } from "../content/pickup.ts";
     color: var(--muted, #5b4c3f);
     font-style: normal;
     line-height: 1.55;
-  }
-  .pickup-location > p:last-child {
-    max-width: 40rem;
-    margin: 0;
-    padding: 0.75rem 0.9rem;
-    border: 1px solid color-mix(in srgb, var(--line, #d9d0c2) 80%, transparent);
-    border-radius: 0.75rem;
-    background: var(--surface, #f8eed9);
-    color: var(--muted, #5b4c3f);
-    font-size: 0.82rem;
-    line-height: 1.6;
   }
 </style>

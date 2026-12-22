@@ -74,14 +74,14 @@ try {
         <div class="pickup-notice">
           <p>
             Use the same browser as checkout. If your order is missing, expired
-            or no longer accessible, contact the shop directly. An order number
-            alone cannot restore access.
+            or no longer accessible, an order number alone cannot restore
+            access.
           </p>
           <p>
-            Your cart and checkout recovery stay unchanged.{" "}
             <a href="/cart">View your cart</a> ·{" "}
             <a href="/contact">Contact the shop</a> ·{" "}
-            <a href="/privacy#order-policies">Refunds &amp; pickup policy</a>
+            <a href="/pickup">Local pickup guide</a> ·{" "}
+            <a href="/refunds">Refunds and cancellations</a>
           </p>
         </div>
         <div class="pickup-toolbar">
@@ -104,7 +104,7 @@ try {
         <noscript>{copy.noscript}</noscript>
       </section>
     ) : (
-      <CustomerPickup noBuyerSession={noBuyerSession} />
+      <CustomerPickup noBuyerSession={noBuyerSession} copy={copy} />
     )}
     {readConfig().orderLookupEnabled && (
       <p class="checkout-return-find">

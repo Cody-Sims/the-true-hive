@@ -110,9 +110,7 @@ if (authHost) {
     if (nameField) nameField.hidden = mode !== "signup";
     if (submitBtn) {
       submitBtn.textContent =
-        mode === "signup"
-          ? "Create Free Account (+50 Hive Points)"
-          : "Sign In to Hive Rewards";
+        mode === "signup" ? "Create Free Account" : "Sign In to Hive Rewards";
     }
     if (resetBtn) resetBtn.hidden = mode !== "signin";
     setStatus(statusEl, "");

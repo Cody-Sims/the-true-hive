@@ -18,7 +18,6 @@ test("disabled sign-up explains why and offers call and contact paths", () => {
   assert.match(page, /href="\/contact"/);
 });
 
-test("referral example uses the configured host, not a raw token", () => {
-  assert.match(page, /new URL\(config\.siteOrigin\)\.host/);
-  assert.doesNotMatch(page, /HIVE-/);
+test("signed-out rewards copy does not show a placeholder referral URL", () => {
+  assert.doesNotMatch(page, /\/r\/your-code|HIVE-/);
 });

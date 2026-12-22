@@ -1,0 +1,42 @@
+---
+import PolicyPage from "../components/PolicyPage.astro";
+import { readConfig } from "../server/config.ts";
+
+const { contact } = readConfig();
+---
+
+<PolicyPage
+  title="Refunds & cancellations"
+  description="How to cancel a paid order before pickup or get help with an incorrect, missing or damaged item."
+>
+  <section aria-labelledby="cancel-order">
+    <h2 id="cancel-order">Cancel before pickup</h2>
+    <p>
+      If you need to cancel a paid order, call{" "}
+      <a href={contact.phoneHref}>{contact.phone}</a> or{" "}
+      <a href="/contact">contact us</a> as soon as possible before your pickup
+      window so we can cancel it and issue a refund. Clearing your cart or
+      closing the site doesn't cancel a paid order or release a stock hold.
+    </p>
+  </section>
+  <section aria-labelledby="returns">
+    <h2 id="returns">Returns and order problems</h2>
+    <p>
+      Opened or used soaps and personal-care items generally can't be returned.
+      If an item is incorrect, missing or damaged at pickup, contact us with
+      your order details so we can arrange a replacement or issue a refund.
+    </p>
+    <p>
+      Approved refunds for card payments go through Stripe to the original
+      payment card. Your card issuer determines when the credit appears.
+    </p>
+  </section>
+  <section aria-labelledby="missed-pickup">
+    <h2 id="missed-pickup">Missed pickup</h2>
+    <p>
+      If we can't confirm a new time after reasonable follow-up, we may cancel
+      and refund the uncollected order or hold it by mutual agreement. To change
+      your appointment, see our <a href="/pickup">local pickup guide</a>.
+    </p>
+  </section>
+</PolicyPage>

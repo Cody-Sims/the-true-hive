@@ -5,10 +5,33 @@ const publicSeoPaths = [
   "/services",
   "/contact",
   "/privacy",
+  "/refunds",
+  "/pickup",
   "/accessibility",
 ] as const;
 
 const productPath = /^\/goods\/[a-z0-9][a-z0-9-]{0,79}$/;
+
+export interface Breadcrumb {
+  name: string;
+  href?: string;
+}
+
+export function breadcrumbStructuredData(
+  canonical: string,
+  breadcrumbs: readonly Breadcrumb[],
+) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: breadcrumbs.map(({ name, href }, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name,
+      item: href ? new URL(href, canonical).href : canonical,
+    })),
+  };
+}
 
 export function canonicalPublicPath(url: URL): string | null {
   const path = url.pathname.replace(/\/$/, "") || "/";

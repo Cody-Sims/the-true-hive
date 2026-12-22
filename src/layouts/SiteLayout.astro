@@ -6,8 +6,11 @@ import favicon from "../assets/favicon.svg?url";
 import shareImage from "../assets/social-card.png?url";
 import { readConfig } from "../server/config.ts";
 import { getCheckoutPresentation } from "../server/commerce/config.ts";
-import { canonicalPublicPath } from "../server/seo.ts";
-import { pickupLocations } from "../content/pickup.ts";
+import {
+  breadcrumbStructuredData,
+  canonicalPublicPath,
+  type Breadcrumb,
+} from "../server/seo.ts";
 import {
   renderSiteThemeCss,
   resolveSiteThemeId,
@@ -21,6 +24,7 @@ interface Props {
   notFound?: boolean;
   noIndex?: boolean;
   themeVariant?: SiteThemeId;
+  breadcrumbs?: readonly Breadcrumb[];
 }
 const {
   title,
@@ -29,6 +33,7 @@ const {
   notFound = false,
   noIndex = false,
   themeVariant,
+  breadcrumbs = [],
 } = Astro.props;
 const config = readConfig();
 const uat = process.env["HIVE_HOSTING_ENV"] === "uat";
@@ -85,25 +90,39 @@ const shareImageAlt =
 const sameAs = [config.contact.facebook, config.contact.instagram].filter(
   Boolean,
 );
-const schema = JSON.stringify({
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  additionalType: "https://schema.org/LocalBusiness",
-  name: "The True Hive",
-  url: config.siteOrigin,
-  image: shareImageUrl,
-  description:
-    "Small-batch soaps, free honeybee colony rescue, and farm pollination in Madisonville, Tennessee.",
-  address: {
-    "@type": "PostalAddress",
-    addressLocality: "Madisonville",
-    addressRegion: "TN",
-    addressCountry: "US",
-  },
-  areaServed: ["Madisonville, TN", "Vonore, TN"],
-  ...(config.contact.phone ? { telephone: config.contact.phone } : {}),
-  ...(sameAs.length ? { sameAs } : {}),
-}).replaceAll("<", "\\u003c");
+const structuredData = !canonical
+  ? null
+  : seoPath === "/"
+    ? {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": `${canonical}#website`,
+            name: "The True Hive",
+            url: canonical,
+            publisher: { "@id": `${canonical}#organization` },
+          },
+          {
+            "@type": "Organization",
+            "@id": `${canonical}#organization`,
+            name: "The True Hive",
+            url: canonical,
+            image: shareImageUrl,
+            description,
+            areaServed: ["Madisonville, TN", "Vonore, TN", "East Tennessee"],
+            ...(config.contact.phone
+              ? { telephone: config.contact.phoneHref.replace(/^tel:/, "") }
+              : {}),
+            ...(sameAs.length ? { sameAs } : {}),
+          },
+        ],
+      }
+    : breadcrumbs.length >= 2
+      ? breadcrumbStructuredData(canonical, breadcrumbs)
+      : null;
+const schema =
+  structuredData && JSON.stringify(structuredData).replaceAll("<", "\\u003c");
 ---
 
 <!doctype html>
@@ -158,12 +177,14 @@ const schema = JSON.stringify({
         <meta name="twitter:image:alt" content={shareImageAlt} />
       </>
     )}
-    <script
-      is:inline
-      type="application/ld+json"
-      nonce={Astro.locals.nonce}
-      set:html={schema}
-    />
+    {schema && (
+      <script
+        is:inline
+        type="application/ld+json"
+        nonce={Astro.locals.nonce}
+        set:html={schema}
+      />
+    )}
   </head>
   <body data-checkout-mode={checkoutMode}>
     <a class="skip-link" href="#main">
@@ -202,9 +223,13 @@ const schema = JSON.stringify({
     <div class="site-header-frame golden-shell" data-public-header>
       <header class="site-header wrap">
         <a class="brand" href="/">
-          <span class="market-mark" aria-hidden="true">
-            TH
-          </span>
+          <img
+            class="market-mark"
+            src={favicon}
+            alt=""
+            width="38"
+            height="38"
+          />
           <span class="brand-name">
             THE TRUE HIVE<small>Madisonville, Tennessee</small>
           </span>
@@ -339,8 +364,31 @@ const schema = JSON.stringify({
             Call
           </a>
         )}
-        <a class="header-cart" href="/cart">
-          Cart<span data-cart-count></span>
+        <a
+          class="header-cart"
+          href="/cart"
+          aria-labelledby="header-cart-label header-cart-count"
+        >
+          <span id="header-cart-label" hidden>
+            Cart
+          </span>
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M2.5 3.5h2.6l3 11.5h10.7l2.5-8H6" />
+            <circle cx="9.5" cy="19.5" r="1.25" />
+            <circle cx="18" cy="19.5" r="1.25" />
+          </svg>
+          <span id="header-cart-count" data-cart-count></span>
         </a>
       </header>
       {admin && (
@@ -371,29 +419,9 @@ const schema = JSON.stringify({
             </p>
           </div>
           <div class="footer-group">
-            <h2>Shop</h2>
-            <a href="/goods">All Goods</a>
-            <a href="/rewards">Hive Rewards</a>
-            <a href="/cart#pickup">Cart &amp; Pickup</a>
-            {config.orderLookupEnabled && <a href="/orders">Find my order</a>}
-          </div>
-          <div class="footer-group">
             <h2>Beekeeping</h2>
             <a href="/services#colony-removal">No-Cost Colony Rescue</a>
             <a href="/services#farm-pollination">Farm Pollination</a>
-            <a href="/about">Our Story</a>
-            <a href="/contact">Contact</a>
-          </div>
-          <div class="footer-group">
-            <h2>US-411 Pickup Spots</h2>
-            {pickupLocations.map((location) => (
-              <p>
-                <strong>{location.name}</strong>
-                <small>
-                  {location.street}, {location.city}
-                </small>
-              </p>
-            ))}
           </div>
         </div>
       )}
@@ -401,10 +429,16 @@ const schema = JSON.stringify({
         <span>The True Hive &middot; Madisonville, Tennessee</span>
         <nav aria-label="Footer navigation">
           <a
-            href="/contact"
-            aria-current={path === "/contact" ? "page" : undefined}
+            href="/pickup"
+            aria-current={path === "/pickup" ? "page" : undefined}
           >
-            Contact us
+            Local pickup
+          </a>
+          <a
+            href="/refunds"
+            aria-current={path === "/refunds" ? "page" : undefined}
+          >
+            Refunds
           </a>
           <a
             href="/privacy"

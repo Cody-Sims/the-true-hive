@@ -1,6 +1,5 @@
 ---
 import SiteLayout from "../layouts/SiteLayout.astro";
-import PickupLocation from "../components/PickupLocation.astro";
 import FormField from "../components/forms/FormField.astro";
 import FormSubmit from "../components/forms/FormSubmit.astro";
 import { getCheckoutPresentation } from "../server/commerce/config.ts";
@@ -34,11 +33,9 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
       <span aria-current="page">Cart &amp; Pickup</span>
     </nav>
     <header class="cart-header">
-      <p class="eyebrow">Small-Batch Apothecary &middot; Local Pickup</p>
       <h1 data-cart-heading tabindex="-1">
-        Your Cart &amp; US-411 Pickup
+        Your cart
       </h1>
-      <p class="cart-lead">Review your items and pickup details.</p>
     </header>
     <p class="cart-status-line" data-cart-storage role="status"></p>
     <p class="cart-status-line" data-cart-status role="status">
@@ -90,7 +87,10 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
       </div>
       <aside data-cart-pickup-column>
         <div id="pickup" tabindex="-1">
-          <PickupLocation />
+          <h2>Local pickup only</h2>
+          <p>
+            <a href="/pickup">See meetup locations and pickup instructions</a>
+          </p>
         </div>
         <details class="cart-promo" data-cart-promo>
           <summary>
@@ -155,7 +155,7 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
           <p class="cart-tax-note">
             {checkoutMode === "disabled"
               ? "Sales tax is not calculated yet; online payment is not open."
-              : "Applicable tax is confirmed at checkout. Choose your pickup time after paying."}
+              : "Choose your pickup time after paying."}
           </p>
           <p class="cart-rewards-note">
             <strong>Hive Rewards:</strong> Earn 100 pts per paid 4 oz bar (500
@@ -190,11 +190,8 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
             </button>
             {checkoutMode === "stripe-live" && (
               <p class="cart-policy-note">
-                Review our{" "}
-                <a href="/privacy#order-policies">
-                  Refunds, Cancellations &amp; Local Pickup Policy
-                </a>{" "}
-                before checkout.
+                Review our <a href="/refunds">refund policy</a> and{" "}
+                <a href="/pickup">pickup guide</a> before checkout.
               </p>
             )}
             <p data-cart-checkout-status role="status" tabindex="-1"></p>
@@ -205,10 +202,7 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
             aria-labelledby="cart-checkout-title"
           >
             <h2 id="cart-checkout-title">Online checkout isn't open here</h2>
-            <p>
-              Payment can't be taken on this site right now. Contact us to
-              reserve your items for pickup.
-            </p>
+            <p>Contact us to reserve your items for pickup.</p>
             <button type="button" class="button" disabled>
               Checkout unavailable
             </button>
@@ -264,12 +258,6 @@ const checkoutCopy = checkoutCartCopy(checkoutMode);
     font-size: clamp(2rem, 4.2vw, 3rem);
     line-height: 1.1;
     text-wrap: balance;
-  }
-  .cart-lead {
-    color: var(--muted);
-    font-size: 1rem;
-    line-height: 1.6;
-    margin: 0;
   }
   .cart-status-line {
     margin: 0.35rem 0 0;

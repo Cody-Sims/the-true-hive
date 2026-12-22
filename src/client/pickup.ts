@@ -287,11 +287,11 @@ function validImpact(value: unknown): value is PickupSiteImpact {
 export function initPickup(root: HTMLElement) {
   if (root.dataset["pickupReady"]) return;
   const admin = root.dataset["pickupMode"] === "admin";
-  const liveCheckout =
+  const testCheckout =
     (root.dataset["checkoutMode"] ??
       root.closest<HTMLElement>("[data-checkout-mode]")?.dataset[
         "checkoutMode"
-      ]) === "stripe-live";
+      ]) === "stripe-test";
   const locationsView = root.dataset["pickupView"] === "locations";
   const fixedLocation = root.dataset["pickupFixedLocation"] === "true";
   let selectedStock = root.dataset["pickupLocation"] ?? "";
@@ -457,9 +457,9 @@ export function initPickup(root: HTMLElement) {
           )
         )
           throw new Error(
-            liveCheckout
-              ? "Checkout status could not be verified. Refresh status."
-              : "Test checkout status could not be verified. Refresh status.",
+            testCheckout
+              ? "Test checkout status could not be verified. Refresh status."
+              : "Checkout status could not be verified. Refresh status.",
           );
         csrf = value["csrfToken"];
         destroyPickers();
@@ -714,9 +714,7 @@ export function initPickup(root: HTMLElement) {
       content.append(
         el(
           "section",
-          liveCheckout
-            ? "No accessible orders were found in this browser. Use the same browser as checkout, refresh after checkout finishes, or contact the shop directly. Older, expired or revoked access cannot be recovered with a public order number."
-            : "No accessible test orders were found in this browser. Use the same browser as checkout, refresh after checkout finishes, or contact the shop directly. Older, expired or revoked access cannot be recovered with a public order number.",
+          `No accessible ${testCheckout ? "test " : ""}orders were found in this browser. Use the same browser as checkout, refresh after checkout finishes, or contact the shop directly. Older, expired or revoked access cannot be recovered with a public order number.`,
           "pickup-card",
         ),
       );
@@ -733,9 +731,9 @@ export function initPickup(root: HTMLElement) {
           ? "Your pickup"
           : order.state === "picked_up"
             ? "Pickup complete"
-            : liveCheckout
-              ? "Order status"
-              : "Test checkout status",
+            : testCheckout
+              ? "Test checkout status"
+              : "Order status",
       ),
       el(
         "p",
@@ -794,9 +792,7 @@ export function initPickup(root: HTMLElement) {
         el(
           "p",
           order.state === "creating" || order.state === "open"
-            ? liveCheckout
-              ? "Payment is not confirmed. Refresh status after checkout finishes. Returning here does not mark your order paid."
-              : "Payment is not confirmed. Refresh status after test checkout finishes. Returning here does not mark your order paid."
+            ? `Payment is not confirmed. Refresh status after ${testCheckout ? "test " : ""}checkout finishes. Returning here does not mark your order paid.`
             : "This order is not currently eligible for scheduling. Contact the shop if you need help.",
         ),
       );

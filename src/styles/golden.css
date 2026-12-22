@@ -270,16 +270,6 @@
   min-width: 0;
 }
 
-.golden-shell .market-mark {
-  width: 38px;
-  height: 38px;
-  flex-basis: 38px;
-  border: 1px solid var(--line);
-  border-radius: 0.65rem;
-  font-family: var(--font-brand);
-  font-weight: 700;
-}
-
 .golden-shell .brand-name {
   font-family: var(--font-brand);
   font-size: 1rem;
@@ -335,6 +325,8 @@
 }
 
 .header-cart {
+  min-width: 2.75rem;
+  padding-inline: 0.6rem;
   color: var(--paper);
   background: var(--forest);
   border-color: var(--forest);
@@ -351,6 +343,10 @@
 
 .header-cart {
   white-space: nowrap;
+}
+
+.header-cart [data-cart-count]:empty {
+  display: none;
 }
 
 .site-appearance {
@@ -375,7 +371,7 @@
 
 :root[data-site-design="golden-apothecary"] .footer-inner {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 1.65rem;
 }
 :root[data-site-design="golden-apothecary"] .footer-brand strong {
@@ -435,17 +431,6 @@
   letter-spacing: 0.08em;
   color: var(--muted);
 }
-.footer-group p strong {
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-.footer-group p small {
-  display: block;
-  color: var(--muted);
-  font-size: 0.75rem;
-}
 :root[data-site-design="golden-apothecary"] .footer-colophon {
   margin-top: 1.8rem;
   padding-top: 1rem;
@@ -491,18 +476,10 @@
 }
 
 @media (max-width: 940px) {
-  :root[data-site-design="golden-apothecary"] .footer-inner {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   :root[data-site-design="golden-apothecary"] .product-shelf {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  @media (max-width: 600px) {
-    :root[data-site-design="golden-apothecary"] .footer-inner {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
   .golden-shell {
     max-height: 100dvh;
     overflow-y: auto;
@@ -514,9 +491,11 @@
   .golden-shell .brand {
     flex: 1 1 6rem;
     min-height: 44px;
+    gap: 0.4rem;
   }
   .golden-shell .market-mark {
-    display: none;
+    width: 30px;
+    height: 30px;
   }
   .golden-shell .site-header-panel {
     flex: 0 0 100%;

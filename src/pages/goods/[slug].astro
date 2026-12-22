@@ -21,6 +21,7 @@ import {
 } from "../../content/service-contact.ts";
 import { retiredSlugTarget } from "../../content/retired-slugs.ts";
 import { isRecordKey } from "../../server/inventory/rules.ts";
+import type { Breadcrumb } from "../../server/seo.ts";
 
 const categories = {
   soap: "Soap",
@@ -55,6 +56,20 @@ if (retiredTarget && !unavailable) {
   }
 }
 if (!product) Astro.response.status = unavailable ? 503 : 404;
+const breadcrumbs: Breadcrumb[] = [
+  { name: "Home", href: "/" },
+  { name: "Store", href: "/goods" },
+  ...(product ? [{ name: product.title }] : []),
+];
+const productType = product
+  ? categories[product.category].replace(/s$/, "")
+  : null;
+const productTitle =
+  product && productType
+    ? new RegExp(`\\b${productType}s?\\b`, "i").test(product.title)
+      ? product.title
+      : `${product.title} ${productType}`
+    : null;
 let suggestions: { key: string; title: string }[] = [];
 if (!product && !unavailable) {
   try {
@@ -103,7 +118,7 @@ if (product?.category === "soap") {
 
 <SiteLayout
   title={
-    product?.title ??
+    productTitle ??
     (unavailable ? "Collection unavailable" : "Product not found")
   }
   description={
@@ -111,6 +126,7 @@ if (product?.category === "soap") {
     "Return to The True Hive collection to explore published product information."
   }
   notFound={!product}
+  breadcrumbs={breadcrumbs}
 >
   <div class="wrap product-detail">
     <nav class="breadcrumbs" aria-label="Breadcrumb">
