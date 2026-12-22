@@ -270,16 +270,6 @@
   min-width: 0;
 }
 
-.golden-shell .market-mark {
-  width: 38px;
-  height: 38px;
-  flex-basis: 38px;
-  border: 1px solid var(--line);
-  border-radius: 0.65rem;
-  font-family: var(--font-brand);
-  font-weight: 700;
-}
-
 .golden-shell .brand-name {
   font-family: var(--font-brand);
   font-size: 1rem;
@@ -335,6 +325,8 @@
 }
 
 .header-cart {
+  min-width: 2.75rem;
+  padding-inline: 0.6rem;
   color: var(--paper);
   background: var(--forest);
   border-color: var(--forest);
@@ -351,6 +343,10 @@
 
 .header-cart {
   white-space: nowrap;
+}
+
+.header-cart [data-cart-count]:empty {
+  display: none;
 }
 
 .site-appearance {
@@ -514,9 +510,11 @@
   .golden-shell .brand {
     flex: 1 1 6rem;
     min-height: 44px;
+    gap: 0.4rem;
   }
   .golden-shell .market-mark {
-    display: none;
+    width: 30px;
+    height: 30px;
   }
   .golden-shell .site-header-panel {
     flex: 0 0 100%;

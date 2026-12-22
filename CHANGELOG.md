@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Clarify storefront search titles, add accurate site and product breadcrumb metadata, and keep disabled checkout recovery free of sandbox wording.
+- Serve smaller responsive versions of the apiary photo on Home and About.
+- Use The True Hive's bee logo and a shopping cart icon in the storefront header.
 - Enable customer order lookup on production with shared database-backed limits and a coarse budget that does not trust unverified forwarding headers.
 - Enable search discovery for public production pages through a canonical sitemap, while excluding staff and customer workflow URLs. Keep sandbox checkout and internal pickup instructions off the public homepage.
 - Make soap feedback ask for the specific scent and format and explain how to count uses. Compare longevity, comfort, lather, scent strength, and overall satisfaction in Studio by bar and wash method, with response counts for context.

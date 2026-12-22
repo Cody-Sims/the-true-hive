@@ -59,15 +59,22 @@ test("a disabled checkout stays unavailable in the cart without advertising an u
   await expect(page.locator("[data-cart-checkout]")).toHaveCount(0);
 });
 
-test("checkout return routes provide recovery without claiming payment success or cancellation", async ({
+test("disabled checkout recovery avoids sandbox copy and does not infer a payment outcome", async ({
   page,
 }) => {
-  for (const path of [
-    "/checkout/return?payment=paid",
-    "/checkout/cancel?released=true",
-  ]) {
+  for (const [path, recovery] of [
+    ["/checkout/return?payment=paid", /No order found in this browser yet/i],
+    ["/checkout/cancel?released=true", /Online checkout unavailable/i],
+  ] as const) {
     await page.goto(path);
-    await expect(page.getByRole("main")).toContainText(/test checkout/i);
+    await expect(page.getByRole("main")).toContainText(recovery);
+    await expect(page.getByRole("main")).not.toContainText(
+      /test checkout|no real payment/i,
+    );
+    await expect(page.locator('meta[name="description"]')).not.toHaveAttribute(
+      "content",
+      /test checkout/i,
+    );
     await expect(
       page
         .getByRole("main")

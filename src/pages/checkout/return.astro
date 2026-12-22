@@ -104,7 +104,7 @@ try {
         <noscript>{copy.noscript}</noscript>
       </section>
     ) : (
-      <CustomerPickup noBuyerSession={noBuyerSession} />
+      <CustomerPickup noBuyerSession={noBuyerSession} copy={copy} />
     )}
     {readConfig().orderLookupEnabled && (
       <p class="checkout-return-find">

@@ -1,11 +1,13 @@
 ---
 import "../../styles/pickup.css";
 import "../../styles/slot-picker.css";
+import type { checkoutReturnCopy } from "../../domain/storefront.ts";
 
 interface Props {
   noBuyerSession?: boolean;
+  copy: ReturnType<typeof checkoutReturnCopy>;
 }
-const { noBuyerSession = false } = Astro.props;
+const { noBuyerSession = false, copy } = Astro.props;
 ---
 
 <section
@@ -15,12 +17,9 @@ const { noBuyerSession = false } = Astro.props;
   aria-labelledby="pickup-title"
 >
   <header class="pickup-intro">
-    <p class="pickup-eyebrow">Stripe test checkout — no real payment</p>
+    <p class="pickup-eyebrow">{copy.eyebrow}</p>
     <h1 id="pickup-title">A little closer to pickup.</h1>
-    <p>
-      Check your test checkout status, then arrange a time when your order is
-      paid. Returning here does not confirm payment.
-    </p>
+    <p>{copy.intro}</p>
   </header>
   <div class="pickup-notice">
     <p>
@@ -43,11 +42,8 @@ const { noBuyerSession = false } = Astro.props;
     </button>
   </div>
   <p class="pickup-feedback" data-pickup-status role="status" tabindex="-1">
-    Loading the current test checkout status…
+    {copy.loadingStatus}
   </p>
   <div data-pickup-content></div>
-  <noscript>
-    JavaScript is required to retrieve your private test checkout status. Your
-    cart remains available.
-  </noscript>
+  <noscript>{copy.noscript}</noscript>
 </section>

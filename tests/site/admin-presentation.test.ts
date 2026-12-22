@@ -124,11 +124,20 @@ async function componentModule(file: URL): Promise<string> {
       for (const item of [...imports].reverse()) {
         if (!item.specifier) continue;
         let resolved: string;
-        if (item.specifier.endsWith("?url")) {
-          const asset = new URL(item.specifier.slice(0, -4), file);
+        if (
+          item.specifier.endsWith("?url") ||
+          item.specifier.endsWith(".webp")
+        ) {
+          const asset = new URL(item.specifier.replace(/\?url$/, ""), file);
           resolved = `data:text/javascript,${encodeURIComponent(`export default ${JSON.stringify(asset.pathname)};`)}`;
         } else if (item.specifier.endsWith(".css")) {
           resolved = "data:text/javascript,export default {}";
+        } else if (item.specifier === "astro:assets") {
+          resolved = `data:text/javascript,${encodeURIComponent(`
+            import { createComponent, render, spreadAttributes } from ${JSON.stringify(import.meta.resolve("astro/compiler-runtime"))};
+            export const Image = createComponent((_result, props) =>
+              render\`<img\${spreadAttributes(props)}>\`);
+          `)}`;
         } else if (item.specifier.startsWith(".")) {
           resolved = await componentModule(new URL(item.specifier, file));
         } else {
@@ -1968,7 +1977,10 @@ test("services copy is ready to share without planning-stage notices or booking 
   assert.match(copy, /Do not disturb a colony or approach it for a photograph/);
   assert.match(main, /href="\/contact#inquiry"/);
   assert.doesNotMatch(main, /<(?:form|input|textarea)\b|href="mailto:/i);
-  assert.match(html, /<title>Beekeeping services for home and farm/);
+  assert.match(
+    html,
+    /<title>Honeybee rescue and farm pollination in East Tennessee/,
+  );
 });
 
 test("saved products expose a separate photo editor without implying new drafts already have an upload target", async () => {

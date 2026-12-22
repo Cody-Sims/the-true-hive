@@ -274,7 +274,6 @@ test("Golden public chrome matches the prototype navigation and footer groups", 
   await expect(
     page.getByRole("navigation", { name: "Main navigation" }).getByRole("link"),
   ).toHaveText(["Shop", "Rewards", "Services", "Our Story", "Contact"]);
-  await expect(page.locator(".market-mark")).toHaveText("TH");
   for (const heading of ["Shop", "Beekeeping", "US-411 Pickup Spots"]) {
     await expect(
       page
@@ -287,6 +286,36 @@ test("Golden public chrome matches the prototype navigation and footer groups", 
     page.getByRole("navigation", { name: "Store navigation" }),
   ).toHaveCount(0);
   await expect(page.locator(".header-cart")).toHaveCount(1);
+});
+
+test("the public header shows the tab logo and a keyboard-accessible shopping cart icon", async ({
+  page,
+}) => {
+  for (const [width, path] of [
+    [1440, "/"],
+    [320, "/goods"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(path);
+    const header = page.locator("[data-public-header]");
+    const favicon = await page.locator('link[rel="icon"]').getAttribute("href");
+    const logo = header.locator('.brand img[alt=""]');
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveAttribute("src", favicon!);
+    await expect
+      .poll(() =>
+        logo.evaluate((image: HTMLImageElement) => image.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    const cart = header.getByRole("link", { name: "Cart", exact: true });
+    await expect(cart.locator('svg[aria-hidden="true"]')).toBeVisible();
+    expect(
+      await cart.evaluate((link: HTMLElement) => link.innerText.trim()),
+    ).toBe("");
+    await cart.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/cart$/);
+  }
 });
 
 test("Contact matches the prototype's phone-left and draft-right layout without changing submission behavior", async ({

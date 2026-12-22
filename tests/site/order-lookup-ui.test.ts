@@ -354,6 +354,7 @@ async function open(
   options: { member?: boolean; width?: number; height?: number } = {},
 ) {
   page.setDefaultTimeout(8000);
+  await page.clock.setFixedTime(new Date("2026-12-20T12:00:00Z"));
   const { html, css } = await createLoader(
     fakes(Boolean(options.member)),
   ).renderPage();

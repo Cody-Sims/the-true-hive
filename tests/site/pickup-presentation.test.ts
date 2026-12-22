@@ -7,6 +7,7 @@ import { parse } from "es-module-lexer";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import type { Browser, Page } from "@playwright/test";
 import type { CustomerPickupContext } from "../../src/domain/pickup.ts";
+import { checkoutReturnCopy } from "../../src/domain/storefront.ts";
 
 const root = new URL("../../", import.meta.url);
 const screenshots = process.env["INVENTORY_UI_SCREENSHOT_DIR"];
@@ -58,7 +59,9 @@ async function render(
 }
 
 test("native customer shell never infers payment or exposes a guessed schedule", async () => {
-  const html = await render("CustomerPickup");
+  const html = await render("CustomerPickup", false, {
+    copy: checkoutReturnCopy("stripe-test"),
+  });
   assert.match(html, /data-pickup-mode="customer"/);
   assert.match(html, /no real payment/i);
   assert.match(html, /same browser/i);
@@ -278,7 +281,7 @@ async function open(
   let html = await render(
     mode === "admin" ? "AdminPickup" : "CustomerPickup",
     mode === "admin",
-    { view },
+    mode === "admin" ? { view } : { copy: checkoutReturnCopy("disabled") },
   );
   if (source)
     html = html.replace(
