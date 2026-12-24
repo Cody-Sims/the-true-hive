@@ -37,6 +37,7 @@
 }
 
 .inventory-orders .inventory-filterbar-form {
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--inv-space-2) var(--inv-space-3);
   padding: var(--inv-space-3);
 }
@@ -52,6 +53,8 @@
 
 .inventory-orders-shortcuts {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .inventory-orders-shortcuts > summary {
@@ -63,7 +66,7 @@
   background: var(--inv-surface);
   color: var(--inv-text);
   font-size: var(--inv-text-sm);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .inventory-orders-shortcuts > summary:hover,
@@ -76,13 +79,17 @@
   inset: calc(100% + var(--inv-space-1)) 0 auto auto;
   z-index: 1;
   display: grid;
-  width: max-content;
-  min-width: 10rem;
+  width: 100%;
   padding: var(--inv-space-1);
   border: 1px solid var(--inv-line-control);
   border-radius: var(--inv-radius-control);
   background: var(--inv-surface);
   box-shadow: var(--inv-shadow-2);
+}
+
+.inventory-orders-date-options > button {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @media (min-width: 23rem) and (max-width: 40rem) {

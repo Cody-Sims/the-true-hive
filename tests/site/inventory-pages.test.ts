@@ -993,6 +993,8 @@ domTest(
           await page.evaluate((size) => {
             document.documentElement.style.fontSize = size;
           }, scale);
+          if (url === "/inventory/orders")
+            await page.getByText("Quick dates", { exact: true }).click();
           const layout = await page.evaluate(() => {
             const measure = (selector: string) => {
               const rects = [
@@ -1011,6 +1013,21 @@ domTest(
               overflow:
                 document.documentElement.scrollWidth >
                 document.documentElement.clientWidth,
+              overflowingOrderControls: [
+                ...document.querySelectorAll<HTMLElement>(
+                  ".inventory-orders-tools :is(form, input, button, summary, aside)",
+                ),
+              ]
+                .filter((node) => {
+                  const bounds = node.getBoundingClientRect();
+                  return (
+                    bounds.width &&
+                    (bounds.left < 0 || bounds.right > innerWidth)
+                  );
+                })
+                .map(
+                  (node) => node.textContent?.trim() || node.id || node.tagName,
+                ),
             };
           });
           const label = `${url} at ${scale} text`;
@@ -1023,7 +1040,12 @@ domTest(
           }
           if (layout.actions.count)
             assert.ok(layout.actions.shortest >= 44, `${label} actions small`);
-          assert.equal(layout.overflow, false, `${label} overflows the page`);
+          assert.equal(
+            layout.overflow,
+            false,
+            `${label} overflows the page (${layout.overflowingOrderControls.join(", ")})`,
+          );
+          assert.deepEqual(layout.overflowingOrderControls, []);
         }
       }
     } finally {
