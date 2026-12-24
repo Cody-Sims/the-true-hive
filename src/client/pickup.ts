@@ -28,6 +28,8 @@ import {
   shortOrderId,
 } from "../components/admin/presentation.ts";
 import { orderReference } from "../domain/order-reference.ts";
+import { slugifyKey } from "../domain/record-key.ts";
+import { writeSelectedLocation } from "../components/pickup/location-query.ts";
 import { confirmDialog } from "./confirm-dialog.ts";
 import { hydrateLocalTimes } from "./local-time.ts";
 import { describePolicy, summarizeWeek, windowsLabel } from "./pickup-hours.ts";
@@ -126,6 +128,50 @@ function option(value: string, text: string) {
   const node = el("option", text);
   node.value = value;
   return node;
+}
+function pickupTimeZones(current = "") {
+  const select = el("select");
+  select.required = true;
+  select.append(option("", "Choose a time zone"));
+
+  const common = new Map([
+    ["America/New_York", "Eastern (New York)"],
+    ["America/Chicago", "Central (Chicago)"],
+    ["America/Denver", "Mountain (Denver)"],
+    ["America/Phoenix", "Arizona (Phoenix)"],
+    ["America/Los_Angeles", "Pacific (Los Angeles)"],
+    ["America/Anchorage", "Alaska (Anchorage)"],
+    ["Pacific/Honolulu", "Hawaii (Honolulu)"],
+  ]);
+  const zones = Intl.supportedValuesOf?.("timeZone") ?? [];
+  if (
+    current &&
+    current !== "UTC" &&
+    !common.has(current) &&
+    !zones.includes(current)
+  )
+    select.append(option(current, `${current.replaceAll("_", " ")} (current)`));
+
+  const regional = el("optgroup");
+  regional.label = "Common U.S. time zones";
+  for (const [zone, label] of common) regional.append(option(zone, label));
+  select.append(regional, option("UTC", "UTC"));
+
+  const groups = new Map<string, HTMLOptGroupElement>();
+  for (const zone of zones) {
+    if (common.has(zone) || zone === "UTC") continue;
+    const [region = "Other", ...parts] = zone.replaceAll("_", " ").split("/");
+    let group = groups.get(region);
+    if (!group) {
+      group = el("optgroup");
+      group.label = region;
+      groups.set(region, group);
+      select.append(group);
+    }
+    group.append(option(zone, parts.length ? parts.join(" / ") : region));
+  }
+  select.value = current;
+  return select;
 }
 function checkbox(label: string) {
   const input = el("input");
@@ -287,11 +333,11 @@ function validImpact(value: unknown): value is PickupSiteImpact {
 export function initPickup(root: HTMLElement) {
   if (root.dataset["pickupReady"]) return;
   const admin = root.dataset["pickupMode"] === "admin";
-  const liveCheckout =
+  const testCheckout =
     (root.dataset["checkoutMode"] ??
       root.closest<HTMLElement>("[data-checkout-mode]")?.dataset[
         "checkoutMode"
-      ]) === "stripe-live";
+      ]) === "stripe-test";
   const locationsView = root.dataset["pickupView"] === "locations";
   const fixedLocation = root.dataset["pickupFixedLocation"] === "true";
   let selectedStock = root.dataset["pickupLocation"] ?? "";
@@ -303,6 +349,17 @@ export function initPickup(root: HTMLElement) {
     "[data-pickup-refresh]",
   )!;
   const retry = root.querySelector<HTMLButtonElement>("[data-pickup-retry]")!;
+  const addSite = root.querySelector<HTMLButtonElement>("[data-pickup-create]");
+  const scopeControls = Array.from(
+    root
+      .closest(".location-map")
+      ?.querySelectorAll<HTMLButtonElement>("[data-location-scope]") ?? [],
+  );
+  const scopeResult = root.querySelector<HTMLElement>(
+    "[data-pickup-scope-result]",
+  );
+  const statusHome = status.parentElement!;
+  const retryHome = retry.parentElement!;
   let csrf = admin
     ? (document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
         ?.content ?? "")
@@ -346,6 +403,14 @@ export function initPickup(root: HTMLElement) {
   let reviewPanel: HTMLElement | null = null;
   let siteEditor: HTMLElement | null = null;
   let siteEditorForm: HTMLFormElement | null = null;
+  let siteDialog: {
+    dialog: HTMLDialogElement;
+    body: HTMLElement;
+    actions: HTMLElement;
+    dismiss: HTMLButtonElement[];
+    inspect: HTMLButtonElement;
+    reviseKey: () => void;
+  } | null = null;
   let siteEditGeneration = 0;
   const disabled = new Map<
     | HTMLInputElement
@@ -354,20 +419,54 @@ export function initPickup(root: HTMLElement) {
     | HTMLButtonElement,
     boolean
   >();
+  addSite?.addEventListener("click", () => openSiteEditor());
+  for (const control of scopeControls) {
+    control.addEventListener("click", () => {
+      if (!dashboard || !selectStock(control.dataset["locationScope"] ?? ""))
+        return;
+      const url = new URL(location.href);
+      writeSelectedLocation(url, selectedStock);
+      history.replaceState(history.state, "", url);
+      if (window.matchMedia("(width < 52rem)").matches) scopeResult?.focus();
+    });
+  }
 
   function feedback(text: string, error = false) {
     status.textContent = text;
     status.dataset["tone"] = error ? "error" : "normal";
+    if (siteDialog) {
+      siteDialog.actions.hidden = Boolean(writer.frozen || reviewPanel);
+      for (const dismiss of siteDialog.dismiss)
+        dismiss.disabled = !canDismissSiteDialog();
+      siteDialog.inspect.hidden =
+        pending || !writer.frozen || Boolean(reviewPanel);
+      if (text && !reviewPanel) status.focus();
+    }
+  }
+  function canDismissSiteDialog() {
+    return !pending && !reading && !writer.frozen && !reviewPanel;
   }
   function lock() {
-    for (const control of content.querySelectorAll<
-      | HTMLInputElement
-      | HTMLSelectElement
-      | HTMLTextAreaElement
-      | HTMLButtonElement
-    >("input, select, textarea, button")) {
+    for (const control of [addSite, ...scopeControls]) {
+      if (!control) continue;
       if (!disabled.has(control)) disabled.set(control, control.disabled);
       control.disabled = true;
+    }
+    for (const scope of [
+      content,
+      siteDialog ? siteEditorForm : null,
+      siteDialog?.actions,
+      siteDialog ? reviewPanel : null,
+    ]) {
+      for (const control of scope?.querySelectorAll<
+        | HTMLInputElement
+        | HTMLSelectElement
+        | HTMLTextAreaElement
+        | HTMLButtonElement
+      >("input, select, textarea, button") ?? []) {
+        if (!disabled.has(control)) disabled.set(control, control.disabled);
+        control.disabled = true;
+      }
     }
   }
   function unlock() {
@@ -377,9 +476,21 @@ export function initPickup(root: HTMLElement) {
   }
   function resetEditor() {
     siteEditGeneration++;
-    siteEditor?.remove();
+    if (siteDialog) {
+      siteDialog.dialog.close();
+      retryHome.append(retry);
+      statusHome.append(status);
+      feedback("");
+      siteDialog.dialog.remove();
+      siteDialog = null;
+    } else siteEditor?.remove();
     siteEditor = null;
     siteEditorForm = null;
+  }
+  function focusAddSite() {
+    (addSite && !addSite.disabled ? addSite : refresh).focus({
+      preventScroll: true,
+    });
   }
   function clearReview() {
     reviewPanel?.remove();
@@ -387,9 +498,12 @@ export function initPickup(root: HTMLElement) {
   }
   async function load(after = "") {
     if (reading || pending || reviewPanel) return false;
+    const restoreAddFocus = siteDialog !== null;
     siteEditGeneration++;
     reading = true;
     refresh.disabled = true;
+    if (addSite) addSite.disabled = true;
+    for (const control of scopeControls) control.disabled = true;
     try {
       const value = await pickupRead(
         admin ? base : withSource(`${base}/context`),
@@ -457,9 +571,9 @@ export function initPickup(root: HTMLElement) {
           )
         )
           throw new Error(
-            liveCheckout
-              ? "Checkout status could not be verified. Refresh status."
-              : "Test checkout status could not be verified. Refresh status.",
+            testCheckout
+              ? "Test checkout status could not be verified. Refresh status."
+              : "Checkout status could not be verified. Refresh status.",
           );
         csrf = value["csrfToken"];
         destroyPickers();
@@ -483,9 +597,10 @@ export function initPickup(root: HTMLElement) {
       return true;
     } catch (error) {
       // Old choices must not remain actionable after a failed authoritative read.
+      if (restoreAddFocus) resetEditor();
       lock();
       feedback(
-        `${error instanceof Error ? error.message : "Pickup records are unavailable."} Existing bookings have not been assumed changed.`,
+        `${restoreAddFocus ? "Save confirmed. " : ""}${error instanceof Error ? error.message : "Pickup records are unavailable."} Existing bookings have not been assumed changed.`,
         true,
       );
       if (admin && !content.children.length) {
@@ -509,6 +624,7 @@ export function initPickup(root: HTMLElement) {
     } finally {
       reading = false;
       refresh.disabled = false;
+      if (restoreAddFocus) focusAddSite();
     }
   }
   type MutateOutcome = "saved" | "rejected" | "unknown" | "failed" | "busy";
@@ -573,7 +689,7 @@ export function initPickup(root: HTMLElement) {
       pauseSchedulers();
       retry.hidden = !writer.frozen;
       feedback(
-        "The outcome is unknown. The server may have saved this request. Edits are locked; use Retry exact request to send the same operation and bytes. Refresh records to inspect current truth. Reloading this page loses this in-memory retry, not the server's records.",
+        `The outcome is unknown. The server may have saved this request. Edits are locked; use Retry exact request to send the same operation and bytes. ${siteDialog ? "Refresh records to close this form and inspect current records without losing the exact retry." : "Refresh records to inspect current truth."} Reloading this page loses this in-memory retry, not the server's records.`,
         true,
       );
       return "unknown";
@@ -596,9 +712,11 @@ export function initPickup(root: HTMLElement) {
       destroyPickers();
       if (siteEditorForm && path.includes("/sites")) {
         feedback(
-          `${result.error.message} Nothing was written. Your site form is retained. Refresh records before retrying stale revisions.`,
+          `${result.error.message} Nothing was written. Your site form is retained.${siteDialog ? "" : " Refresh records before retrying stale revisions."}`,
           true,
         );
+        if (result.error.code === "DUPLICATE_PICKUP_SITE")
+          siteDialog?.reviseKey();
       } else {
         const reloaded = await load();
         feedback(
@@ -714,9 +832,7 @@ export function initPickup(root: HTMLElement) {
       content.append(
         el(
           "section",
-          liveCheckout
-            ? "No accessible orders were found in this browser. Use the same browser as checkout, refresh after checkout finishes, or contact the shop directly. Older, expired or revoked access cannot be recovered with a public order number."
-            : "No accessible test orders were found in this browser. Use the same browser as checkout, refresh after checkout finishes, or contact the shop directly. Older, expired or revoked access cannot be recovered with a public order number.",
+          `No accessible ${testCheckout ? "test " : ""}orders were found in this browser. Use the same browser as checkout, refresh after checkout finishes, or contact the shop directly. Older, expired or revoked access cannot be recovered with a public order number.`,
           "pickup-card",
         ),
       );
@@ -733,9 +849,9 @@ export function initPickup(root: HTMLElement) {
           ? "Your pickup"
           : order.state === "picked_up"
             ? "Pickup complete"
-            : liveCheckout
-              ? "Order status"
-              : "Test checkout status",
+            : testCheckout
+              ? "Test checkout status"
+              : "Order status",
       ),
       el(
         "p",
@@ -794,9 +910,7 @@ export function initPickup(root: HTMLElement) {
         el(
           "p",
           order.state === "creating" || order.state === "open"
-            ? liveCheckout
-              ? "Payment is not confirmed. Refresh status after checkout finishes. Returning here does not mark your order paid."
-              : "Payment is not confirmed. Refresh status after test checkout finishes. Returning here does not mark your order paid."
+            ? `Payment is not confirmed. Refresh status after ${testCheckout ? "test " : ""}checkout finishes. Returning here does not mark your order paid.`
             : "This order is not currently eligible for scheduling. Contact the shop if you need help.",
         ),
       );
@@ -1242,17 +1356,36 @@ export function initPickup(root: HTMLElement) {
     settings.append(actions);
     return settings;
   }
-  function renderLocationDetails(value: AdminPickupDashboard) {
-    const sites = el("section", "", "pickup-card");
-    const filter = el("select");
-    filter.setAttribute("aria-label", "Inventory location");
-    filter.append(option("", "All inventory locations"));
-    for (const stock of value.stockLocations)
-      filter.append(option(stock.key, stock.label));
+  function selectStock(key: string) {
     if (
-      selectedStock &&
-      !value.stockLocations.some((stock) => stock.key === selectedStock)
-    ) {
+      !dashboard ||
+      pending ||
+      reading ||
+      writer.frozen ||
+      reviewPanel ||
+      key === selectedStock
+    )
+      return false;
+    if (
+      siteEditorForm &&
+      !window.confirm(
+        "Discard this pickup editor and choose another inventory location?",
+      )
+    )
+      return false;
+    selectedStock = key;
+    resetEditor();
+    content.replaceChildren();
+    renderLocationDetails(dashboard);
+    return true;
+  }
+
+  function renderLocationDetails(value: AdminPickupDashboard) {
+    const sites = el("div", "", "pickup-location-list");
+    const stockLabels = new Map(
+      value.stockLocations.map(({ key, label }) => [key, label]),
+    );
+    if (selectedStock && !stockLabels.has(selectedStock)) {
       if (fixedLocation) {
         content.append(
           notice(
@@ -1264,59 +1397,101 @@ export function initPickup(root: HTMLElement) {
       }
       selectedStock = "";
     }
-    filter.value = selectedStock;
-    filter.disabled = fixedLocation;
-    filter.addEventListener("change", () => {
-      if (pending || reading || writer.frozen || reviewPanel) return;
-      if (
-        siteEditorForm &&
-        !window.confirm(
-          "Discard this pickup editor and choose another inventory location?",
-        )
-      ) {
-        filter.value = selectedStock;
-        return;
-      }
-      selectedStock = filter.value;
-      resetEditor();
-      content.replaceChildren();
-      renderLocationDetails(value);
-      content
-        .querySelector<HTMLSelectElement>("select")
-        ?.focus({ preventScroll: true });
-    });
-    const add = button("Add pickup point", () => openSiteEditor());
-    add.disabled = value.sites.length >= 50;
-    const heading = el("div", "", "pickup-card-heading");
-    heading.append(el("h3", "Customer pickup points"), add);
-    if (value.stockLocations.length > 1 || fixedLocation)
+    if (addSite) {
+      disabled.delete(addSite);
+      addSite.disabled =
+        value.sites.length >= 50 || !value.stockLocations.length;
+    }
+    if (!scopeControls.length && stockLabels.size > 1 && !fixedLocation) {
+      const filter = el("select");
+      filter.setAttribute("aria-label", "Inventory location");
+      filter.append(option("", "All inventory locations"));
+      for (const [key, label] of stockLabels) filter.append(option(key, label));
+      filter.value = selectedStock;
+      filter.addEventListener("change", () => {
+        if (!selectStock(filter.value)) {
+          filter.value = selectedStock;
+          return;
+        }
+        content
+          .querySelector<HTMLSelectElement>("select")
+          ?.focus({ preventScroll: true });
+      });
       sites.append(field("Inventory location", filter));
-    sites.append(heading);
+    }
     const related = value.sites.filter(
       (site) =>
         !selectedStock || site.stockLocationKeys.includes(selectedStock),
     );
+    if (scopeResult) {
+      const stock = stockLabels.get(selectedStock);
+      const scope = stock ? `Supplied by ${stock}` : "All locations";
+      scopeResult.textContent = `${scope} · ${related.length} pickup ${related.length === 1 ? "point" : "points"}`;
+    }
+    if (scopeControls.length) {
+      const counts = new Map<string, number>();
+      for (const site of value.sites)
+        for (const key of site.stockLocationKeys)
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+      for (const control of scopeControls) {
+        const key = control.dataset["locationScope"] ?? "";
+        control.setAttribute("aria-pressed", String(key === selectedStock));
+        disabled.delete(control);
+        control.disabled = Boolean(key && !stockLabels.has(key));
+        const label = control.querySelector("[data-location-count]");
+        if (label)
+          label.textContent = String(
+            key ? (counts.get(key) ?? 0) : value.sites.length,
+          );
+      }
+    }
     if (!related.length)
       sites.append(
         el(
           "p",
           selectedStock
-            ? "No pickup details added for this inventory location yet."
-            : "No pickup points configured.",
+            ? "No pickup points use this stock location yet."
+            : value.stockLocations.length
+              ? "No pickup points yet."
+              : "Add a stock location before creating a pickup point.",
           "pickup-empty",
         ),
       );
     for (const site of related) {
-      const detail = el("details", "", "pickup-point");
-      detail.open = related.length === 1;
-      const summary = el("summary");
-      summary.append(
-        el("span", site.label, "pickup-point-name"),
+      const row = el("article", "", "pickup-location-row");
+      const heading = el("div", "", "pickup-location-heading");
+      const overview = el("div");
+      const name = el("div", "", "pickup-location-name");
+      name.append(
+        el("h3", site.label),
         site.active
           ? statusBadge("Active", "ok", "check")
           : statusBadge("Inactive", "neutral", "minus"),
-        el("span", site.timezone, "pickup-point-zone"),
       );
+      const suppliedBy = site.stockLocationKeys
+        .filter((key) => key !== selectedStock)
+        .map((key) => stockLabels.get(key) ?? key)
+        .join(", ");
+      const source = suppliedBy
+        ? `${selectedStock ? "Also supplied by" : "Supplied by"} ${suppliedBy}`
+        : !site.stockLocationKeys.length
+          ? "No stock location linked"
+          : "";
+      const subtitle = [site.area, source].filter(Boolean).join(" · ");
+      overview.append(name);
+      if (subtitle) overview.append(el("p", subtitle, "pickup-muted"));
+      const edit = button(
+        "Edit",
+        () => {
+          void editSite(site.key);
+        },
+        true,
+      );
+      edit.setAttribute("aria-label", `Edit ${site.label}`);
+      heading.append(overview, edit);
+      const detail = el("details", "", "pickup-point");
+      const summary = el("summary", "Hours & rules");
+      summary.setAttribute("aria-label", `Hours & rules for ${site.label}`);
       const facts = el("dl", "", "pickup-point-facts");
       const fact = (label: string, ...values: (string | HTMLElement)[]) => {
         const row = el("div");
@@ -1326,17 +1501,7 @@ export function initPickup(root: HTMLElement) {
         row.append(term, description);
         facts.append(row);
       };
-      fact("Pickup area", site.area || "Not set");
-      fact(
-        "Supplied from",
-        site.stockLocationKeys
-          .map(
-            (key) =>
-              value.stockLocations.find((location) => location.key === key)
-                ?.label ?? key,
-          )
-          .join(", ") || "No inventory location",
-      );
+      fact("Time zone", site.timezone);
       const hours = el("ul", "", "pickup-point-hours");
       for (const line of summarizeWeek(site.weekly)) {
         const item = el("li");
@@ -1356,18 +1521,9 @@ export function initPickup(root: HTMLElement) {
               .join("; ")
           : "None",
       );
-      const edit = button(
-        "Edit",
-        () => {
-          void editSite(site.key);
-        },
-        true,
-      );
-      edit.setAttribute("aria-label", `Edit ${site.label}`);
-      const actions = el("div", "", "pickup-point-actions");
-      actions.append(edit);
-      detail.append(summary, facts, actions);
-      sites.append(detail);
+      detail.append(summary, facts);
+      row.append(heading, detail);
+      sites.append(row);
     }
     content.append(sites);
   }
@@ -1406,19 +1562,29 @@ export function initPickup(root: HTMLElement) {
     if (pending || reading || writer.frozen || reviewPanel || !dashboard)
       return;
     resetEditor();
-    const section = el("section", "", "pickup-card");
+    const section = site
+      ? el("section", "", "pickup-card")
+      : el("div", "", "location-dialog-body");
     siteEditor = section;
-    section.append(
-      el("h3", site ? `Edit ${site.label}` : "New pickup point"),
-      el(
-        "p",
-        "Use approved operational details only. New points start inactive with no hours or policy defaults. Private instructions are returned to eligible confirmed paid appointments, not published as public hours.",
-      ),
-    );
+    if (site)
+      section.append(
+        el("h3", `Edit ${site.label}`),
+        el(
+          "p",
+          "Use approved operational details only. Private instructions are returned to eligible confirmed paid appointments, not published as public hours.",
+        ),
+      );
     const form = el("form");
     siteEditorForm = form;
     const group = el("fieldset");
     const grid = el("div", "", "pickup-grid");
+    const bookingGrid = site ? grid : el("div", "", "pickup-grid");
+    const hours = site ? group : el("div", "", "pickup-create-hours");
+    function disclosure(label: string, ...children: HTMLElement[]) {
+      const details = el("details", "", "pickup-create-disclosure");
+      details.append(el("summary", label), ...children);
+      return details;
+    }
     const controls = new Map<
       string,
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
@@ -1436,13 +1602,16 @@ export function initPickup(root: HTMLElement) {
       grid.append(field(label, input));
       return input;
     }
+    const name = site ? null : addText("label", "Public point name");
     const key = addText("key", "Immutable point key");
     key.readOnly = Boolean(site);
-    key.pattern = "[a-z0-9][a-z0-9_-]*";
+    key.pattern = "[a-z0-9][a-z0-9_\\-]*";
     key.maxLength = 80;
-    addText("label", "Public point name");
-    addText("area", "Public area (optional)", false);
-    addText("timezone", "IANA timezone");
+    if (site) addText("label", "Public point name");
+    const area = addText("area", "Public area (optional)", false);
+    const timezone = pickupTimeZones(site?.timezone);
+    controls.set("timezone", timezone);
+    grid.append(field("Time zone", timezone));
     const instructions = el("textarea");
     instructions.value = site?.privateInstructions ?? "";
     instructions.maxLength = 2000;
@@ -1454,19 +1623,51 @@ export function initPickup(root: HTMLElement) {
     );
     privateLabel.className = "pickup-wide";
     grid.append(privateLabel);
+    let optional: HTMLDetailsElement | undefined;
+    if (name) {
+      const extras = el("div", "", "pickup-grid");
+      extras.append(area.parentElement!, privateLabel, key.parentElement!);
+      optional = disclosure(
+        "Optional details & point ID",
+        el(
+          "p",
+          "Arrival instructions are private. The point ID is based on the public name and cannot change once saved.",
+          "pickup-muted",
+        ),
+        extras,
+      );
+      optional.classList.add("pickup-wide");
+      let customizedKey = false;
+      name.addEventListener("input", () => {
+        if (!customizedKey) key.value = slugifyKey(name.value);
+      });
+      key.addEventListener("input", () => {
+        customizedKey = key.value !== "";
+        if (!customizedKey) key.value = slugifyKey(name.value);
+      });
+    }
     const active = checkbox("Active pickup point");
     active.input.checked = site?.active ?? false;
-    grid.append(active.wrapper);
+    if (site) grid.append(active.wrapper);
     const mappings = el("fieldset");
     mappings.className = "pickup-wide";
     mappings.append(
       el(
         "legend",
-        "Approved fulfillment-stock locations (choose at least one)",
+        site
+          ? "Approved fulfillment-stock locations (choose at least one)"
+          : "Stock locations (choose at least one)",
       ),
     );
+    const labels = new Map<string, number>();
+    for (const { label } of dashboard.stockLocations)
+      labels.set(label, (labels.get(label) ?? 0) + 1);
     const locationInputs = dashboard.stockLocations.map((location) => {
-      const check = checkbox(`${location.label} (${location.key})`);
+      const check = checkbox(
+        site || (labels.get(location.label) ?? 0) > 1
+          ? `${location.label} (${location.key})`
+          : location.label,
+      );
       check.input.checked = site
         ? site.stockLocationKeys.includes(location.key)
         : location.key === selectedStock;
@@ -1481,6 +1682,7 @@ export function initPickup(root: HTMLElement) {
         ),
       );
     grid.append(mappings);
+    if (optional) grid.append(optional);
     const slots = el("select");
     slots.required = true;
     slots.append(
@@ -1489,7 +1691,7 @@ export function initPickup(root: HTMLElement) {
     );
     slots.value = String(site?.slotMinutes ?? "");
     controls.set("slotMinutes", slots);
-    grid.append(field("Slot length (minutes)", slots));
+    bookingGrid.append(field("Slot length (minutes)", slots));
     for (const [name, label, min, max] of [
       ["capacity", "Capacity per slot", 1, 20],
       ["noticeHours", "Minimum notice (hours)", 0, 168],
@@ -1497,17 +1699,35 @@ export function initPickup(root: HTMLElement) {
       ["rescheduleCutoffHours", "Customer reschedule cutoff (hours)", 0, 168],
       ["travelBufferMinutes", "Cross-point travel buffer (minutes)", 0, 240],
     ] as const) {
+      if (name === "capacity" || name === "horizonDays") {
+        const select = el("select");
+        select.required = true;
+        select.append(
+          option(
+            "",
+            name === "capacity" ? "Choose capacity" : "Choose number of days",
+          ),
+          ...Array.from({ length: max - min + 1 }, (_, index) => {
+            const value = String(min + index);
+            return option(value, value);
+          }),
+        );
+        select.value = site ? String(site[name]) : "";
+        controls.set(name, select);
+        bookingGrid.append(field(label, select));
+        continue;
+      }
       const input = textInput("number", site ? String(site[name]) : "");
       input.required = true;
       input.min = String(min);
       input.max = String(max);
       input.step = "1";
       controls.set(name, input);
-      grid.append(field(label, input));
+      bookingGrid.append(field(label, input));
     }
-    group.append(
-      grid,
-      el("h4", "Weekly collection windows"),
+    if (site) group.append(grid);
+    const weeklyBody = el("div");
+    weeklyBody.append(
       el(
         "p",
         "A day without windows is closed. Use local wall-clock times in the point's IANA timezone; at most four non-overlapping windows per day.",
@@ -1521,10 +1741,10 @@ export function initPickup(root: HTMLElement) {
         site?.weekly[day as keyof typeof site.weekly] ?? [],
       );
       weekly.push(windows);
-      group.append(windows.node);
+      weeklyBody.append(windows.node);
     }
-    group.append(
-      el("h4", "Dated closures & alternate windows"),
+    const exceptionBody = el("div");
+    exceptionBody.append(
       el(
         "p",
         "A dated exception replaces that day's entire weekly schedule. Leave its windows empty to close the date. Removing an exception restores the weekly schedule.",
@@ -1571,33 +1791,131 @@ export function initPickup(root: HTMLElement) {
     }
     for (const [date, windows] of Object.entries(site?.exceptions ?? {}))
       addException(date, windows);
-    group.append(
+    exceptionBody.append(
       dates,
       button("Add closed date / alternate windows", () => addException(), true),
     );
+    if (site)
+      group.append(
+        el("h4", "Weekly collection windows"),
+        weeklyBody,
+        el("h4", "Dated closures & alternate windows"),
+        exceptionBody,
+      );
+    else
+      hours.append(
+        el(
+          "p",
+          "You can save an inactive point now and add hours later.",
+          "pickup-muted",
+        ),
+        disclosure("Weekly hours", weeklyBody),
+        disclosure("Dated closures & alternate hours", exceptionBody),
+        active.wrapper,
+      );
     const submit = el("button", "Save pickup point");
     submit.type = "submit";
     const actions = el("div", "", "pickup-actions");
-    actions.append(submit, button("Discard editor", resetEditor, true));
-    group.append(actions);
-    form.append(group);
+    function dismissEditor() {
+      if (siteDialog && !canDismissSiteDialog()) return;
+      resetEditor();
+      if (!site) focusAddSite();
+    }
+    const stepLabels = [
+      "Point details",
+      "Booking rules",
+      "Hours & availability",
+    ];
+    const stepTitle = el("p", "", "pickup-create-progress");
+    stepTitle.tabIndex = -1;
+    const steps = [grid, bookingGrid, hours];
+    let step = 0;
+    const back = button(
+      "Back",
+      () => {
+        if (canDismissSiteDialog() && step > 0) {
+          feedback("");
+          showStep(step - 1);
+        }
+      },
+      true,
+    );
+    function showStep(index: number, focus = true) {
+      step = index;
+      steps.forEach((panel, i) => {
+        panel.hidden = i !== index;
+      });
+      stepTitle.textContent = `Step ${index + 1} of ${steps.length} · ${stepLabels[index]}`;
+      back.hidden = index === 0;
+      submit.textContent =
+        index === steps.length - 1 ? "Save pickup point" : "Continue";
+      section.scrollTop = 0;
+      if (focus) stepTitle.focus({ preventScroll: true });
+    }
+    function selectedLocations() {
+      const selected = locationInputs
+        .filter((location) => location.input.checked)
+        .map((location) => location.key);
+      if (!selected.length)
+        throw new Error(
+          "Select at least one approved fulfillment-stock location.",
+        );
+      if (selected.length > 20)
+        throw new Error("Select at most 20 stock locations.");
+      const zone = timezone.value.trim();
+      try {
+        if (/^[+-]/.test(zone)) throw new RangeError();
+        siteDate(zone);
+      } catch {
+        throw new Error("Use an IANA timezone, not a fixed offset.");
+      }
+      return selected;
+    }
+    function validStep(index: number) {
+      const invalid = Array.from(
+        steps[index]!.querySelectorAll<
+          HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+        >("input, select, textarea"),
+      ).find((input) => input.willValidate && !input.validity.valid);
+      if (!invalid) return true;
+      if (step !== index) showStep(index, false);
+      for (
+        let parent = invalid.parentElement;
+        parent && parent !== steps[index];
+        parent = parent.parentElement
+      )
+        if (parent instanceof HTMLDetailsElement) parent.open = true;
+      invalid.reportValidity();
+      return false;
+    }
+    if (site) {
+      actions.append(submit, button("Discard editor", dismissEditor, true));
+      group.append(actions);
+      form.append(group);
+    } else {
+      form.noValidate = true;
+      form.id = "new-pickup-point-form";
+      submit.setAttribute("form", form.id);
+      actions.classList.add("pickup-create-navigation");
+      actions.append(back, submit);
+      form.append(...steps);
+      showStep(0, false);
+    }
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (pending || reading || writer.frozen || !form.reportValidity()) return;
+      if (pending || reading || writer.frozen || reviewPanel) return;
       try {
-        const selected = locationInputs
-          .filter((location) => location.input.checked)
-          .map((location) => location.key);
-        if (!selected.length)
-          throw new Error(
-            "Select at least one approved fulfillment-stock location.",
-          );
-        if (selected.length > 20)
-          throw new Error("Select at most 20 stock locations.");
-        const zone = controls.get("timezone")!.value.trim();
-        if (/^[+-]/.test(zone))
-          throw new Error("Use an IANA timezone, not a fixed offset.");
-        siteDate(zone);
+        if (site && !form.reportValidity()) return;
+        if (!site) {
+          feedback("");
+          if (!validStep(step)) return;
+          if (step < steps.length - 1) {
+            if (step === 0) selectedLocations();
+            showStep(step + 1);
+            return;
+          }
+        }
+        const selected = selectedLocations();
         const overrides: Record<string, PickupWindow[]> = {};
         for (const exception of exceptions) {
           const date = exception.date.value;
@@ -1608,6 +1926,20 @@ export function initPickup(root: HTMLElement) {
         const values = Object.fromEntries(
           [...controls].map(([key, control]) => [key, control.value.trim()]),
         );
+        const collectionHours = Object.fromEntries(
+          weekly.map((windows, day) => [day, windows.read()]),
+        );
+        if (
+          !site &&
+          active.input.checked &&
+          ![
+            ...Object.values(collectionHours),
+            ...Object.values(overrides),
+          ].some((windows) => windows.length)
+        )
+          throw new Error(
+            "An active pickup point needs at least one collection window.",
+          );
         const payload = {
           ...values,
           active: active.input.checked,
@@ -1618,9 +1950,7 @@ export function initPickup(root: HTMLElement) {
           horizonDays: Number(values["horizonDays"]),
           rescheduleCutoffHours: Number(values["rescheduleCutoffHours"]),
           travelBufferMinutes: Number(values["travelBufferMinutes"]),
-          weekly: Object.fromEntries(
-            weekly.map((windows, day) => [day, windows.read()]),
-          ),
+          weekly: collectionHours,
           exceptions: overrides,
         };
         void mutate(
@@ -1642,9 +1972,54 @@ export function initPickup(root: HTMLElement) {
       }
     });
     section.append(form);
-    content.append(section);
-    section.scrollIntoView({ block: "start" });
-    key.focus({ preventScroll: true });
+    if (site) {
+      content.append(section);
+      section.scrollIntoView({ block: "start" });
+      key.focus({ preventScroll: true });
+    } else {
+      const dialog = el("dialog", "", "location-dialog location-dialog-pickup");
+      const heading = el("header", "", "location-dialog-heading");
+      const title = el("h3", "Add pickup point");
+      title.id = "new-pickup-point-title";
+      dialog.setAttribute("aria-labelledby", title.id);
+      const close = button("Close", dismissEditor, true);
+      const inspect = button(
+        "Refresh records",
+        () => {
+          if (pending || reading || !writer.frozen || reviewPanel) return;
+          resetEditor();
+          void load().finally(() => retry.focus({ preventScroll: true }));
+        },
+        true,
+      );
+      const recovery = el("div", "", "pickup-actions");
+      recovery.append(retry, inspect);
+      heading.append(title, close, stepTitle);
+      const footer = el("footer", "", "pickup-create-footer");
+      section.prepend(status);
+      footer.append(recovery, actions);
+      dialog.append(heading, section, footer);
+      dialog.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        dismissEditor();
+      });
+      siteDialog = {
+        dialog,
+        body: section,
+        actions,
+        dismiss: [close],
+        inspect,
+        reviseKey: () => {
+          showStep(0, false);
+          if (optional) optional.open = true;
+          key.focus();
+        },
+      };
+      feedback("");
+      if (name) name.autofocus = true;
+      root.append(dialog);
+      dialog.showModal();
+    }
   }
   function windowsEditor(label: string, initial: PickupWindow[]) {
     const node = el("section", "", "pickup-day");
@@ -1799,7 +2174,7 @@ export function initPickup(root: HTMLElement) {
         true,
       ),
     );
-    content.append(panel);
+    (siteDialog?.body ?? content).append(panel);
     panel.scrollIntoView({ block: "start" });
     acknowledge.input.focus({ preventScroll: true });
     refresh.disabled = true;

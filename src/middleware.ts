@@ -26,7 +26,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
     normalizeAppHostingRequestHost(context.request, config.origin);
     inventory = isInventoryRequest(context.request, config);
     if (inventory) firebaseProject = config.projectId;
-    uatResponse = await gateUatRequest(context.request);
+    uatResponse = await gateUatRequest(
+      context.request,
+      process.env,
+      undefined,
+      () => getAdminBoundary().hasAuthenticatedSession(context.request),
+    );
     if (uatResponse) {
       response = uatResponse;
     } else {
@@ -69,10 +74,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
   response.headers.set(
     "Referrer-Policy",
     uatResponse?.headers.get("Referrer-Policy") ??
-      (uat || sensitivePickup
-        ? "no-referrer"
-        : (response.headers.get("Referrer-Policy") ??
-          "strict-origin-when-cross-origin")),
+      (uat && inventory && context.url.pathname === "/inventory/login"
+        ? "same-origin"
+        : uat || sensitivePickup
+          ? "no-referrer"
+          : (response.headers.get("Referrer-Policy") ??
+            "strict-origin-when-cross-origin")),
   );
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set(
@@ -98,7 +105,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       : "";
     const photoPreview =
       inventory &&
-      (/^\/inventory\/products\/[a-z0-9][a-z0-9-]{0,79}\/photo\/?$/.test(
+      (/^\/inventory\/products\/(?!new\/?$)[a-z0-9][a-z0-9-]{0,79}(?:\/photo)?\/?$/.test(
         context.url.pathname,
       ) ||
         (isStudioPath(context.url.pathname) &&

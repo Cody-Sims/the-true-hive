@@ -124,11 +124,20 @@ async function componentModule(file: URL): Promise<string> {
       for (const item of [...imports].reverse()) {
         if (!item.specifier) continue;
         let resolved: string;
-        if (item.specifier.endsWith("?url")) {
-          const asset = new URL(item.specifier.slice(0, -4), file);
+        if (
+          item.specifier.endsWith("?url") ||
+          item.specifier.endsWith(".webp")
+        ) {
+          const asset = new URL(item.specifier.replace(/\?url$/, ""), file);
           resolved = `data:text/javascript,${encodeURIComponent(`export default ${JSON.stringify(asset.pathname)};`)}`;
         } else if (item.specifier.endsWith(".css")) {
           resolved = "data:text/javascript,export default {}";
+        } else if (item.specifier === "astro:assets") {
+          resolved = `data:text/javascript,${encodeURIComponent(`
+            import { createComponent, render, spreadAttributes } from ${JSON.stringify(import.meta.resolve("astro/compiler-runtime"))};
+            export const Image = createComponent((_result, props) =>
+              render\`<img\${spreadAttributes(props)}>\`);
+          `)}`;
         } else if (item.specifier.startsWith(".")) {
           resolved = await componentModule(new URL(item.specifier, file));
         } else {
@@ -207,52 +216,60 @@ const product: AdminProduct = {
   ],
 };
 
-test("the cart lists confirmed meetup points and the vehicle without exposing inventory storage", async () => {
+test("the cart links to the pickup guide without exposing private arrival directions", async () => {
   const html = await render(
     "src/pages/cart.astro",
     {},
     { request: new Request("https://thetruehive.com/cart") },
   );
-  assert.match(html, /Weigel/);
-  assert.match(html, /2031 US-411/);
-  assert.match(html, /Vonore, TN 37885/);
-  assert.match(html, /Dunkin/);
-  assert.match(html, /4529 US-411/);
-  assert.match(html, /Pizza Hut/);
-  assert.match(html, /4629 US-411 Ste 12/);
-  assert.match(html, /2018 Nissan Altima/);
-  assert.match(html, /Madisonville, TN 37354/);
-  assert.match(html, /Arrange a pickup time/);
+  assert.match(html, /id="pickup"/);
+  assert.match(
+    html,
+    /href="\/pickup">See meetup locations and pickup instructions/,
+  );
   assert.doesNotMatch(
     html,
-    /Open daily|Walk-ins welcome|7031 New Highway 68|Stripe sandbox/i,
+    /Nissan Altima|Walk-ins welcome|7031 New Highway 68|Stripe sandbox/i,
   );
 });
 
 test("Locations distinguishes real inventory storage, test inventory and customer pickup points", async () => {
-  const html = await render("src/components/admin/LocationWorkspace.astro", {
-    locations: [
-      {
-        key: "madisonville-pickup",
-        name: "Main inventory (Madisonville)",
-        publicLabel: null,
-        active: true,
-        pickupEnabled: true,
-        revision: 1,
+  const html = await render(
+    "src/components/admin/LocationWorkspace.astro",
+    {
+      locations: [
+        {
+          key: "madisonville-pickup",
+          name: "Main inventory (Madisonville)",
+          publicLabel: null,
+          active: true,
+          pickupEnabled: true,
+          revision: 1,
+        },
+        {
+          key: "stripe-sandbox-pickup",
+          name: "Stripe Sandbox",
+          publicLabel: null,
+          active: true,
+          pickupEnabled: true,
+          revision: 1,
+        },
+      ],
+    },
+    {
+      locals: {
+        admin: { uid: "component-only-uid", actorId: "component-only-actor" },
+        csrfToken: "component-only-token",
       },
-      {
-        key: "stripe-sandbox-pickup",
-        name: "Stripe Sandbox",
-        publicLabel: null,
-        active: true,
-        pickupEnabled: true,
-        revision: 1,
-      },
-    ],
-  });
+    },
+  );
   assert.doesNotMatch(html, /inventory-stat-strip|<dt>/);
   assert.match(html, /2 locations/);
-  assert.match(html, /Meetup\s+points\s+do\s+not\s+hold\s+their\s+own\s+stock/);
+  assert.match(html, /aria-label="Customer pickup points"/);
+  assert.match(
+    html,
+    /data-location-scope="madisonville-pickup"[^>]*aria-controls="pickup-points"/,
+  );
   assert.match(html, /Test inventory only/);
   assert.doesNotMatch(
     html,
@@ -492,6 +509,7 @@ async function fixturePage(
     csrf?: string;
     locals?: Record<string, unknown>;
     context?: BrowserContext;
+    stubAstroScripts?: boolean;
   } = {},
 ) {
   const context =
@@ -530,6 +548,14 @@ async function fixturePage(
         contentType: "text/javascript",
         body: module,
       });
+    // This component fixture imports the corresponding client scripts directly.
+    if (
+      options.stubAstroScripts &&
+      url.origin === inventoryOrigin &&
+      url.pathname.endsWith(".astro") &&
+      url.searchParams.get("type") === "script"
+    )
+      return route.fulfill({ contentType: "text/javascript", body: "" });
     const illustration = ["soap.svg", "honey-jar.svg", "candle.svg"].find(
       (name) =>
         url.pathname === new URL(`prototypes/assets/${name}`, root).pathname,
@@ -598,6 +624,268 @@ const workbenchLocals = {
   csrfToken: "workbench-fixture-token",
 };
 
+function productSections(page: Page) {
+  return page.getByRole("navigation", { name: "Product sections" });
+}
+
+async function openProductSection(
+  page: Page,
+  name: "Basics" | "Photo & details" | "Variants" | "Record & publication",
+) {
+  await productSections(page).getByRole("link", { name, exact: true }).click();
+}
+
+domTest(
+  "Product sections page one form with keyboard, history and deep links",
+  async () => {
+    const page = await fixturePage(
+      "src/components/admin/ProductForm.astro",
+      {},
+      ["admin.ts", "inventory-nav.ts"],
+      { path: "/inventory/products/new", stubAstroScripts: true },
+    );
+    const failures: string[] = [];
+    const mutations: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+    page.on("requestfailed", (request) => failures.push(request.url()));
+    page.on("request", (request) => {
+      if (!["GET", "HEAD"].includes(request.method()))
+        mutations.push(request.method());
+    });
+    const sections = productSections(page);
+    const back = page.getByRole("link", { name: /^Back:/ });
+    const next = page.getByRole("link", { name: /^Next:/ });
+    const title = page.getByLabel("Product name", { exact: true });
+    const expectSection = async (label: string, focus = true) => {
+      const heading = page.locator(".workbench-section h2:visible");
+      await heading.filter({ hasText: label }).waitFor();
+      assert.deepEqual(
+        (await heading.allTextContents()).map((text) => text.trim()),
+        [label],
+      );
+      assert.equal(
+        await sections
+          .getByRole("link", { name: label, exact: true })
+          .getAttribute("aria-current"),
+        "step",
+      );
+      if (focus)
+        assert.equal(
+          await heading.evaluate((node) => node === document.activeElement),
+          true,
+        );
+    };
+    try {
+      await expectSection("Basics", false);
+      assert.equal(await back.isVisible(), false);
+      await next.press("Enter");
+      await expectSection("Photo & details");
+      await next.click();
+      await expectSection("Variants");
+      await next.click();
+      await expectSection("Record & publication");
+      assert.equal(await next.isVisible(), false);
+      await back.click();
+      await expectSection("Variants");
+      await page.goBack();
+      await expectSection("Record & publication");
+      assert.match(page.url(), /#workbench-record$/);
+      await page.reload();
+      await expectSection("Record & publication");
+      await openProductSection(page, "Basics");
+      await expectSection("Basics");
+      await title.fill("Navigate without submitting");
+      await next.click();
+      await back.click();
+      assert.equal(await title.inputValue(), "Navigate without submitting");
+      assert.deepEqual(mutations, []);
+      assert.deepEqual(failures, []);
+    } finally {
+      await page.context().close();
+    }
+  },
+);
+
+domTest(
+  "Product sections remain readable when JavaScript is unavailable",
+  async () => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      const html = await render("src/components/admin/ProductForm.astro", {
+        product,
+      });
+      await page.route(`${inventoryOrigin}/**`, (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: `<!doctype html>${html}`,
+        }),
+      );
+      await page.goto(`${inventoryOrigin}/inventory/products/fixture-product`, {
+        waitUntil: "domcontentloaded",
+      });
+      const headings = page.locator(".workbench-section h2:visible");
+      assert.deepEqual(
+        (await headings.allTextContents()).map((text) => text.trim()),
+        ["Basics", "Photo & details", "Variants", "Record & publication"],
+      );
+      await openProductSection(page, "Variants");
+      assert.match(page.url(), /#workbench-variants$/);
+      assert.equal(await page.getByRole("link", { name: /^Next:/ }).count(), 0);
+    } finally {
+      await context.close();
+    }
+  },
+);
+
+domTest(
+  "Product form keeps routine device tools collapsed and surfaces recovery without writing a published record",
+  async () => {
+    const page = await fixturePage(
+      "src/components/admin/ProductForm.astro",
+      { product: { ...product, status: "published" } },
+      "admin.ts",
+      { locals: workbenchLocals, stubAstroScripts: true },
+    );
+    const mutations: string[] = [];
+    const issues: string[] = [];
+    page.on("pageerror", (error) => issues.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") issues.push(message.text());
+    });
+    page.on("requestfailed", (request) => issues.push(request.url()));
+    page.on("request", (request) => {
+      if (!["GET", "HEAD"].includes(request.method()))
+        mutations.push(request.method());
+    });
+    const status = page.locator("[data-workbench-draft-status]");
+    const clear = page.getByRole("button", { name: "Clear local draft" });
+    const restore = page.getByRole("button", { name: "Restore local draft" });
+    const title = page.getByLabel("Product name", { exact: true });
+    const scent = page.getByLabel("Scent (optional)", { exact: true });
+    try {
+      assert.equal(await clear.isVisible(), false);
+      assert.match(await status.innerText(), /device autosave ready/i);
+
+      await openProductSection(page, "Variants");
+      await scent.fill("Fixture scent");
+      await page.getByText(/no recoverable changes/i).waitFor();
+      assert.equal(await page.evaluate(() => localStorage.length), 0);
+
+      await openProductSection(page, "Basics");
+      await title.fill("Changed only on this device");
+      await page.getByText(/saved on this device only/i).waitFor();
+      assert.equal(await clear.isVisible(), false);
+      assert.equal(await restore.isVisible(), false);
+
+      await page.reload({ waitUntil: "commit" });
+      await restore.waitFor();
+      assert.equal(await clear.isVisible(), true);
+      assert.equal(await title.inputValue(), product.title);
+      assert.equal(
+        await page.getByRole("button", { name: "Save changes" }).isDisabled(),
+        true,
+      );
+      await restore.click();
+      assert.equal(await title.inputValue(), "Changed only on this device");
+      assert.equal(await scent.inputValue(), "");
+      assert.match(await status.innerText(), /restored.*not server-saved/i);
+      assert.equal(await clear.isVisible(), false);
+      assert.equal(
+        await page
+          .locator("[data-product-status]")
+          .getAttribute("data-product-status"),
+        "published",
+      );
+      assert.deepEqual(mutations, []);
+      assert.deepEqual(issues, []);
+    } finally {
+      await page.context().close();
+    }
+  },
+);
+
+domTest(
+  "Product form opens the first section with hidden native-invalid or rejected server fields",
+  async () => {
+    const page = await fixturePage("src/components/admin/ProductForm.astro", {
+      product,
+    });
+    let requests = 0;
+    await page.route("**/api/admin/products/fixture-product", async (route) => {
+      requests++;
+      await route.fulfill({
+        status: 422,
+        json: {
+          error: {
+            message: "Review product tax settings",
+            fields: { stripeTaxCode: "Invalid tax code" },
+          },
+        },
+      });
+    });
+    const slug = page.getByLabel("Store URL name (slug)", { exact: true });
+    const illustration = page.getByLabel("Placeholder illustration", {
+      exact: true,
+    });
+    const save = page.getByRole("button", { name: "Save changes" });
+    const tax = page.getByLabel("Stripe tax code (optional)", { exact: true });
+    const sections = productSections(page);
+    const issues: string[] = [];
+    page.on("console", (message) => {
+      if (
+        message.type() === "error" &&
+        message.text().includes("not focusable")
+      )
+        issues.push(message.text());
+    });
+    try {
+      assert.equal(await slug.isVisible(), false);
+      const identifiers = page.getByText("Product identifiers", {
+        exact: true,
+      });
+      await identifiers.click();
+      await slug.fill("Invalid URL");
+      await identifiers.click();
+      await openProductSection(page, "Photo & details");
+      await illustration.selectOption("");
+      await openProductSection(page, "Variants");
+      await save.click();
+      assert.equal(
+        await sections
+          .getByRole("link", { name: "Basics", exact: true })
+          .getAttribute("aria-current"),
+        "step",
+      );
+      assert.equal(await slug.isVisible(), true);
+      assert.equal(
+        await slug.evaluate((node) => node === document.activeElement),
+        true,
+      );
+      assert.equal(await illustration.isVisible(), false);
+      assert.equal(requests, 0);
+
+      await slug.fill(product.slug);
+      await save.click();
+      assert.equal(
+        await illustration.evaluate((node) => node === document.activeElement),
+        true,
+      );
+      assert.equal(requests, 0);
+      await illustration.selectOption(product.imageKey);
+      assert.equal(await tax.isVisible(), false);
+      await save.click();
+      await page.getByText("stripeTaxCode: Invalid tax code").waitFor();
+      assert.equal(await tax.isVisible(), true);
+      assert.equal(await tax.getAttribute("aria-invalid"), "true");
+      assert.equal(requests, 1);
+      assert.deepEqual(issues, []);
+    } finally {
+      await page.context().close();
+    }
+  },
+);
+
 domTest(
   "Workbench recovers bounded editable text without persisting immutable variant identifiers or operational data",
   async () => {
@@ -612,6 +900,7 @@ domTest(
         .getByLabel("Product name", { exact: true })
         .fill("Changed only on this device");
       // Dollars are typed in the visible field; the draft carries integer cents.
+      await openProductSection(page, "Variants");
       await page.getByLabel("Price (USD)", { exact: true }).fill("0.45");
       assert.equal(
         await page.locator('[name="priceMinor"]').inputValue(),
@@ -690,7 +979,11 @@ domTest(
           ([key, raw]) => localStorage.setItem(key!, raw!),
           [key, raw],
         );
-        await page.reload();
+        await page.reload({ waitUntil: "commit" });
+        await page
+          .locator("[data-workbench-draft-status]")
+          .filter({ hasText: message })
+          .waitFor();
         assert.equal(
           await page.getByLabel("Product name", { exact: true }).inputValue(),
           product.title,
@@ -701,9 +994,11 @@ domTest(
             .isVisible(),
           false,
         );
-        assert.match(
-          await page.locator("[data-workbench-draft-status]").innerText(),
-          message,
+        assert.equal(
+          await page
+            .getByRole("button", { name: "Clear local draft" })
+            .isVisible(),
+          true,
         );
       }
     } finally {
@@ -770,9 +1065,11 @@ domTest(
     );
     try {
       await page.setViewportSize({ width: 1280, height: 900 });
+      await openProductSection(page, "Photo & details");
       await page
         .getByLabel("Details (one paragraph per line)", { exact: true })
         .fill("Confirmed detail\n<script>no execution</script>");
+      await openProductSection(page, "Variants");
       await page.getByLabel("Price (USD)", { exact: true }).fill("7.25");
       await page
         .getByRole("button", { name: "Open full product preview", exact: true })
@@ -888,6 +1185,7 @@ domTest(
       await second
         .getByLabel("Product name", { exact: true })
         .fill("Explicit second-tab choice");
+      await page.getByText("Device draft tools", { exact: true }).click();
       page.once("dialog", (dialog) => dialog.accept());
       await page
         .getByRole("button", { name: "Clear local draft", exact: true })
@@ -952,6 +1250,7 @@ domTest(
       { locals: workbenchLocals },
     );
     try {
+      await openProductSection(page, "Variants");
       await page
         .getByRole("button", { name: "Add another variant", exact: true })
         .click();
@@ -1054,6 +1353,7 @@ domTest(
       },
     );
     try {
+      await openProductSection(page, "Variants");
       await page
         .getByRole("button", { name: "Restore variant", exact: true })
         .click();
@@ -1070,6 +1370,7 @@ domTest(
         /unsaved|save|reset/i,
       );
       assert.equal(requests.length, 0);
+      await page.getByText("Device draft tools", { exact: true }).click();
       page.once("dialog", (dialog) => dialog.accept());
       await page
         .getByRole("button", { name: "Reset to server values", exact: true })
@@ -1160,6 +1461,7 @@ domTest(
       });
     });
     try {
+      await openProductSection(page, "Record & publication");
       await page.locator(".workbench-record-tools > summary").click();
       page.once("dialog", (dialog) => dialog.accept());
       await page
@@ -1229,6 +1531,7 @@ domTest(
         .click();
       await waitPhase(page, "idle");
       assert.equal(requests[0]!.action, "save");
+      await openProductSection(page, "Record & publication");
       const recordStatus = page.locator("[data-workbench-record-status]");
       // The DOM keeps the server token; CSS presents it capitalised.
       assert.equal(await recordStatus.textContent(), "archived");
@@ -1968,15 +2271,23 @@ test("services copy is ready to share without planning-stage notices or booking 
   assert.match(copy, /Do not disturb a colony or approach it for a photograph/);
   assert.match(main, /href="\/contact#inquiry"/);
   assert.doesNotMatch(main, /<(?:form|input|textarea)\b|href="mailto:/i);
-  assert.match(html, /<title>Beekeeping services for home and farm/);
+  assert.match(
+    html,
+    /<title>Honeybee rescue and farm pollination in East Tennessee/,
+  );
 });
 
-test("saved products expose a separate photo editor without implying new drafts already have an upload target", async () => {
+test("saved products expose an inline photo editor without implying new drafts already have an upload target", async () => {
   const saved = await render("src/components/admin/ProductForm.astro", {
     product,
     photosEnabled: true,
   });
-  assert.match(saved, /href="\/inventory\/products\/fixture-product\/photo"/);
+  assert.match(saved, /<div\b[^>]*data-photo-form/);
+  assert.match(saved, /<form\b[^>]*id="inline-product-photo"/);
+  assert.doesNotMatch(
+    saved,
+    /href="\/inventory\/products\/fixture-product\/photo"/,
+  );
   const draft = await render("src/components/admin/ProductForm.astro", {
     photosEnabled: true,
   });
@@ -2032,16 +2343,18 @@ domTest(
       await page
         .getByRole("combobox", { name: /^Category/ })
         .selectOption("honey");
-      await page
-        .getByRole("combobox", { name: /^Placeholder illustration/ })
-        .selectOption("honey");
-      await page
-        .getByRole("combobox", { name: /^Record type/ })
-        .selectOption("concept");
       await openIdentifiers(page);
       await page
         .getByLabel("Store URL name (slug)", { exact: true })
         .fill("honey-jar");
+      await openProductSection(page, "Photo & details");
+      await page
+        .getByRole("combobox", { name: /^Placeholder illustration/ })
+        .selectOption("honey");
+      await openProductSection(page, "Record & publication");
+      await page
+        .getByRole("combobox", { name: /^Record type/ })
+        .selectOption("concept");
       assert.match(
         await preview.locator("h3").innerText(),
         /Honey <img src=x onerror=/,
@@ -2087,9 +2400,11 @@ domTest(
         (await new AxeBuilder({ page }).analyze()).violations,
         [],
       );
+      await openProductSection(page, "Basics");
       await page.getByLabel("Product name", { exact: true }).fill("");
       await page.getByLabel("Summary", { exact: true }).fill("");
       await page.getByRole("combobox", { name: /^Category/ }).selectOption("");
+      await openProductSection(page, "Photo & details");
       await page
         .getByRole("combobox", { name: /^Placeholder illustration/ })
         .selectOption("");
@@ -2132,10 +2447,13 @@ domTest(
         `/api/admin/products/${product.key}/photo?revision=${product.revision}`,
       );
       assert.equal(await image.getAttribute("alt"), photo.alt);
+      await openProductSection(page, "Photo & details");
+      await page.getByText("Fallback illustration", { exact: true }).click();
       await page
         .getByRole("combobox", { name: /^Placeholder illustration/ })
         .selectOption("honey");
       assert.match((await image.getAttribute("src")) ?? "", /^\/api\/admin\//);
+      await openProductSection(page, "Record & publication");
       await page
         .getByRole("combobox", { name: /^Record type/ })
         .selectOption("concept");
@@ -2274,6 +2592,16 @@ test("photo preview CSP permits blob images only on the exact inventory-host sav
     headers["content-security-policy"]!,
     /(?:^|; )img-src 'self' data: blob:;/,
   );
+  for (const path of [
+    "/inventory/products/fixture-product",
+    "/inventory/products/fixture-product/",
+  ]) {
+    assert.match(
+      (await productionHeaders(path))["content-security-policy"]!,
+      /(?:^|; )img-src 'self' data: blob:;/,
+      path,
+    );
+  }
   const login = await productionHeaders("/inventory/products");
   const loginShell = await productionHeaders("/inventory/login");
   assert.match(
@@ -2327,7 +2655,11 @@ test("photo preview CSP permits blob images only on the exact inventory-host sav
     ["/inventory/login/", inventoryOrigin],
     ["/inventory/products", inventoryOrigin],
     ["/inventory/products/new", inventoryOrigin],
-    ["/inventory/products/fixture-product", inventoryOrigin],
+    ["/inventory/products/new/", inventoryOrigin],
+    ["/inventory/products/fixture-product//", inventoryOrigin],
+    ["/inventory/products/fixture_product", inventoryOrigin],
+    ["/inventory/products/fixture-product", "https://shop.example.invalid"],
+    ["/api/admin/products/fixture-product", inventoryOrigin],
     ["/inventory/products/fixture-product/photo//", inventoryOrigin],
     ["/inventory/products/fixture-product/photo/extra", inventoryOrigin],
     ["/inventory/products/fixture-product/photo/extra/", inventoryOrigin],
@@ -2348,6 +2680,208 @@ test("photo preview CSP permits blob images only on the exact inventory-host sav
     assert.doesNotMatch(policy, /blob:/, `${origin}${path}`);
   }
 });
+
+for (const intervening of [false, true])
+  domTest(
+    `inline photo upload ${intervening ? "requires reopening on an intervening revision" : "advances only the revision and preserves the unsaved workbench draft"}`,
+    { timeout: 20000 },
+    async () => {
+      const path = "/inventory/products/fixture-product";
+      const page = await fixturePage(
+        "src/components/admin/ProductForm.astro",
+        { product, photosEnabled: true },
+        ["admin.ts", "admin-photo.ts"],
+        {
+          path,
+          headers: await productionHeaders(path),
+          locals: workbenchLocals,
+          stubAstroScripts: true,
+        },
+      );
+      const endpoint = "**/api/admin/products/fixture-product";
+      const updatedRevision = product.revision + 1;
+      const uploaded = { ...photo, alt: "Visible photo detail" };
+      let current = {
+        ...product,
+        revision: updatedRevision + Number(intervening),
+        photo: uploaded,
+      };
+      let uploadArrived!: () => void;
+      let allowReceipt!: () => void;
+      let saveArrived!: () => void;
+      let allowSave!: () => void;
+      const requestArrived = new Promise<void>(
+        (resolve) => (uploadArrived = resolve),
+      );
+      const receiptAllowed = new Promise<void>(
+        (resolve) => (allowReceipt = resolve),
+      );
+      const saveRequested = new Promise<void>(
+        (resolve) => (saveArrived = resolve),
+      );
+      const saveAllowed = new Promise<void>((resolve) => (allowSave = resolve));
+      const saves: { expectedRevision: number; product: { title: string } }[] =
+        [];
+      const uploadIds: string[] = [];
+      await page.route(endpoint, async (route) => {
+        if (route.request().method() === "GET") {
+          await route.fulfill({ json: { product: current } });
+        } else {
+          const payload = route.request().postDataJSON();
+          saves.push(payload);
+          saveArrived();
+          await saveAllowed;
+          current = {
+            ...current,
+            revision: current.revision + 1,
+            title: payload.product.title,
+          };
+          await route.fulfill({ json: { product: current } });
+        }
+      });
+      await page.route(`${endpoint}/photo*`, async (route) => {
+        if (route.request().method() === "GET") {
+          await route.fulfill({
+            body: photoFile.buffer,
+            contentType: photoFile.mimeType,
+          });
+          return;
+        }
+        const multipart = await photoMultipart(route.request());
+        assert.equal(
+          multipart.get("expectedRevision"),
+          String(product.revision),
+        );
+        assert.equal(multipart.get("alt"), uploaded.alt);
+        uploadIds.push(String(multipart.get("operationId")));
+        uploadArrived();
+        await receiptAllowed;
+        if (!intervening && uploadIds.length === 1) {
+          await route.fulfill({ status: 503 });
+          return;
+        }
+        await route.fulfill({
+          json: {
+            productKey: product.key,
+            revision: updatedRevision,
+            photo: uploaded,
+          },
+        });
+      });
+      try {
+        const productForm = page.locator('[data-admin-form="product"]');
+        const title = page.getByLabel("Product name", { exact: true });
+        const productRevision = productForm.locator(
+          ':scope > [name="expectedRevision"]',
+        );
+        const save = productForm.getByRole("button", {
+          name: "Save changes",
+          exact: true,
+        });
+        await title.fill("Unsaved workbench title");
+        await page
+          .getByText(/Recoverable fields saved on this device only/)
+          .waitFor();
+        await openProductSection(page, "Photo & details");
+        const file = page.getByLabel("Photo file", { exact: true });
+        assert.equal(
+          await file.evaluate((node: HTMLInputElement) => node.form?.id),
+          "inline-product-photo",
+        );
+        await file.setInputFiles(photoFile);
+        await page.locator("[data-photo-local] img").waitFor();
+        await page
+          .getByLabel("Photo description", { exact: true })
+          .fill(uploaded.alt);
+        await page.getByRole("button", { name: "Upload photo" }).click();
+        await requestArrived;
+        assert.equal(await save.isEnabled(), false);
+        assert.equal(saves.length, 0);
+        allowReceipt();
+        if (!intervening) {
+          await waitPhase(page, "uncertain", "[data-photo-form]");
+          assert.equal(await save.isEnabled(), false);
+          await productForm.evaluate((node: HTMLFormElement) =>
+            node.requestSubmit(),
+          );
+          await page
+            .getByText(
+              "Resolve the current photo operation in Photo & details before saving.",
+            )
+            .waitFor();
+          assert.equal(saves.length, 0);
+          await page
+            .getByRole("button", { name: "Retry the same photo operation" })
+            .click();
+        }
+        await page.locator("[data-photo-receipt]").waitFor();
+        await page.locator("[data-photo-saved] img").waitFor();
+        assert.equal(
+          await page.locator("[data-photo-saved] img").getAttribute("alt"),
+          uploaded.alt,
+        );
+        assert.equal(await title.inputValue(), "Unsaved workbench title");
+        if (intervening) {
+          await page
+            .getByRole("button", {
+              name: "Reopen the product editor",
+              exact: true,
+            })
+            .waitFor();
+          assert.equal(
+            await productRevision.inputValue(),
+            String(product.revision),
+          );
+          assert.equal(await save.isEnabled(), false);
+          await productForm.evaluate((node: HTMLFormElement) =>
+            node.requestSubmit(),
+          );
+          assert.equal(saves.length, 0);
+        } else {
+          await waitPhase(page, "idle", "[data-photo-form]");
+          assert.equal(uploadIds.length, 2);
+          assert.equal(uploadIds[1], uploadIds[0]);
+          assert.equal(
+            await productRevision.inputValue(),
+            String(updatedRevision),
+          );
+          const draft = await page.evaluate(() =>
+            JSON.parse(localStorage.getItem(localStorage.key(0)!)!),
+          );
+          assert.equal(draft.baseRevision, updatedRevision);
+          assert.equal(draft.fields.title, "Unsaved workbench title");
+          assert.doesNotMatch(
+            JSON.stringify(draft),
+            /Visible photo detail|private-original-name/,
+          );
+          await page
+            .locator('[data-product-preview] img[alt="Visible photo detail"]')
+            .waitFor({ state: "attached" });
+          await save.click();
+          await saveRequested;
+          assert.equal(saves.length, 1);
+          assert.equal(saves[0]?.expectedRevision, updatedRevision);
+          assert.equal(saves[0]?.product.title, "Unsaved workbench title");
+          assert.equal(await file.isEnabled(), false);
+          allowSave();
+          await waitPhase(page, "idle", '[data-admin-form="product"]');
+          await file.setInputFiles(photoFile);
+          await page.getByRole("button", { name: "Replace photo" }).waitFor();
+          assert.equal(
+            await page
+              .locator('[data-photo-form] [name="expectedRevision"]')
+              .inputValue(),
+            String(updatedRevision + 1),
+          );
+          assert.equal(uploadIds.length, 2);
+        }
+      } finally {
+        allowReceipt();
+        allowSave();
+        await page.context().close();
+      }
+    },
+  );
 
 for (const suffix of ["", "/"])
   domTest(
@@ -2780,6 +3314,23 @@ domTest(
       const file = page.getByLabel("Photo file", { exact: true });
       const alt = page.getByLabel("Photo description", { exact: true });
       assert.equal(await alt.inputValue(), product.title);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const [fileBox, altBox] = await Promise.all([
+        file.boundingBox(),
+        alt.boundingBox(),
+      ]);
+      assert.ok(
+        fileBox && altBox && Math.abs(fileBox.y - altBox.y) < 2,
+        "desktop photo inputs align",
+      );
+      assert.equal(
+        await page.locator("[data-photo-current-text]").isVisible(),
+        false,
+      );
+      assert.equal(
+        await page.getByRole("button", { name: "Upload photo" }).isDisabled(),
+        true,
+      );
       await file.setInputFiles({
         name: "not-an-image.svg",
         mimeType: "image/svg+xml",
@@ -2867,6 +3418,10 @@ domTest(
           buffer: Buffer.from(bytes),
         });
         await page.locator("[data-photo-local] img").waitFor();
+        assert.equal(
+          await page.locator("[data-photo-none]").isVisible(),
+          false,
+        );
         selections.push(
           (await page.locator("[data-photo-local] img").getAttribute("src"))!,
         );
@@ -3090,7 +3645,7 @@ domTest(
         /Later authoritative title.*revision 10/s,
       );
       assert.equal(
-        await page.locator("[data-photo-current] img").getAttribute("alt"),
+        await page.locator("[data-photo-saved-image]").getAttribute("alt"),
         "Later authoritative description",
       );
       assert.equal(
@@ -3269,7 +3824,7 @@ domTest(
       );
       assert.match(
         (await page.locator("[data-photo-current]").textContent()) ?? "",
-        /No product photo/,
+        /No photo yet/,
       );
       assert.doesNotMatch(
         (await page.locator("main").textContent()) ?? "",
@@ -3838,6 +4393,7 @@ domTest(
         true,
       );
       await page.keyboard.press("Enter");
+      await openProductSection(page, "Variants");
       await page.getByLabel("Help: Price", { exact: true }).click();
       assert.equal(
         await page
@@ -3914,6 +4470,7 @@ domTest(
         await page.locator("[data-product-preview] h3").innerText(),
         /Your product name/,
       );
+      await openProductSection(page, "Variants");
       await page.getByRole("button", { name: "Add another variant" }).click();
       for (const name of ["variantKey", "sku", "label", "priceMinor"]) {
         // The price hint lives on the visible dollar input; the named field is hidden cents.
@@ -4026,12 +4583,14 @@ domTest(
       await page
         .getByRole("combobox", { name: "Category", exact: true })
         .selectOption("soap");
+      await openProductSection(page, "Photo & details");
       await page
         .getByRole("combobox", {
           name: "Placeholder illustration",
           exact: true,
         })
         .selectOption("soap");
+      await openProductSection(page, "Variants");
       await page
         .getByLabel("Variant key", { exact: true })
         .fill("lavender-standard");
@@ -4119,6 +4678,7 @@ domTest(
       await page
         .getByLabel("Summary", { exact: true })
         .fill("Keep my corrected draft summary.");
+      await openProductSection(page, "Photo & details");
       await page
         .getByLabel("Ingredients (one per line)")
         .fill(" First \n\n <b>Second</b> ");
@@ -4150,6 +4710,7 @@ domTest(
         /<script>bad\(\)<\/script>/,
       );
       assert.equal(await page.locator("[data-admin-errors] script").count(), 0);
+      await openProductSection(page, "Variants");
       await page.getByLabel("Price (USD)").fill("7.25");
       await page.getByLabel("Active variant", { exact: true }).check();
       await page.getByRole("button", { name: "Publish product" }).click();
@@ -4196,6 +4757,8 @@ domTest(
       const sku = await page
         .getByLabel("SKU (stock code)", { exact: true })
         .inputValue();
+      await openProductSection(page, "Photo & details");
+      await page.getByText("Ingredient text tools", { exact: true }).click();
       await page
         .getByRole("button", {
           name: "Move ingredients from Details",
@@ -4267,6 +4830,8 @@ domTest(
       ["admin.ts", "ingredients.ts"],
     );
     try {
+      await openProductSection(page, "Photo & details");
+      await page.getByText("Ingredient text tools", { exact: true }).click();
       const ingredients = page.getByLabel("Ingredients (one per line)");
       const move = page.getByRole("button", {
         name: "Move ingredients from Details",
@@ -4344,6 +4909,7 @@ domTest(
       });
     });
     try {
+      await openProductSection(page, "Photo & details");
       const field = page.getByLabel("Ingredients (one per line)");
       await field.fill(ingredients.join("\n"));
       assert.equal(await field.inputValue(), ingredients.join("\n"));
@@ -4563,6 +5129,7 @@ domTest(
       product,
     });
     try {
+      await openProductSection(page, "Variants");
       for (const width of [320, 375, 768]) {
         await page.setViewportSize({ width, height: 1000 });
         assert.equal(
@@ -5314,6 +5881,7 @@ domTest(
       {},
     );
     try {
+      await openProductSection(page, "Variants");
       for (const width of [320, 880, 1440]) {
         await page.setViewportSize({ width, height: 1000 });
         const suggestion = page.locator("[data-suggest-sku]");
@@ -5500,12 +6068,9 @@ domTest(
       );
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 1000 });
-        if (width === 390)
-          await page
-            .getByRole("link", {
-              name: "View stock for Component-only record, Fixture format",
-            })
-            .click();
+        await page
+          .locator('[data-stock-row="fixture-variant"] [data-stock-receive]')
+          .click();
         const result = await new AxeBuilder({ page })
           .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
           .analyze();
@@ -5516,10 +6081,15 @@ domTest(
           })),
           [],
         );
-        if (width === 390) await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
       }
       await page.setViewportSize({ width: 1440, height: 1000 });
-      await page.locator("[data-stock-editor] > summary").click();
+      await page
+        .locator('[data-stock-row="fixture-variant"] button[data-stock-select]')
+        .click();
+      const editor = page.locator("[data-stock-editor]");
+      if ((await editor.getAttribute("open")) === null)
+        await editor.locator("> summary").click();
       await page.getByLabel("Direction").selectOption("reduce");
       await page.getByLabel("Units", { exact: true }).fill("15");
       assert.equal(
@@ -5536,11 +6106,7 @@ domTest(
       const rejectDiscard = (dialog: import("@playwright/test").Dialog) =>
         dialog.dismiss();
       page.on("dialog", rejectDiscard);
-      await page
-        .getByRole("link", {
-          name: "View stock for Test-only honey, Fixture format",
-        })
-        .click();
+      await page.keyboard.press("Escape");
       assert.equal(
         await page.getByLabel("Units", { exact: true }).inputValue(),
         "3",
@@ -5551,10 +6117,13 @@ domTest(
       );
       page.off("dialog", rejectDiscard);
       page.once("dialog", (dialog) => dialog.accept());
+      await page.keyboard.press("Escape");
       await page
-        .getByRole("link", {
-          name: "View stock for Test-only honey, Fixture format",
-        })
+        .getByRole("navigation", { name: "Product families" })
+        .getByRole("link", { name: /Test-only honey/ })
+        .click();
+      await page
+        .locator('[data-stock-row="honey-variant"] [data-stock-receive]')
         .click();
       assert.equal(
         await page.getByLabel("Units", { exact: true }).inputValue(),
@@ -5587,6 +6156,11 @@ domTest(
     try {
       await page.setViewportSize({ width: 1440, height: 1000 });
       const honey = page.locator('[data-stock-row="honey-variant"]');
+      const family = (name: RegExp) =>
+        page
+          .getByRole("navigation", { name: "Product families" })
+          .getByRole("link", { name });
+      await family(/Test-only honey/).click();
       await honey.getByText("Fixture format", { exact: true }).click();
       assert.equal(
         await page.locator('[name="variantKey"]').inputValue(),
@@ -5603,6 +6177,11 @@ domTest(
           .getAttribute("aria-pressed"),
         "true",
       );
+      await page.keyboard.press("Escape");
+      await page
+        .locator("[data-stock-family]:not([aria-current])")
+        .first()
+        .click();
       await page
         .locator('[data-stock-row="fixture-variant"] [data-stock-on-hand]')
         .click();
@@ -5610,6 +6189,8 @@ domTest(
         await page.locator('[name="variantKey"]').inputValue(),
         "fixture-variant",
       );
+      await page.keyboard.press("Escape");
+      await family(/Test-only honey/).click();
       await honey
         .getByRole("button", { name: /^Fixture format .*Test-only honey$/ })
         .focus();
@@ -5618,7 +6199,11 @@ domTest(
         await page.locator('[name="variantKey"]').inputValue(),
         "honey-variant",
       );
+      await page.keyboard.press("Escape");
       await page.setViewportSize({ width: 390, height: 844 });
+      await page
+        .getByLabel("Product family", { exact: true })
+        .selectOption({ index: 0 });
       await page
         .locator('[data-stock-row="fixture-variant"]')
         .getByText("Fixture format", { exact: true })
@@ -5686,9 +6271,11 @@ domTest(
     try {
       await page.setViewportSize({ width: 390, height: 844 });
       const row = page.locator('[data-stock-row="honey-variant"]');
-      await row.getByText("Fixture format", { exact: true }).click();
+      await page
+        .getByLabel("Product family", { exact: true })
+        .selectOption({ label: "Test-only honey" });
+      await row.locator("[data-stock-receive]").click();
       const dialog = page.getByRole("dialog");
-      await dialog.locator("[data-stock-editor] > summary").click();
       await dialog.getByLabel("Units", { exact: true }).fill("6");
       await dialog
         .getByLabel("Reason / reference")
@@ -5716,9 +6303,11 @@ domTest(
       await page.keyboard.press("Escape");
       assert.equal(await row.locator("[data-stock-on-hand]").innerText(), "6");
       assert.equal(
-        await page
-          .locator('[data-stock-row="fixture-variant"] [data-stock-on-hand]')
-          .innerText(),
+        (
+          await page
+            .locator('[data-stock-row="fixture-variant"] [data-stock-on-hand]')
+            .textContent()
+        )?.trim(),
         "20",
       );
     } finally {
@@ -6008,7 +6597,7 @@ function workspaceProps(stock = "all") {
 }
 
 domTest(
-  "stock workspace combines category shelves, explicit stock states, and a mobile inspector",
+  "stock workspace shows product families, explicit stock states, and a mobile inspector",
   async () => {
     const page = await fixturePage(
       "src/components/admin/InventoryWorkspace.astro",
@@ -6016,20 +6605,15 @@ domTest(
     );
     try {
       await page.setViewportSize({ width: 1440, height: 1000 });
-      assert.equal(
-        await page.getByRole("group", { name: "Honey shelf" }).count(),
-        1,
-      );
-      assert.equal(
-        await page.getByRole("group", { name: "Soap shelf" }).count(),
-        1,
-      );
-      assert.equal(
-        await page
-          .getByText("Not tracked", { exact: true })
-          .first()
-          .isVisible(),
-        true,
+      const families = page.getByRole("navigation", {
+        name: "Product families",
+      });
+      assert.equal(await families.getByRole("link").count(), 3);
+      assert.match(
+        await families
+          .getByRole("link", { name: /Missing balance record/ })
+          .innerText(),
+        /not tracked here/i,
       );
       const outLink = new URL(
         (await page
@@ -6041,8 +6625,11 @@ domTest(
       assert.equal(outLink.searchParams.get("locationKey"), level.locationKey);
       await page.setViewportSize({ width: 390, height: 844 });
       await page
+        .getByLabel("Product family", { exact: true })
+        .selectOption({ label: "Test-only honey" });
+      await page
         .getByRole("link", {
-          name: "View stock for Test-only honey, Fixture format",
+          name: /^Receive stock for Test-only honey, Fixture format/,
         })
         .click();
       const dialog = page.getByRole("dialog");
@@ -6060,8 +6647,11 @@ domTest(
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "hidden" });
       await page
+        .getByLabel("Product family", { exact: true })
+        .selectOption({ label: "Missing balance record" });
+      await page
         .getByRole("link", {
-          name: "View stock for Missing balance record, Fixture format",
+          name: /^Details for Missing balance record, Fixture format/,
         })
         .click();
       await dialog.waitFor({ state: "visible" });
@@ -6131,7 +6721,9 @@ domTest(
     });
     try {
       await page.setViewportSize({ width: 1440, height: 1000 });
-      await page.locator("[data-stock-editor] > summary").click();
+      await page
+        .locator('[data-stock-row="fixture-variant"] [data-stock-receive]')
+        .click();
       await page.getByLabel("Units", { exact: true }).fill("6");
       await page.getByLabel("Reason / reference").fill("Test stock receipt");
       assert.match(
@@ -6142,11 +6734,8 @@ domTest(
       await waitPhase(page, "uncertain");
       const row = page.locator('[data-stock-row="fixture-variant"]');
       assert.equal(await row.locator("[data-stock-on-hand]").innerText(), "20");
-      await page
-        .getByRole("link", {
-          name: "View stock for Test-only honey, Fixture format",
-        })
-        .click();
+      await page.keyboard.press("Escape");
+      assert.ok(await page.getByRole("dialog").isVisible());
       assert.equal(
         await page.locator('[name="variantKey"]').inputValue(),
         level.variantKey,
@@ -6171,10 +6760,13 @@ domTest(
         "6",
       );
       assert.equal(await page.locator('[name="amount"]').inputValue(), "");
+      await page.keyboard.press("Escape");
       await page
-        .getByRole("link", {
-          name: "View stock for Test-only honey, Fixture format",
-        })
+        .getByRole("navigation", { name: "Product families" })
+        .getByRole("link", { name: /Test-only honey/ })
+        .click();
+      await page
+        .locator('[data-stock-row="honey-variant"] [data-stock-receive]')
         .click();
       assert.equal(
         await page.locator('[name="variantKey"]').inputValue(),

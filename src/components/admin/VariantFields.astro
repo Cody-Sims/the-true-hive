@@ -77,7 +77,7 @@ const { variant, baselineIndex } = Astro.props;
             value={variant?.key ?? ""}
             readonly={!!variant}
             required
-            pattern="[a-z0-9][a-z0-9-]{0,79}"
+            pattern="[a-z0-9][a-z0-9\-]{0,79}"
             maxlength={80}
             placeholder="e.g. lavender-soap-4oz-single"
           >
@@ -124,7 +124,7 @@ const { variant, baselineIndex } = Astro.props;
             name="variantKey"
             value=""
             required
-            pattern="[a-z0-9][a-z0-9-]{0,79}"
+            pattern="[a-z0-9][a-z0-9\-]{0,79}"
             maxlength={80}
             placeholder="e.g. lavender-soap-4oz-single"
           >

@@ -812,32 +812,28 @@ const prefilledLabel = prefilledSample
               04
             </span>
             <div>
-              <h2 id="fb-sec-4">Rewards &amp; permissions</h2>
-              <p>
-                Optional — claim points, a referral link, or quote permission.
-              </p>
+              <h2 id="fb-sec-4">
+                {prefilledSample ? "Rewards & permissions" : "Permissions"}
+              </h2>
             </div>
           </div>
 
-          <div class="feedback-rewards-box">
-            <FormField
-              id="fb-email"
-              name="email"
-              type="email"
-              icon="mail"
-              label="Email for Hive Points & personal referral link"
-              badge={prefilledSample ? "+50 Hive Points" : "Optional"}
-              autocomplete="email"
-              maxlength="320"
-              placeholder="you@example.com"
-              inputClass="feedback-rewards-input"
-              help={
-                prefilledSample
-                  ? "Verified sample card: adding your email credits +50 Hive Points (halfway to your first honeycomb cell) and creates your personal referral link."
-                  : "Adding your email creates your personal referral link. (+50 Hive Points bonus applies when scanning a verified sample bar card.)"
-              }
-            />
-          </div>
+          {prefilledSample && (
+            <div class="feedback-rewards-box">
+              <FormField
+                id="fb-email"
+                name="email"
+                type="email"
+                icon="mail"
+                label="Email for Hive Points (optional)"
+                autocomplete="email"
+                maxlength="320"
+                placeholder="you@example.com"
+                inputClass="feedback-rewards-input"
+                help="Enter your email to claim points for this verified sample."
+              />
+            </div>
+          )}
 
           <div class="feedback-consent-stack">
             {!prefilledSample && (
@@ -862,7 +858,7 @@ const prefilledLabel = prefilledSample
           <FormSubmit icon="arrow" fullWidth data-feedback-submit>
             {prefilledSample
               ? "Submit Feedback & Claim +50 Hive Points"
-              : "Submit 60-Second Feedback"}
+              : "Submit feedback"}
           </FormSubmit>
 
           <details class="feedback-terms" data-feedback-terms>

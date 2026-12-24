@@ -22,6 +22,8 @@ import {
   listAdminOrders,
 } from "../../../server/commerce/orders.ts";
 import {
+  ORDER_DATE_MAX,
+  ORDER_DATE_MIN,
   OrderInputError,
   orderFilters,
 } from "../../../server/commerce/rules.ts";
@@ -39,6 +41,11 @@ import {
   adminCheckoutCopy,
   resolveCheckoutMode,
 } from "../../../domain/storefront.ts";
+import {
+  isDateInput,
+  shiftDateInput,
+  todayInStoreZone,
+} from "../../../domain/store-date.ts";
 import "../../../styles/inventory-pages.css";
 import "../../../styles/inventory-orders.css";
 import {
@@ -53,31 +60,32 @@ const checkoutMode = resolveCheckoutMode(getCheckoutPresentation());
 const checkoutOff = checkoutMode === "disabled";
 const copy = adminCheckoutCopy(checkoutMode);
 const { limit, offset } = pageQuery(Astro.url);
-const param = (name: string, max: number) =>
-  (Astro.url.searchParams.get(name) ?? "").trim().slice(0, max);
-const rawState = param("state", 40);
+const param = (name: string) => Astro.url.searchParams.get(name) ?? "";
+const rawState = param("state").trim();
 const state = parseOrderStateFilter(rawState) ?? "";
 const unknownState = Boolean(rawState) && !state;
-const enteredId = param("q", 40);
-const rawFrom = param("from", 10);
-const rawTo = param("to", 10);
-// Only a real calendar day is echoed into a date input; anything else is reported by the validation below.
-const realDay = (value: string) => {
-  const day = new Date(`${value}T00:00:00Z`);
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    !Number.isNaN(day.getTime()) &&
-    day.toISOString().startsWith(value)
-    ? value
-    : "";
-};
-const enteredFrom = realDay(rawFrom);
-const enteredTo = realDay(rawTo);
-let id = enteredId;
+const rawId = param("q");
+const enteredId = rawId.trim().slice(0, 40);
+const now = new Date();
+const today = todayInStoreZone(now);
+const dateShortcuts = [
+  { key: "today", label: "Today", from: today },
+  { key: "week", label: "Last 7 days", from: shiftDateInput(today, -6) },
+  { key: "month", label: "Last 30 days", from: shiftDateInput(today, -29) },
+].filter(({ from }) => from >= ORDER_DATE_MIN && today <= ORDER_DATE_MAX);
+const range = param("dateRange");
+const shortcut = dateShortcuts.find(({ key }) => key === range);
+const rawFrom = range === "clear" ? "" : (shortcut?.from ?? param("from"));
+const rawTo = range === "clear" ? "" : shortcut ? today : param("to");
+const enteredFrom = isDateInput(rawFrom) ? rawFrom : "";
+const enteredTo = isDateInput(rawTo) ? rawTo : "";
+let id = "";
 let from = rawFrom;
 let to = rawTo;
 let filterError = "";
 try {
-  orderFilters({ q: id, from, to });
+  orderFilters({ q: enteredId ? rawId : "", from, to });
+  id = enteredId;
 } catch (error) {
   if (!(error instanceof OrderInputError)) throw error;
   filterError = error.message;
@@ -93,6 +101,8 @@ const hrefFor = (next: Record<string, string>) => {
   const text = query.toString();
   return text ? `${PATH}?${text}` : PATH;
 };
+if ((shortcut || range === "clear") && !filterError)
+  return Astro.redirect(hrefFor({ state, ...narrowing }), 303);
 const chipHref = (key: string) => hrefFor({ state: key, ...narrowing });
 // A state with its own chip is shown by that chip alone; other states get a removable chip.
 const activeFilters = [
@@ -154,7 +164,6 @@ const chipCount = (key: string) =>
         ? counts.attention
         : counts.byState[key as keyof Counts["byState"]];
 const showLocation = new Set(orders.map((order) => order.locationKey)).size > 1;
-const now = new Date();
 
 function pickupView(order: (typeof orders)[number]) {
   if (order.state === "picked_up") return { text: "Picked up", tone: "ok" };
@@ -215,42 +224,19 @@ function rowView(order: (typeof orders)[number]) {
             data-store-mode
           />
         </div>
-        <div class="inventory-orders-reconcile" data-admin-reconcile-panel>
-          <Button
-            variant="secondary"
-            data-admin-reconcile
-            data-endpoint="/api/admin/orders/reconcile"
-            aria-describedby="order-reconcile-help"
-            disabled={checkoutOff}
-          >
-            Check pending payments
-          </Button>
-          <Button variant="secondary" data-admin-reconcile-reload hidden>
-            Reload list
-          </Button>
-          <p id="order-reconcile-help" class="inventory-orders-help">
-            {checkoutOff
-              ? "Checkout is off, so there are no new payments to check."
-              : "Asks Stripe about orders awaiting payment."}
-          </p>
-          <p
-            class="inventory-notice"
-            data-tone="info"
-            data-admin-reconcile-status
-            role="status"
-            aria-live="polite"
-            tabindex="-1"
-          ></p>
-        </div>
       </header>
 
-      {result && (
-        <>
+      <div class="inventory-orders-tools">
+        {result && (
           <FilterBar
             action={PATH}
-            label="Filter orders"
+            label="Find an order"
+            description="Use the full order ID or at least its first 4 characters. Filter by the date the order was placed in Eastern time; both dates are inclusive."
             idPrefix="order-filter"
             chipsLabel="Filter orders by state"
+            collapseOnPhone={false}
+            compact
+            submitLabel="Search orders"
             hidden={{ state }}
             fields={[
               {
@@ -261,8 +247,22 @@ function rowView(order: (typeof orders)[number]) {
                 maxlength: 40,
                 placeholder: "#A1B2C3D4 or full ID",
               },
-              { name: "from", label: "From", kind: "date", value: enteredFrom },
-              { name: "to", label: "To", kind: "date", value: enteredTo },
+              {
+                name: "from",
+                label: "From (ET)",
+                kind: "date",
+                value: enteredFrom,
+                min: ORDER_DATE_MIN,
+                max: ORDER_DATE_MAX,
+              },
+              {
+                name: "to",
+                label: "To (ET)",
+                kind: "date",
+                value: enteredTo,
+                min: ORDER_DATE_MIN,
+                max: ORDER_DATE_MAX,
+              },
             ]}
             chips={ORDER_STATE_CHIPS.map((chip) => ({
               label: chip.label,
@@ -277,7 +277,63 @@ function rowView(order: (typeof orders)[number]) {
                 ? `${pluralize(result.total, "order")} ${result.total === 1 ? "matches" : "match"} these filters.`
                 : undefined
             }
-          />
+          >
+            <details slot="shortcuts" class="inventory-orders-shortcuts">
+              <summary>Quick dates</summary>
+              <div class="inventory-orders-date-options">
+                {[...dateShortcuts, { key: "clear", label: "Clear dates" }].map(
+                  ({ key, label }) => (
+                    <Button
+                      type="submit"
+                      variant="ghost"
+                      size="compact"
+                      name="dateRange"
+                      value={key}
+                      formnovalidate
+                    >
+                      {label}
+                    </Button>
+                  ),
+                )}
+              </div>
+            </details>
+          </FilterBar>
+        )}
+        <aside
+          class="inventory-orders-reconcile"
+          data-admin-reconcile-panel
+          aria-labelledby="order-reconcile-title"
+        >
+          <h3 id="order-reconcile-title">Pending payments</h3>
+          <p id="order-reconcile-help" class="inventory-orders-help">
+            {checkoutOff
+              ? "Checkout is off, so there are no new payments to check."
+              : "Asks Stripe about orders awaiting payment, regardless of these filters."}
+          </p>
+          <Button
+            variant="secondary"
+            data-admin-reconcile
+            data-endpoint="/api/admin/orders/reconcile"
+            aria-describedby="order-reconcile-help"
+            disabled={checkoutOff}
+          >
+            Check pending payments
+          </Button>
+          <Button variant="secondary" data-admin-reconcile-reload hidden>
+            Reload list
+          </Button>
+          <p
+            class="inventory-notice"
+            data-tone="info"
+            data-admin-reconcile-status
+            role="status"
+            aria-live="polite"
+            tabindex="-1"
+          ></p>
+        </aside>
+      </div>
+      {result && (
+        <>
           {unknownState && (
             <Notice class="inventory-orders-filter-error">
               That order state is not recognised, so all orders are shown.
@@ -289,7 +345,7 @@ function rowView(order: (typeof orders)[number]) {
               id="order-filter-error"
               class="inventory-orders-filter-error"
             >
-              {filterError} Showing orders without that filter.
+              {filterError} Showing orders without the ID and date filters.
             </Notice>
           )}
         </>

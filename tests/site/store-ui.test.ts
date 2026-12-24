@@ -147,13 +147,27 @@ async function render(
 const html = async (...args: Parameters<typeof render>) =>
   (await render(...args)).text();
 
-test("store page: checkout switch first, promotions next, create form collapsed, no raw units", async () => {
+test("checkout setup keeps the saved preference distinct from runtime and links to the settings that manage pickup", async () => {
+  const page = await html("pages/inventory/store");
+  assert.match(page, /Saved preference/);
+  assert.match(page, /Test checkout only/);
+  assert.match(
+    page,
+    /aria-labelledby="store-tools-heading"[\s\S]*href="\/inventory\/locations#pickup-points"/,
+  );
+  assert.match(
+    page,
+    /aria-labelledby="store-tools-heading"[\s\S]*href="\/inventory\/growth#growth-settings-heading"/,
+  );
+});
+
+test("store page: checkout switch first, related settings nearby, promotion form collapsed", async () => {
   const page = await html("pages/inventory/store");
   const main = page.slice(page.indexOf('<main id="main"'));
   const order = [
     "Checkout availability",
-    "Promotions &amp; bundles",
     "What customers see at pickup",
+    "Promotions &amp; bundles",
   ].map((text) => main.indexOf(text));
   assert.ok(
     order.every((index) => index > 0),
@@ -163,16 +177,13 @@ test("store page: checkout switch first, promotions next, create form collapsed,
     [...order].sort((a, b) => a - b),
     order,
   );
-  assert.match(
-    main,
-    /<details[^>]*class="[^"]*inventory-promotions-create"(?![^>]*\sopen)[^>]*>\s*<summary>New promotion<\/summary>/,
-  );
+  assert.match(main, /<dialog[^>]*id="new-promotion"(?![^>]*\sopen)[^>]*>/);
   assert.match(main, /<details[^>]*data-pickup-reference(?![^>]*\sopen)[^>]*>/);
   assert.doesNotMatch(
     main,
     /basis points|\(cents|fixed_off\)|percent_off\)|bundle_fixed_price\)/,
   );
-  assert.match(main, /inventory-field-label[^>]*>\s*Percent off\s*<\/label>/);
+  assert.match(main, /<label[^>]*for="money-percentBps"/);
   assert.match(main, /name="percentBps"[^>]*value="2500"/);
   assert.match(
     main,
@@ -226,7 +237,7 @@ test("store page read failures say what failed and offer a retry", async () => {
   assert.match(promos, /data-read-state="unavailable"/);
 });
 
-test("locations list opens with records, states the pickup rule once and puts Add location first", async () => {
+test("locations shows records and puts the add action in the inventory storage header", async () => {
   const page = await html(
     "pages/inventory/locations/index",
     {},
@@ -239,14 +250,17 @@ test("locations list opens with records, states the pickup rule once and puts Ad
     /inventory-stat-strip|<dt>|Test inventory<|Active stock records/,
   );
   assert.doesNotMatch(main, /This is not a customer pickup address/);
-  assert.equal(main.match(/not hold their own stock/g)?.length, 1);
+  assert.match(main, /<h2[^>]*>Pickup points<\/h2>/);
   const create = main.indexOf('id="new-location"');
   assert.ok(create > 0);
   assert.ok(create < main.indexOf('id="stock-locations-title"'));
   assert.ok(create < main.indexOf('id="pickup-points"'));
-  assert.match(main, /<details id="new-location"(?![^>]*\sopen)/);
+  assert.match(main, /<dialog id="new-location"(?![^>]*\sopen)/);
   assert.doesNotMatch(main, /href="#new-location"/);
-  assert.match(main, /<summary[^>]*>\s*Add location\s*<\/summary>/);
+  assert.match(
+    main,
+    /<button[^>]*aria-haspopup="dialog"[^>]*>\s*Add location\s*<\/button>/,
+  );
   assert.ok(main.indexOf('name="name"') < main.indexOf('name="key"'));
   assert.match(main, /Location key \(made from the name\)/);
   assert.match(main, /2 locations · \s*2 active/);
@@ -329,11 +343,12 @@ test.after(async () => {
   else process.env["TMPDIR"] = originalTmpDir;
 });
 
+type FixtureResponse = { status?: number; body: unknown };
 type Handler = (
   path: string,
   method: string,
   body: string | null,
-) => { status?: number; body: unknown };
+) => FixtureResponse | Promise<FixtureResponse>;
 
 const CSS = [
   "inventory-tokens.css",
@@ -342,6 +357,7 @@ const CSS = [
   "inventory-theme.css",
   "inventory-controls.css",
   "inventory-primitives.css",
+  "inventory-field.css",
   "inventory-shell.css",
   "inventory-pages.css",
   "inventory-pickups.css",
@@ -387,7 +403,11 @@ async function open(
         method: request.method(),
         body: request.postData(),
       });
-      const response = handler(path, request.method(), request.postData());
+      const response = await handler(
+        path,
+        request.method(),
+        request.postData(),
+      );
       return route.fulfill({
         status: response.status ?? 200,
         contentType: "application/json",
@@ -538,12 +558,43 @@ domTest(
           return { body: { promotions: [promotion(), saved] } };
         },
       );
-      const create = page.locator("[data-promotions-create]");
-      assert.equal(
-        await create.evaluate((el: HTMLDetailsElement) => el.open),
-        false,
+      const newPromotion = page.getByRole("button", {
+        name: "New promotion",
+        exact: true,
+      });
+      const create = page.getByRole("dialog", {
+        name: "New promotion",
+        exact: true,
+      });
+      const title = create.getByLabel("Display title");
+      assert.equal(await create.count(), 0);
+      await newPromotion.focus();
+      await page.keyboard.press("Enter");
+      await title.waitFor();
+      assert.ok(
+        await title.evaluate((node) => node === document.activeElement),
       );
-      await create.locator(":scope > summary").click();
+      await title.fill("Discarded offer");
+      await page.keyboard.press("Escape");
+      await create.waitFor({ state: "hidden" });
+      assert.ok(
+        await newPromotion.evaluate((node) => node === document.activeElement),
+      );
+      assert.equal(requests.filter((r) => r.method === "POST").length, 0);
+      await newPromotion.click();
+      assert.equal(await title.inputValue(), "");
+      const percentHelp = create.getByLabel("Help: Percent off", {
+        exact: true,
+      });
+      const example = create.getByText("For example, enter 25 for 25% off.", {
+        exact: true,
+      });
+      await percentHelp.focus();
+      assert.equal(await example.isVisible(), false);
+      await page.keyboard.press("Enter");
+      await example.waitFor();
+      await page.keyboard.press("Enter");
+      await example.waitFor({ state: "hidden" });
       assert.equal(
         await page
           .locator("[data-promo-key-details]")
@@ -557,7 +608,16 @@ domTest(
         "five-off",
       );
       await page.getByLabel("Discount type").selectOption("fixed_off");
-      const amount = page.getByLabel("Amount off");
+      const code = create.getByLabel("Code (blank = applies automatically)");
+      await code.fill("bad code");
+      assert.equal(
+        await code.evaluate(
+          (input: HTMLInputElement) => input.validity.patternMismatch,
+        ),
+        true,
+      );
+      await code.clear();
+      const amount = page.getByLabel("Amount off", { exact: true });
       await amount.fill("4.505");
       await page.getByRole("button", { name: "Create promotion" }).click();
       await page.getByText(/at most 2 decimal places/).waitFor();
@@ -592,7 +652,7 @@ domTest(
         /as paused/,
       );
 
-      await create.locator(":scope > summary").click();
+      await newPromotion.click();
       await page.getByRole("button", { name: /FIRST25 \(25% off/ }).click();
       assert.equal(
         await page.locator('input[name="active"]').isChecked(),
@@ -613,8 +673,70 @@ domTest(
       });
       await dialog.waitFor();
       await dialog.getByRole("button", { name: "Review again" }).click();
+      assert.equal(await create.isVisible(), true);
       assert.equal(requests.filter((r) => r.method === "POST").length, 1);
     } finally {
+      await page.close();
+    }
+  },
+);
+
+domTest(
+  "new promotion keeps the dialog and draft available after a rejected save",
+  async () => {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    const response = Promise.withResolvers<void>();
+    try {
+      const markup = await html("components/admin/PromotionsPanel", {
+        promotions: [],
+      });
+      await open(
+        page,
+        markup,
+        ["/src/client/promotions-admin.ts"],
+        async (_path, method) => {
+          if (method === "POST") {
+            await response.promise;
+            return {
+              status: 409,
+              body: {
+                error: { message: "That promotion key is already in use." },
+              },
+            };
+          }
+          return { body: { promotions: [] } };
+        },
+      );
+      await page
+        .getByRole("button", { name: "New promotion", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog", {
+        name: "New promotion",
+        exact: true,
+      });
+      const title = dialog.getByLabel("Display title");
+      const close = dialog.getByRole("button", { name: "Close", exact: true });
+      await title.fill("Synthetic discount");
+      await dialog.getByRole("button", { name: "Create promotion" }).click();
+      await dialog.getByText("Saving promotion…").waitFor();
+      assert.equal(await close.isDisabled(), true);
+      await page.keyboard.press("Escape");
+      assert.equal(await dialog.isVisible(), true);
+      response.resolve();
+      const error = dialog.getByText("That promotion key is already in use.", {
+        exact: true,
+      });
+      await error.waitFor();
+      assert.ok(
+        await error.evaluate((node) => node === document.activeElement),
+      );
+      assert.equal(await title.inputValue(), "Synthetic discount");
+      await close.click();
+      await dialog.waitFor({ state: "hidden" });
+    } finally {
+      response.resolve();
       await page.close();
     }
   },
@@ -708,8 +830,6 @@ domTest(
           document.querySelector(selector)!.getBoundingClientRect();
         return {
           promotions: rect("[data-promotions-panel] h2").top + window.scrollY,
-          summary:
-            rect("[data-promotions-create] > summary").bottom + window.scrollY,
           width: document.documentElement.scrollWidth,
         };
       });
@@ -735,29 +855,54 @@ domTest(
       const markup = await html("components/admin/LocationWorkspace", {
         locations: LOCATIONS,
       });
+      let attempts = 0;
       const requests = await open(
         page,
         markup,
         ["/src/client/admin.ts", "/src/client/location-create.ts"],
         (_path, method) =>
           method === "POST"
-            ? {
-                body: {
-                  location: {
-                    key: "main-studio-storage",
-                    name: "Main Studio (Storage)",
-                    publicLabel: null,
-                    active: false,
-                    pickupEnabled: false,
-                    revision: 1,
+            ? ++attempts === 1
+              ? {
+                  status: 503,
+                  body: { error: { message: "Synthetic outage" } },
+                }
+              : {
+                  body: {
+                    location: {
+                      key: "main-studio-storage",
+                      name: "Main Studio (Storage)",
+                      publicLabel: null,
+                      active: false,
+                      pickupEnabled: false,
+                      revision: 1,
+                    },
                   },
-                },
-              }
+                }
             : { body: { locations: LOCATIONS } },
       );
-      await page.getByText("Add location", { exact: true }).click();
-      const name = page.getByLabel("Name", { exact: true });
+      const add = page.getByRole("button", {
+        name: "Add location",
+        exact: true,
+      });
+      const dialog = page.getByRole("dialog", { name: "Add location" });
+      const name = dialog.getByLabel("Name", { exact: true });
+      assert.equal(await dialog.count(), 0);
+      await add.focus();
+      await page.keyboard.press("Enter");
+      await name.fill("Discarded draft");
+      await dialog.locator("[data-location-key-details] > summary").click();
+      await dialog.locator('input[name="key"]').fill("custom-key");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(
+        await add.evaluate((node) => node === document.activeElement),
+        true,
+      );
+      assert.equal(attempts, 0);
+      await add.click();
       await name.waitFor();
+      assert.equal(await name.inputValue(), "");
       const box = await name.boundingBox();
       assert.ok(
         box && box.y >= 0 && box.y + box.height <= 844,
@@ -777,13 +922,26 @@ domTest(
           .evaluate((el: HTMLDetailsElement) => el.open),
         false,
       );
-      await page.getByRole("button", { name: "Create location" }).click();
+      await dialog.getByRole("button", { name: "Create location" }).click();
+      const retry = dialog.getByRole("button", {
+        name: "Retry the same operation",
+      });
+      await retry.waitFor();
+      await page.keyboard.press("Escape");
+      assert.equal(await dialog.isVisible(), true);
+      assert.equal(
+        await dialog.getByRole("button", { name: "Close" }).isDisabled(),
+        true,
+      );
+      await retry.click();
       await page
         .getByRole("link", { name: "Open Main Studio (Storage)" })
         .waitFor();
-      const post = requests.find((r) => r.method === "POST");
+      const posts = requests.filter((r) => r.method === "POST");
+      assert.equal(posts.length, 2);
+      assert.equal(posts[0]!.body, posts[1]!.body);
       assert.equal(
-        JSON.parse(post!.body ?? "{}").location.key,
+        JSON.parse(posts[0]!.body ?? "{}").location.key,
         "main-studio-storage",
       );
       assert.equal(
@@ -791,6 +949,11 @@ domTest(
           .getByRole("link", { name: "Show all locations" })
           .getAttribute("href"),
         "/inventory/locations",
+      );
+      await dialog.getByRole("button", { name: "Close" }).click();
+      assert.equal(
+        await add.evaluate((node) => node === document.activeElement),
+        true,
       );
     } finally {
       await page.close();
@@ -873,6 +1036,9 @@ domTest(
         ["/src/client/promotions-admin.ts", "/src/client/money-field.ts"],
         () => ({ body: {} }),
       );
+      await page
+        .getByRole("button", { name: "New promotion", exact: true })
+        .click();
       await page.evaluate(() => {
         for (const details of document.querySelectorAll("details"))
           details.open = true;

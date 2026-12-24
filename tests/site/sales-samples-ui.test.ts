@@ -1017,14 +1017,13 @@ domTest(
       );
       for (const width of [1440, 820, 390]) {
         await openPage(page, html, width, { height: 1000 });
-        if (width === 390)
-          await page.evaluate(() => {
-            const dialog = document.querySelector<HTMLDialogElement>(
-              "[data-stock-dialog]",
-            )!;
-            dialog.append(document.querySelector(".inventory-inspector")!);
-            dialog.showModal();
-          });
+        await page.evaluate(() => {
+          const dialog = document.querySelector<HTMLDialogElement>(
+            "[data-stock-dialog]",
+          )!;
+          dialog.append(document.querySelector(".inventory-inspector")!);
+          dialog.showModal();
+        });
         await page.locator(".inventory-inspector-art img").waitFor();
         await page.waitForFunction(() =>
           [...document.images].every((image) => image.complete),
@@ -1032,7 +1031,7 @@ domTest(
         const box = await page.evaluate(() => {
           const art = document.querySelector(".inventory-inspector-art")!;
           const image = art.querySelector("img")!;
-          const next = art.nextElementSibling!;
+          const text = art.nextElementSibling!.getBoundingClientRect();
           const frame = art.getBoundingClientRect();
           const rect = image.getBoundingClientRect();
           return {
@@ -1041,7 +1040,8 @@ domTest(
               rect.bottom <= frame.bottom + 0.5 &&
               rect.left >= frame.left - 0.5 &&
               rect.right <= frame.right + 0.5,
-            clearOfText: rect.bottom <= next.getBoundingClientRect().top + 0.5,
+            clearOfText:
+              frame.right <= text.left + 0.5 || frame.bottom <= text.top + 0.5,
             visible: rect.width > 20 && rect.height > 20,
             rect: JSON.stringify(rect),
             frame: JSON.stringify(frame),
@@ -1049,8 +1049,10 @@ domTest(
         });
         assert.ok(box.visible, `${width}: image not rendered ${box.rect}`);
         assert.ok(box.inside, `${width}: ${box.rect} escapes ${box.frame}`);
-        if (width > 390)
-          assert.ok(box.clearOfText, `${width}: image covers the eyebrow`);
+        assert.ok(
+          box.clearOfText,
+          `${width}: image frame overlaps product text`,
+        );
       }
     } finally {
       await page.close();

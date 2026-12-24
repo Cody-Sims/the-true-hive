@@ -35,6 +35,8 @@ test("sitemap entries use the same canonical URLs as the storefront", () => {
     "/services",
     "/contact",
     "/privacy",
+    "/refunds",
+    "/pickup",
     "/accessibility",
     "/goods/public-soap",
   ]);

@@ -120,6 +120,19 @@ export function createAdminBoundary(
     return serializeCookie(config, cookieNames(config).csrf, nonce, 3600);
   }
   return {
+    async hasAuthenticatedSession(request: Request) {
+      if (!config.enabled || !isInventoryRequest(request, config)) return false;
+      try {
+        const { session } = readCookies(request, config);
+        if (!session) return false;
+        requireAvailable();
+        verifications.consume();
+        await auth.authenticate(session);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     async gate(request: Request, locals: AdminLocals) {
       const result = {
         response: null as Response | null,

@@ -40,13 +40,12 @@ const copy = adminCheckoutCopy(mode);
   class="admin-form inventory-pages inventory-store-form"
 >
   <section class="inventory-saved-setting" aria-label="Saved checkout setting">
-    <div class="store-setting-status-row">
-      <strong data-store-status>
-        {settings.purchasesEnabled
-          ? "New checkouts allowed"
-          : "New checkouts paused"}
-      </strong>
-    </div>
+    <p class="admin-eyebrow">Saved preference</p>
+    <strong data-store-status>
+      {settings.purchasesEnabled
+        ? "New checkouts allowed"
+        : "New checkouts paused"}
+    </strong>
   </section>
   {mode === "disabled" && (
     <Notice tone="warn" class="store-setting-notice">
@@ -54,54 +53,63 @@ const copy = adminCheckoutCopy(mode);
     </Notice>
   )}
   <input name="expectedRevision" type="hidden" value={settings.revision} />
-  <fieldset data-intent-fields>
-    <legend>Purchase availability</legend>
-    <label class="admin-check store-setting-toggle">
-      <input
-        name="purchasesEnabled"
-        type="checkbox"
-        checked={settings.purchasesEnabled}
-      />{" "}
-      Allow new checkouts
-    </label>
-    <details class="inventory-disclosure store-setting-policy">
-      <summary>What changes when checkouts are paused</summary>
-      {mode !== "disabled" && (
-        <Notice tone="info" class="store-setting-notice">
-          {copy.storeNotice}
-        </Notice>
-      )}
-      <p>
-        Changes take effect only after a verified save. The catalog, prices and
-        cart stay visible when purchases are paused. Existing orders, stock
-        holds and payment processing are not canceled. Checkouts already
-        admitted before closing may finish.
-      </p>
-    </details>
-    <p class="admin-muted store-setting-revision">
-      Setting revision <span data-store-revision>{settings.revision}</span>
-    </p>
-  </fieldset>
-  <div class="inventory-form-actions">
+  <div class="store-setting-editor">
+    <fieldset data-intent-fields>
+      <legend class="inventory-visually-hidden">Purchase availability</legend>
+      <label class="admin-check store-setting-toggle">
+        <input
+          name="purchasesEnabled"
+          type="checkbox"
+          checked={settings.purchasesEnabled}
+        />{" "}
+        Allow new checkouts
+      </label>
+    </fieldset>
     <Button variant="primary" type="submit">
       Save store setting
     </Button>
   </div>
+  <details class="inventory-disclosure store-setting-policy">
+    <summary>What changes when checkouts are paused</summary>
+    {mode !== "disabled" && (
+      <Notice tone="info" class="store-setting-notice">
+        {copy.storeNotice}
+      </Notice>
+    )}
+    <p>
+      The catalog and cart stay visible. Existing orders, stock holds and
+      payments aren't canceled, and checkouts already started may finish.
+    </p>
+    <p class="admin-muted store-setting-revision">
+      Setting revision <span data-store-revision>{settings.revision}</span>
+    </p>
+  </details>
   <FormFeedback />
   <ConfirmDialog />
 </form>
 
 <style>
-  .store-setting-status-row {
+  .store-setting-editor {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--inv-space-2);
+    justify-content: space-between;
+    gap: var(--inv-space-3);
+    margin-top: var(--inv-space-4);
+  }
+  .inventory-store-form .store-setting-editor fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
   }
   .store-setting-notice {
     margin-block: var(--inv-space-4) 0;
   }
   .store-setting-toggle {
     margin-bottom: 0;
+    min-height: var(--inv-control-min);
+    align-items: center;
   }
   .store-setting-policy {
     margin-top: var(--inv-space-3);

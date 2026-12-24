@@ -4,12 +4,7 @@
  * absent from the accessibility tree and the tab order).
  */
 .inventory-pages .inventory-orders-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem 1.5rem;
-  margin-bottom: 1rem;
+  margin-bottom: var(--inv-space-4);
 }
 
 .inventory-pages .inventory-orders-title {
@@ -26,24 +21,121 @@
   letter-spacing: -0.025em;
 }
 
-.inventory-pages .inventory-orders-reconcile {
+.inventory-pages .inventory-orders-tools {
   display: grid;
-  justify-items: end;
-  gap: 0.35rem;
+  align-items: start;
+  gap: var(--inv-space-4);
+  margin-bottom: var(--inv-space-4);
+}
+
+.inventory-orders .inventory-filterbar {
+  margin-bottom: 0;
+}
+
+.inventory-orders .inventory-filterbar-panel {
+  background: var(--inv-surface-soft);
+}
+
+.inventory-orders .inventory-filterbar-form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--inv-space-2) var(--inv-space-3);
+  padding: var(--inv-space-3);
+}
+
+.inventory-orders .inventory-filterbar-fields {
+  align-items: end;
+  gap: var(--inv-space-2);
+}
+
+.inventory-orders .inventory-filterbar-actions {
+  align-items: stretch;
+}
+
+.inventory-orders-shortcuts {
+  position: relative;
   min-width: 0;
   max-width: 100%;
 }
 
-.inventory-pages .inventory-orders-help {
-  max-width: 22rem;
-  margin: 0;
-  color: var(--inventory-page-muted);
-  font-size: 0.8125rem;
-  text-align: right;
+.inventory-orders-shortcuts > summary {
+  min-height: var(--inv-control-min);
+  padding-inline-start: var(--inv-space-3);
+  padding-inline-end: var(--inv-space-6);
+  border: 1px solid var(--inv-line-control);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface);
+  color: var(--inv-text);
+  font-size: var(--inv-text-sm);
+  overflow-wrap: anywhere;
 }
 
-.inventory-pages .inventory-orders-reconcile .inventory-notice {
-  max-width: 22rem;
+.inventory-orders-shortcuts > summary:hover,
+.inventory-orders-shortcuts[open] > summary {
+  background: var(--inv-tray);
+}
+
+.inventory-orders-date-options {
+  position: absolute;
+  inset: calc(100% + var(--inv-space-1)) 0 auto auto;
+  z-index: 1;
+  display: grid;
+  width: 100%;
+  padding: var(--inv-space-1);
+  border: 1px solid var(--inv-line-control);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface);
+  box-shadow: var(--inv-shadow-2);
+}
+
+.inventory-orders-date-options > button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 23rem) and (max-width: 40rem) {
+  .inventory-orders .inventory-filterbar-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventory-orders .inventory-filterbar-fields > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 56rem) {
+  .inventory-orders .inventory-filterbar-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+
+  .inventory-orders .inventory-filterbar-fields {
+    grid-template-columns: minmax(9rem, 1.3fr) repeat(2, minmax(8rem, 1fr));
+  }
+
+  .inventory-orders .inventory-filterbar-actions {
+    flex-wrap: nowrap;
+  }
+}
+
+.inventory-pages .inventory-orders-reconcile {
+  display: grid;
+  justify-items: start;
+  gap: var(--inv-space-2);
+  min-width: 0;
+  padding: var(--inv-space-4);
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
+}
+
+.inventory-pages .inventory-orders-reconcile h3 {
+  margin: 0;
+  font-size: var(--inv-text-base);
+}
+
+.inventory-pages .inventory-orders-help {
+  margin: 0;
+  color: var(--inventory-page-muted);
+  font-size: var(--inv-text-md);
 }
 
 .inventory-pages .inventory-orders-filter-error {
@@ -233,20 +325,18 @@
     display: table;
   }
 
+  @media (min-width: 75rem) {
+    .inventory-pages .inventory-orders-tools:has(> .inventory-filterbar) {
+      grid-template-columns: minmax(0, 1fr) minmax(13rem, 22%);
+    }
+  }
+
   .inventory-pages .inventory-order-cards {
     display: none;
   }
 }
 
 @media (max-width: 40rem) {
-  .inventory-pages .inventory-orders-reconcile {
-    justify-items: start;
-  }
-
-  .inventory-pages .inventory-orders-help {
-    text-align: left;
-  }
-
   .inventory-pages .inventory-orders .admin-pagination[data-placement="top"] {
     display: none;
   }

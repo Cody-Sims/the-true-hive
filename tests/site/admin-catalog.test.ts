@@ -225,6 +225,10 @@ test("paging and movement filters are bounded, typed and cannot become arbitrary
     { q: "bad\0term" },
   ])
     await assert.rejects(listAdminHistory(pool, query), invalid);
+  await assert.rejects(listAdminHistory(pool, { from: "0000-01-01" }), {
+    status: 400,
+    code: "INVALID_HISTORY_FILTER",
+  });
 });
 
 test("private route adapters deny absent trusted admin before touching handlers or runtime configuration", async () => {

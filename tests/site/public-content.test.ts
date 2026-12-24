@@ -29,11 +29,12 @@ test("404 offers shop, services, contact and rewards links", async () => {
   assert.ok(page.includes("noindex") || page.includes("notFound"));
 });
 
-test("privacy title covers refunds and terms; accessibility is dated", async () => {
-  assert.match(
-    await read("src/pages/privacy.astro"),
-    /Privacy, refunds and terms/,
-  );
+test("privacy keeps related policies discoverable and accessibility is dated", async () => {
+  const page = await read("src/pages/privacy.astro");
+  assert.match(page, /title="Privacy policy"/);
+  assert.match(page, /href="\/refunds"/);
+  assert.match(page, /href="\/pickup"/);
+  assert.match(page, /id="terms"/);
   assert.match(await read("src/pages/accessibility.astro"), /Last reviewed/);
 });
 

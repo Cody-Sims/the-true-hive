@@ -207,7 +207,7 @@ test("mode presentation copy helpers separate stripe-live from stripe-test and d
   );
   assert.equal(
     adminCheckoutCopy("stripe-live").storeBadge,
-    "Live checkout active",
+    "Live payments configured",
   );
   assert.equal(
     adminCheckoutCopy("stripe-test").storeBadge,

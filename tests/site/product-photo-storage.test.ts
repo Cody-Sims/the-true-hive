@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Readable } from "node:stream";
+import { Storage } from "@google-cloud/storage";
+import { Compute } from "google-auth-library";
 import { createGcsPhotoStorage } from "../../src/server/media/storage.ts";
 import { readProductImagesConfig } from "../../src/server/media/config.ts";
 import { PhotoError } from "../../src/server/media/errors.ts";
@@ -76,6 +78,32 @@ function fixture() {
     },
   };
 }
+
+test("the UAT adapter uses the attached identity instead of discovering local credentials", (t) => {
+  const config = readProductImagesConfig({
+    HIVE_HOSTING_ENV: "uat",
+    SITE_URL: "https://uat.thetruehive.com",
+    PRODUCT_IMAGES_ENABLED: "true",
+    PRODUCT_IMAGES_AUTH: "uat-runtime",
+    PRODUCT_IMAGES_PROJECT_ID: "the-true-hive-uat",
+    PRODUCT_IMAGES_BUCKET: "the-true-hive-uat-product-photos",
+  });
+  const clients: Storage[] = [];
+  const bucket = Storage.prototype.bucket;
+  const open = t.mock.method(
+    Storage.prototype,
+    "bucket",
+    function (this: Storage, name: string) {
+      clients.push(this);
+      return bucket.call(this, name);
+    },
+  );
+  createGcsPhotoStorage(config);
+  assert.equal(open.mock.calls.length, 1);
+  assert.deepEqual(open.mock.calls[0]?.arguments, [config.bucket]);
+  assert.equal(clients[0]?.projectId, config.projectId);
+  assert.ok(clients[0]?.authClient.cachedCredential instanceof Compute);
+});
 
 test("GCS creates only deterministic private objects with fingerprint metadata and generation-match zero", async () => {
   const { storage, calls } = fixture();

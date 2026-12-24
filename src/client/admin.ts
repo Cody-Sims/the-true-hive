@@ -15,7 +15,10 @@ import {
   STATUS_ICON_PATHS,
   TONE_ICONS,
 } from "../components/admin/presentation.ts";
-import { stockHistoryHref } from "../components/admin/inventory.ts";
+import {
+  inventoryFamilySummary,
+  stockHistoryHref,
+} from "../components/admin/inventory.ts";
 import {
   productStatusView,
   STOCK_STATE_VIEWS,
@@ -468,9 +471,16 @@ function setupProductPreview(form: HTMLFormElement) {
   };
   card.addEventListener("click", () => selectView(false));
   full.addEventListener("click", () => selectView(true));
-  form.addEventListener("input", update);
-  form.addEventListener("change", update);
+  const updateOwned = (event: Event) => {
+    const target = event.target as
+      (Element & { form?: HTMLFormElement }) | null;
+    if (target && "form" in target && target.form !== form) return;
+    update();
+  };
+  form.addEventListener("input", updateOwned);
+  form.addEventListener("change", updateOwned);
   update();
+  return update;
 }
 
 function setup(form: HTMLFormElement) {
@@ -503,10 +513,6 @@ function setup(form: HTMLFormElement) {
   const currentText = form.querySelector<HTMLElement>(
     "[data-admin-current-text]",
   )!;
-  const submitters = [
-    ...form.querySelectorAll<HTMLButtonElement>('button[type="submit"]'),
-  ];
-
   if (form.dataset.adminForm === "product" && form.dataset.method === "POST") {
     const name = input(form, "title")!;
     const identifiers = ["key", "slug"].map((key) => ({
@@ -533,15 +539,29 @@ function setup(form: HTMLFormElement) {
       }
     });
   }
-  setupProductPreview(form);
+  const updateProductPreview = setupProductPreview(form);
   setupWorkbench(form);
+
+  function updateSubmitters() {
+    for (const button of form.querySelectorAll<HTMLButtonElement>(
+      'button[type="submit"], [data-admin-delete-product], [data-admin-delete-variant]',
+    )) {
+      if (button.form !== form) continue;
+      button.disabled =
+        phase !== "idle" ||
+        form.dataset.workbenchBlocked === "true" ||
+        form.dataset.photoBlocked === "true";
+    }
+  }
+
+  form.addEventListener("admin:photo-phase", updateSubmitters);
 
   function state(next: Phase, message: string) {
     phase = next;
     form.dataset.phase = next;
     form.setAttribute("aria-busy", String(next === "pending"));
     fields.disabled = next !== "idle";
-    for (const button of submitters) button.disabled = next !== "idle";
+    updateSubmitters();
     retry.hidden = next !== "uncertain";
     refresh.hidden = next !== "conflict" && next !== "confirmed";
     refresh.disabled = !form.dataset.refresh;
@@ -561,8 +581,12 @@ function setup(form: HTMLFormElement) {
 
   function fieldErrors(fields?: Record<string, string>) {
     errors.replaceChildren();
-    for (const node of form.querySelectorAll("[aria-invalid]"))
+    for (const node of form.querySelectorAll<
+      Element & { form?: HTMLFormElement }
+    >("[aria-invalid]")) {
+      if ("form" in node && node.form !== form) continue;
       node.removeAttribute("aria-invalid");
+    }
     for (const [key, message] of Object.entries(fields ?? {}).slice(0, 30)) {
       const item = document.createElement("li");
       item.textContent = `${key.slice(0, 100)}: ${String(message).slice(0, 500)}`;
@@ -720,6 +744,70 @@ function setup(form: HTMLFormElement) {
     );
     return true;
   }
+
+  function setVerifiedRevision(revision: number) {
+    const expected = input(form, "expectedRevision");
+    if (expected) expected.value = String(revision);
+    if (
+      confirmedProductRevision === revision &&
+      form.dataset.adminForm === "product"
+    )
+      form.dispatchEvent(
+        new CustomEvent("admin:product-current", {
+          detail: {
+            revision,
+            expectedRevision: intent?.payload.expectedRevision,
+          },
+        }),
+      );
+  }
+
+  form.addEventListener("admin:photo-current", (event) => {
+    if (
+      form.dataset.adminForm !== "product" ||
+      form.dataset.method !== "PUT" ||
+      form.dataset.photoBlocked !== "true" ||
+      phase !== "idle"
+    )
+      return;
+    const { expectedRevision, revision, photo } = (
+      event as CustomEvent<{
+        expectedRevision: number;
+        revision: number;
+        photo: AdminProduct["photo"];
+      }>
+    ).detail;
+    const expected = input(form, "expectedRevision");
+    if (
+      !expected ||
+      Number(expected.value) !== expectedRevision ||
+      revision !== expectedRevision + 1
+    )
+      return;
+    expected.value = String(revision);
+    const displayed = form.querySelector("[data-workbench-record-revision]");
+    if (displayed) displayed.textContent = String(revision);
+    const preview = form.querySelector<HTMLElement>("[data-product-preview]");
+    if (preview) {
+      if (photo) {
+        preview.dataset.previewPhotoSrc = `${form.dataset.endpoint}/photo?revision=${revision}`;
+        preview.dataset.previewPhotoAlt = photo.alt;
+        preview.dataset.previewPhotoWidth = String(photo.width);
+        preview.dataset.previewPhotoHeight = String(photo.height);
+      } else {
+        delete preview.dataset.previewPhotoSrc;
+        delete preview.dataset.previewPhotoAlt;
+        delete preview.dataset.previewPhotoWidth;
+        delete preview.dataset.previewPhotoHeight;
+      }
+      updateProductPreview?.();
+    }
+    form.dispatchEvent(
+      new CustomEvent("admin:photo-revision", {
+        detail: { expectedRevision, revision },
+      }),
+    );
+  });
 
   function showReceipt(body: Envelope) {
     receipt.hidden = false;
@@ -958,8 +1046,7 @@ function setup(form: HTMLFormElement) {
     try {
       if (form.dataset.refresh) revision = await authoritative();
       if (reviewInterveningProductRevision(revision)) return;
-      const expected = input(form, "expectedRevision");
-      if (expected) expected.value = String(revision);
+      setVerifiedRevision(revision);
       intent = null;
       clearCompactCount();
       const terminal =
@@ -982,6 +1069,13 @@ function setup(form: HTMLFormElement) {
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (event.target !== form) return;
+    if (form.dataset.photoBlocked === "true") {
+      status.textContent =
+        "Resolve the current photo operation in Photo & details before saving.";
+      status.focus();
+      return;
+    }
     if (phase !== "idle" || form.dataset.workbenchBlocked === "true") return;
     const action =
       (event.submitter as HTMLButtonElement | null)?.value || "save";
@@ -1017,10 +1111,16 @@ function setup(form: HTMLFormElement) {
     if (phase === "uncertain") void send();
   });
   form.addEventListener("click", (event) => {
-    const button = (event.target as Element).closest<HTMLElement>(
+    const button = (event.target as Element).closest<HTMLButtonElement>(
       "[data-admin-delete-product], [data-admin-delete-variant]",
     );
-    if (!button || phase !== "idle" || form.dataset.workbenchBlocked === "true")
+    if (
+      !button ||
+      button.form !== form ||
+      phase !== "idle" ||
+      form.dataset.workbenchBlocked === "true" ||
+      form.dataset.photoBlocked === "true"
+    )
       return;
     if (workbenchFingerprint(form) !== form.dataset.workbenchBaseline) {
       status.textContent =
@@ -1072,8 +1172,7 @@ function setup(form: HTMLFormElement) {
     try {
       const revision = await authoritative();
       if (reviewInterveningProductRevision(revision)) return;
-      const expected = input(form, "expectedRevision");
-      if (expected) expected.value = String(revision);
+      setVerifiedRevision(revision);
       intent = null;
       clearCompactCount();
       const terminal =
@@ -1235,8 +1334,14 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
   const status = workspace.querySelector<HTMLElement>(
     "[data-stock-workspace-status]",
   )!;
-  const mobile = window.matchMedia("(max-width: 40rem)");
   const rows = [...workspace.querySelectorAll<HTMLElement>("[data-stock-row]")];
+  const familyLinks = [
+    ...workspace.querySelectorAll<HTMLAnchorElement>("[data-stock-family]"),
+  ];
+  const familyPicker = workspace.querySelector<HTMLSelectElement>(
+    "[data-stock-family-picker]",
+  );
+  let returnFocus: HTMLElement | null = null;
   const selectedRow = () =>
     rows.find((row) => row.classList.contains("is-selected"))!;
   const recordFor = (row: HTMLElement) =>
@@ -1322,27 +1427,55 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
     )!;
     submit.disabled = locked() || !safe;
   }
-  function openInspector() {
-    if (!mobile.matches) return;
+  function showFamily(row: HTMLElement, record: StockRecord) {
+    for (const link of familyLinks)
+      if (link.dataset.stockFamily === record.productKey)
+        link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    if (familyPicker) familyPicker.value = record.productKey;
+    for (const group of workspace.querySelectorAll<HTMLElement>(
+      "[data-product-group]",
+    )) {
+      group.hidden = group.dataset.productGroup !== record.productKey;
+    }
+    for (const shelf of workspace.querySelectorAll<HTMLElement>(
+      ".inventory-shelf",
+    ))
+      shelf.hidden = !shelf.contains(row);
+    workspace.querySelector<HTMLElement>(
+      "[data-stock-family-title]",
+    )!.textContent = record.title;
+    workspace.querySelector<HTMLElement>(
+      "[data-stock-family-category]",
+    )!.textContent = record.category;
+  }
+  function openInspector(receive = false) {
+    dialog.toggleAttribute("data-stock-receiving", receive);
+    const editor = inspector.querySelector<HTMLDetailsElement>(
+      "[data-stock-editor]",
+    );
+    if (receive && editor && !formHost.hidden) {
+      editor.open = true;
+      input(currentForm()!, "direction")!.value = "increase";
+      updatePreview();
+    }
     dialog.append(inspector);
     if (!dialog.open) dialog.showModal();
-    const target = formHost.hidden
-      ? inspector.querySelector<HTMLElement>("[data-stock-edit]")
-      : inspector.querySelector<HTMLDetailsElement>("[data-stock-editor]")?.open
-        ? currentForm()?.querySelector<HTMLElement>('[name="amount"]')
-        : inspector.querySelector<HTMLElement>("[data-stock-editor] > summary");
+    const target =
+      receive && editor?.open
+        ? input(currentForm()!, "amount")
+        : inspector.querySelector<HTMLElement>("[data-stock-title]");
     target?.focus();
   }
-  function select(row: HTMLElement) {
-    if (row === selectedRow()) {
-      openInspector();
-      if (!mobile.matches)
-        inspector
-          .querySelector<HTMLElement>("[data-stock-title]")!
-          .focus({ preventScroll: true });
-      return;
+  function select(row: HTMLElement, inspect = true, receive = false) {
+    function inspectSelection() {
+      if (inspect) openInspector(receive);
     }
-    if (!canLeave()) return;
+    if (row === selectedRow()) {
+      inspectSelection();
+      return true;
+    }
+    if (!canLeave()) return false;
     const record = recordFor(row);
     for (const candidate of rows) {
       const active = candidate === row;
@@ -1389,7 +1522,7 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
     inspector.querySelector<HTMLAnchorElement>("[data-stock-history]")!.href =
       stockHistoryHref(record.variant.key, record.locationKey);
     inspector.querySelector<HTMLAnchorElement>("[data-stock-photo]")!.href =
-      `/inventory/products/${encodeURIComponent(record.productKey)}/photo`;
+      `/inventory/products/${encodeURIComponent(record.productKey)}#workbench-story`;
     inspector.querySelector<HTMLAnchorElement>("[data-stock-labels]")!.href =
       `/inventory/products/${encodeURIComponent(record.productKey)}/labels`;
     inspector.querySelector<HTMLElement>("[data-stock-untracked]")!.hidden =
@@ -1428,16 +1561,43 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
       }
     }
     updatePreview();
-    openInspector();
-    if (!mobile.matches) {
-      inspector
-        .querySelector<HTMLElement>("[data-stock-title]")!
-        .focus({ preventScroll: true });
+    showFamily(row, record);
+    inspectSelection();
+    return true;
+  }
+  function chooseFamily(key: string) {
+    const row = rows.find(
+      (candidate) => recordFor(candidate).productKey === key,
+    );
+    return row ? select(row, false) : false;
+  }
+  function closeInspector() {
+    if (!canLeave()) return;
+    if (dirty()) {
+      currentForm()?.reset();
+      updatePreview();
     }
+    dialog.close();
   }
   workspace.classList.add("is-enhanced");
+  familyPicker?.addEventListener("change", () => {
+    if (!chooseFamily(familyPicker.value))
+      familyPicker.value = recordFor(selectedRow()).productKey;
+  });
   workspace.addEventListener("click", (event) => {
     const target = event.target as Element;
+    const family = target.closest<HTMLAnchorElement>("[data-stock-family]");
+    if (
+      family &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      chooseFamily(family.dataset.stockFamily!);
+      return;
+    }
     const control = target.closest<HTMLElement>("[data-stock-select]");
     const row = target.closest<HTMLElement>("[data-stock-row]");
     if (
@@ -1448,7 +1608,10 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
       !(event as MouseEvent).shiftKey
     ) {
       event.preventDefault();
-      select(row);
+      const receive = !!control?.hasAttribute("data-stock-receive");
+      if (select(row, true, receive))
+        returnFocus =
+          control ?? row.querySelector<HTMLElement>("[data-stock-select]");
     }
     const preset = target.closest<HTMLElement>("[data-stock-preset]");
     if (preset && !locked()) {
@@ -1456,11 +1619,7 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
       input(currentForm()!, "amount")!.value = preset.dataset.stockPreset!;
       updatePreview();
     }
-    if (target.closest("[data-stock-close]") && !locked()) dialog.close();
-    else if (target.closest("[data-stock-close]"))
-      announce(
-        "Resolve the current stock operation before closing its details.",
-      );
+    if (target.closest("[data-stock-close]")) closeInspector();
   });
   workspace.addEventListener("input", updatePreview);
   workspace.addEventListener("change", updatePreview);
@@ -1496,12 +1655,8 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
     if (!leaving && (locked() || dirty())) event.preventDefault();
   });
   dialog.addEventListener("cancel", (event) => {
-    if (locked()) {
-      event.preventDefault();
-      announce(
-        "Resolve the current stock operation before closing its details.",
-      );
-    }
+    event.preventDefault();
+    closeInspector();
   });
   workspace.addEventListener(
     "toggle",
@@ -1523,12 +1678,11 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
   );
   dialog.addEventListener("close", () => {
     home.append(inspector);
-    selectedRow()
-      .querySelector<HTMLElement>("[data-stock-select]")
-      ?.focus({ preventScroll: true });
-  });
-  mobile.addEventListener("change", () => {
-    if (!mobile.matches && dialog.open) dialog.close();
+    (
+      returnFocus ??
+      selectedRow().querySelector<HTMLElement>("[data-stock-select]")
+    )?.focus({ preventScroll: true });
+    returnFocus = null;
   });
   document.addEventListener("admin:stock-level", (event) => {
     const level = (event as CustomEvent<AdminInventoryLevel>).detail;
@@ -1549,6 +1703,16 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
         row.querySelector<HTMLElement>("[data-stock-state]")!,
         level,
       );
+      const label = familyLinks
+        .find((link) => link.dataset.stockFamily === record.productKey)
+        ?.querySelector("[data-stock-family-balance]");
+      if (label)
+        label.textContent = inventoryFamilySummary(
+          rows
+            .map(recordFor)
+            .filter((entry) => entry.productKey === record.productKey)
+            .map((entry) => entry.level),
+        );
       if (row === selectedRow())
         setStockBadge(
           inspector.querySelector<HTMLElement>("[data-inspector-stock-state]")!,
@@ -1561,6 +1725,7 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
     updatePreview();
   });
   updatePreview();
+  if (window.location.hash === "#stock-inspector") openInspector();
 }
 
 for (const workspace of document.querySelectorAll<HTMLElement>(

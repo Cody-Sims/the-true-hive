@@ -151,16 +151,8 @@ a {
   min-height: 3.2rem;
 }
 .market-mark {
-  display: grid;
-  flex: 0 0 3.5rem;
-  width: 3.5rem;
-  height: 3.5rem;
-  place-items: center;
-  color: var(--forest);
-}
-.market-mark svg {
   display: block;
-  max-width: 100%;
+  flex: none;
 }
 .brand-name {
   font-size: 0.95rem;

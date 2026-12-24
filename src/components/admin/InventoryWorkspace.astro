@@ -16,6 +16,7 @@ import {
 import "../../styles/inventory-products.css";
 import {
   inventoryCategories,
+  inventoryFamilySummary,
   inventoryHref,
   inventoryRows,
   stockFilters,
@@ -70,9 +71,11 @@ const activeFilters = [
     removeHref: inventoryHref(query, { stock: "all", offset: 0 }),
   },
 ].filter((entry) => !!entry);
-const resultText = total
+const resultText = products.length
   ? `Showing ${query.offset + 1}\u2013${query.offset + products.length} of ${pluralize(total, "product")}`
-  : "No products";
+  : total
+    ? "No products on this page"
+    : "No products";
 const selectedStatus = selected
   ? productStatusView(selected.product.status)
   : null;
@@ -89,20 +92,16 @@ const photoSource = (product: AdminProduct) =>
   product.photo
     ? `/api/admin/products/${encodeURIComponent(product.key)}/photo?revision=${product.revision}`
     : null;
+const groupedFamilies = productGroups(rows);
 ---
 
 <section
   class="inventory-workspace"
   data-inventory-workspace
+  data-stock-families
   aria-label="Product stock workspace"
 >
   <div class="iw-toolbar">
-    <div class="inventory-page-actions iw-context-row">
-      <p>
-        Stock at <strong>{location?.name ?? "no configured location"}</strong>.
-        Available excludes held, committed and unavailable units.
-      </p>
-    </div>
     <FilterBar
       action="/inventory/products"
       label="Search and filters"
@@ -173,6 +172,56 @@ const photoSource = (product: AdminProduct) =>
     </Notice>
   )}
   <div class="inventory-grid">
+    {groupedFamilies.length > 0 && (
+      <div class="iw-family-picker">
+        <nav class="iw-family-nav" aria-label="Product families">
+          <h2>Products</h2>
+          {groupedFamilies.map((variants) => {
+            const first = variants[0]!;
+            const product = first.product;
+            return (
+              <a
+                href={inventoryHref(query, { variant: first.variant.key })}
+                data-stock-family={product.key}
+                aria-current={
+                  product.key === selected?.product.key ? "true" : undefined
+                }
+              >
+                <strong>{product.title}</strong>
+                {product.status !== "published" && (
+                  <StatusBadge
+                    compact
+                    tone={productStatusView(product.status).tone}
+                    label={productStatusView(product.status).label}
+                  />
+                )}
+                <small data-stock-family-balance>
+                  {inventoryFamilySummary(variants.map(({ level }) => level))}
+                </small>
+              </a>
+            );
+          })}
+        </nav>
+        <div class="iw-family-select inventory-field">
+          <label class="inventory-field-label" for="stock-family-picker">
+            Product family
+          </label>
+          <select id="stock-family-picker" data-stock-family-picker>
+            {groupedFamilies.map((variants) => {
+              const { product } = variants[0]!;
+              return (
+                <option
+                  value={product.key}
+                  selected={product.key === selected?.product.key}
+                >
+                  {product.title}
+                </option>
+              );
+            })}
+          </select>
+        </div>
+      </div>
+    )}
     <div class="inventory-shelves">
       {!rows.length && (
         <ReadState
@@ -189,36 +238,26 @@ const photoSource = (product: AdminProduct) =>
           clearHref={filtered ? clearHref : undefined}
         />
       )}
+      {selected && (
+        <header class="iw-family-heading">
+          <p class="inventory-inspector-category" data-stock-family-category>
+            {categoryName(selected.product.category)}
+          </p>
+          <h2 data-stock-family-title>{selected.product.title}</h2>
+          <p>
+            Each variant keeps its own stock balance. Choose the exact variant
+            you received.
+          </p>
+        </header>
+      )}
       {inventoryCategories.map(([category, name]) => {
         const group = rows.filter((row) => row.product.category === category);
         if (!group.length) return null;
         return (
-          <details class="inventory-shelf" open aria-label={`${name} shelf`}>
-            <summary>
-              <span class="iw-shelf-title">
-                <svg
-                  class="iw-shelf-chevron"
-                  viewBox="0 0 16 16"
-                  width="15"
-                  height="15"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="m4 6 4 4 4-4"
-                    stroke="currentColor"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-                <span>{name}</span>
-              </span>
-              <StatusBadge
-                variant="count"
-                label={`${group.length} ${group.length === 1 ? "variant" : "variants"} on this page`}
-              />
-            </summary>
+          <div
+            class="inventory-shelf"
+            hidden={category !== selected?.product.category}
+          >
             <table class="inventory-stock-table" role="table">
               <caption class="inventory-sr-only">
                 {name} inventory at {location?.name ?? "no location"}
@@ -236,29 +275,12 @@ const photoSource = (product: AdminProduct) =>
               </thead>
               {productGroups(group).map((variantRows) => {
                 const product = variantRows[0]!.product;
-                const productStatus = productStatusView(product.status);
                 return (
                   <tbody
                     class="iw-product-group"
                     data-product-group={product.key}
+                    hidden={product.key !== selected?.product.key}
                   >
-                    <tr class="iw-product-row">
-                      <th scope="colgroup" colspan="5">
-                        <div class="iw-product-heading">
-                          <span class="iw-product-name">{product.title}</span>
-                          {product.status !== "published" && (
-                            <StatusBadge
-                              compact
-                              tone={productStatus.tone}
-                              label={productStatus.label}
-                            />
-                          )}
-                          <span class="iw-product-count">
-                            {pluralize(variantRows.length, "variant")}
-                          </span>
-                        </div>
-                      </th>
-                    </tr>
                     {variantRows.map(({ variant, level }) => {
                       const status = stockState(level);
                       const record = {
@@ -296,7 +318,7 @@ const photoSource = (product: AdminProduct) =>
                               }
                             >
                               <strong>{variant.label}</strong>
-                              <span>
+                              <span class="iw-variant-meta">
                                 <code>{variant.sku}</code>{" "}
                                 <span aria-hidden="true">&middot;</span>{" "}
                                 <span class="iw-variant-price">
@@ -334,14 +356,15 @@ const photoSource = (product: AdminProduct) =>
                             <a
                               href={`${inventoryHref(query, { variant: variant.key })}#stock-inspector`}
                               data-stock-select
+                              data-stock-receive={!!level || undefined}
                               aria-current={
                                 variant.key === selected?.variant.key
                                   ? "true"
                                   : undefined
                               }
-                              aria-label={`View stock for ${product.title}, ${variant.label}`}
+                              aria-label={`${level ? "Receive stock for" : "Details for"} ${product.title}, ${variant.label}, ${variant.sku}`}
                             >
-                              <span aria-hidden="true">&rarr;</span>
+                              {level ? "Receive" : "Details"}
                             </a>
                           </td>
                         </tr>
@@ -351,7 +374,7 @@ const photoSource = (product: AdminProduct) =>
                 );
               })}
             </table>
-          </details>
+          </div>
         );
       })}
       {!!unvaried.length && (
@@ -370,21 +393,21 @@ const photoSource = (product: AdminProduct) =>
           <p>Add a variant in the product record before updating its stock.</p>
         </Notice>
       )}
-      <Pagination
-        path="/inventory/products"
-        offset={query.offset}
-        total={total}
-        search={query.search}
-        filters={{
-          category: query.category,
-          stock: query.stock,
-          locationKey: query.locationKey,
-        }}
-      />
-      <p class="inventory-page-note">
-        Pagination counts products. Shelves show this page's matching variants,
-        including draft and inactive records.
-      </p>
+      {(query.offset > 0 || total > query.limit) && (
+        <Pagination
+          path="/inventory/products"
+          offset={query.offset}
+          total={total}
+          limit={query.limit}
+          showRange={false}
+          search={query.search}
+          filters={{
+            category: query.category,
+            stock: query.stock,
+            locationKey: query.locationKey,
+          }}
+        />
+      )}
     </div>
     {selected && (
       <aside
@@ -394,7 +417,7 @@ const photoSource = (product: AdminProduct) =>
         aria-labelledby="stock-panel-title"
       >
         <div class="inventory-inspector-heading">
-          <span>SELECTED VARIANT</span>
+          <span>Stock details</span>
           <button
             type="button"
             class="inventory-inspector-close"
@@ -404,23 +427,27 @@ const photoSource = (product: AdminProduct) =>
             Close
           </button>
         </div>
-        <div class="inventory-inspector-art" data-stock-art>
-          <ProductArt
-            image={selected.product.imageKey}
-            photo={selected.product.photo ?? null}
-            photoSrc={photoSource(selected.product)}
-            eager
-          />
+        <div class="iw-inspector-product">
+          <div class="inventory-inspector-art" data-stock-art>
+            <ProductArt
+              image={selected.product.imageKey}
+              photo={selected.product.photo ?? null}
+              photoSrc={photoSource(selected.product)}
+              eager
+            />
+          </div>
+          <div>
+            <p class="inventory-inspector-category" data-stock-category>
+              {categoryName(selected.product.category)}
+            </p>
+            <h2 id="stock-panel-title" data-stock-title tabindex="-1">
+              {selected.product.title}
+            </h2>
+            <p class="inventory-inspector-variant" data-stock-variant>
+              {selected.variant.label} / {selected.variant.sku}
+            </p>
+          </div>
         </div>
-        <p class="inventory-inspector-category" data-stock-category>
-          {categoryName(selected.product.category)}
-        </p>
-        <h2 id="stock-panel-title" data-stock-title tabindex="-1">
-          {selected.product.title}
-        </h2>
-        <p class="inventory-inspector-variant" data-stock-variant>
-          {selected.variant.label} / {selected.variant.sku}
-        </p>
         <p class="inventory-inspector-location">
           <span data-stock-location-name>
             {location?.name ?? "No location"}
@@ -453,31 +480,38 @@ const photoSource = (product: AdminProduct) =>
         <div class="inventory-inspector-links">
           <a
             data-stock-edit
+            aria-label="Edit product"
             href={`/inventory/products/${encodeURIComponent(selected.product.key)}`}
           >
-            Edit product
+            Edit
           </a>
           <a
             data-stock-photo
-            href={`/inventory/products/${encodeURIComponent(selected.product.key)}/photo`}
+            aria-label="Product photo"
+            href={`/inventory/products/${encodeURIComponent(selected.product.key)}#workbench-story`}
           >
-            Product photo
+            Photo
           </a>
           <a
             data-stock-history
+            aria-label="Stock history"
             href={stockHistoryHref(selected.variant.key, query.locationKey)}
           >
-            Stock history
+            History
           </a>
           <a
             data-stock-labels
+            aria-label="Print labels"
             href={`/inventory/products/${encodeURIComponent(selected.product.key)}/labels`}
           >
-            Print labels
+            Labels
           </a>
         </div>
         <div data-stock-balances hidden={!selected.level}>
           {balance && <Quantities level={balance} sellableLabel="Available" />}
+          <p class="inventory-page-note">
+            Available excludes held, committed and unavailable units.
+          </p>
         </div>
         {products.map((product) => (
           <template data-stock-art-template={product.key}>
@@ -506,10 +540,6 @@ const photoSource = (product: AdminProduct) =>
             />
           )}
         </div>
-        <p class="inventory-page-note">
-          Server-verified balances. Held and committed units are allocations,
-          not physical departures.
-        </p>
       </aside>
     )}
   </div>
@@ -530,59 +560,9 @@ const photoSource = (product: AdminProduct) =>
     box-shadow: var(--inv-shadow-1);
   }
 
-  .iw-context-row {
-    margin-bottom: var(--inv-space-3);
-    padding-bottom: var(--inv-space-3);
-    border-bottom: 1px solid var(--inv-line);
-  }
-
-  .iw-context-row p {
-    font-size: var(--inv-text-sm);
-  }
-
-  .inventory-workspace .inventory-shelf {
-    border: 1px solid var(--inv-line);
-    border-radius: var(--inv-radius-card);
-    background: var(--inv-surface);
-    box-shadow: var(--inv-shadow-1);
-    margin-bottom: var(--inv-space-4);
-  }
-
-  .inventory-workspace .inventory-shelf > summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--inv-space-2);
-    padding: var(--inv-space-3) var(--inv-space-4);
-    background: var(--inv-surface-soft);
-    list-style: none;
-  }
-
-  .inventory-workspace .inventory-shelf > summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .iw-shelf-title {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--inv-space-2);
-  }
-
-  .iw-shelf-chevron {
-    color: var(--inv-text-muted);
-    transition: transform var(--inv-dur) var(--inv-ease);
-    transform: rotate(-90deg);
-    flex-shrink: 0;
-  }
-
-  .inventory-workspace .inventory-shelf[open] > summary .iw-shelf-chevron {
-    transform: rotate(0deg);
-  }
-
   @media (min-width: 64rem) {
     .inventory-workspace .inventory-stock-table th {
-      padding: var(--inv-space-2) var(--inv-space-3);
+      padding: var(--inv-space-1) var(--inv-space-3);
       font-size: var(--inv-text-xs);
       font-weight: var(--inv-weight-bold);
       letter-spacing: 0.05em;
@@ -591,7 +571,7 @@ const photoSource = (product: AdminProduct) =>
     }
 
     .inventory-workspace .inventory-stock-table td {
-      padding: var(--inv-space-2) var(--inv-space-3);
+      padding: var(--inv-space-1) var(--inv-space-3);
     }
   }
 
@@ -612,7 +592,11 @@ const photoSource = (product: AdminProduct) =>
   }
 
   .inventory-workspace .inventory-inspector-art {
-    margin: var(--inv-space-3) 0 var(--inv-space-4);
+    width: 3.75rem;
+    height: 3.75rem;
+    padding: var(--inv-space-1);
+    margin: 0;
+    float: none;
     border: 1px solid var(--inv-line);
     border-radius: var(--inv-radius-control);
     background: var(--inv-surface-soft);
@@ -643,9 +627,9 @@ const photoSource = (product: AdminProduct) =>
 
   .inventory-workspace .inventory-inspector-links {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.25rem), 1fr));
-    gap: var(--inv-space-2);
-    margin: var(--inv-space-4) 0 var(--inv-space-3);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.75rem), 1fr));
+    gap: var(--inv-space-1);
+    margin: var(--inv-space-2) 0;
   }
 
   .inventory-workspace .inventory-inspector-links a {
@@ -654,6 +638,7 @@ const photoSource = (product: AdminProduct) =>
     justify-content: center;
     text-align: center;
     min-height: var(--inv-control-min);
+    overflow-wrap: anywhere;
     padding: var(--inv-space-1) var(--inv-space-2);
     border: 1px solid var(--inv-line-control);
     border-radius: var(--inv-radius-control);
@@ -672,7 +657,6 @@ const photoSource = (product: AdminProduct) =>
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .iw-shelf-chevron,
     .inventory-workspace .inventory-inspector-links a {
       transition: none;
     }
@@ -700,9 +684,12 @@ const photoSource = (product: AdminProduct) =>
     .inventory-workspace .inventory-mobile-dialog .inventory-inspector-heading {
       top: 0;
     }
+  }
 
-    .inventory-workspace .inventory-mobile-dialog .inventory-inspector-art {
-      margin: var(--inv-space-3) 0 var(--inv-space-2) var(--inv-space-4);
-    }
+  .inventory-workspace .inventory-shelf {
+    margin-bottom: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 </style>

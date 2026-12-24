@@ -30,6 +30,8 @@ export function isPublicPath(path: string) {
       "/feedback",
       "/rewards",
       "/privacy",
+      "/refunds",
+      "/pickup",
       "/accessibility",
       "/404",
       "/robots.txt",

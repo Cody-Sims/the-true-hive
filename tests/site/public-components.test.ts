@@ -7,6 +7,7 @@ import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { parse } from "es-module-lexer";
 import { readConfig } from "../../src/server/config.ts";
 import type { Product } from "../../src/domain/catalog.ts";
+import type { CheckoutMode } from "../../src/domain/storefront.ts";
 import { showcaseProducts } from "../../src/content/showcase.ts";
 
 const root = new URL("../../", import.meta.url);
@@ -70,10 +71,11 @@ async function pageResponse(
   options: {
     search?: string;
     catalog?: readonly Product[] | "unavailable";
+    checkoutMode?: CheckoutMode;
   } = {},
 ) {
   const cache =
-    options.catalog === undefined
+    options.catalog === undefined && options.checkoutMode === undefined
       ? modules
       : new Map<string, Promise<string>>();
   if (options.catalog !== undefined) {
@@ -90,6 +92,19 @@ async function pageResponse(
             }
           }
         `),
+      ),
+    );
+  }
+  if (options.checkoutMode !== undefined) {
+    cache.set(
+      new URL("src/server/commerce/config.ts", root).href,
+      Promise.resolve(
+        scriptUrl(
+          `export const getCheckoutPresentation = () => (${JSON.stringify({
+            mode: options.checkoutMode,
+            enabled: options.checkoutMode !== "disabled",
+          })});`,
+        ),
       ),
     );
   }
@@ -146,9 +161,54 @@ function markup(html: string): string {
 
 const { contact } = readConfig();
 
+test("disabled checkout recovery never describes a sandbox order", async () => {
+  for (const path of ["checkout/return", "checkout/cancel"]) {
+    const response = await pageResponse(path, { checkoutMode: "disabled" });
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(
+      html,
+      /\bStripe test checkout\b|\btest orders?\b|\btest checkout\b/i,
+    );
+    assert.match(html, /name="robots" content="noindex,/);
+    assert.match(html, /href="\/cart"/);
+    assert.doesNotMatch(html, /type="application\/ld\+json"/);
+    if (path === "checkout/return")
+      assert.match(html, /data-pickup-mode="customer"/);
+  }
+});
+
+test("the homepage declares the real organization and site name without a storefront address", async () => {
+  const homepage = await pageResponse("index");
+  const html = await homepage.text();
+  const matches = [
+    ...html.matchAll(
+      /<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+    ),
+  ];
+  assert.equal(matches.length, 1);
+  const graph = JSON.parse(matches[0]![1]!)["@graph"] ?? [];
+  const organization = graph.find(
+    (entry: Record<string, unknown>) => entry["@type"] === "Organization",
+  );
+  const website = graph.find(
+    (entry: Record<string, unknown>) => entry["@type"] === "WebSite",
+  );
+  assert.equal(organization?.name, "The True Hive");
+  assert.equal(website?.name, "The True Hive");
+  assert.equal(website?.url, `${readConfig().siteOrigin}/`);
+  assert.doesNotMatch(
+    matches[0]![1]!,
+    /LocalBusiness|PostalAddress|streetAddress|openingHours/,
+  );
+});
+
 for (const search of ["", "?payment=paid"]) {
   test(`native checkout return preserves private SEO and test-only status disclosure ${search || "(no query)"}`, async () => {
-    const response = await pageResponse("checkout/return", { search });
+    const response = await pageResponse("checkout/return", {
+      search,
+      checkoutMode: "stripe-test",
+    });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(response.headers.get("referrer-policy"), "no-referrer");
@@ -181,7 +241,9 @@ for (const search of ["", "?payment=paid"]) {
 }
 
 test("native checkout return bootstraps the customer controller with same-browser and cart/contact recovery", async () => {
-  const response = await pageResponse("checkout/return");
+  const response = await pageResponse("checkout/return", {
+    checkoutMode: "stripe-test",
+  });
   const html = await response.text();
   const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1];
   assert(main);
@@ -211,8 +273,7 @@ test("native checkout return bootstraps the customer controller with same-browse
   );
   assert.match(customer, /<div data-pickup-content><\/div>/);
   assert.match(customer, /Use the same browser as checkout\./);
-  assert.match(customer, /An order number alone cannot restore access\./);
-  assert.match(customer, /Your cart and checkout recovery stay unchanged\./);
+  assert.match(customer, /An order number alone cannot restore access/);
   assert.deepEqual(
     [...customer.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(
       ([, href, label]) => ({ href, label }),
@@ -592,21 +653,6 @@ test("accessibility intro keeps the original unbroken text-node guidance", async
 
 for (const page of [
   {
-    path: "privacy",
-    title: "Privacy, refunds and terms",
-    description:
-      "How The True Hive handles website browsing, collection searches and contact links.",
-    intro: `<section class="page-intro wrap" aria-labelledby="privacy-title">
-      <p class="eyebrow">Keep things clear</p>
-      <h1 id="privacy-title">Privacy, <br /><em>without surprises.</em></h1>
-      <p>This page explains the information involved in browsing The True Hive,
-        searching the collection and following our contact links.</p>
-    </section>`,
-    actions: [
-      `<a class="text-link" href="${contact.phoneHref}">Call ${contact.phone} <span aria-hidden="true">&rarr;</span></a>`,
-    ],
-  },
-  {
     path: "accessibility",
     title: "Accessibility",
     description:
@@ -643,7 +689,10 @@ for (const page of [
   },
 ]) {
   test(`${page.path} preserves its public intro, native actions and document metadata`, async () => {
-    const response = await pageResponse(page.path);
+    const response = await pageResponse(
+      page.path,
+      page.path === "checkout/cancel" ? { checkoutMode: "stripe-test" } : {},
+    );
     assert.equal(response.status, 200);
     const html = await response.text();
     const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1];

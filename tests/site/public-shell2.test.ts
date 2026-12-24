@@ -5,9 +5,7 @@ import test from "node:test";
 const layout = readFileSync("src/layouts/SiteLayout.astro", "utf8");
 const css = readFileSync("src/styles/site.css", "utf8");
 
-test("site layout emits LocalBusiness data and a phone Call action from config only", () => {
-  assert.match(layout, /"@type": "Organization"/);
-  assert.match(layout, /additionalType: "https:\/\/schema.org\/LocalBusiness"/);
+test("the header Call action uses site configuration without loading the catalog", () => {
   assert.match(
     layout,
     /class="header-call" href=\{config\.contact\.phoneHref\}/,

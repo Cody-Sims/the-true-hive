@@ -90,7 +90,7 @@ const goods = (products: Product[]) =>
 
 test("goods headline and chips follow the actual stock mix", async () => {
   const stocked = await goods([product("a", [variant("a1", "available")])]);
-  assert.match(stocked.html, /ready for local pickup/);
+  assert.match(stocked.html, /Small-batch soaps in stock/);
   assert.doesNotMatch(stocked.html, /ready along US-411/);
 
   const unverified = await goods([
@@ -101,7 +101,7 @@ test("goods headline and chips follow the actual stock mix", async () => {
     unverified.html,
     /Choose a soap; we confirm availability at pickup/,
   );
-  assert.doesNotMatch(unverified.html, /ready for local pickup/);
+  assert.doesNotMatch(unverified.html, /Small-batch soaps in stock/);
   assert.match(unverified.html, /Confirmed at pickup/);
   assert.doesNotMatch(unverified.html, /Check Stock/);
   assert.match(unverified.html, /Coming soon/);

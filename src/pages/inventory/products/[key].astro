@@ -3,7 +3,6 @@ import AdminLayout from "../../../layouts/AdminLayout.astro";
 import ProductForm from "../../../components/admin/ProductForm.astro";
 import CountForm from "../../../components/admin/CountForm.astro";
 import ReadState from "../../../components/admin/ReadState.astro";
-import MakerPanel from "../../../components/admin/MakerPanel.astro";
 import {
   getAdminProduct,
   listAdminLocations,
@@ -45,22 +44,23 @@ if (!product) Astro.response.status = unavailable ? 503 : 404;
   ]}
 >
   <nav slot="page-actions" class="admin-actions" aria-label="Product actions">
-    <a href="/inventory/products">Back to products</a>
-    {product && (
+    {product ? (
       <>
-        <a
-          href={`/inventory/products/${encodeURIComponent(product.key)}/photo`}
-        >
-          Photo
-        </a>
-        <a
-          href={`/inventory/products/${encodeURIComponent(product.key)}/labels`}
-        >
-          Print labels
-        </a>
-        <a href="/inventory/history">Stock history</a>
-        <a href="#product-stock">Stock counts</a>
+        <details class="product-secondary-actions">
+          <summary>More actions</summary>
+          <div>
+            <a
+              href={`/inventory/products/${encodeURIComponent(product.key)}/labels`}
+            >
+              Print labels
+            </a>
+            <a href="/inventory/history">Stock history</a>
+            <a href="#product-stock">Stock counts</a>
+          </div>
+        </details>
       </>
+    ) : (
+      <a href="/inventory/products">Back to products</a>
     )}
   </nav>
   {product ? (
@@ -68,16 +68,14 @@ if (!product) Astro.response.status = unavailable ? 503 : 404;
       <ProductForm
         product={product}
         photosEnabled={readProductImagesConfig().enabled}
+        maker={maker}
       />
-      {product.category === "soap" && maker && (
-        <MakerPanel state={maker} view="recipe" productKey={product.key} />
-      )}
-      <section
+      <details
         id="product-stock"
         aria-label="Location balances"
         class="admin-record-section"
       >
-        <h2>Stock counts by location</h2>
+        <summary>Stock counts by location</summary>
         <p>
           Held, paid commitments and unavailable units are not physical
           departures. Only recorded pickup reduces paid merchandise on hand.
@@ -112,9 +110,60 @@ if (!product) Astro.response.status = unavailable ? 503 : 404;
             </a>
           </section>
         ))}
-      </section>
+      </details>
     </>
   ) : (
     <ReadState unavailable={unavailable} missing={!unavailable} />
   )}
 </AdminLayout>
+
+<style>
+  .product-secondary-actions {
+    position: relative;
+  }
+  .product-secondary-actions > summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--inv-control-min);
+    padding-inline: var(--inv-space-3);
+    border: 1px solid var(--inv-line-control);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface);
+    cursor: pointer;
+    font-weight: var(--inv-weight-medium);
+  }
+  .product-secondary-actions > div {
+    display: grid;
+    z-index: 6;
+    position: absolute;
+    inset-inline-end: 0;
+    min-width: max(100%, 9rem);
+    padding: var(--inv-space-2);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface);
+    box-shadow: var(--inv-shadow-1);
+  }
+  .product-secondary-actions a {
+    display: flex;
+    align-items: center;
+    min-height: var(--inv-control-min);
+  }
+  @media (width <= 40rem) {
+    .product-secondary-actions > div {
+      position: static;
+      box-shadow: none;
+    }
+  }
+  #product-stock > summary {
+    display: list-item;
+    cursor: pointer;
+    min-height: var(--inv-control-min);
+    padding-block: var(--inv-space-2);
+    font-weight: var(--inv-weight-bold);
+  }
+</style>
+
+<script>
+  import "../../../client/product-stock.ts";
+</script>

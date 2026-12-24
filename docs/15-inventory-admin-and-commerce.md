@@ -238,6 +238,14 @@ getAdminOrder(pool, orderId) => Promise<AdminOrder | null>
 recordOrderPickup(pool, orderId, input, actorId) => Promise<{ order: AdminOrder, replayed: boolean }>
 ```
 
+In **Orders**, search with the full order ID or at least four characters from the
+start, filter by the date the order was placed, or use **Today**, **Last 7 days**,
+and **Last 30 days** on the current results. Orders and Stock history use
+inclusive Eastern calendar dates for From/To filters, even when daylight saving
+makes a day shorter or longer. Pickup appointments still use the pickup site's
+time zone. **Check pending payments** checks Stripe independently of the current
+search and filters.
+
 `reserveCheckout` persists a deterministic one-hour requested checkout expiry with its immutable order before external calls; the adapter must not extend or replace an uncertain session on retries. Cases where the stored expiry can no longer be created safely are quarantined for operator reconciliation, not silently released. Reconciliation may actively expire an open session, then re-fetch it; only confirmed `expired` and unpaid state releases stock.
 
 `recoverCheckoutSession` associates an **already existing, independently verified provider session**, including after the original deadline; it never creates a new payment or changes the original expiry. A signed event followed by fresh API/session/line verification can recover a lost association and then use the normal idempotent settlement/release transaction. Customer requests cannot supply a recovery/session ID. Recoverable uncertain attempts retry the same immutable provider key; paid/expired/picked-up sessions never reopen.
