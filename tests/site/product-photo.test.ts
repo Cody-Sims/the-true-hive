@@ -62,6 +62,35 @@ test("disabled photo storage ignores credentials; enabled storage binds only to 
   );
 });
 
+test("keyless photo storage is confined to the dedicated UAT bucket and never falls back to a key", () => {
+  const uat = {
+    HIVE_HOSTING_ENV: "uat",
+    SITE_URL: "https://uat.thetruehive.com",
+    PRODUCT_IMAGES_ENABLED: "true",
+    PRODUCT_IMAGES_AUTH: "uat-runtime",
+    PRODUCT_IMAGES_PROJECT_ID: "the-true-hive-uat",
+    PRODUCT_IMAGES_BUCKET: "the-true-hive-uat-product-photos",
+  };
+  const config = readProductImagesConfig(uat);
+  assert.equal(config.enabled, true);
+  assert.equal(config.bucket, uat.PRODUCT_IMAGES_BUCKET);
+  assert.equal(config.credentials, null);
+  for (const overrides of [
+    { HIVE_HOSTING_ENV: "production" },
+    { SITE_URL: "https://thetruehive.com" },
+    { PRODUCT_IMAGES_PROJECT_ID: "existing-storage-project" },
+    { PRODUCT_IMAGES_BUCKET: "production-product-photos" },
+    { PRODUCT_IMAGES_AUTH: undefined },
+    { PRODUCT_IMAGES_AUTH: "automatic" },
+    { PRODUCT_IMAGES_SERVICE_ACCOUNT_JSON: credentials },
+  ]) {
+    assert.throws(
+      () => readProductImagesConfig({ ...uat, ...overrides }),
+      ProductImagesConfigurationError,
+    );
+  }
+});
+
 test("normalization autorotates, bounds dimensions, emits only metadata-free WebP without enlargement", async () => {
   const input = await sharp({
     create: { width: 2400, height: 1200, channels: 3, background: "#ac7711" },

@@ -1,12 +1,47 @@
-/*
- * Products list: product groups and the inspector status line. The filter bar
- * is the shared FilterBar.
- */
+.iw-toolbar .inventory-filterbar {
+  margin-bottom: 0;
+  gap: var(--inv-space-2);
+}
 
-@media (max-width: 40rem) {
-  .iw-toolbar .iw-context-row {
-    margin-bottom: var(--inv-space-1);
-    padding-bottom: var(--inv-space-1);
+.iw-toolbar .inventory-filterbar-count {
+  font-size: var(--inv-text-sm);
+}
+
+@media (min-width: 40.01rem) {
+  .iw-toolbar .inventory-filterbar-panel {
+    border: 0;
+    background: transparent;
+  }
+
+  .iw-toolbar .inventory-filterbar-form {
+    padding: 0;
+  }
+}
+
+@media (min-width: 56rem) {
+  .iw-toolbar .inventory-filterbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .iw-toolbar .inventory-filterbar-panel,
+  .iw-toolbar .inventory-filterbar-active {
+    grid-column: 1 / -1;
+  }
+
+  .iw-toolbar .inventory-filterbar-count {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .iw-toolbar .inventory-filterbar-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+
+  .iw-toolbar .inventory-filterbar-fields {
+    grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+    align-items: end;
   }
 }
 
@@ -45,6 +80,16 @@
   background: transparent;
 }
 
+.inventory-workspace .iw-product-group > tr:is(.is-selected, :focus-within) {
+  background: var(--inv-tray);
+}
+
+.inventory-workspace
+  .iw-product-group
+  > tr:not(.iw-product-row):not(.is-selected):hover {
+  background: var(--inv-surface-soft);
+}
+
 .inventory-workspace
   .iw-product-group
   > tr:not(.iw-product-row)
@@ -77,13 +122,134 @@
   color: var(--inv-text);
 }
 
-/* Inspector status and price line. */
+.iw-variant-meta {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 75rem) {
+  .inventory-workspace .inventory-product-cell {
+    width: 54%;
+  }
+
+  .inventory-workspace .inventory-product-select {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    align-items: baseline;
+    gap: 0 var(--inv-space-2);
+  }
+
+  .inventory-workspace .inventory-product-select > .iw-variant-meta {
+    margin-top: 0;
+  }
+}
+
+.iw-inspector-product {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--inv-space-3);
+  margin-bottom: var(--inv-space-2);
+}
+
+.inventory-workspace
+  .iw-inspector-product
+  :is(h2, .inventory-inspector-variant) {
+  overflow-wrap: anywhere;
+}
+
+.inventory-workspace .iw-inspector-product h2 {
+  margin-block: 0.1rem;
+  line-height: 1.18;
+}
+
+.inventory-workspace .iw-inspector-product .inventory-inspector-variant {
+  margin: 0;
+}
+
 .inventory-workspace .inventory-record-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--inv-space-2) var(--inv-space-3);
-  margin: var(--inv-space-2) 0 var(--inv-space-3);
+  margin: var(--inv-space-2) 0 0;
+}
+
+.inventory-workspace .inventory-inspector [data-stock-balances] {
+  margin: var(--inv-space-3) 0;
+}
+
+.inventory-workspace
+  .inventory-inspector
+  [data-stock-balances]
+  .admin-quantities {
+  gap: var(--inv-space-1) var(--inv-space-3);
+  margin: 0;
+}
+
+.inventory-workspace
+  .inventory-inspector
+  [data-stock-balances]
+  .admin-quantities
+  > div {
+  grid-column: auto;
+  grid-row: auto;
+  min-width: 0;
+  gap: var(--inv-space-1);
+  margin: 0;
+  padding: var(--inv-space-1) 0;
+  border: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+
+.inventory-workspace
+  .inventory-inspector
+  [data-stock-balances]
+  .admin-quantities
+  > :is(:first-child, :nth-child(5)) {
+  display: flex;
+  align-items: baseline;
+  grid-row: 1;
+  padding: var(--inv-space-2);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface-soft);
+}
+
+.inventory-workspace
+  .inventory-inspector
+  [data-stock-balances]
+  .admin-quantities
+  > :first-child {
+  grid-column: 1;
+}
+
+.inventory-workspace
+  .inventory-inspector
+  [data-stock-balances]
+  .admin-quantities
+  > :nth-child(5) {
+  grid-column: 2;
+}
+
+.inventory-workspace [data-stock-balances] .admin-quantities dd {
+  margin-top: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-workspace
+  .inventory-inspector
+  [data-stock-balances]
+  .admin-quantities
+  > :is(:first-child, :nth-child(5))
+  dd {
+  margin: 0;
+  font-size: var(--inv-text-lg);
+}
+
+.inventory-workspace [data-stock-balances] .inventory-page-note {
+  margin: var(--inv-space-1) 0 0;
+  font-size: var(--inv-text-xs);
 }
 
 .iw-price {
