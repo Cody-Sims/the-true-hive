@@ -197,11 +197,14 @@ async function openWorkspace(
   width: number,
   height: number,
   issues?: string[],
+  suffix = "",
 ): Promise<Page> {
-  const html = await render(
-    "src/components/admin/InventoryWorkspace.astro",
-    props(),
-  );
+  const url = new URL(`${origin}/inventory/products${suffix}`);
+  const fixture = props();
+  const html = await render("src/components/admin/InventoryWorkspace.astro", {
+    ...fixture,
+    selectedKey: url.searchParams.get("variant") ?? fixture.selectedKey,
+  });
   const { modules, entry, filterBar } = await clientBundle();
   const css = await Promise.all(
     [
@@ -252,11 +255,35 @@ async function openWorkspace(
       });
     return route.abort();
   });
-  await page.goto(`${origin}/inventory/products`);
+  await page.goto(url.href);
   await page.addStyleTag({ content: css.join("\n") });
   if (scoped) await page.addStyleTag({ content: scoped });
   return page;
 }
+
+domTest(
+  "a stock details link opens the selected variant on navigation",
+  async () => {
+    const page = await openWorkspace(
+      1440,
+      900,
+      undefined,
+      "?variant=soap-oat#stock-inspector",
+    );
+    try {
+      const dialog = page.getByRole("dialog", { name: "The True Soap" });
+      await dialog.waitFor();
+      assert.equal(
+        await dialog.locator('[name="variantKey"]').inputValue(),
+        "soap-oat",
+      );
+      await page.keyboard.press("Escape");
+      assert.equal(await dialog.isVisible(), false);
+    } finally {
+      await page.context().close();
+    }
+  },
+);
 
 domTest(
   "Families shows one product at a time and receives only the chosen variant",

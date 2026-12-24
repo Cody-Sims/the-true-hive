@@ -1629,6 +1629,7 @@ function setupInventoryWorkspace(workspace: HTMLElement) {
     updatePreview();
   });
   updatePreview();
+  if (window.location.hash === "#stock-inspector") openInspector();
 }
 
 for (const workspace of document.querySelectorAll<HTMLElement>(
