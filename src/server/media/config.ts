@@ -1,20 +1,33 @@
+import { uatOrigin } from "../uat-access.ts";
+
 export class ProductImagesConfigurationError extends Error {
   constructor() {
     super("Product image storage configuration is invalid.");
   }
 }
 
-export interface ProductImagesConfig {
-  enabled: boolean;
-  projectId: string | null;
-  bucket: string | null;
-  credentials: {
-    type: "service_account";
-    project_id: string;
-    client_email: string;
-    private_key: string;
-  } | null;
+interface ProductImagesCredentials {
+  type: "service_account";
+  project_id: string;
+  client_email: string;
+  private_key: string;
 }
+
+export type ProductImagesConfig =
+  | {
+      enabled: false;
+      projectId: null;
+      bucket: null;
+      credentials: null;
+    }
+  | ({
+      enabled: true;
+      projectId: string;
+      bucket: string;
+    } & (
+      | { auth: "service-account"; credentials: ProductImagesCredentials }
+      | { auth: "uat-runtime"; credentials: null }
+    ));
 
 export function readProductImagesConfig(
   environment: NodeJS.ProcessEnv = process.env,
@@ -27,6 +40,19 @@ export function readProductImagesConfig(
   const projectId = environment["PRODUCT_IMAGES_PROJECT_ID"]?.trim();
   const bucket = environment["PRODUCT_IMAGES_BUCKET"]?.trim();
   const encoded = environment["PRODUCT_IMAGES_SERVICE_ACCOUNT_JSON"];
+  const auth = environment["PRODUCT_IMAGES_AUTH"] ?? "service-account";
+  if (auth === "uat-runtime") {
+    if (
+      environment["HIVE_HOSTING_ENV"] !== "uat" ||
+      environment["SITE_URL"] !== uatOrigin ||
+      projectId !== "the-true-hive-uat" ||
+      bucket !== "the-true-hive-uat-product-photos" ||
+      encoded
+    )
+      throw new ProductImagesConfigurationError();
+    return { enabled: true, auth, projectId, bucket, credentials: null };
+  }
+  if (auth !== "service-account") throw new ProductImagesConfigurationError();
   try {
     if (
       !projectId ||
@@ -58,6 +84,7 @@ export function readProductImagesConfig(
       throw new Error();
     return {
       enabled: true,
+      auth,
       projectId,
       bucket,
       credentials: {

@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Fit Products filters and the selected variant's stock actions into a more compact inventory workspace.
+- Support keyless product-photo uploads to a dedicated private UAT bucket.
 - Clarify storefront search titles, add accurate site and product breadcrumb metadata, and keep disabled checkout recovery free of sandbox wording.
 - Serve smaller responsive versions of the apiary photo on Home and About.
 - Use The True Hive's bee logo and a shopping cart icon in the storefront header.

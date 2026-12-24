@@ -111,6 +111,22 @@ test("App Hosting preflight requires an explicit matching origin and blocks live
     }).status,
     0,
   );
+  const photoRuntime = {
+    ...runtime,
+    DATABASE_URL: "postgresql://uat.example/fixture",
+    PRODUCT_IMAGES_ENABLED: "true",
+    PRODUCT_IMAGES_AUTH: "uat-runtime",
+    PRODUCT_IMAGES_PROJECT_ID: "the-true-hive-uat",
+    PRODUCT_IMAGES_BUCKET: "the-true-hive-uat-product-photos",
+  };
+  assert.equal(check("runtime", photoRuntime).status, 0);
+  assert.match(
+    check("runtime", {
+      ...photoRuntime,
+      PRODUCT_IMAGES_BUCKET: "production-product-photos",
+    }).stderr,
+    /Product image storage configuration is invalid/,
+  );
   assert.match(
     check("runtime", { ...runtime, APP_HOSTING_UPSTREAM_HOST: "*.run.app" })
       .stderr,

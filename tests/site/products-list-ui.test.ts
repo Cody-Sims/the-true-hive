@@ -185,20 +185,24 @@ async function clientBundle() {
     return path;
   }
   const entry = await load(new URL("src/client/admin.ts", root));
-  // FilterBar.astro ships this script itself; the isolated fixture adds it.
+  // Serve FilterBar's compiler-generated script URL from the same bundle.
   const filterBar = await load(new URL("src/client/filter-bar.ts", root));
-  return { modules, entry: [entry, filterBar] };
+  return { modules, entry, filterBar };
 }
 
 // The real page header and crumbs sit above the workspace; budget for them.
 const HEADER_BUDGET = 150;
 
-async function openWorkspace(width: number, height: number): Promise<Page> {
+async function openWorkspace(
+  width: number,
+  height: number,
+  issues?: string[],
+): Promise<Page> {
   const html = await render(
     "src/components/admin/InventoryWorkspace.astro",
     props(),
   );
-  const { modules, entry } = await clientBundle();
+  const { modules, entry, filterBar } = await clientBundle();
   const css = await Promise.all(
     [
       "inventory-tokens.css",
@@ -213,15 +217,38 @@ async function openWorkspace(width: number, height: number): Promise<Page> {
   const context = await browser!.newContext({ viewport: { width, height } });
   const page = await context.newPage();
   page.setDefaultTimeout(3000);
+  page.on("pageerror", (error) => issues?.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") issues?.push(message.text());
+  });
+  page.on("requestfailed", (request) => issues?.push(request.url()));
+  page.on("response", (response) => {
+    if (response.status() >= 400)
+      issues?.push(`${response.status()} ${response.url()}`);
+  });
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
-    const module = modules.get(url.pathname);
+    const module = modules.get(
+      url.pathname.endsWith("/src/components/admin/FilterBar.astro") &&
+        url.searchParams.get("type") === "script"
+        ? filterBar
+        : url.pathname,
+    );
     if (url.origin === origin && module !== undefined)
       return route.fulfill({ contentType: "text/javascript", body: module });
     if (route.request().isNavigationRequest())
       return route.fulfill({
         contentType: "text/html",
-        body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Products fixture</title><meta name="csrf-token" content="fixture-only"></head><body class="admin-inventory inventory-themed"><div style="height:${HEADER_BUDGET}px"><h1>Products</h1></div><main class="inventory-pages">${html}</main><script type="module" src="${entry[0]}"></script><script type="module" src="${entry[1]}"></script></body></html>`,
+        body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Products fixture</title><meta name="csrf-token" content="fixture-only"></head><body class="admin-app admin-inventory inventory-themed"><div style="height:${HEADER_BUDGET}px"><h1>Products</h1></div><main class="inventory-pages">${html}</main><script type="module" src="${entry}"></script></body></html>`,
+      });
+    const illustration =
+      /\/prototypes\/assets\/(soap|honey-jar|candle)\.svg$/.exec(url.pathname);
+    if (url.origin === origin && illustration)
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: await readFile(
+          new URL(`prototypes/assets/${illustration[1]}.svg`, root),
+        ),
       });
     return route.abort();
   });
@@ -278,6 +305,84 @@ domTest(
 );
 
 domTest(
+  "desktop filters share one row and the selected product and stock action fit without scrolling",
+  async () => {
+    const issues: string[] = [];
+    const page = await openWorkspace(1280, 810, issues);
+    try {
+      for (const [width, height] of [
+        [1280, 810],
+        [1440, 900],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        const screenshots = process.env["INVENTORY_UI_SCREENSHOT_DIR"];
+        if (screenshots)
+          await page.screenshot({
+            path: `${screenshots}/products-${width}.png`,
+            animations: "disabled",
+          });
+        const controls = await page
+          .locator(
+            ".inventory-filterbar-form :is(input:not([type=hidden]), select, button)",
+          )
+          .evaluateAll((nodes) =>
+            nodes.map((node) => node.getBoundingClientRect().bottom),
+          );
+        assert.equal(controls.length, 4);
+        assert.ok(
+          Math.max(...controls) - Math.min(...controls) <= 2,
+          `filter controls share a baseline at ${width}px: ${controls}`,
+        );
+        for (const selector of [
+          "[data-stock-art]",
+          "[data-stock-title]",
+          "[data-stock-record-meta]",
+          "[data-stock-balances]",
+          ".inventory-inspector-links",
+          "[data-stock-editor] > summary",
+        ]) {
+          const box = await page.locator(selector).boundingBox();
+          assert.ok(
+            box && box.y >= 0 && box.y + box.height <= height,
+            `${selector} is visible without scrolling at ${width}x${height}: ${JSON.stringify(box)}`,
+          );
+        }
+        assert.ok(
+          await page
+            .locator("[data-stock-inspector]")
+            .evaluate((panel) => panel.scrollHeight <= panel.clientHeight + 1),
+          `the collapsed inspector needs no internal scroll at ${width}x${height}`,
+        );
+        const row = page.locator('[data-stock-row="soap-lav"]');
+        const [label, metadata] = await Promise.all([
+          row.locator("button > strong").boundingBox(),
+          row.locator(".iw-variant-meta").boundingBox(),
+        ]);
+        assert.ok(label && metadata && metadata.x >= label.x + label.width);
+        assert.ok(
+          Math.abs(label.y - metadata.y) < 5,
+          "variant metadata shares the label's line when it fits",
+        );
+      }
+      const receive = page.locator("[data-stock-editor] > summary");
+      await receive.focus();
+      await page.keyboard.press("Enter");
+      assert.equal(
+        await page.locator("[data-stock-editor]").getAttribute("open"),
+        "",
+      );
+      assert.equal(
+        await page.getByLabel("Units", { exact: true }).isVisible(),
+        true,
+      );
+      assert.deepEqual(issues, []);
+    } finally {
+      await page.context().close();
+    }
+  },
+);
+
+domTest(
   "grouped rows, targets and the inspector hold at 320 to 1280",
   async () => {
     const page = await openWorkspace(1280, 900);
@@ -323,8 +428,11 @@ domTest(
       const art = await page.locator("[data-stock-art]").boundingBox();
       const title = await page.locator("[data-stock-title]").boundingBox();
       assert.ok(
-        art && title && title.y >= art.y + art.height - 1,
-        "the inspector title sits below the product image",
+        art &&
+          title &&
+          title.x >= art.x + art.width &&
+          title.y < art.y + art.height,
+        "the product image and title share the inspector header",
       );
       await page
         .locator('[data-stock-row="honey-8"] button[data-stock-select]')
@@ -386,6 +494,12 @@ domTest(
         .locator('[data-stock-row="soap-mint"] button[data-stock-select]')
         .click();
       await page.locator("dialog[open] [data-stock-inspector]").waitFor();
+      const screenshots = process.env["INVENTORY_UI_SCREENSHOT_DIR"];
+      if (screenshots)
+        await page.screenshot({
+          path: `${screenshots}/products-phone.png`,
+          animations: "disabled",
+        });
     } finally {
       await page.context().close();
     }

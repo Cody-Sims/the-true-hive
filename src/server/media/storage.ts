@@ -2,6 +2,7 @@ import type { ProductPhoto } from "../../domain/catalog.ts";
 import type { ProductImagesConfig } from "./config.ts";
 import type { NormalizedPhoto } from "./normalize.ts";
 import { Storage, type FileMetadata } from "@google-cloud/storage";
+import { Compute } from "google-auth-library";
 import { PhotoError, photoError } from "./errors.ts";
 import { boundedInteger, projectProductPhoto, UUID_PATTERN } from "./photo.ts";
 import { MAX_OUTPUT_BYTES } from "./normalize.ts";
@@ -20,20 +21,22 @@ export function createGcsPhotoStorage(
   config: ProductImagesConfig,
   client?: Pick<Storage, "bucket">,
 ): PhotoStorage {
-  if (
-    !config.enabled ||
-    !config.projectId ||
-    !config.bucket ||
-    !config.credentials
-  )
-    throw new PhotoError(503, "PHOTOS_DISABLED");
+  if (!config.enabled) throw new PhotoError(503, "PHOTOS_DISABLED");
   let connection: Pick<Storage, "bucket">;
   try {
     connection =
       client ??
       new Storage({
         projectId: config.projectId,
-        credentials: config.credentials,
+        ...(config.auth === "uat-runtime"
+          ? {
+              authClient: new Compute({
+                scopes: [
+                  "https://www.googleapis.com/auth/devstorage.read_write",
+                ],
+              }),
+            }
+          : { credentials: config.credentials }),
         retryOptions: { maxRetries: 2, totalTimeout: 30 },
       });
   } catch {

@@ -1,6 +1,7 @@
 import { readAppHostingUpstreamHost } from "../src/server/apphosting.ts";
 import { readReconcileIntervalSeconds } from "../src/server/commerce/reconcile-scheduler.ts";
 import { readConfig } from "../src/server/config.ts";
+import { readProductImagesConfig } from "../src/server/media/config.ts";
 import { readUatAccessCode, uatOrigin } from "../src/server/uat-access.ts";
 
 const productionOrigin = "https://thetruehive.com";
@@ -42,6 +43,7 @@ function check(phase, environment) {
     );
   }
   if (phase === "build") return;
+  readProductImagesConfig(environment);
   if (tier === "uat" && !readUatAccessCode(environment)) {
     throw new Error(
       "Set UAT_TESTER_GATE to a 32-byte hex access code using Secret Manager.",

@@ -41,6 +41,7 @@
     "bwip-js": "4.11.4",
     "firebase": "12.19.0",
     "firebase-admin": "14.5.0",
+    "google-auth-library": "11.3.2",
     "markdown-it": "15.0.3",
     "pg": "8.23.1",
     "sharp": "0.35.5",

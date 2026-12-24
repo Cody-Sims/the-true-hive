@@ -11,12 +11,12 @@ One primary image belongs to a saved product. Save a draft first, then open
 cannot silently discard unsaved product details. Existing illustration choices
 remain the fallback.
 
-Use the existing billed **storage project**, a new private True Hive bucket and
-a dedicated True Hive service account. Do not copy the personal website's
-bucket or key. Its existing objects, permissions and application configuration
-are unchanged. Project administrators retain their normal project-wide authority.
-The separate True Hive Firebase Auth project keeps its current plan and identity
-configuration; image storage does not require adding a bucket to that project.
+On Render, use the existing billed **storage project**, the private True Hive
+bucket and its dedicated service account. Do not copy the personal website's
+bucket or key. The production Firebase Auth project keeps its current plan and
+configuration. On UAT, use the isolated App Hosting project's own private
+bucket and attached runtime identity. Never share a bucket or key between UAT
+and production.
 
 The bucket uses Oregon `us-west1`, Standard storage, uniform bucket-level access
 and public access prevention. There is no Rapid Cache, hierarchical namespace,
@@ -52,13 +52,45 @@ These are server settings, never browser variables or committed values:
 | Variable | Meaning |
 |---|---|
 | `PRODUCT_IMAGES_ENABLED` | Exact `true`/`false`; default false |
-| `PRODUCT_IMAGES_PROJECT_ID` | Existing storage project, not necessarily Firebase Auth's project |
-| `PRODUCT_IMAGES_BUCKET` | New isolated private bucket |
-| `PRODUCT_IMAGES_SERVICE_ACCOUNT_JSON` | Dedicated storage principal's JSON key, matching the storage project |
+| `PRODUCT_IMAGES_AUTH` | `service-account` (default) or `uat-runtime` |
+| `PRODUCT_IMAGES_PROJECT_ID` | Project that owns the environment's dedicated private bucket |
+| `PRODUCT_IMAGES_BUCKET` | Environment's isolated private bucket |
+| `PRODUCT_IMAGES_SERVICE_ACCOUNT_JSON` | In `service-account` mode only, dedicated storage principal's JSON key, matching the storage project |
 
-There is no ADC or personal-site credential fallback. Keep the key and private
-runtime files mode 600 and Git-excluded. Configure only the intended existing
-True Hive service; never overwrite unrelated private settings.
+Neither mode falls back to local application default credentials or a
+personal-site key. Keep any Render key and private runtime files mode 600 and
+Git-excluded. Configure only the intended existing True Hive service; never
+overwrite unrelated private settings.
+
+### Keyless UAT activation
+
+1. In the existing billed `the-true-hive-uat` project, a storage administrator
+   provisions `the-true-hive-uat-product-photos` as an isolated `us-west1`
+   Standard bucket with uniform bucket-level access and public access
+   prevention. Confirm the exact project, bucket and serving runtime identity;
+   never reuse the App Hosting source-upload bucket.
+2. Grant `roles/storage.objectUser` on **that bucket only** to the App Hosting
+   runtime service account. Do not grant the role on the project or to the
+   build service account. No service-account key or Secret Manager payload is
+   needed for this mode.
+3. Keep the UAT access and database configuration unchanged. Add these values
+   to the existing UAT release overlay with `availability: [RUNTIME]`:
+
+   ```dotenv
+   PRODUCT_IMAGES_AUTH=uat-runtime
+   PRODUCT_IMAGES_PROJECT_ID=the-true-hive-uat
+   PRODUCT_IMAGES_BUCKET=the-true-hive-uat-product-photos
+   PRODUCT_IMAGES_ENABLED=true
+   ```
+
+   Omit `PRODUCT_IMAGES_SERVICE_ACCOUNT_JSON`. Startup rejects mixed modes or
+   this profile outside the canonical UAT environment.
+4. Release the reviewed `develop` revision through the
+   [manual UAT release procedure](12-sharing-and-deployment.md#manual-uat-release-from-develop).
+   Verify the serving revision, upload an original synthetic image to a saved
+   UAT draft, reopen and inspect it, and confirm the draft photo is not publicly
+   served. Do not enable the profile on Render or promote UAT storage settings
+   to production.
 
 Forward migration `003_product_photos.sql` adds nullable, shape-constrained
 product metadata and audited photo action names. It does not seed products or
@@ -129,8 +161,9 @@ and current-reference checks; do not invent a lifecycle that deletes live photos
 4. Perform a temporary **unlinked** normalized-image GCS roundtrip; verify
    anonymous object access is denied and remove only that probe. Do not seed
    fake products/stock or assign synthetic images to real products.
-5. Privately persist/compare the four settings. Release checked source through
-   the protected PR/main pipeline and verify the actual photo editor.
+5. On Render, privately persist/compare the four service-account settings.
+   Release checked source through the protected PR/main pipeline and verify the
+   actual photo editor. For App Hosting UAT, follow the keyless activation above.
 6. Keep public showcase and disabled checkout unchanged. A real catalog release
    remains separate; private photos do not replace the showcase automatically.
 
