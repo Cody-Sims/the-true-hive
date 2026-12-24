@@ -244,9 +244,12 @@ test("locations list opens with records, states the pickup rule once and puts Ad
   assert.ok(create > 0);
   assert.ok(create < main.indexOf('id="stock-locations-title"'));
   assert.ok(create < main.indexOf('id="pickup-points"'));
-  assert.match(main, /<details id="new-location"(?![^>]*\sopen)/);
+  assert.match(main, /<dialog id="new-location"(?![^>]*\sopen)/);
   assert.doesNotMatch(main, /href="#new-location"/);
-  assert.match(main, /<summary[^>]*>\s*Add location\s*<\/summary>/);
+  assert.match(
+    main,
+    /<button[^>]*aria-haspopup="dialog"[^>]*>\s*Add location\s*<\/button>/,
+  );
   assert.ok(main.indexOf('name="name"') < main.indexOf('name="key"'));
   assert.match(main, /Location key \(made from the name\)/);
   assert.match(main, /2 locations · \s*2 active/);
@@ -735,29 +738,54 @@ domTest(
       const markup = await html("components/admin/LocationWorkspace", {
         locations: LOCATIONS,
       });
+      let attempts = 0;
       const requests = await open(
         page,
         markup,
         ["/src/client/admin.ts", "/src/client/location-create.ts"],
         (_path, method) =>
           method === "POST"
-            ? {
-                body: {
-                  location: {
-                    key: "main-studio-storage",
-                    name: "Main Studio (Storage)",
-                    publicLabel: null,
-                    active: false,
-                    pickupEnabled: false,
-                    revision: 1,
+            ? ++attempts === 1
+              ? {
+                  status: 503,
+                  body: { error: { message: "Synthetic outage" } },
+                }
+              : {
+                  body: {
+                    location: {
+                      key: "main-studio-storage",
+                      name: "Main Studio (Storage)",
+                      publicLabel: null,
+                      active: false,
+                      pickupEnabled: false,
+                      revision: 1,
+                    },
                   },
-                },
-              }
+                }
             : { body: { locations: LOCATIONS } },
       );
-      await page.getByText("Add location", { exact: true }).click();
-      const name = page.getByLabel("Name", { exact: true });
+      const add = page.getByRole("button", {
+        name: "Add location",
+        exact: true,
+      });
+      const dialog = page.getByRole("dialog", { name: "Add location" });
+      const name = dialog.getByLabel("Name", { exact: true });
+      assert.equal(await dialog.count(), 0);
+      await add.focus();
+      await page.keyboard.press("Enter");
+      await name.fill("Discarded draft");
+      await dialog.locator("[data-location-key-details] > summary").click();
+      await dialog.locator('input[name="key"]').fill("custom-key");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(
+        await add.evaluate((node) => node === document.activeElement),
+        true,
+      );
+      assert.equal(attempts, 0);
+      await add.click();
       await name.waitFor();
+      assert.equal(await name.inputValue(), "");
       const box = await name.boundingBox();
       assert.ok(
         box && box.y >= 0 && box.y + box.height <= 844,
@@ -777,13 +805,26 @@ domTest(
           .evaluate((el: HTMLDetailsElement) => el.open),
         false,
       );
-      await page.getByRole("button", { name: "Create location" }).click();
+      await dialog.getByRole("button", { name: "Create location" }).click();
+      const retry = dialog.getByRole("button", {
+        name: "Retry the same operation",
+      });
+      await retry.waitFor();
+      await page.keyboard.press("Escape");
+      assert.equal(await dialog.isVisible(), true);
+      assert.equal(
+        await dialog.getByRole("button", { name: "Close" }).isDisabled(),
+        true,
+      );
+      await retry.click();
       await page
         .getByRole("link", { name: "Open Main Studio (Storage)" })
         .waitFor();
-      const post = requests.find((r) => r.method === "POST");
+      const posts = requests.filter((r) => r.method === "POST");
+      assert.equal(posts.length, 2);
+      assert.equal(posts[0]!.body, posts[1]!.body);
       assert.equal(
-        JSON.parse(post!.body ?? "{}").location.key,
+        JSON.parse(posts[0]!.body ?? "{}").location.key,
         "main-studio-storage",
       );
       assert.equal(
@@ -791,6 +832,11 @@ domTest(
           .getByRole("link", { name: "Show all locations" })
           .getAttribute("href"),
         "/inventory/locations",
+      );
+      await dialog.getByRole("button", { name: "Close" }).click();
+      assert.equal(
+        await add.evaluate((node) => node === document.activeElement),
+        true,
       );
     } finally {
       await page.close();

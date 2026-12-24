@@ -472,6 +472,62 @@ test("filter notes use correct grammar, one message and only real dates", async 
   assert.match(dates, /real YYYY-MM-DD date/);
 });
 
+test("malformed URL filters cannot become valid by truncation", async () => {
+  for (const [query, message] of [
+    ["from=2026-12-01T00%3A00Z", /real YYYY-MM-DD date/],
+    [`q=${"a".repeat(4)}${"-".repeat(36)}x`, /4 or more characters/],
+    ["to=0000-12-01", /real YYYY-MM-DD date/],
+  ] as const) {
+    setMock();
+    const html = await (await render(`${LIST}?state=open&${query}`)).text();
+    assert.deepEqual(mock().listCalls[0], {
+      limit: 20,
+      offset: 0,
+      state: "open",
+    });
+    assert.match(html, message);
+    assert.doesNotMatch(
+      html,
+      /name="(?:from|to)"[^>]*value="(?:2026-12-01|0000-12-01)"/,
+    );
+  }
+});
+
+test("native date shortcuts apply Eastern dates to the submitted lookup and reset pagination", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2026-03-09T03:59:59Z"),
+  });
+  setMock();
+  const html = await (
+    await render(`${LIST}?state=open&q=%23A1B2&offset=20`)
+  ).text();
+  assert.match(html, /both dates are inclusive/i);
+  assert.match(html, /name="from"[^>]*type="date"/);
+  assert.match(html, /name="to"[^>]*type="date"/);
+  assert.match(html, /name="dateRange"[^>]*value="week"/);
+  const shortcut = await render(
+    `${LIST}?state=open&q=%23A1B2&offset=20&dateRange=week&from=2026-03-20`,
+  );
+  assert.equal(shortcut.status, 303);
+  assert.deepEqual(
+    Object.fromEntries(
+      new URL(shortcut.headers.get("location")!, origin).searchParams,
+    ),
+    { state: "open", q: "#A1B2", from: "2026-03-02", to: "2026-03-08" },
+  );
+  const cleared = await render(
+    `${LIST}?state=open&q=%23A1B2&dateRange=clear&from=2026-03-20&to=2026-03-24`,
+  );
+  assert.equal(cleared.status, 303);
+  assert.deepEqual(
+    Object.fromEntries(
+      new URL(cleared.headers.get("location")!, origin).searchParams,
+    ),
+    { state: "open", q: "#A1B2" },
+  );
+});
+
 test("unavailable data answers 503 and never shows a zero list", async () => {
   setMock({ fail: true });
   const response = await render();
@@ -525,15 +581,7 @@ domTest(
         ),
       )
     ).join("\n");
-    const scripts = (
-      await Promise.all(
-        ["filter-bar", "copy-id"].map((name) =>
-          readFile(new URL(`src/client/${name}.ts`, root), "utf8"),
-        ),
-      )
-    )
-      .map((source) => stripTypeScriptTypes(source, { mode: "transform" }))
-      .join("\n");
+    const scripts = `<script type="module">import "/src/client/admin.ts";import "/src/client/inventory-nav.ts";import "/src/client/filter-bar.ts";import "/src/client/copy-id.ts";window.fixtureReady=true;</script>`;
     setMock({
       orders: [
         order(),
@@ -557,14 +605,6 @@ domTest(
       ],
       total: 45,
     });
-    let html = await (await render(`${LIST}?q=a1b2&from=2026-12-01`)).text();
-    html = html
-      .replace(/<script type="module"[^>]*><\/script>/g, "")
-      .replace(
-        "</head>",
-        `<style>${sheets}\n${collectedCss.join("\n")}</style></head>`,
-      )
-      .replace("</body>", `<script type="module">${scripts}</script></body>`);
     const browser = await chromium.launch();
     try {
       for (const width of [320, 360, 390, 641, 820, 1024, 1280]) {
@@ -573,13 +613,85 @@ domTest(
           hasTouch: width < 600,
         });
         const page = await context.newPage();
-        await page.setContent(html, { waitUntil: "load" });
-        await page.waitForTimeout(100);
+        const failures: string[] = [];
+        let reconciliations = 0;
+        page.on("pageerror", (error) => failures.push(error.message));
+        page.on("console", (message) => {
+          if (message.type() === "error") failures.push(message.text());
+        });
+        page.on("requestfailed", (request) => {
+          failures.push(`${request.url()}: ${request.failure()?.errorText}`);
+        });
+        page.on("response", (response) => {
+          if (response.status() >= 400)
+            failures.push(`${response.status()} ${response.url()}`);
+        });
+        await page.route(`${origin}/**`, async (route) => {
+          const url = new URL(route.request().url());
+          if (url.pathname === "/api/admin/orders/reconcile") {
+            assert.equal(route.request().method(), "POST");
+            assert.equal(route.request().headers()["x-csrf-token"], "csrf");
+            assert.deepEqual(route.request().postDataJSON(), {});
+            reconciliations++;
+            return route.fulfill({
+              json: {
+                summary: {
+                  checked: 2,
+                  settled: 1,
+                  pending: 1,
+                  quarantined: 0,
+                  failed: 0,
+                },
+              },
+            });
+          }
+          if (url.pathname === "/fonts/atkinson-hyperlegible-next-latin.woff2")
+            return route.fulfill({
+              contentType: "font/woff2",
+              body: await readFile(new URL(`public${url.pathname}`, root)),
+            });
+          if (url.pathname.startsWith("/src/") && url.pathname.endsWith(".ts"))
+            return route.fulfill({
+              contentType: "text/javascript",
+              body: stripTypeScriptTypes(
+                await readFile(new URL(url.pathname.slice(1), root), "utf8"),
+                { mode: "transform" },
+              ),
+            });
+          if (url.pathname !== LIST) return route.fulfill({ status: 404 });
+          const response = await render(`${LIST}${url.search}`);
+          if (response.status === 303) {
+            // Playwright routing only intercepts the first URL in an HTTP redirect chain.
+            const target = response.headers
+              .get("location")!
+              .replaceAll("&", "&amp;")
+              .replaceAll('"', "&quot;");
+            return route.fulfill({
+              contentType: "text/html",
+              body: `<meta http-equiv="refresh" content="0;url=${target}">`,
+            });
+          }
+          const html = (await response.text())
+            .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+            .replace(
+              "</head>",
+              `<style>${sheets}\n${collectedCss.join("\n")}</style></head>`,
+            )
+            .replace("</body>", `${scripts}</body>`);
+          return route.fulfill({
+            contentType: "text/html",
+            body: `<!doctype html>${html}`,
+          });
+        });
+        const open = async () => {
+          await page.goto(`${origin}${LIST}?q=a1b2&from=2026-12-01`);
+          await page.waitForFunction("window.fixtureReady");
+        };
+        await open();
         const shots = process.env["INVENTORY_UI_SCREENSHOT_DIR"];
-        if (shots)
-          await page.screenshot({
+        if (shots && [320, 1280].includes(width))
+          await page.locator(".inventory-orders").screenshot({
             path: `${shots}/orders-list-${width}.png`,
-            fullPage: true,
           });
         assert.equal(
           await page.evaluate(
@@ -607,6 +719,43 @@ domTest(
           true,
           `filter form visibility at ${width}`,
         );
+        const search = page.getByRole("form", { name: "Find an order" });
+        const id = search.getByRole("searchbox", { name: "Order ID" });
+        await id.focus();
+        await page.keyboard.press("Tab");
+        const from = search.getByLabel("From (ET)", { exact: true });
+        assert.equal(
+          await from.evaluate((field) => field === document.activeElement),
+          true,
+        );
+        assert.equal(await from.inputValue(), "2026-12-01");
+        const to = search.getByLabel("To (ET)", { exact: true });
+        for (const field of [from, to]) {
+          const box = await field.boundingBox();
+          assert.ok(
+            box && box.width >= 125 && box.x >= 0 && box.x + box.width <= width,
+          );
+        }
+        if (width >= 1024) {
+          const controls = [
+            id,
+            from,
+            to,
+            search.getByRole("button", { name: "Search orders" }),
+            search.getByText("Quick dates", { exact: true }),
+          ];
+          const bottoms = await Promise.all(
+            controls.map(async (control) => {
+              const box = await control.boundingBox();
+              assert.ok(box);
+              return box.y + box.height;
+            }),
+          );
+          assert.ok(
+            Math.max(...bottoms) - Math.min(...bottoms) <= 2,
+            `one filter row at ${width}px: ${bottoms}`,
+          );
+        }
         const targets = await page
           .locator(
             "main a:visible, main button:visible, main input:visible, main summary:visible",
@@ -651,7 +800,7 @@ domTest(
           );
           assert.equal(
             await page.locator(".inventory-filterbar-summary").isVisible(),
-            narrow,
+            false,
           );
           assert.equal(
             await page
@@ -704,6 +853,61 @@ domTest(
             .map((v) => `${v.id}: ${v.help}`),
           [],
           `axe at ${width}px`,
+        );
+        if (width === 390) {
+          const payment = page.getByRole("button", {
+            name: "Check pending payments",
+          });
+          await payment.click();
+          const status = page.locator("[data-admin-reconcile-status]");
+          await status
+            .getByText("Checked 2: 1 settled, 1 pending", { exact: false })
+            .waitFor();
+          assert.equal(reconciliations, 1);
+          assert.equal(
+            await status.evaluate((node) => document.activeElement === node),
+            true,
+          );
+          assert.equal(
+            await page.getByRole("button", { name: "Reload list" }).isVisible(),
+            true,
+          );
+
+          await to.fill("2026-12-18");
+          await id.fill("#A1B2");
+          await id.press("Enter");
+          await page.waitForURL(/to=2026-12-18/);
+          assert.equal(await to.inputValue(), "2026-12-18");
+          assert.equal(mock().listCalls.at(-1)?.["q"], "#A1B2");
+          assert.equal(mock().listCalls.at(-1)?.["from"], "2026-12-01");
+          await id.fill("#A1B3");
+          await search.getByText("Quick dates", { exact: true }).click();
+          await search
+            .getByRole("button", { name: "Today", exact: true })
+            .click();
+          await page.waitForURL(
+            (url) =>
+              url.searchParams.get("q") === "#A1B3" &&
+              !url.searchParams.has("dateRange"),
+          );
+          await page.waitForFunction("window.fixtureReady");
+          const selected = new URL(page.url()).searchParams;
+          assert.equal(selected.get("q"), "#A1B3");
+          assert.equal(selected.get("from"), selected.get("to"));
+          assert.equal(mock().listCalls.at(-1)?.["to"], selected.get("to"));
+
+          await page.goto(`${origin}${LIST}`);
+          await page.waitForFunction("window.fixtureReady");
+          assert.equal(
+            await search.isVisible(),
+            true,
+            "unfiltered phone lookup stays open",
+          );
+        }
+        assert.deepEqual(
+          failures,
+          [],
+          `console, page and network errors at ${width}px`,
         );
         await context.close();
       }

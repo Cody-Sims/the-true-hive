@@ -273,6 +273,21 @@ test("filter params become one validated query and invalid values are dropped", 
   assert.match(html, /end date was before the start date/);
 });
 
+test("a year-zero date is ignored without losing a valid date bound", async () => {
+  const response = await render(
+    "/inventory/history?from=0000-01-01&to=2028-02-29",
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(state.queries[0], {
+    limit: 20,
+    offset: 0,
+    to: "2028-02-29",
+  });
+  const html = await response.text();
+  assert.match(html, /invalid date was ignored/i);
+  assert.doesNotMatch(html, /value="0000-01-01"/);
+});
+
 test("active filters are removable chips, unknown keys survive and selects reflect the current filter", async () => {
   const html = await (
     await render(

@@ -18,6 +18,8 @@ export interface FilterField {
   required?: boolean | undefined;
   placeholder?: string | undefined;
   maxlength?: number | undefined;
+  min?: string | undefined;
+  max?: string | undefined;
 }
 export interface FilterChip {
   label: string;
@@ -36,6 +38,8 @@ interface Props {
   action: string;
   /** Accessible name of the whole bar. */
   label?: string;
+  /** Visible guidance for the form, such as which time zone date filters use. */
+  description?: string;
   fields?: FilterField[];
   /** Query parameters to keep when the form is submitted (chip state, other filters). */
   hidden?: Record<string, string | undefined>;
@@ -52,11 +56,14 @@ interface Props {
   idPrefix?: string;
   /** Collapse the fields behind the "Filters" summary on phones (default true). */
   collapseOnPhone?: boolean;
+  /** Show a compact, always-open form without a separate title row. */
+  compact?: boolean;
 }
 
 const {
   action,
   label = "Filters",
+  description,
   fields = [],
   hidden = {},
   chips = [],
@@ -68,11 +75,14 @@ const {
   submitLabel = "Apply filters",
   idPrefix = "filter",
   collapseOnPhone = true,
+  compact = false,
 } = Astro.props;
+const Panel = compact ? "div" : "details";
 const hiddenEntries = Object.entries(hidden).filter(
   (entry): entry is [string, string] => Boolean(entry[1]),
 );
 const fieldNames = new Set(fields.map((field) => field.name));
+const descriptionId = description ? `${idPrefix}-description` : undefined;
 ---
 
 <section
@@ -83,14 +93,31 @@ const fieldNames = new Set(fields.map((field) => field.name));
   data-collapse-phone={collapseOnPhone ? "true" : undefined}
 >
   {fields.length > 0 && (
-    <details class="inventory-filterbar-panel" open>
-      <summary class="inventory-filterbar-summary">
-        <span>
-          {label}
-          {active.length ? ` (${active.length})` : ""}
-        </span>
-      </summary>
-      <form method="get" action={action} class="inventory-filterbar-form">
+    <Panel class="inventory-filterbar-panel" open={compact ? undefined : true}>
+      {!compact && (
+        <summary class="inventory-filterbar-summary">
+          <span>
+            {label}
+            {active.length ? ` (${active.length})` : ""}
+          </span>
+        </summary>
+      )}
+      <form
+        method="get"
+        action={action}
+        class="inventory-filterbar-form"
+        aria-label={description ? label : undefined}
+        aria-describedby={descriptionId}
+      >
+        {description && (
+          <p
+            id={descriptionId}
+            class="inventory-filterbar-description"
+            hidden={compact}
+          >
+            {description}
+          </p>
+        )}
         <div class="inventory-filterbar-fields">
           {fields.map((field) => {
             const id = `${idPrefix}-${field.name}`;
@@ -132,6 +159,8 @@ const fieldNames = new Set(fields.map((field) => field.name));
                     value={field.value ?? ""}
                     maxlength={field.maxlength}
                     placeholder={field.placeholder}
+                    min={field.min}
+                    max={field.max}
                   />
                 )}
               </div>
@@ -147,9 +176,10 @@ const fieldNames = new Set(fields.map((field) => field.name));
           <Button variant="primary" size="compact" type="submit">
             {submitLabel}
           </Button>
+          <slot name="shortcuts" />
         </div>
       </form>
-    </details>
+    </Panel>
   )}
   {chips.length > 0 && (
     <nav class="inventory-chips is-scrollable" aria-label={chipsLabel}>

@@ -77,15 +77,51 @@
   scroll-margin-top: var(--inv-space-4);
   margin-bottom: var(--inv-space-5);
 }
-.location-create > summary {
-  padding-inline-start: var(--inv-space-4);
-  border: 1px solid var(--inv-line-control);
-  border-radius: var(--inv-radius-control);
+.location-dialog {
+  box-sizing: border-box;
+  width: min(38rem, calc(100vw - var(--inv-space-5)));
+  max-height: calc(100dvh - var(--inv-space-5));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--inv-line);
+  border-radius: var(--inv-radius-card);
   background: var(--inv-surface);
   color: var(--inv-text);
+  box-shadow: var(--inv-shadow-2);
+  overflow: hidden;
 }
-.location-create[open] > summary {
-  margin-bottom: var(--inv-space-2);
+.location-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.location-dialog::backdrop {
+  background: rgb(20 32 26 / 55%);
+}
+.location-dialog.location-dialog-pickup {
+  width: min(48rem, calc(100vw - var(--inv-space-5)));
+}
+.location-dialog-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--inv-space-3);
+  padding: var(--inv-space-4);
+  border-bottom: 1px solid var(--inv-line);
+}
+.location-dialog .location-dialog-heading :is(h2, h3) {
+  margin: 0;
+  font-size: var(--inv-text-lg);
+  line-height: var(--inv-leading-tight);
+}
+.location-dialog-body {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--inv-space-4);
+}
+.location-dialog-body > .admin-muted:first-child {
+  margin-top: 0;
 }
 .location-created {
   margin: var(--inv-space-4) 0 0;

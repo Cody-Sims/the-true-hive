@@ -271,6 +271,42 @@ async function reservePaidOrder() {
   return row.id;
 }
 
+test("History dates cover the whole Eastern day across both DST transitions", async () => {
+  await migrateDatabase(pool);
+  await seedCatalog();
+  for (const [day, before, start, end, after] of [
+    [
+      "2026-03-08",
+      "2026-03-08T04:59:59Z",
+      "2026-03-08T05:00:00Z",
+      "2026-03-09T03:59:59Z",
+      "2026-03-09T04:00:00Z",
+    ],
+    [
+      "2026-11-01",
+      "2026-11-01T03:59:59Z",
+      "2026-11-01T04:00:00Z",
+      "2026-11-02T04:59:59Z",
+      "2026-11-02T05:00:00Z",
+    ],
+  ] as const) {
+    for (const stamp of [before, start, end, after]) {
+      await pool.query(
+        `INSERT INTO inventory_movements
+          (operation_id,variant_key,location_key,delta,actor_id,reason,before_on_hand,after_on_hand,created_at)
+         VALUES ($1,'soap-a','pickup',-1,'operator:test','Synthetic recount',50,49,$2)`,
+        [randomUUID(), stamp],
+      );
+    }
+    const history = await listAdminHistory(pool, { from: day, to: day });
+    assert.equal(history.total, 2);
+    assert.deepEqual(
+      history.movements.map((item) => item.createdAt),
+      [end, start].map((stamp) => new Date(stamp).toISOString()),
+    );
+  }
+});
+
 test("new pickups and write-offs write order_key and history can be filtered by order, date, type and text", async () => {
   await migrateDatabase(pool);
   await seedCatalog();

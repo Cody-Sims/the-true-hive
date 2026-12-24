@@ -165,11 +165,16 @@ test("today in the store zone does not jump to tomorrow in the evening", () => {
 
 test("date input helpers validate and shift calendar days", () => {
   assert.equal(isDateInput("2026-12-18"), true);
+  assert.equal(isDateInput("0001-01-01"), true);
+  assert.equal(isDateInput("0000-12-31"), false);
+  assert.equal(isDateInput("2026-12-18\n"), false);
   assert.equal(isDateInput("2026-02-30"), false);
   assert.equal(isDateInput("2026-2-3"), false);
   assert.equal(isDateInput(null), false);
   assert.equal(shiftDateInput("2026-12-31", 1), "2027-01-01");
   assert.equal(shiftDateInput("2026-03-01", -1), "2026-02-28");
+  assert.equal(shiftDateInput("0099-12-31", 1), "0100-01-01");
+  assert.equal(shiftDateInput("0001-01-01", -1), "");
   assert.equal(shiftDateInput("bad", 1), "");
   assert.equal(formatDateInput("2026-12-18"), "Dec 18, 2026");
   assert.equal(formatDateInput("nope"), "");
