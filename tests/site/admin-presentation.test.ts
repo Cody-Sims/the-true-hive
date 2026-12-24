@@ -5594,6 +5594,11 @@ domTest(
     try {
       await page.setViewportSize({ width: 1440, height: 1000 });
       const honey = page.locator('[data-stock-row="honey-variant"]');
+      const family = (name: RegExp) =>
+        page
+          .getByRole("navigation", { name: "Product families" })
+          .getByRole("link", { name });
+      await family(/Test-only honey/).click();
       await honey.getByText("Fixture format", { exact: true }).click();
       assert.equal(
         await page.locator('[name="variantKey"]').inputValue(),
@@ -5610,6 +5615,11 @@ domTest(
           .getAttribute("aria-pressed"),
         "true",
       );
+      await page.keyboard.press("Escape");
+      await page
+        .locator("[data-stock-family]:not([aria-current])")
+        .first()
+        .click();
       await page
         .locator('[data-stock-row="fixture-variant"] [data-stock-on-hand]')
         .click();
@@ -5617,6 +5627,8 @@ domTest(
         await page.locator('[name="variantKey"]').inputValue(),
         "fixture-variant",
       );
+      await page.keyboard.press("Escape");
+      await family(/Test-only honey/).click();
       await honey
         .getByRole("button", { name: /^Fixture format .*Test-only honey$/ })
         .focus();
@@ -5625,7 +5637,11 @@ domTest(
         await page.locator('[name="variantKey"]').inputValue(),
         "honey-variant",
       );
+      await page.keyboard.press("Escape");
       await page.setViewportSize({ width: 390, height: 844 });
+      await page
+        .getByLabel("Product family", { exact: true })
+        .selectOption({ index: 0 });
       await page
         .locator('[data-stock-row="fixture-variant"]')
         .getByText("Fixture format", { exact: true })

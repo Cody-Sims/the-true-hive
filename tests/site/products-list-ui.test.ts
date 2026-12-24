@@ -259,6 +259,69 @@ async function openWorkspace(
 }
 
 domTest(
+  "Families shows one product at a time and receives only the chosen variant",
+  async () => {
+    const page = await openWorkspace(1440, 900);
+    try {
+      const families = page.getByRole("navigation", {
+        name: "Product families",
+      });
+      const variant = (key: string) =>
+        page.locator(`[data-stock-row="${key}"]`);
+      await families
+        .getByRole("link", { name: /Coconut Milk Delight/ })
+        .click();
+      assert.ok(await variant("coco-1").isVisible());
+      assert.equal(await variant("soap-lav").isVisible(), false);
+      await variant("coco-2")
+        .getByRole("link", { name: /Receive stock for/ })
+        .click();
+      const drawer = page.getByRole("dialog");
+      const amount = drawer.getByRole("spinbutton", { name: "Units" });
+      assert.equal(
+        await drawer.getByRole("link", { name: "Product photo" }).isVisible(),
+        false,
+        "receiving keeps secondary record actions out of the way",
+      );
+      await amount.fill("6");
+      assert.match(
+        await drawer.locator("[data-stock-preview]").innerText(),
+        /on hand 10 → 16/,
+      );
+      assert.equal(
+        await drawer.locator('[name="variantKey"]').inputValue(),
+        "coco-2",
+      );
+      page.once("dialog", (prompt) => prompt.dismiss());
+      await page.keyboard.press("Escape");
+      assert.ok(
+        await drawer.isVisible(),
+        "declining discard keeps the draft open",
+      );
+      assert.equal(await amount.inputValue(), "6");
+      page.once("dialog", (prompt) => prompt.accept());
+      await page.keyboard.press("Escape");
+      assert.equal(await drawer.isVisible(), false);
+      assert.equal(
+        await variant("coco-2").locator("[data-stock-on-hand]").innerText(),
+        "10",
+      );
+      await page.setViewportSize({ width: 390, height: 844 });
+      const picker = page.getByLabel("Product family", { exact: true });
+      await picker.focus();
+      await picker.selectOption("true-soap");
+      assert.ok(await variant("soap-lav").isVisible());
+      assert.equal(await variant("coco-2").isVisible(), false);
+      assert.ok(
+        await picker.evaluate((node) => node === document.activeElement),
+      );
+    } finally {
+      await page.context().close();
+    }
+  },
+);
+
+domTest(
   "phone: filters start collapsed and the first product row is in the first screen",
   async () => {
     const page = await openWorkspace(390, 844);
@@ -305,7 +368,7 @@ domTest(
 );
 
 domTest(
-  "desktop filters share one row and the selected product and stock action fit without scrolling",
+  "desktop filters share one row and the selected family's stock action fits without scrolling",
   async () => {
     const issues: string[] = [];
     const page = await openWorkspace(1280, 810, issues);
@@ -334,12 +397,8 @@ domTest(
           `filter controls share a baseline at ${width}px: ${controls}`,
         );
         for (const selector of [
-          "[data-stock-art]",
-          "[data-stock-title]",
-          "[data-stock-record-meta]",
-          "[data-stock-balances]",
-          ".inventory-inspector-links",
-          "[data-stock-editor] > summary",
+          "[data-stock-family-title]",
+          '[data-stock-row="soap-lav"] [data-stock-receive]',
         ]) {
           const box = await page.locator(selector).boundingBox();
           assert.ok(
@@ -347,12 +406,6 @@ domTest(
             `${selector} is visible without scrolling at ${width}x${height}: ${JSON.stringify(box)}`,
           );
         }
-        assert.ok(
-          await page
-            .locator("[data-stock-inspector]")
-            .evaluate((panel) => panel.scrollHeight <= panel.clientHeight + 1),
-          `the collapsed inspector needs no internal scroll at ${width}x${height}`,
-        );
         const row = page.locator('[data-stock-row="soap-lav"]');
         const [label, metadata] = await Promise.all([
           row.locator("button > strong").boundingBox(),
@@ -364,7 +417,9 @@ domTest(
           "variant metadata shares the label's line when it fits",
         );
       }
-      const receive = page.locator("[data-stock-editor] > summary");
+      const receive = page.locator(
+        '[data-stock-row="soap-lav"] [data-stock-receive]',
+      );
       await receive.focus();
       await page.keyboard.press("Enter");
       assert.equal(
@@ -415,11 +470,9 @@ domTest(
         assert.deepEqual(small, [], `all targets are >= 44px at ${width}px`);
       }
       await page.setViewportSize({ width: 1440, height: 1000 });
-      const headings = await page.locator(".iw-product-row").allInnerTexts();
-      assert.deepEqual(
-        headings.map((text) => text.split("\n")[0]!.trim()),
-        ["Wild Honey", "The True Soap", "Coconut Milk Delight"],
-      );
+      await page
+        .locator('[data-stock-row="soap-lav"] button[data-stock-select]')
+        .click();
       const meta = page.locator("[data-stock-record-meta]");
       assert.equal(
         (await meta.innerText()).replace(/\s+/g, " "),
@@ -434,6 +487,11 @@ domTest(
           title.y < art.y + art.height,
         "the product image and title share the inspector header",
       );
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("navigation", { name: "Product families" })
+        .getByRole("link", { name: /Wild Honey/ })
+        .click();
       await page
         .locator('[data-stock-row="honey-8"] button[data-stock-select]')
         .click();
@@ -456,7 +514,7 @@ domTest(
 );
 
 domTest(
-  "the inline inspector and the phone dialog switch at 40rem, matching the CSS",
+  "the stock inspector opens as a dialog at tablet and phone sizes",
   async () => {
     const page = await openWorkspace(700, 900);
     try {
@@ -469,18 +527,19 @@ domTest(
         await select();
         assert.equal(
           await page.locator("dialog[open]").count(),
-          0,
-          `no dialog at ${width}px`,
+          1,
+          `dialog opens at ${width}px`,
         );
         assert.equal(
           await page.locator("[data-stock-inspector]").isVisible(),
           true,
-          `inline inspector shows at ${width}px`,
+          `inspector shows at ${width}px`,
         );
         assert.equal(
           await page.locator("[data-stock-title]").innerText(),
           "The True Soap",
         );
+        await page.keyboard.press("Escape");
       }
       await page.setViewportSize({ width: 390, height: 844 });
       assert.equal(
@@ -516,13 +575,9 @@ domTest(
         const panel = page.locator(".inventory-filterbar-panel");
         if (!(await panel.evaluate((node: HTMLDetailsElement) => node.open)))
           await page.locator(".inventory-filterbar-summary").click();
-        if (width === 390)
-          await page
-            .locator('[data-stock-row="soap-oat"] button[data-stock-select]')
-            .click();
-        const editor = page.locator("[data-stock-editor]:visible").first();
-        if (!(await editor.evaluate((node: HTMLDetailsElement) => node.open)))
-          await editor.locator("> summary").click();
+        await page
+          .locator('[data-stock-row="soap-oat"] [data-stock-receive]')
+          .click();
         const controls = await page.evaluate(() =>
           [
             ...document.querySelectorAll<HTMLElement>(
@@ -539,7 +594,7 @@ domTest(
               };
             }),
         );
-        assert.ok(controls.length >= 4, `controls found at ${width}px`);
+        assert.ok(controls.some((control) => control.name === "amount"));
         assert.deepEqual(
           controls.filter(
             (control) => control.size !== "16px" || control.height < 44,
@@ -547,6 +602,7 @@ domTest(
           [],
           `every visible control is 16px and >= 44px at ${width}px`,
         );
+        await page.keyboard.press("Escape");
       }
     } finally {
       await page.context().close();
@@ -555,28 +611,10 @@ domTest(
 );
 
 domTest(
-  "product subheadings span the table at 1440 and inspector actions stay reachable at 1024x768 and 820x600",
+  "inspector record actions stay reachable at 1024x768 and 820x600",
   async () => {
     const page = await openWorkspace(1440, 900);
     try {
-      const spans = await page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>(".iw-product-row th")].map(
-          (th) => {
-            const table = th.closest("table")!.getBoundingClientRect();
-            const box = th.getBoundingClientRect();
-            return {
-              cell: Math.round(box.width),
-              table: Math.round(table.width),
-            };
-          },
-        ),
-      );
-      assert.ok(spans.length >= 3);
-      for (const span of spans)
-        assert.ok(
-          span.cell >= span.table - 2,
-          `heading cell ${span.cell}px spans the ${span.table}px table`,
-        );
       for (const [width, height] of [
         [1024, 768],
         [820, 600],
@@ -607,6 +645,7 @@ domTest(
             `${link} is visible without scrolling at ${width}x${height}`,
           );
         }
+        await page.keyboard.press("Escape");
       }
     } finally {
       await page.context().close();

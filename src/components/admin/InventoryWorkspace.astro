@@ -16,6 +16,7 @@ import {
 import "../../styles/inventory-products.css";
 import {
   inventoryCategories,
+  inventoryFamilySummary,
   inventoryHref,
   inventoryRows,
   stockFilters,
@@ -91,11 +92,13 @@ const photoSource = (product: AdminProduct) =>
   product.photo
     ? `/api/admin/products/${encodeURIComponent(product.key)}/photo?revision=${product.revision}`
     : null;
+const groupedFamilies = productGroups(rows);
 ---
 
 <section
   class="inventory-workspace"
   data-inventory-workspace
+  data-stock-families
   aria-label="Product stock workspace"
 >
   <div class="iw-toolbar">
@@ -169,6 +172,56 @@ const photoSource = (product: AdminProduct) =>
     </Notice>
   )}
   <div class="inventory-grid">
+    {groupedFamilies.length > 0 && (
+      <div class="iw-family-picker">
+        <nav class="iw-family-nav" aria-label="Product families">
+          <h2>Products</h2>
+          {groupedFamilies.map((variants) => {
+            const first = variants[0]!;
+            const product = first.product;
+            return (
+              <a
+                href={inventoryHref(query, { variant: first.variant.key })}
+                data-stock-family={product.key}
+                aria-current={
+                  product.key === selected?.product.key ? "true" : undefined
+                }
+              >
+                <strong>{product.title}</strong>
+                {product.status !== "published" && (
+                  <StatusBadge
+                    compact
+                    tone={productStatusView(product.status).tone}
+                    label={productStatusView(product.status).label}
+                  />
+                )}
+                <small data-stock-family-balance>
+                  {inventoryFamilySummary(variants.map(({ level }) => level))}
+                </small>
+              </a>
+            );
+          })}
+        </nav>
+        <div class="iw-family-select inventory-field">
+          <label class="inventory-field-label" for="stock-family-picker">
+            Product family
+          </label>
+          <select id="stock-family-picker" data-stock-family-picker>
+            {groupedFamilies.map((variants) => {
+              const { product } = variants[0]!;
+              return (
+                <option
+                  value={product.key}
+                  selected={product.key === selected?.product.key}
+                >
+                  {product.title}
+                </option>
+              );
+            })}
+          </select>
+        </div>
+      </div>
+    )}
     <div class="inventory-shelves">
       {!rows.length && (
         <ReadState
@@ -185,36 +238,26 @@ const photoSource = (product: AdminProduct) =>
           clearHref={filtered ? clearHref : undefined}
         />
       )}
+      {selected && (
+        <header class="iw-family-heading">
+          <p class="inventory-inspector-category" data-stock-family-category>
+            {categoryName(selected.product.category)}
+          </p>
+          <h2 data-stock-family-title>{selected.product.title}</h2>
+          <p>
+            Each variant keeps its own stock balance. Choose the exact variant
+            you received.
+          </p>
+        </header>
+      )}
       {inventoryCategories.map(([category, name]) => {
         const group = rows.filter((row) => row.product.category === category);
         if (!group.length) return null;
         return (
-          <details class="inventory-shelf" open aria-label={`${name} shelf`}>
-            <summary>
-              <span class="iw-shelf-title">
-                <svg
-                  class="iw-shelf-chevron"
-                  viewBox="0 0 16 16"
-                  width="15"
-                  height="15"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="m4 6 4 4 4-4"
-                    stroke="currentColor"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-                <span>{name}</span>
-              </span>
-              <StatusBadge
-                variant="count"
-                label={`${group.length} ${group.length === 1 ? "variant" : "variants"} on this page`}
-              />
-            </summary>
+          <div
+            class="inventory-shelf"
+            hidden={category !== selected?.product.category}
+          >
             <table class="inventory-stock-table" role="table">
               <caption class="inventory-sr-only">
                 {name} inventory at {location?.name ?? "no location"}
@@ -232,29 +275,12 @@ const photoSource = (product: AdminProduct) =>
               </thead>
               {productGroups(group).map((variantRows) => {
                 const product = variantRows[0]!.product;
-                const productStatus = productStatusView(product.status);
                 return (
                   <tbody
                     class="iw-product-group"
                     data-product-group={product.key}
+                    hidden={product.key !== selected?.product.key}
                   >
-                    <tr class="iw-product-row">
-                      <th scope="colgroup" colspan="5">
-                        <div class="iw-product-heading">
-                          <span class="iw-product-name">{product.title}</span>
-                          {product.status !== "published" && (
-                            <StatusBadge
-                              compact
-                              tone={productStatus.tone}
-                              label={productStatus.label}
-                            />
-                          )}
-                          <span class="iw-product-count">
-                            {pluralize(variantRows.length, "variant")}
-                          </span>
-                        </div>
-                      </th>
-                    </tr>
                     {variantRows.map(({ variant, level }) => {
                       const status = stockState(level);
                       const record = {
@@ -330,14 +356,15 @@ const photoSource = (product: AdminProduct) =>
                             <a
                               href={`${inventoryHref(query, { variant: variant.key })}#stock-inspector`}
                               data-stock-select
+                              data-stock-receive={!!level || undefined}
                               aria-current={
                                 variant.key === selected?.variant.key
                                   ? "true"
                                   : undefined
                               }
-                              aria-label={`View stock for ${product.title}, ${variant.label}`}
+                              aria-label={`${level ? "Receive stock for" : "Details for"} ${product.title}, ${variant.label}, ${variant.sku}`}
                             >
-                              <span aria-hidden="true">&rarr;</span>
+                              {level ? "Receive" : "Details"}
                             </a>
                           </td>
                         </tr>
@@ -347,7 +374,7 @@ const photoSource = (product: AdminProduct) =>
                 );
               })}
             </table>
-          </details>
+          </div>
         );
       })}
       {!!unvaried.length && (
@@ -533,46 +560,6 @@ const photoSource = (product: AdminProduct) =>
     box-shadow: var(--inv-shadow-1);
   }
 
-  .inventory-workspace .inventory-shelf {
-    border: 1px solid var(--inv-line);
-    border-radius: var(--inv-radius-card);
-    background: var(--inv-surface);
-    box-shadow: var(--inv-shadow-1);
-    margin-bottom: var(--inv-space-4);
-  }
-
-  .inventory-workspace .inventory-shelf > summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--inv-space-2);
-    padding: var(--inv-space-3) var(--inv-space-4);
-    background: var(--inv-surface-soft);
-    list-style: none;
-  }
-
-  .inventory-workspace .inventory-shelf > summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .iw-shelf-title {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--inv-space-2);
-  }
-
-  .iw-shelf-chevron {
-    color: var(--inv-text-muted);
-    transition: transform var(--inv-dur) var(--inv-ease);
-    transform: rotate(-90deg);
-    flex-shrink: 0;
-  }
-
-  .inventory-workspace .inventory-shelf[open] > summary .iw-shelf-chevron {
-    transform: rotate(0deg);
-  }
-
   @media (min-width: 64rem) {
     .inventory-workspace .inventory-stock-table th {
       padding: var(--inv-space-1) var(--inv-space-3);
@@ -670,7 +657,6 @@ const photoSource = (product: AdminProduct) =>
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .iw-shelf-chevron,
     .inventory-workspace .inventory-inspector-links a {
       transition: none;
     }
@@ -700,9 +686,10 @@ const photoSource = (product: AdminProduct) =>
     }
   }
 
-  @media (min-width: 40.01rem) {
-    .inventory-workspace .inventory-inspector-heading {
-      display: none;
-    }
+  .inventory-workspace .inventory-shelf {
+    margin-bottom: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 </style>
