@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Browse inventory one product family at a time and receive stock for the exact variant.
 - Fit Products filters and the selected variant's stock actions into a more compact inventory workspace.
 - Support keyless product-photo uploads to a dedicated private UAT bucket.
 - Clarify storefront search titles, add accurate site and product breadcrumb metadata, and keep disabled checkout recovery free of sandbox wording.

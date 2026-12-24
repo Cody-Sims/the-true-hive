@@ -5507,12 +5507,9 @@ domTest(
       );
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 1000 });
-        if (width === 390)
-          await page
-            .getByRole("link", {
-              name: "View stock for Component-only record, Fixture format",
-            })
-            .click();
+        await page
+          .locator('[data-stock-row="fixture-variant"] [data-stock-receive]')
+          .click();
         const result = await new AxeBuilder({ page })
           .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
           .analyze();
@@ -5523,10 +5520,15 @@ domTest(
           })),
           [],
         );
-        if (width === 390) await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
       }
       await page.setViewportSize({ width: 1440, height: 1000 });
-      await page.locator("[data-stock-editor] > summary").click();
+      await page
+        .locator('[data-stock-row="fixture-variant"] button[data-stock-select]')
+        .click();
+      const editor = page.locator("[data-stock-editor]");
+      if ((await editor.getAttribute("open")) === null)
+        await editor.locator("> summary").click();
       await page.getByLabel("Direction").selectOption("reduce");
       await page.getByLabel("Units", { exact: true }).fill("15");
       assert.equal(
@@ -5543,11 +5545,7 @@ domTest(
       const rejectDiscard = (dialog: import("@playwright/test").Dialog) =>
         dialog.dismiss();
       page.on("dialog", rejectDiscard);
-      await page
-        .getByRole("link", {
-          name: "View stock for Test-only honey, Fixture format",
-        })
-        .click();
+      await page.keyboard.press("Escape");
       assert.equal(
         await page.getByLabel("Units", { exact: true }).inputValue(),
         "3",
@@ -5558,10 +5556,13 @@ domTest(
       );
       page.off("dialog", rejectDiscard);
       page.once("dialog", (dialog) => dialog.accept());
+      await page.keyboard.press("Escape");
       await page
-        .getByRole("link", {
-          name: "View stock for Test-only honey, Fixture format",
-        })
+        .getByRole("navigation", { name: "Product families" })
+        .getByRole("link", { name: /Test-only honey/ })
+        .click();
+      await page
+        .locator('[data-stock-row="honey-variant"] [data-stock-receive]')
         .click();
       assert.equal(
         await page.getByLabel("Units", { exact: true }).inputValue(),
@@ -5594,6 +5595,11 @@ domTest(
     try {
       await page.setViewportSize({ width: 1440, height: 1000 });
       const honey = page.locator('[data-stock-row="honey-variant"]');
+      const family = (name: RegExp) =>
+        page
+          .getByRole("navigation", { name: "Product families" })
+          .getByRole("link", { name });
+      await family(/Test-only honey/).click();
       await honey.getByText("Fixture format", { exact: true }).click();
       assert.equal(
         await page.locator('[name="variantKey"]').inputValue(),
@@ -5610,6 +5616,11 @@ domTest(
           .getAttribute("aria-pressed"),
         "true",
       );
+      await page.keyboard.press("Escape");
+      await page
+        .locator("[data-stock-family]:not([aria-current])")
+        .first()
+        .click();
       await page
         .locator('[data-stock-row="fixture-variant"] [data-stock-on-hand]')
         .click();
@@ -5617,6 +5628,8 @@ domTest(
         await page.locator('[name="variantKey"]').inputValue(),
         "fixture-variant",
       );
+      await page.keyboard.press("Escape");
+      await family(/Test-only honey/).click();
       await honey
         .getByRole("button", { name: /^Fixture format .*Test-only honey$/ })
         .focus();
@@ -5625,7 +5638,11 @@ domTest(
         await page.locator('[name="variantKey"]').inputValue(),
         "honey-variant",
       );
+      await page.keyboard.press("Escape");
       await page.setViewportSize({ width: 390, height: 844 });
+      await page
+        .getByLabel("Product family", { exact: true })
+        .selectOption({ index: 0 });
       await page
         .locator('[data-stock-row="fixture-variant"]')
         .getByText("Fixture format", { exact: true })
@@ -5693,9 +5710,11 @@ domTest(
     try {
       await page.setViewportSize({ width: 390, height: 844 });
       const row = page.locator('[data-stock-row="honey-variant"]');
-      await row.getByText("Fixture format", { exact: true }).click();
+      await page
+        .getByLabel("Product family", { exact: true })
+        .selectOption({ label: "Test-only honey" });
+      await row.locator("[data-stock-receive]").click();
       const dialog = page.getByRole("dialog");
-      await dialog.locator("[data-stock-editor] > summary").click();
       await dialog.getByLabel("Units", { exact: true }).fill("6");
       await dialog
         .getByLabel("Reason / reference")
@@ -5723,9 +5742,11 @@ domTest(
       await page.keyboard.press("Escape");
       assert.equal(await row.locator("[data-stock-on-hand]").innerText(), "6");
       assert.equal(
-        await page
-          .locator('[data-stock-row="fixture-variant"] [data-stock-on-hand]')
-          .innerText(),
+        (
+          await page
+            .locator('[data-stock-row="fixture-variant"] [data-stock-on-hand]')
+            .textContent()
+        )?.trim(),
         "20",
       );
     } finally {
@@ -6015,7 +6036,7 @@ function workspaceProps(stock = "all") {
 }
 
 domTest(
-  "stock workspace combines category shelves, explicit stock states, and a mobile inspector",
+  "stock workspace shows product families, explicit stock states, and a mobile inspector",
   async () => {
     const page = await fixturePage(
       "src/components/admin/InventoryWorkspace.astro",
@@ -6023,20 +6044,15 @@ domTest(
     );
     try {
       await page.setViewportSize({ width: 1440, height: 1000 });
-      assert.equal(
-        await page.getByRole("group", { name: "Honey shelf" }).count(),
-        1,
-      );
-      assert.equal(
-        await page.getByRole("group", { name: "Soap shelf" }).count(),
-        1,
-      );
-      assert.equal(
-        await page
-          .getByText("Not tracked", { exact: true })
-          .first()
-          .isVisible(),
-        true,
+      const families = page.getByRole("navigation", {
+        name: "Product families",
+      });
+      assert.equal(await families.getByRole("link").count(), 3);
+      assert.match(
+        await families
+          .getByRole("link", { name: /Missing balance record/ })
+          .innerText(),
+        /not tracked here/i,
       );
       const outLink = new URL(
         (await page
@@ -6048,8 +6064,11 @@ domTest(
       assert.equal(outLink.searchParams.get("locationKey"), level.locationKey);
       await page.setViewportSize({ width: 390, height: 844 });
       await page
+        .getByLabel("Product family", { exact: true })
+        .selectOption({ label: "Test-only honey" });
+      await page
         .getByRole("link", {
-          name: "View stock for Test-only honey, Fixture format",
+          name: /^Receive stock for Test-only honey, Fixture format/,
         })
         .click();
       const dialog = page.getByRole("dialog");
@@ -6067,8 +6086,11 @@ domTest(
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "hidden" });
       await page
+        .getByLabel("Product family", { exact: true })
+        .selectOption({ label: "Missing balance record" });
+      await page
         .getByRole("link", {
-          name: "View stock for Missing balance record, Fixture format",
+          name: /^Details for Missing balance record, Fixture format/,
         })
         .click();
       await dialog.waitFor({ state: "visible" });
@@ -6138,7 +6160,9 @@ domTest(
     });
     try {
       await page.setViewportSize({ width: 1440, height: 1000 });
-      await page.locator("[data-stock-editor] > summary").click();
+      await page
+        .locator('[data-stock-row="fixture-variant"] [data-stock-receive]')
+        .click();
       await page.getByLabel("Units", { exact: true }).fill("6");
       await page.getByLabel("Reason / reference").fill("Test stock receipt");
       assert.match(
@@ -6149,11 +6173,8 @@ domTest(
       await waitPhase(page, "uncertain");
       const row = page.locator('[data-stock-row="fixture-variant"]');
       assert.equal(await row.locator("[data-stock-on-hand]").innerText(), "20");
-      await page
-        .getByRole("link", {
-          name: "View stock for Test-only honey, Fixture format",
-        })
-        .click();
+      await page.keyboard.press("Escape");
+      assert.ok(await page.getByRole("dialog").isVisible());
       assert.equal(
         await page.locator('[name="variantKey"]').inputValue(),
         level.variantKey,
@@ -6178,10 +6199,13 @@ domTest(
         "6",
       );
       assert.equal(await page.locator('[name="amount"]').inputValue(), "");
+      await page.keyboard.press("Escape");
       await page
-        .getByRole("link", {
-          name: "View stock for Test-only honey, Fixture format",
-        })
+        .getByRole("navigation", { name: "Product families" })
+        .getByRole("link", { name: /Test-only honey/ })
+        .click();
+      await page
+        .locator('[data-stock-row="honey-variant"] [data-stock-receive]')
         .click();
       assert.equal(
         await page.locator('[name="variantKey"]').inputValue(),

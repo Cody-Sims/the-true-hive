@@ -1017,14 +1017,13 @@ domTest(
       );
       for (const width of [1440, 820, 390]) {
         await openPage(page, html, width, { height: 1000 });
-        if (width === 390)
-          await page.evaluate(() => {
-            const dialog = document.querySelector<HTMLDialogElement>(
-              "[data-stock-dialog]",
-            )!;
-            dialog.append(document.querySelector(".inventory-inspector")!);
-            dialog.showModal();
-          });
+        await page.evaluate(() => {
+          const dialog = document.querySelector<HTMLDialogElement>(
+            "[data-stock-dialog]",
+          )!;
+          dialog.append(document.querySelector(".inventory-inspector")!);
+          dialog.showModal();
+        });
         await page.locator(".inventory-inspector-art img").waitFor();
         await page.waitForFunction(() =>
           [...document.images].every((image) => image.complete),

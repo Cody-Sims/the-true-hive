@@ -1,5 +1,5 @@
 import type { AdminInventoryLevel, AdminProduct } from "../../domain/admin.ts";
-import { pageHref, pageQuery } from "./presentation.ts";
+import { pageHref, pageQuery, pluralize } from "./presentation.ts";
 
 export const inventoryCategories = [
   ["honey", "Honey"],
@@ -47,6 +47,17 @@ export function inventoryHref(
     stock: next.stock,
     ...(changes.variant ? { variant: changes.variant } : {}),
   });
+}
+
+export function inventoryFamilySummary(levels: (AdminInventoryLevel | null)[]) {
+  const tracked = levels.filter((level) => level !== null);
+  const count = pluralize(levels.length, "variant");
+  if (!tracked.length) return `${count} · Not tracked here`;
+  const available = tracked
+    .reduce((total, level) => total + level.sellable, 0)
+    .toLocaleString("en-US");
+  const untracked = levels.length - tracked.length;
+  return `${count} · ${available} available${untracked ? ` · ${untracked} not tracked` : ""}`;
 }
 
 export function stockHistoryHref(variantKey: string, locationKey = "") {
