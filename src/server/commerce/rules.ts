@@ -9,6 +9,7 @@ import type {
   OrderDisputeReceipt,
   OrderReleaseInput,
 } from "../../domain/commerce.ts";
+import { isDateInput } from "../../domain/store-date.ts";
 
 export class OrderInputError extends Error {}
 export class OrderConflictError extends Error {}
@@ -363,22 +364,16 @@ function blank(value: unknown): boolean {
   return value === undefined || value === null || value === "";
 }
 
+export const ORDER_DATE_MIN = "2000-01-01";
+export const ORDER_DATE_MAX = "2100-12-31";
+
 function dayFilter(value: unknown, name: string): string | null {
   if (blank(value)) return null;
-  const match =
-    typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
-  const [year, month, day] = match ? match.slice(1).map(Number) : [];
-  const date = match ? new Date(Date.UTC(year!, month! - 1, day!)) : null;
-  if (
-    !match ||
-    year! < 2000 ||
-    year! > 2100 ||
-    date!.getUTCFullYear() !== year ||
-    date!.getUTCMonth() !== month! - 1 ||
-    date!.getUTCDate() !== day
-  )
-    throw new OrderInputError(`Enter ${name} as a real YYYY-MM-DD date.`);
-  return value as string;
+  if (!isDateInput(value) || value < ORDER_DATE_MIN || value > ORDER_DATE_MAX)
+    throw new OrderInputError(
+      `Enter ${name} as a real YYYY-MM-DD date between ${ORDER_DATE_MIN} and ${ORDER_DATE_MAX}.`,
+    );
+  return value;
 }
 
 function orderIdRange(value: unknown): OrderFilters["idRange"] {

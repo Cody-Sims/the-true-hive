@@ -26,6 +26,7 @@ import {
   isMovementTypeKey,
   MOVEMENT_FILTER_OPTIONS,
 } from "../../../domain/movement-types.ts";
+import { formatDateInput, isDateInput } from "../../../domain/store-date.ts";
 import type {
   AdminHistoryFilterOptions,
   AdminHistoryPage,
@@ -38,15 +39,6 @@ if (!Astro.locals.admin || !Astro.locals.csrfToken)
 const params = Astro.url.searchParams;
 const { limit, offset } = pageQuery(Astro.url);
 const pick = (name: string) => params.get(name) ?? "";
-const dateOf = (name: string) => {
-  const value = pick(name);
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    !Number.isNaN(parsed.getTime()) &&
-    parsed.toISOString().slice(0, 10) === value
-    ? value
-    : "";
-};
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const variantKey = isRecordKey(pick("variantKey")) ? pick("variantKey") : "";
 const locationKey = isRecordKey(pick("locationKey")) ? pick("locationKey") : "";
@@ -54,8 +46,11 @@ const movementType = isMovementTypeKey(pick("movementType"))
   ? pick("movementType")
   : "";
 const orderId = UUID.test(pick("orderId")) ? pick("orderId").toLowerCase() : "";
-let from = dateOf("from");
-let to = dateOf("to");
+const rawFrom = pick("from");
+const rawTo = pick("to");
+let from = isDateInput(rawFrom) ? rawFrom : "";
+let to = isDateInput(rawTo) ? rawTo : "";
+const invalidDates = rawFrom !== from || rawTo !== to;
 const reversedDates = Boolean(from && to && from > to);
 if (reversedDates) from = to = "";
 const q = pick("q").replaceAll("\0", "").trim().slice(0, 100);
@@ -100,13 +95,6 @@ const variantLabel = (item: {
   label: string;
   productTitle: string;
 }) => variantDisplay(variantText(item), item.key, ambiguous);
-const dateText = (value: string) =>
-  new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${value}T12:00:00Z`));
 
 const activeChips = [
   locationKey && {
@@ -122,11 +110,11 @@ const activeChips = [
     removeHref: historyHref({ orderId: "" }),
   },
   from && {
-    label: `From ${dateText(from)}`,
+    label: `From ${formatDateInput(from)}`,
     removeHref: historyHref({ from: "" }),
   },
   to && {
-    label: `Until ${dateText(to)}`,
+    label: `Through ${formatDateInput(to)}`,
     removeHref: historyHref({ to: "" }),
   },
   q && { label: `Reason: “${q}”`, removeHref: historyHref({ q: "" }) },
@@ -160,6 +148,7 @@ const pageFilters = Object.fromEntries(
           action="/inventory/history"
           idPrefix="history"
           label="Filters"
+          description="Dates use Eastern time and include both the From and To days."
           chipsLabel="Filter by movement type"
           fields={[
             {
@@ -222,6 +211,11 @@ const pageFilters = Object.fromEntries(
           <Notice tone="warn" class="history-note">
             The end date was before the start date, so the date range was
             ignored.
+          </Notice>
+        )}
+        {invalidDates && (
+          <Notice tone="warn" class="history-note">
+            An invalid date was ignored. Use a calendar date like 2026-12-18.
           </Notice>
         )}
       </>

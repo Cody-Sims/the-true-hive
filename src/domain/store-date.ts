@@ -4,7 +4,7 @@ import { STORE_TIME_ZONE } from "./admin.ts";
 // the store zone it already names tomorrow. Use these helpers for every date
 // default, `min`/`max` and calendar-day comparison in admin forms.
 
-const DATE_INPUT = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DATE_INPUT = /^(?!0000)\d{4}-\d{2}-\d{2}$/;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 function formatter(timeZone: string) {
@@ -44,47 +44,36 @@ export function todayInStoreZone(
 
 /** True for a real calendar date written YYYY-MM-DD (rejects 2026-02-30). */
 export function isDateInput(value: unknown): value is string {
-  if (typeof value !== "string") return false;
-  const match = DATE_INPUT.exec(value);
-  if (!match) return false;
-  const [year, month, day] = [
-    Number(match[1]),
-    Number(match[2]),
-    Number(match[3]),
-  ];
-  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    typeof value !== "string" ||
+    value.length !== 10 ||
+    !DATE_INPUT.test(value)
+  )
+    return false;
+  const date = new Date(`${value}T00:00:00Z`);
   return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
+    !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
   );
 }
 
 /** Calendar arithmetic on a YYYY-MM-DD string (no time zone involved). */
 export function shiftDateInput(value: string, days: number): string {
   if (!isDateInput(value) || !Number.isInteger(days)) return "";
-  const [year, month, day] = value.split("-").map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  return new Date(Date.UTC(year, month - 1, day + days))
-    .toISOString()
-    .slice(0, 10);
+  const date = new Date(`${value}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  const shifted = Number.isNaN(date.getTime())
+    ? ""
+    : date.toISOString().split("T")[0];
+  return isDateInput(shifted) ? shifted : "";
 }
 
 /** "Dec 18, 2026" for a YYYY-MM-DD value (display only). */
 export function formatDateInput(value: string): string {
   if (!isDateInput(value)) return "";
-  const [year, month, day] = value.split("-").map(Number) as [
-    number,
-    number,
-    number,
-  ];
   return new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",
     year: "numeric",
     month: "short",
     day: "numeric",
-  }).format(new Date(Date.UTC(year, month - 1, day)));
+  }).format(new Date(`${value}T00:00:00Z`));
 }

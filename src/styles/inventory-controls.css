@@ -13,6 +13,23 @@
   -webkit-tap-highlight-color: rgb(35 59 48 / 12%);
 }
 
+.inventory-themed input[type="date"] {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-themed input[type="date"]::-webkit-date-and-time-value {
+  min-height: 1.4em;
+  text-align: start;
+}
+
+.inventory-themed
+  input[type="date"]:enabled:not(
+    [readonly]
+  )::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+}
+
 /* Tabs */
 .inventory-themed .segmented-nav {
   position: relative;
@@ -612,6 +629,12 @@
   min-width: 0;
   gap: var(--inv-space-3);
   padding: var(--inv-space-1) var(--inv-space-4) var(--inv-space-4);
+}
+
+.inventory-filterbar-description {
+  margin: 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
 }
 
 .inventory-filterbar-fields > *,

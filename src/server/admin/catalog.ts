@@ -16,6 +16,7 @@ import { adjustStock, type AdjustmentResult } from "../inventory/adjust.ts";
 import { isRecordKey, validateAdjustment } from "../inventory/rules.ts";
 import { actorLabel } from "../../domain/actor-label.ts";
 import { MOVEMENT_TYPE_KEYS } from "../../domain/movement-types.ts";
+import { isDateInput } from "../../domain/store-date.ts";
 import { STORE_TIME_ZONE } from "../../components/admin/presentation.ts";
 import { AdminError, adminError } from "./errors.ts";
 import { projectProductPhoto } from "../media/photo.ts";
@@ -1312,14 +1313,8 @@ function invalidHistory(message: string): never {
 }
 
 function historyDate(value: unknown, field: string): string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-    invalidHistory(`Use a ${field} date like 2026-12-18.`);
-  const parsed = new Date(`${value}T00:00:00.000Z`);
-  if (
-    Number.isNaN(parsed.getTime()) ||
-    parsed.toISOString().slice(0, 10) !== value
-  )
-    invalidHistory(`Use a real ${field} date.`);
+  if (!isDateInput(value))
+    invalidHistory(`Use a real ${field} date like 2026-12-18.`);
   return value;
 }
 

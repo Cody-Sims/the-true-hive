@@ -303,6 +303,8 @@ export function initPickup(root: HTMLElement) {
     "[data-pickup-refresh]",
   )!;
   const retry = root.querySelector<HTMLButtonElement>("[data-pickup-retry]")!;
+  const statusHome = status.parentElement!;
+  const retryHome = retry.parentElement!;
   let csrf = admin
     ? (document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
         ?.content ?? "")
@@ -346,6 +348,12 @@ export function initPickup(root: HTMLElement) {
   let reviewPanel: HTMLElement | null = null;
   let siteEditor: HTMLElement | null = null;
   let siteEditorForm: HTMLFormElement | null = null;
+  let siteDialog: {
+    dialog: HTMLDialogElement;
+    body: HTMLElement;
+    dismiss: HTMLButtonElement[];
+    inspect: HTMLButtonElement;
+  } | null = null;
   let siteEditGeneration = 0;
   const disabled = new Map<
     | HTMLInputElement
@@ -358,16 +366,32 @@ export function initPickup(root: HTMLElement) {
   function feedback(text: string, error = false) {
     status.textContent = text;
     status.dataset["tone"] = error ? "error" : "normal";
+    if (siteDialog) {
+      for (const dismiss of siteDialog.dismiss)
+        dismiss.disabled = !canDismissSiteDialog();
+      siteDialog.inspect.hidden =
+        pending || !writer.frozen || Boolean(reviewPanel);
+      if (text && !reviewPanel) status.focus();
+    }
+  }
+  function canDismissSiteDialog() {
+    return !pending && !reading && !writer.frozen && !reviewPanel;
   }
   function lock() {
-    for (const control of content.querySelectorAll<
-      | HTMLInputElement
-      | HTMLSelectElement
-      | HTMLTextAreaElement
-      | HTMLButtonElement
-    >("input, select, textarea, button")) {
-      if (!disabled.has(control)) disabled.set(control, control.disabled);
-      control.disabled = true;
+    for (const scope of [
+      content,
+      siteDialog ? siteEditorForm : null,
+      siteDialog ? reviewPanel : null,
+    ]) {
+      for (const control of scope?.querySelectorAll<
+        | HTMLInputElement
+        | HTMLSelectElement
+        | HTMLTextAreaElement
+        | HTMLButtonElement
+      >("input, select, textarea, button") ?? []) {
+        if (!disabled.has(control)) disabled.set(control, control.disabled);
+        control.disabled = true;
+      }
     }
   }
   function unlock() {
@@ -377,9 +401,22 @@ export function initPickup(root: HTMLElement) {
   }
   function resetEditor() {
     siteEditGeneration++;
-    siteEditor?.remove();
+    if (siteDialog) {
+      siteDialog.dialog.close();
+      retryHome.append(retry);
+      statusHome.append(status);
+      feedback("");
+      siteDialog.dialog.remove();
+      siteDialog = null;
+    } else siteEditor?.remove();
     siteEditor = null;
     siteEditorForm = null;
+  }
+  function focusAddSite() {
+    const add = content.querySelector<HTMLButtonElement>(
+      "[data-pickup-create]",
+    );
+    (add && !add.disabled ? add : refresh).focus({ preventScroll: true });
   }
   function clearReview() {
     reviewPanel?.remove();
@@ -387,6 +424,7 @@ export function initPickup(root: HTMLElement) {
   }
   async function load(after = "") {
     if (reading || pending || reviewPanel) return false;
+    const restoreAddFocus = siteDialog !== null;
     siteEditGeneration++;
     reading = true;
     refresh.disabled = true;
@@ -483,9 +521,10 @@ export function initPickup(root: HTMLElement) {
       return true;
     } catch (error) {
       // Old choices must not remain actionable after a failed authoritative read.
+      if (restoreAddFocus) resetEditor();
       lock();
       feedback(
-        `${error instanceof Error ? error.message : "Pickup records are unavailable."} Existing bookings have not been assumed changed.`,
+        `${restoreAddFocus ? "Save confirmed. " : ""}${error instanceof Error ? error.message : "Pickup records are unavailable."} Existing bookings have not been assumed changed.`,
         true,
       );
       if (admin && !content.children.length) {
@@ -509,6 +548,7 @@ export function initPickup(root: HTMLElement) {
     } finally {
       reading = false;
       refresh.disabled = false;
+      if (restoreAddFocus) focusAddSite();
     }
   }
   type MutateOutcome = "saved" | "rejected" | "unknown" | "failed" | "busy";
@@ -573,7 +613,7 @@ export function initPickup(root: HTMLElement) {
       pauseSchedulers();
       retry.hidden = !writer.frozen;
       feedback(
-        "The outcome is unknown. The server may have saved this request. Edits are locked; use Retry exact request to send the same operation and bytes. Refresh records to inspect current truth. Reloading this page loses this in-memory retry, not the server's records.",
+        `The outcome is unknown. The server may have saved this request. Edits are locked; use Retry exact request to send the same operation and bytes. ${siteDialog ? "Refresh records to close this form and inspect current records without losing the exact retry." : "Refresh records to inspect current truth."} Reloading this page loses this in-memory retry, not the server's records.`,
         true,
       );
       return "unknown";
@@ -596,7 +636,7 @@ export function initPickup(root: HTMLElement) {
       destroyPickers();
       if (siteEditorForm && path.includes("/sites")) {
         feedback(
-          `${result.error.message} Nothing was written. Your site form is retained. Refresh records before retrying stale revisions.`,
+          `${result.error.message} Nothing was written. Your site form is retained.${siteDialog ? "" : " Refresh records before retrying stale revisions."}`,
           true,
         );
       } else {
@@ -1282,6 +1322,8 @@ export function initPickup(root: HTMLElement) {
         ?.focus({ preventScroll: true });
     });
     const add = button("Add pickup point", () => openSiteEditor());
+    add.dataset["pickupCreate"] = "";
+    add.setAttribute("aria-haspopup", "dialog");
     add.disabled = value.sites.length >= 50;
     const heading = el("div", "", "pickup-card-heading");
     heading.append(el("h3", "Customer pickup points"), add);
@@ -1402,15 +1444,16 @@ export function initPickup(root: HTMLElement) {
     if (pending || reading || writer.frozen || reviewPanel || !dashboard)
       return;
     resetEditor();
-    const section = el("section", "", "pickup-card");
+    const section = site
+      ? el("section", "", "pickup-card")
+      : el("div", "", "location-dialog-body");
     siteEditor = section;
-    section.append(
-      el("h3", site ? `Edit ${site.label}` : "New pickup point"),
-      el(
-        "p",
-        "Use approved operational details only. New points start inactive with no hours or policy defaults. Private instructions are returned to eligible confirmed paid appointments, not published as public hours.",
-      ),
+    const guidance = el(
+      "p",
+      "Use approved operational details only. New points start inactive with no hours or policy defaults. Private instructions are returned to eligible confirmed paid appointments, not published as public hours.",
     );
+    if (site) section.append(el("h3", `Edit ${site.label}`));
+    section.append(guidance);
     const form = el("form");
     siteEditorForm = form;
     const group = el("fieldset");
@@ -1434,7 +1477,7 @@ export function initPickup(root: HTMLElement) {
     }
     const key = addText("key", "Immutable point key");
     key.readOnly = Boolean(site);
-    key.pattern = "[a-z0-9][a-z0-9_-]*";
+    key.pattern = "[a-z0-9][a-z0-9_\\-]*";
     key.maxLength = 80;
     addText("label", "Public point name");
     addText("area", "Public area (optional)", false);
@@ -1574,7 +1617,13 @@ export function initPickup(root: HTMLElement) {
     const submit = el("button", "Save pickup point");
     submit.type = "submit";
     const actions = el("div", "", "pickup-actions");
-    actions.append(submit, button("Discard editor", resetEditor, true));
+    function dismissEditor() {
+      if (siteDialog && !canDismissSiteDialog()) return;
+      resetEditor();
+      if (!site) focusAddSite();
+    }
+    const discard = button("Discard editor", dismissEditor, true);
+    actions.append(submit, discard);
     group.append(actions);
     form.append(group);
     form.addEventListener("submit", (event) => {
@@ -1638,9 +1687,46 @@ export function initPickup(root: HTMLElement) {
       }
     });
     section.append(form);
-    content.append(section);
-    section.scrollIntoView({ block: "start" });
-    key.focus({ preventScroll: true });
+    if (site) {
+      content.append(section);
+      section.scrollIntoView({ block: "start" });
+      key.focus({ preventScroll: true });
+    } else {
+      const dialog = el("dialog", "", "location-dialog location-dialog-pickup");
+      const heading = el("header", "", "location-dialog-heading");
+      const title = el("h3", "Add pickup point");
+      title.id = "new-pickup-point-title";
+      dialog.setAttribute("aria-labelledby", title.id);
+      const close = button("Close", dismissEditor, true);
+      const inspect = button(
+        "Refresh records",
+        () => {
+          if (pending || reading || !writer.frozen || reviewPanel) return;
+          resetEditor();
+          void load().finally(() => retry.focus({ preventScroll: true }));
+        },
+        true,
+      );
+      const recovery = el("div", "", "pickup-actions");
+      recovery.append(retry, inspect);
+      heading.append(title, close);
+      section.append(status, recovery);
+      dialog.append(heading, section);
+      dialog.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        dismissEditor();
+      });
+      siteDialog = {
+        dialog,
+        body: section,
+        dismiss: [close, discard],
+        inspect,
+      };
+      feedback("");
+      key.autofocus = true;
+      root.append(dialog);
+      dialog.showModal();
+    }
   }
   function windowsEditor(label: string, initial: PickupWindow[]) {
     const node = el("section", "", "pickup-day");
@@ -1795,7 +1881,7 @@ export function initPickup(root: HTMLElement) {
         true,
       ),
     );
-    content.append(panel);
+    (siteDialog?.body ?? content).append(panel);
     panel.scrollIntoView({ block: "start" });
     acknowledge.input.focus({ preventScroll: true });
     refresh.disabled = true;

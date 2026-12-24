@@ -4,6 +4,7 @@ import {
   type AdminLocation,
 } from "../../domain/admin.ts";
 import LocationForm from "./LocationForm.astro";
+import Button from "./Button.astro";
 import ReadState from "./ReadState.astro";
 import StatusBadge from "./StatusBadge.astro";
 import AdminPickup from "../pickup/AdminPickup.astro";
@@ -32,18 +33,31 @@ const { locations, selectedKey = "" } = Astro.props;
     />
   ) : (
     <>
-      <details
-        id="new-location"
-        class="inventory-disclosure location-create admin-record-section"
+      <Button
+        class="location-create"
         data-location-create
+        aria-haspopup="dialog"
+        aria-controls="new-location"
       >
-        <summary>Add location</summary>
-        <p class="admin-muted">
-          Add a record only for a place where goods are stored. Counts are
-          managed in Products.
-        </p>
-        <LocationForm />
-      </details>
+        Add location
+      </Button>
+      <dialog
+        id="new-location"
+        class="location-dialog"
+        aria-labelledby="new-location-title"
+      >
+        <header class="location-dialog-heading">
+          <h2 id="new-location-title">Add location</h2>
+          <Button data-location-dismiss>Close</Button>
+        </header>
+        <div class="location-dialog-body">
+          <p class="admin-muted">
+            Add a record only for a place where goods are stored. Counts are
+            managed in Products.
+          </p>
+          <LocationForm />
+        </div>
+      </dialog>
       <section aria-labelledby="stock-locations-title">
         <div class="location-section-heading">
           <div>

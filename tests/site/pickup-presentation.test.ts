@@ -565,10 +565,6 @@ for (const intent of ["add", "discard", "refresh"] as const) {
           },
         };
       });
-      await page.getByRole("button", { name: "Add pickup point" }).click();
-      await page
-        .getByLabel("Public point name")
-        .fill("Live draft before the later intent");
       await openPoint(page, site.label);
       await page
         .getByRole("button", { name: `Edit ${site.label}`, exact: true })
@@ -580,6 +576,7 @@ for (const intent of ["add", "discard", "refresh"] as const) {
           .getByLabel("Public point name")
           .fill("Live draft for the new point");
       } else if (intent === "discard") {
+        await page.getByRole("button", { name: "Add pickup point" }).click();
         await page.getByRole("button", { name: "Discard editor" }).click();
         assert.equal(await page.getByLabel("Public point name").count(), 0);
       } else {
@@ -591,23 +588,17 @@ for (const intent of ["add", "discard", "refresh"] as const) {
       await deliverSiteResponse(page, site.key, () =>
         pending.resolve({ body: { site } }),
       );
-      if (intent === "discard") {
-        assert.equal(await page.getByLabel("Public point name").count(), 0);
-      } else {
+      if (intent === "add") {
         assert.equal(
           await page.getByLabel("Immutable point key").inputValue(),
           "",
         );
         assert.equal(
           await page.getByLabel("Public point name").inputValue(),
-          intent === "add"
-            ? "Live draft for the new point"
-            : "Live draft before the later intent",
+          "Live draft for the new point",
         );
-        assert.equal(
-          await page.getByLabel("Public point name").isDisabled(),
-          intent === "refresh",
-        );
+      } else {
+        assert.equal(await page.getByLabel("Public point name").count(), 0);
       }
       await page.close();
     },
@@ -1504,6 +1495,154 @@ domTest(
     }
   },
 );
+
+for (const inspectRecords of [false, true])
+  domTest(
+    `pickup create dialog discards drafts and protects the exact unresolved write ${inspectRecords ? "across refresh" : "in the dialog"}`,
+    { timeout: 30000 },
+    async () => {
+      const page = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+      });
+      const dashboard = {
+        settings: { enabled: false, revision: 2 },
+        sites: [site],
+        stockLocations: [
+          { key: "synthetic-stock", label: inventoryLocations[0]!.name },
+        ],
+        orders: [],
+        truncated: false,
+      };
+      const writes: string[] = [];
+      const started = deferred<void>();
+      const deliver = deferred<void>();
+      try {
+        await open(
+          page,
+          "admin",
+          async (_path, method, body) => {
+            if (method === "GET") return { body: dashboard };
+            writes.push(body!);
+            if (writes.length === 1) {
+              started.resolve();
+              await deliver.promise;
+              return { abort: true };
+            }
+            return {
+              body: {
+                operationId: JSON.parse(body!).operationId,
+                resourceKey: "new-point",
+                revision: 1,
+                replayed: true,
+              },
+            };
+          },
+          "locations",
+          true,
+        );
+        const add = page.getByRole("button", { name: "Add pickup point" });
+        const dialog = page.getByRole("dialog", { name: "Add pickup point" });
+        const key = dialog.getByLabel("Immutable point key");
+        const name = dialog.getByLabel("Public point name");
+        await add.focus();
+        await page.keyboard.press("Enter");
+        await dialog.waitFor();
+        assert.equal(
+          await key.evaluate((node) => node === document.activeElement),
+          true,
+        );
+        await name.fill("Discarded draft");
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        assert.equal(
+          await add.evaluate((node) => node === document.activeElement),
+          true,
+        );
+        assert.equal(writes.length, 0);
+        await add.click();
+        assert.equal(await name.inputValue(), "");
+        assert.equal(
+          await dialog.getByLabel(/Existing stock room/).isChecked(),
+          true,
+        );
+        assert.equal(
+          await dialog.evaluate((node) => {
+            const bounds = node.getBoundingClientRect();
+            return (
+              bounds.left >= 0 &&
+              bounds.right <= innerWidth &&
+              bounds.top >= 0 &&
+              bounds.bottom <= innerHeight
+            );
+          }),
+          true,
+        );
+        await key.fill("new-point");
+        await name.fill("Synthetic new pickup point");
+        await dialog.getByLabel("IANA timezone").fill("America/New_York");
+        await dialog.getByLabel("Slot length (minutes)").selectOption("30");
+        for (const [label, value] of [
+          ["Capacity per slot", "2"],
+          ["Minimum notice (hours)", "2"],
+          ["Booking horizon (days)", "7"],
+          ["Customer reschedule cutoff (hours)", "2"],
+          ["Cross-point travel buffer (minutes)", "0"],
+        ] as const)
+          await dialog.getByLabel(label, { exact: true }).fill(value);
+        const save = dialog.getByRole("button", { name: "Save pickup point" });
+        await save.click();
+        await started.promise;
+        await page.keyboard.press("Escape");
+        assert.equal(await dialog.isVisible(), true);
+        deliver.resolve();
+        const retry = dialog.getByRole("button", {
+          name: "Retry exact request",
+        });
+        await retry.waitFor();
+        await page.keyboard.press("Escape");
+        assert.equal(await dialog.isVisible(), true);
+        assert.equal(
+          await dialog
+            .getByRole("button", { name: "Close", exact: true })
+            .isDisabled(),
+          true,
+        );
+        assert.equal(await name.isDisabled(), true);
+        if (inspectRecords) {
+          await dialog
+            .getByRole("button", { name: "Refresh records", exact: true })
+            .click();
+          await dialog.waitFor({ state: "hidden" });
+          await page
+            .getByText("Current server records reloaded.", { exact: false })
+            .waitFor();
+          assert.equal(await add.isDisabled(), true);
+          await page.waitForFunction(() =>
+            document.activeElement?.hasAttribute("data-pickup-retry"),
+          );
+          await page
+            .getByRole("button", { name: "Retry exact request" })
+            .click();
+        } else {
+          await retry.click();
+        }
+        await dialog.waitFor({ state: "hidden" });
+        await page
+          .getByText("Saved. Current server records reloaded.")
+          .waitFor();
+        assert.equal(writes.length, 2);
+        assert.equal(writes[0], writes[1]);
+        if (!inspectRecords)
+          assert.equal(
+            await add.evaluate((node) => node === document.activeElement),
+            true,
+          );
+      } finally {
+        deliver.resolve();
+        await page.close();
+      }
+    },
+  );
 
 domTest(
   "operator point editor starts blank and explicitly reviews closure impact with a new operation",
