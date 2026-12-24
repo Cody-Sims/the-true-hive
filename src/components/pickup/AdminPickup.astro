@@ -1,6 +1,7 @@
 ---
 import "../../styles/inventory-pickups.css";
 import ReadState from "../admin/ReadState.astro";
+import Button from "../admin/Button.astro";
 import ConfirmDialog from "../admin/ConfirmDialog.astro";
 import PickupToolbar from "./PickupToolbar.astro";
 import StatusBadge from "../admin/StatusBadge.astro";
@@ -20,6 +21,7 @@ interface Props {
   view?: "locations" | "appointments";
   locationKey?: string;
   fixedLocation?: boolean;
+  workspace?: boolean;
   /** Server-rendered desk shown before the script loads, or when it cannot run. */
   initial?: AdminPickupDashboard | null;
   /** The server could not read the desk. */
@@ -29,6 +31,7 @@ const {
   view = "appointments",
   locationKey = "",
   fixedLocation = false,
+  workspace = false,
   initial = null,
   unavailable = false,
 } = Astro.props;
@@ -94,26 +97,44 @@ const authorized = Boolean(
     data-pickup-view={view}
     data-pickup-location={locationKey}
     data-pickup-fixed-location={String(fixedLocation)}
-    aria-label={view === "locations" ? "Pickup details and hours" : "Pickups"}
+    aria-label={view === "locations" ? "Customer pickup points" : "Pickups"}
   >
     {view === "locations" && (
-      <header class="inventory-card-heading pickup-admin-intro">
-        <div>
-          <p class="admin-eyebrow">Customer collection</p>
-          <h2>Pickup details &amp; hours</h2>
-          <p class="admin-muted">
-            Manage customer meetup points and their collection windows. Meetup
-            points hold no stock, and one inventory location can supply several.
-            Changes that affect appointments need review.
-          </p>
-          <div class="pickup-admin-actions">
-            <a class="inventory-text-link" href="/inventory/pickups">
-              Open Pickups
-            </a>
-            <PickupToolbar loading />
+      <>
+        <header class="inventory-card-heading pickup-location-intro">
+          <div>
+            <h2>{workspace ? "Pickup points" : "Customer pickup points"}</h2>
+            {!workspace && (
+              <p class="admin-muted">
+                Meetup points use stock from an inventory location; they do not
+                hold their own stock.
+              </p>
+            )}
           </div>
+          <Button
+            variant={workspace ? "primary" : "secondary"}
+            data-pickup-create
+            aria-haspopup="dialog"
+            disabled
+          >
+            Add pickup point
+          </Button>
+        </header>
+        <div class="pickup-admin-actions">
+          <a class="inventory-text-link" href="/inventory/pickups">
+            Manage appointments
+          </a>
+          <PickupToolbar loading />
         </div>
-      </header>
+        {workspace && (
+          <p
+            class="pickup-scope-result"
+            data-pickup-scope-result
+            role="status"
+            tabindex="-1"
+          ></p>
+        )}
+      </>
     )}
     {view === "appointments" && (
       <PickupToolbar search loading={!(desk || unavailable)} />

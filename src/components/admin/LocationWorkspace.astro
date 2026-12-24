@@ -6,9 +6,7 @@ import {
 import LocationForm from "./LocationForm.astro";
 import Button from "./Button.astro";
 import ReadState from "./ReadState.astro";
-import StatusBadge from "./StatusBadge.astro";
 import AdminPickup from "../pickup/AdminPickup.astro";
-import { suppliedPickupPointsHref } from "../pickup/location-query.ts";
 import { pluralize } from "./presentation.ts";
 import "../../styles/locations.css";
 import "../../styles/disclosure.css";
@@ -17,14 +15,11 @@ interface Props {
   selectedKey?: string;
 }
 const { locations, selectedKey = "" } = Astro.props;
+const activeCount = locations?.filter(({ active }) => active).length ?? 0;
+const selected = locations?.find(({ key }) => key === selectedKey);
 ---
 
 <div class="location-workspace">
-  <p class="admin-page-intro">
-    Inventory storage is where you keep and count goods. Customer pickup points
-    are separate meetup places supplied from that inventory. Meetup points do
-    not hold their own stock.
-  </p>
   {locations === null ? (
     <ReadState
       unavailable
@@ -33,14 +28,6 @@ const { locations, selectedKey = "" } = Astro.props;
     />
   ) : (
     <>
-      <Button
-        class="location-create"
-        data-location-create
-        aria-haspopup="dialog"
-        aria-controls="new-location"
-      >
-        Add location
-      </Button>
       <dialog
         id="new-location"
         class="location-dialog"
@@ -58,70 +45,101 @@ const { locations, selectedKey = "" } = Astro.props;
           <LocationForm />
         </div>
       </dialog>
-      <section aria-labelledby="stock-locations-title">
-        <div class="location-section-heading">
-          <div>
-            <h2 id="stock-locations-title">Inventory storage</h2>
-            {locations.length > 0 && (
+      <div class="location-map">
+        <section
+          class="location-stock-panel"
+          aria-labelledby="stock-locations-title"
+        >
+          <header class="location-section-heading">
+            <div>
+              <h2 id="stock-locations-title">Inventory storage</h2>
               <p class="admin-muted">
-                {pluralize(locations.length, "location")} ·{" "}
-                {locations.filter((location) => location.active).length} active
+                {locations.length
+                  ? `${pluralize(locations.length, "location")} · ${activeCount} active`
+                  : "No stock locations yet"}
               </p>
-            )}
-          </div>
-        </div>
-        {locations.length ? (
-          <div class="location-record-grid">
-            {locations.map((location) => (
-              <article
-                class="location-record-card"
-                data-location-key={location.key}
+            </div>
+            <Button
+              data-location-create
+              aria-haspopup="dialog"
+              aria-controls="new-location"
+            >
+              Add location
+            </Button>
+          </header>
+          {locations.length > 0 && (
+            <div
+              class="location-record-list"
+              role="group"
+              aria-label="Show pickup points by stock location"
+            >
+              <button
+                type="button"
+                class="location-scope-control"
+                data-location-scope=""
+                aria-controls="pickup-points"
+                aria-pressed={!selected}
+                disabled
               >
-                <div class="location-record-heading">
-                  <h3>{location.name}</h3>
-                  <StatusBadge
-                    tone={location.active ? "ok" : "neutral"}
-                    label={location.active ? "Active" : "Inactive"}
-                  />
-                </div>
-                <p class="location-key">{location.key}</p>
-                {location.key === TEST_INVENTORY_LOCATION_KEY && (
-                  <p class="admin-muted">
-                    Test inventory only. Sandbox balances are not real goods.
-                  </p>
-                )}
-                <p class="location-label">
-                  {location.publicLabel || "No storefront label set"}
-                </p>
-                <p class="admin-muted">
-                  {location.pickupEnabled
-                    ? "Order fulfillment enabled"
-                    : "Stock storage only"}{" "}
-                  &middot; revision {location.revision}
-                </p>
-                <div class="location-record-actions">
-                  <a
-                    href={`/inventory/locations/${encodeURIComponent(location.key)}`}
+                <span>All locations</span>
+                <span
+                  class="location-scope-count"
+                  data-location-count
+                  aria-hidden="true"
+                ></span>
+              </button>
+              <div class="location-stock-rows">
+                {locations.map((location) => (
+                  <article
+                    class="location-record-row"
+                    data-location-key={location.key}
                   >
-                    Edit inventory record
-                  </a>
-                  <a href={suppliedPickupPointsHref(location.key)}>
-                    View supplied pickup points
-                  </a>
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <ReadState
-            empty="Your first location starts here."
-            emptyDetail="Use Add location above. Customer meetup points are managed separately and can share the same stock."
+                    <button
+                      type="button"
+                      class="location-scope-control"
+                      data-location-scope={location.key}
+                      aria-controls="pickup-points"
+                      aria-pressed={selected?.key === location.key}
+                      disabled
+                    >
+                      <span>
+                        {location.name}
+                        <small>
+                          {location.key === TEST_INVENTORY_LOCATION_KEY
+                            ? "Test inventory only"
+                            : !location.active
+                              ? "Inactive"
+                              : location.pickupEnabled
+                                ? "Fulfills orders"
+                                : "Storage only"}
+                        </small>
+                      </span>
+                      <span
+                        class="location-scope-count"
+                        data-location-count
+                        aria-hidden="true"
+                      ></span>
+                    </button>
+                    <a
+                      href={`/inventory/locations/${encodeURIComponent(location.key)}`}
+                      aria-label={`Edit ${location.name}`}
+                    >
+                      Edit
+                    </a>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+        <section id="pickup-points" class="location-pickup-panel" tabindex="-1">
+          <AdminPickup
+            view="locations"
+            locationKey={selected?.key ?? ""}
+            workspace
           />
-        )}
-      </section>
-      <section id="pickup-points" class="location-pickup-section" tabindex="-1">
-        <AdminPickup view="locations" locationKey={selectedKey} />
-      </section>
+        </section>
+      </div>
     </>
   )}
 </div>

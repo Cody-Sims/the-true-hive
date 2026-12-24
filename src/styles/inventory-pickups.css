@@ -130,6 +130,61 @@
   cursor: pointer;
 }
 
+.inventory-themed .pickup-app .pickup-create-progress {
+  margin: 0;
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
+}
+
+.inventory-themed .pickup-create-footer {
+  padding: min(var(--inv-space-3), 3vh) min(var(--inv-space-4), 4vw);
+  border-top: 1px solid var(--inv-line);
+}
+
+.inventory-themed .pickup-create-footer > .pickup-actions {
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.inventory-themed .pickup-create-footer button {
+  max-width: 100%;
+  padding-inline: min(var(--inv-space-3), 3vw);
+  overflow-wrap: anywhere;
+}
+
+.inventory-themed .pickup-create-footer .pickup-create-navigation {
+  flex-wrap: nowrap;
+  gap: min(var(--inv-space-3), 3vw);
+}
+
+.inventory-themed .pickup-create-navigation > button {
+  min-width: 0;
+}
+
+.inventory-themed
+  .pickup-create-footer
+  > .pickup-actions:not(:has(> :not([hidden]))),
+.inventory-themed .location-dialog-pickup .pickup-feedback:empty {
+  display: none;
+}
+
+.inventory-themed .pickup-create-disclosure {
+  overflow-wrap: anywhere;
+}
+
+.inventory-themed .pickup-create-disclosure > summary,
+.inventory-themed #new-pickup-point-form .pickup-check {
+  min-height: var(--inv-control-min);
+}
+
+.inventory-themed #new-pickup-point-form .pickup-check {
+  align-items: center;
+}
+
+.inventory-themed .pickup-create-hours > .pickup-check {
+  padding-block: var(--inv-space-3);
+}
+
 /* Toolbar: search and refresh share one quiet row. */
 .inventory-themed .pickup-toolbar {
   flex-wrap: nowrap;
@@ -472,12 +527,77 @@
   color: var(--inv-text-muted);
 }
 
-.inventory-themed .pickup-app details.pickup-point {
-  margin-top: var(--inv-space-3);
-  padding: 0;
+.inventory-themed .pickup-location-intro,
+.inventory-themed .pickup-location-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-2) var(--inv-space-3);
+}
+
+.inventory-themed .pickup-location-intro {
+  justify-content: space-between;
+}
+
+.inventory-themed .location-pickup-panel .pickup-location-intro {
+  align-items: center;
+}
+
+.inventory-themed .location-pickup-panel .pickup-location-intro > div {
+  flex: 0 1 auto;
+}
+
+.inventory-themed .pickup-scope-result {
+  margin: var(--inv-space-4) 0 var(--inv-space-2);
+  padding: var(--inv-space-2) var(--inv-space-3);
+  border-radius: var(--inv-radius-control);
+  background: var(--inv-surface-soft);
+  color: var(--inv-text);
+  font-size: var(--inv-text-md);
+  font-weight: var(--inv-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.inventory-themed .pickup-scope-result:empty {
+  display: none;
+}
+
+.inventory-themed .pickup-location-list > label {
+  margin-bottom: var(--inv-space-3);
+}
+
+.inventory-themed .pickup-location-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--inv-space-2);
+  padding: var(--inv-space-3) var(--inv-space-4) var(--inv-space-1);
+}
+
+.inventory-themed .pickup-location-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.inventory-themed .pickup-location-heading :is(h3, p) {
+  margin: 0;
+}
+
+.inventory-themed .pickup-location-row {
   border: 1px solid var(--inv-line);
   border-radius: var(--inv-radius-card);
-  background: var(--inv-surface-tint);
+  background: var(--inv-surface);
+}
+
+.inventory-themed .pickup-location-row + .pickup-location-row {
+  margin-top: var(--inv-space-2);
+}
+
+.inventory-themed .pickup-app details.pickup-point {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
 }
 
 .inventory-themed .pickup-point > summary {
@@ -489,6 +609,8 @@
   min-height: var(--inv-control-min);
   padding: var(--inv-space-2) calc(var(--inv-space-4) + var(--inv-space-5))
     var(--inv-space-2) var(--inv-space-4);
+  color: var(--inv-text-muted);
+  font-size: var(--inv-text-md);
   list-style: none;
 }
 
@@ -510,15 +632,6 @@
 
 .inventory-themed .pickup-point[open] > summary::after {
   transform: translateY(-30%) rotate(225deg);
-}
-
-.inventory-themed .pickup-point-name {
-  font-weight: var(--inv-weight-bold);
-}
-
-.inventory-themed .pickup-point-zone {
-  color: var(--inv-text-muted);
-  font-size: var(--inv-text-sm);
 }
 
 .inventory-themed .pickup-point-facts {
@@ -567,19 +680,9 @@
   font-weight: var(--inv-weight-bold);
 }
 
-.inventory-themed .pickup-point-actions {
-  display: flex;
-  justify-content: flex-end;
-  padding: 0 var(--inv-space-4) var(--inv-space-4);
-}
-
 @media (max-width: 40rem) {
   .inventory-themed .pickup-point-facts > div {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .inventory-themed .pickup-point-actions > button {
-    width: 100%;
   }
 
   /* Day and hours stack together so "Sunday  Closed" does not sit beside a stacked "Mon-Fri". */

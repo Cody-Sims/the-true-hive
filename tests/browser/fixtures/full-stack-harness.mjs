@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { registerHooks } from "node:module";
+import { Readable } from "node:stream";
 import { Pool } from "pg";
 import Stripe from "stripe";
 import { migrateDatabase } from "../../../scripts/migrate.mjs";
@@ -57,6 +58,8 @@ process.env["FIREBASE_SERVICE_ACCOUNT_JSON"] = JSON.stringify({
   private_key:
     "-----BEGIN PRIVATE KEY-----\nLOCAL_TEST_ONLY\n-----END PRIVATE KEY-----\n",
 });
+// Only the compiled test shim below can enable photos, never ambient config.
+process.env["PRODUCT_IMAGES_ENABLED"] = "false";
 process.env["CHECKOUT_MODE"] = "stripe-test";
 process.env["CHECKOUT_LOCATION_KEY"] = LOCATION_KEY;
 process.env["STRIPE_SECRET_KEY"] = "rk_test_localLoopbackTestKey1234567890";
@@ -242,6 +245,64 @@ function createLoopbackStripeProvider() {
 // Expose loopback hooks via Symbol.for (used ONLY by our Node registerHooks shim below)
 const TEST_STRIPE_SYMBOL = Symbol.for("true-hive:loopback-stripe-provider");
 const TEST_AUTH_SYMBOL = Symbol.for("true-hive:loopback-admin-firebase");
+const TEST_PHOTO_SYMBOL = Symbol.for("true-hive:loopback-photo-storage");
+const PHOTO_PROJECT = "loopback-photos";
+const PHOTO_BUCKET = "loopback-product-photos";
+const photoObjects = new Map();
+const photoStorageModule = `data:text/javascript,${encodeURIComponent(
+  `export const Storage = globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(TEST_PHOTO_SYMBOL))})];`,
+)}`;
+
+function photoObjectError(code) {
+  return Object.assign(new Error("Loopback photo object operation failed."), {
+    code,
+  });
+}
+
+globalThis[TEST_PHOTO_SYMBOL] = class LoopbackPhotoStorage {
+  constructor({ projectId }) {
+    if (projectId !== PHOTO_PROJECT) throw photoObjectError(503);
+  }
+
+  bucket(name) {
+    if (name !== PHOTO_BUCKET) throw photoObjectError(503);
+    return {
+      file(key, { generation } = {}) {
+        function readObject() {
+          const entry = photoObjects.get(key);
+          if (
+            !entry ||
+            (generation && entry.metadata.generation !== generation)
+          )
+            throw photoObjectError(404);
+          return entry;
+        }
+
+        return {
+          async save(data, options) {
+            if (options.preconditionOpts?.ifGenerationMatch !== 0)
+              throw photoObjectError(503);
+            if (photoObjects.has(key)) throw photoObjectError(412);
+            photoObjects.set(key, {
+              data: Buffer.from(data),
+              metadata: {
+                ...structuredClone(options.metadata),
+                size: String(data.length),
+                generation: "1",
+              },
+            });
+          },
+          async getMetadata() {
+            return [structuredClone(readObject().metadata)];
+          },
+          createReadStream({ start, end }) {
+            return Readable.from([readObject().data.subarray(start, end + 1)]);
+          },
+        };
+      },
+    };
+  }
+};
 globalThis[TEST_STRIPE_SYMBOL] = createLoopbackStripeProvider();
 globalThis[TEST_AUTH_SYMBOL] = {
   async verifyIdToken(token) {
@@ -301,8 +362,19 @@ globalThis[TEST_AUTH_SYMBOL] = {
   },
 };
 
-// Intercept ONLY the 3 built chunks inside NODE_ENV=test so production src/ and dist-site/ stay untouched.
+// Intercept compiled modules in memory; run the real photo adapter without the cloud SDK.
+// Load sharp before registering hooks so Node can resolve its circular CJS dependencies.
+await import("sharp");
 registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (
+      specifier === "@google-cloud/storage" &&
+      context.parentURL?.includes("/dist-site/server/")
+    ) {
+      return { url: photoStorageModule, shortCircuit: true };
+    }
+    return nextResolve(specifier, context);
+  },
   load(url, context, nextLoad) {
     const result = nextLoad(url, context);
     if (url.endsWith("/dist-site/server/entry.mjs")) {
@@ -322,6 +394,25 @@ registerHooks({
         ? result.source
         : Buffer.from(result.source).toString("utf8");
 
+    if (raw.includes("function readProductImagesConfig(")) {
+      const signature =
+        "function readProductImagesConfig(environment = process.env) {";
+      if (!raw.includes(signature))
+        throw new Error("Cannot configure the loopback photo storage shim.");
+      return {
+        ...result,
+        source: raw.replace(
+          signature,
+          `${signature}\nreturn ${JSON.stringify({
+            enabled: true,
+            auth: "service-account",
+            projectId: PHOTO_PROJECT,
+            bucket: PHOTO_BUCKET,
+            credentials: null,
+          })};`,
+        ),
+      };
+    }
     if (
       raw.includes("function getAdminBoundary()") &&
       raw.includes("verifySessionCookie")

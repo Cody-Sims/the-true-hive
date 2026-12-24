@@ -340,7 +340,7 @@ test("store and order admin pages reflect stripe-live, stripe-test, and disabled
   const liveStore = await (
     await render("pages/inventory/store", {}, liveFixture, "/inventory/store")
   ).text();
-  assert.match(liveStore, /Live checkout active/);
+  assert.match(liveStore, /Live payments configured/);
   assert.match(liveStore, /Live Stripe checkout is configured/);
   assert.doesNotMatch(liveStore, /Test checkout only|TEST MODE/);
 
@@ -360,7 +360,10 @@ test("store and order admin pages reflect stripe-live, stripe-test, and disabled
   ).text();
   assert.match(disabledStore, /Checkout disabled/);
   assert.match(disabledStore, /cannot enable payments by itself/);
-  assert.doesNotMatch(disabledStore, /Test checkout only|Live checkout active/);
+  assert.doesNotMatch(
+    disabledStore,
+    /Test checkout only|Live payments configured/,
+  );
 
   const liveOrders = await (
     await render(
@@ -531,7 +534,7 @@ test("store controls expose saved state separately and route hours setup to Loca
   assert.match(html, /cannot enable payments by itself/);
   assert.match(
     html,
-    /Existing orders,\s+stock\s+holds\s+and\s+payment\s+processing/,
+    /Existing orders,\s+stock\s+holds\s+and\s+payments\s+aren't canceled/,
   );
   const main = html.slice(html.indexOf('<main id="main"'));
   assert.equal(
@@ -585,7 +588,7 @@ test("Store workspaces expose one shared set of tabs and preserve location detai
     if (page === "locations/index") {
       assert.match(html, /href="\/inventory\/locations\/fixture-stock"/);
       assert.match(html, /Inventory storage/);
-      assert.match(html, /Pickup details &amp; hours/);
+      assert.match(html, /Customer pickup points/);
     }
     if (page === "growth/cards") assert.match(nav, /data-card-page-controls/);
   }

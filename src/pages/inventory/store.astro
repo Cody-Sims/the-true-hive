@@ -52,49 +52,66 @@ if (settings) {
 >
   <div class="inventory-pages store-page" data-checkout-mode={checkoutMode}>
     <StoreWorkspaceNav current="checkout" promotionsJump={!!settings} />
-    <p class="admin-page-intro">
-      One deliberate switch for new checkouts. Existing orders and their stock
-      commitments remain separate.
-    </p>
-    <section class="inventory-page-card" aria-label="Checkout availability">
-      <header class="inventory-card-heading">
-        <div>
-          <p class="admin-eyebrow">Storefront controls</p>
+    <div class="store-layout">
+      <section
+        class="inventory-page-card store-checkout-card"
+        aria-label="Checkout availability"
+      >
+        <header class="inventory-card-heading">
           <h2>Checkout availability</h2>
-        </div>
-        <StatusBadge tone={copy.modeBadge.tone} label={copy.storeBadge} />
-      </header>
-      {settings ? (
-        <StoreSettingsForm
-          settings={settings}
-          paymentReady={checkoutMode !== "disabled"}
-          checkoutMode={checkoutMode}
-        />
-      ) : (
-        <ReadState
-          unavailable
-          title="Store settings are temporarily unavailable"
-          body="We couldn't load the checkout setting, so it isn't shown as on or off. Nothing was changed. Try again in a moment."
-        />
-      )}
-    </section>
-    {settings && <PromotionsPanel promotions={promotions} />}
-    <details
-      class="inventory-disclosure inventory-page-card inventory-pickup-reference"
-      data-pickup-reference
-    >
-      <summary>What customers see at pickup</summary>
-      <PickupLocation />
-      <p class="inventory-collection-note">
-        Pickup hours and locations are managed in the Locations &amp; pickup
-        tab.
-        <a
-          class="inventory-text-link store-pickup-link"
-          href="/inventory/growth#growth-settings-heading"
+          <StatusBadge tone={copy.modeBadge.tone} label={copy.storeBadge} />
+        </header>
+        {settings ? (
+          <StoreSettingsForm
+            settings={settings}
+            paymentReady={checkoutMode !== "disabled"}
+            checkoutMode={checkoutMode}
+          />
+        ) : (
+          <ReadState
+            unavailable
+            title="Store settings are temporarily unavailable"
+            body="We couldn't load the checkout setting, so it isn't shown as on or off. Nothing was changed. Try again in a moment."
+          />
+        )}
+      </section>
+      <aside
+        class="inventory-page-card store-tools"
+        aria-labelledby="store-tools-heading"
+      >
+        <h2 id="store-tools-heading">Related settings</h2>
+        <ul class="store-tool-list">
+          <li>
+            <a
+              class="inventory-text-link"
+              href="/inventory/locations#pickup-points"
+            >
+              Manage pickup points
+            </a>
+            <p>
+              Set pickup hours and choose which stock locations supply each
+              point.
+            </p>
+          </li>
+          <li>
+            <a
+              class="inventory-text-link"
+              href="/inventory/growth#growth-settings-heading"
+            >
+              Loyalty &amp; referrals
+            </a>
+            <p>Manage how shoppers earn rewards and refer friends.</p>
+          </li>
+        </ul>
+        <details
+          class="inventory-disclosure inventory-pickup-reference"
+          data-pickup-reference
         >
-          Edit loyalty &amp; referral rules
-        </a>
-      </p>
-    </details>
+          <summary>What customers see at pickup</summary>
+          <PickupLocation />
+        </details>
+      </aside>
+      {settings && <PromotionsPanel promotions={promotions} />}
+    </div>
   </div>
 </AdminLayout>

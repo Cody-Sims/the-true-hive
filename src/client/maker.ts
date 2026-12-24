@@ -4,6 +4,7 @@ import { initStandSales } from "./stand-sales.ts";
 import { MASS_UNIT_STORAGE_KEY } from "../domain/supply-catalog.ts";
 import { badgeHtml } from "./maker-ui.ts";
 import { initSupplies, initSupplyCreate } from "./maker-supplies.ts";
+import { initRecipeMapping } from "./recipe-mapping.ts";
 
 const root = document.querySelector<HTMLElement>("[data-maker-state]");
 if (root) initMaker(root);
@@ -369,11 +370,22 @@ function initRecipe(
   productKey: string,
   showStatus: (message: string, isError?: boolean) => void,
 ) {
-  const form = section.querySelector<HTMLFormElement>(
-    'form[data-maker-form="recipe"]',
+  const editor = section.querySelector<HTMLElement>(
+    '[data-maker-form="recipe"]',
   );
-  if (!form) return;
+  if (!editor) return;
+  const ownerId = editor.dataset.recipeOwner;
+  const form = ownerId ? document.getElementById(ownerId) : editor;
+  if (!(form instanceof HTMLFormElement)) return;
+  const save = editor.querySelector<HTMLButtonElement>("[data-recipe-save]");
+  const capacity = section.querySelector<HTMLElement>("[data-recipe-capacity]");
+  const productForm = ownerId
+    ? editor.closest<HTMLFormElement>('form[data-admin-form="product"]')
+    : null;
+  let saving = false;
+  let reloadRequired = false;
 
+  initRecipeMapping(editor, state.supplies);
   const updateBreakdowns = () => {
     const yieldBars = Math.max(
       1,
@@ -381,7 +393,7 @@ function initRecipe(
         (form.elements.namedItem("yield") as HTMLInputElement).value || 10,
       ),
     );
-    form
+    editor
       .querySelectorAll<HTMLElement>("[data-recipe-supply]")
       .forEach((card) => {
         const qty = Number(
@@ -393,9 +405,10 @@ function initRecipe(
         const out = card.querySelector<HTMLElement>("[data-recipe-breakdown]");
         if (!out) return;
         if (!Number.isFinite(qty) || qty <= 0) {
-          out.textContent = "Not used in this recipe";
+          out.hidden = true;
           return;
         }
+        out.hidden = false;
         const loafMg = toMilligrams(qty, u);
         const barMg = Math.round(loafMg / yieldBars);
         const loafFmt = formatDualMass(loafMg, u === "g" ? "g" : "oz");
@@ -403,15 +416,15 @@ function initRecipe(
         out.textContent = `Per loaf: ${loafFmt.main} (${loafFmt.sub}) · Per bar: ${barFmt.main} (${barFmt.sub})`;
       });
   };
-  form.addEventListener("input", updateBreakdowns);
-  form.addEventListener("change", updateBreakdowns);
+  editor.addEventListener("input", updateBreakdowns);
+  editor.addEventListener("change", updateBreakdowns);
   updateBreakdowns();
 
-  form
+  editor
     .querySelector<HTMLButtonElement>("[data-suggest-label]")
     ?.addEventListener("click", () => {
       const items = [
-        ...form.querySelectorAll<HTMLElement>("[data-recipe-supply]"),
+        ...editor.querySelectorAll<HTMLElement>("[data-recipe-supply]"),
       ]
         .map((card) => {
           const key = card.dataset.recipeSupply || "";
@@ -427,7 +440,7 @@ function initRecipe(
         })
         .filter((i) => i.mg > 0)
         .sort((a, b) => b.mg - a.mg);
-      const out = form.querySelector<HTMLElement>("[data-label-suggestion]");
+      const out = editor.querySelector<HTMLElement>("[data-label-suggestion]");
       if (out) {
         out.hidden = false;
         out.textContent = items.length
@@ -438,7 +451,17 @@ function initRecipe(
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const expectedRevision = Number(form.dataset.revision || 0);
+    if (saving || reloadRequired) return;
+    if (
+      productForm &&
+      ((productForm.dataset.phase ?? "idle") !== "idle" ||
+        productForm.dataset.photoBlocked === "true")
+    )
+      return showStatus(
+        "Finish the current product or photo operation before saving the recipe.",
+        true,
+      );
+    const expectedRevision = Number(editor.dataset.revision || 0);
     const yieldBarsPerLoaf = Number(
       (form.elements.namedItem("yield") as HTMLInputElement).value || 10,
     );
@@ -449,7 +472,7 @@ function initRecipe(
       form.elements.namedItem("notes") as HTMLTextAreaElement
     ).value.trim();
     const ingredients = [
-      ...form.querySelectorAll<HTMLElement>("[data-recipe-supply]"),
+      ...editor.querySelectorAll<HTMLElement>("[data-recipe-supply]"),
     ]
       .map((card) => ({
         supplyKey: card.dataset.recipeSupply || "",
@@ -463,33 +486,68 @@ function initRecipe(
       }))
       .filter((i) => i.quantity > 0);
     const variantEquivalents = [
-      ...form.querySelectorAll<HTMLInputElement>("[data-equivalent-variant]"),
+      ...editor.querySelectorAll<HTMLInputElement>("[data-equivalent-variant]"),
     ].map((input) => ({
       variantKey: input.dataset.equivalentVariant || "",
       recipeBarEquivalent: Number(input.value || 1),
     }));
-    const res = await api(
-      `/api/admin/products/${encodeURIComponent(productKey)}/recipe`,
-      "PUT",
-      {
-        operationId: crypto.randomUUID(),
-        expectedRevision,
-        recipe: {
-          yieldBarsPerLoaf,
-          standardBarWeight: { quantity: standardBarOz, unit: "oz" },
-          notes,
-          ingredients,
+    saving = true;
+    if (save) save.disabled = true;
+    editor.setAttribute("aria-busy", "true");
+    try {
+      const res = await api<{
+        recipe?: {
+          productKey: string;
+          revision: number;
+          capacity: { maxLoaves: number; maxBars: number };
+        };
+      }>(
+        `/api/admin/products/${encodeURIComponent(productKey)}/recipe`,
+        "PUT",
+        {
+          operationId: crypto.randomUUID(),
+          expectedRevision,
+          recipe: {
+            yieldBarsPerLoaf,
+            standardBarWeight: { quantity: standardBarOz, unit: "oz" },
+            notes,
+            ingredients,
+          },
+          variantEquivalents,
         },
-        variantEquivalents,
-      },
-    );
-    if (!res.ok)
-      return showStatus(
-        res.data.error?.message || "Could not save recipe.",
+      );
+      if (!res.ok) {
+        if (res.status >= 500) throw new Error("Unverified recipe outcome");
+        return showStatus(
+          res.data.error?.message || "Could not save recipe.",
+          true,
+        );
+      }
+      const recipe = res.data.recipe;
+      if (
+        recipe?.productKey !== productKey ||
+        !Number.isSafeInteger(recipe.revision) ||
+        recipe.revision !== expectedRevision + 1 ||
+        !Number.isSafeInteger(recipe.capacity?.maxLoaves) ||
+        !Number.isSafeInteger(recipe.capacity?.maxBars)
+      )
+        throw new Error("Unverified recipe receipt");
+      editor.dataset.revision = String(recipe.revision);
+      if (capacity)
+        capacity.textContent = `${recipe.capacity.maxLoaves} whole loaves / ${recipe.capacity.maxBars} bars possible from current supplies.`;
+      showStatus("Private recipe saved.");
+      if (!ownerId) window.location.reload();
+    } catch {
+      reloadRequired = true;
+      showStatus(
+        "Recipe save could not be verified. Reload and review the current recipe before saving again.",
         true,
       );
-    showStatus("Private recipe saved. Reloading…");
-    window.location.reload();
+    } finally {
+      saving = false;
+      if (save) save.disabled = reloadRequired;
+      editor.setAttribute("aria-busy", "false");
+    }
   });
 }
 

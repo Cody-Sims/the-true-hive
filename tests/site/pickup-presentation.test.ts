@@ -91,7 +91,7 @@ test("location management has a scoped workspace instead of a second appointment
   });
   assert.match(html, /data-pickup-view="locations"/);
   assert.match(html, /data-pickup-location="synthetic-stock"/);
-  assert.match(html, /aria-label="Pickup details and hours"/);
+  assert.match(html, /aria-label="Customer pickup points"/);
 });
 
 test("the native pickup page rejects missing session bootstrap and renders the shared CSRF meta only for verified locals", async () => {
@@ -238,7 +238,7 @@ test("the Locations workspace keeps inventory records and linked pickup manageme
   assert.match(html, /Existing stock room/);
   assert.match(
     html,
-    /href="\/inventory\/locations\?location=synthetic-stock#pickup-points"/,
+    /data-location-scope="synthetic-stock"[^>]*aria-controls="pickup-points"/,
   );
   assert.match(html, /data-pickup-view="locations"/);
   assert.match(html, /data-pickup-location="synthetic-stock"/);
@@ -257,17 +257,6 @@ type Handler = (
   body: string | null,
   search: string,
 ) => Promise<{ status?: number; body?: unknown; abort?: boolean }>;
-// A lone pickup point is shown open; several start collapsed.
-async function openPoint(page: Page, label: string) {
-  const summary = page
-    .locator("summary")
-    .filter({ has: page.getByText(label, { exact: true }) });
-  const open = await summary.evaluate(
-    (node) => (node.parentElement as HTMLDetailsElement).open,
-  );
-  if (!open) await summary.click();
-}
-
 async function open(
   page: Page,
   mode: "customer" | "admin",
@@ -496,8 +485,6 @@ domTest(
         },
       };
     });
-    await openPoint(page, site.label);
-    await openPoint(page, otherSite.label);
     await page
       .getByRole("button", { name: `Edit ${site.label}`, exact: true })
       .click();
@@ -565,7 +552,6 @@ for (const intent of ["add", "discard", "refresh"] as const) {
           },
         };
       });
-      await openPoint(page, site.label);
       await page
         .getByRole("button", { name: `Edit ${site.label}`, exact: true })
         .click();
@@ -577,7 +563,10 @@ for (const intent of ["add", "discard", "refresh"] as const) {
           .fill("Live draft for the new point");
       } else if (intent === "discard") {
         await page.getByRole("button", { name: "Add pickup point" }).click();
-        await page.getByRole("button", { name: "Discard editor" }).click();
+        await page
+          .getByRole("dialog", { name: "Add pickup point" })
+          .getByRole("button", { name: "Close", exact: true })
+          .click();
         assert.equal(await page.getByLabel("Public point name").count(), 0);
       } else {
         await page.getByRole("button", { name: "Refresh" }).click();
@@ -591,7 +580,7 @@ for (const intent of ["add", "discard", "refresh"] as const) {
       if (intent === "add") {
         assert.equal(
           await page.getByLabel("Immutable point key").inputValue(),
-          "",
+          "live-draft-for-the-new-point",
         );
         assert.equal(
           await page.getByLabel("Public point name").inputValue(),
@@ -1058,8 +1047,9 @@ domTest(
         : context,
     }));
     await page
-      .getByText("The pickup point's timezone changed.", { exact: false })
-      .waitFor();
+      .locator(".sp-sr")
+      .filter({ hasText: "The pickup point's timezone changed." })
+      .waitFor({ state: "attached" });
     assert.equal(await page.locator(".sp-time").count(), 0);
     await page.close();
   },
@@ -1384,7 +1374,7 @@ domTest(
     }));
     try {
       await page
-        .getByRole("heading", { name: "Pickup details & hours" })
+        .getByRole("heading", { name: "Customer pickup points" })
         .waitFor();
       assert.equal(
         await page
@@ -1403,28 +1393,201 @@ domTest(
         .selectOption("other-stock");
       assert.equal(
         await page
-          .locator("summary")
-          .filter({ has: page.getByText(site.label, { exact: true }) })
+          .getByRole("button", { name: `Edit ${site.label}`, exact: true })
           .count(),
         0,
       );
       await page.getByRole("button", { name: "Add pickup point" }).click();
       assert.equal(
-        await page
-          .getByLabel("Other stock room (other-stock)", { exact: true })
-          .isChecked(),
+        await page.getByLabel("Other stock room", { exact: true }).isChecked(),
         true,
       );
       assert.equal(
         await page
-          .getByLabel("Existing stock room (synthetic-stock)", { exact: true })
+          .getByLabel("Existing stock room", { exact: true })
           .isChecked(),
         false,
       );
-      assert.equal(await page.getByLabel("IANA timezone").inputValue(), "");
+      assert.equal(await page.getByLabel("Time zone").inputValue(), "");
       assert.equal(
         await page.getByLabel("Minimum notice (hours)").inputValue(),
         "",
+      );
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+domTest(
+  "Locations exposes stock and pickup actions without opening hours and rules",
+  async () => {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    const sites = [
+      site,
+      {
+        ...site,
+        key: "second-point",
+        label: "Second pickup point",
+        active: false,
+      },
+    ];
+    try {
+      await open(
+        page,
+        "admin",
+        async () => ({
+          body: {
+            settings: { enabled: false, revision: 2 },
+            sites,
+            stockLocations: inventoryLocations.map(({ key, name }) => ({
+              key,
+              label: name,
+            })),
+            orders: [],
+            truncated: false,
+          },
+        }),
+        "locations",
+        true,
+      );
+      const stock = page.locator("article[data-location-key]").first();
+      assert.equal(
+        await stock.getByRole("link", { name: /Edit/ }).isVisible(),
+        true,
+      );
+      assert.doesNotMatch(
+        await stock.innerText(),
+        /revision|No storefront label set/i,
+      );
+      const edit = page.getByRole("button", {
+        name: `Edit ${site.label}`,
+        exact: true,
+      });
+      await edit.waitFor();
+      const pickup = page.getByRole("article").filter({ has: edit });
+      assert.match(
+        await page.locator("[data-pickup-scope-result]").innerText(),
+        /Supplied by Existing stock room/,
+      );
+      assert.doesNotMatch(
+        await pickup.innerText(),
+        /Supplied by Existing stock room/,
+      );
+      assert.equal(
+        await pickup.getByText("Dated exceptions", { exact: true }).isVisible(),
+        false,
+      );
+      await pickup.getByText("Hours & rules", { exact: true }).click();
+      assert.equal(
+        await pickup.getByText("Dated exceptions", { exact: true }).isVisible(),
+        true,
+      );
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+domTest(
+  "stock selection filters the connected pickup workspace and preselects new points",
+  async () => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+    });
+    const second = {
+      ...site,
+      key: "second-point",
+      label: "Second pickup point",
+      stockLocationKeys: ["other-stock"],
+    };
+    const shared = {
+      ...site,
+      key: "shared-point",
+      label: "Shared pickup point",
+      stockLocationKeys: ["synthetic-stock", "other-stock"],
+    };
+    try {
+      await open(
+        page,
+        "admin",
+        async () => ({
+          body: {
+            settings: { enabled: false, revision: 2 },
+            sites: [site, second, shared],
+            stockLocations: inventoryLocations.map(({ key, name }) => ({
+              key,
+              label: name,
+            })),
+            orders: [],
+            truncated: false,
+          },
+        }),
+        "locations",
+        true,
+      );
+      const stock = page.getByRole("region", { name: "Inventory storage" });
+      const pickup = page.getByRole("region", {
+        name: "Customer pickup points",
+      });
+      const firstScope = stock.getByRole("button", {
+        name: /Existing stock room/,
+      });
+      const secondScope = stock.getByRole("button", {
+        name: /Other stock room/,
+      });
+      await pickup.getByRole("heading", { name: site.label }).waitFor();
+      assert.equal(await firstScope.getAttribute("aria-pressed"), "true");
+      assert.equal(
+        await pickup
+          .getByText("Also supplied by Other stock room", { exact: false })
+          .isVisible(),
+        true,
+      );
+      const [rail, panel] = await Promise.all([
+        stock.boundingBox(),
+        pickup.locator("..").boundingBox(),
+      ]);
+      assert.ok(
+        rail && panel && panel.x >= rail.x + rail.width && panel.y === rail.y,
+      );
+      assert.equal(
+        await pickup.getByRole("heading", { name: second.label }).count(),
+        0,
+      );
+      await secondScope.focus();
+      await page.keyboard.press("Enter");
+      await pickup.getByRole("heading", { name: second.label }).waitFor();
+      assert.equal(await secondScope.getAttribute("aria-pressed"), "true");
+      assert.equal(await firstScope.getAttribute("aria-pressed"), "false");
+      assert.equal(
+        new URL(page.url()).searchParams.get("location"),
+        "other-stock",
+      );
+      assert.equal(
+        await pickup.getByRole("heading", { name: site.label }).count(),
+        0,
+      );
+      await pickup.getByRole("button", { name: "Add pickup point" }).click();
+      const dialog = page.getByRole("dialog", { name: "Add pickup point" });
+      assert.equal(
+        await dialog.getByLabel(/Other stock room/).isChecked(),
+        true,
+      );
+      await page.keyboard.press("Escape");
+      await stock
+        .getByRole("button", { name: "All locations", exact: true })
+        .click();
+      assert.equal(new URL(page.url()).searchParams.has("location"), false);
+      assert.equal(
+        await pickup.getByRole("heading", { name: site.label }).isVisible(),
+        true,
+      );
+      assert.equal(
+        await pickup.getByRole("heading", { name: second.label }).isVisible(),
+        true,
       );
     } finally {
       await page.close();
@@ -1457,13 +1620,13 @@ domTest(
       true,
     );
     try {
-      await page.getByLabel("Inventory location", { exact: true }).waitFor();
+      await page.getByRole("heading", { name: site.label }).waitFor();
       assert.equal(await page.locator("article[data-location-key]").count(), 2);
       assert.equal(
         await page
-          .getByLabel("Inventory location", { exact: true })
-          .inputValue(),
-        "synthetic-stock",
+          .getByRole("button", { name: /Existing stock room/ })
+          .getAttribute("aria-pressed"),
+        "true",
       );
       for (const [label, width] of [
         ["desktop", 1440],
@@ -1495,6 +1658,154 @@ domTest(
     }
   },
 );
+
+domTest(
+  "pickup setup validates each step and only writes on the final save",
+  async () => {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    const writes: string[] = [];
+    try {
+      await open(
+        page,
+        "admin",
+        async (_path, method, body) => {
+          if (method === "GET")
+            return {
+              body: {
+                settings: { enabled: false, revision: 2 },
+                sites: [site],
+                stockLocations: [
+                  {
+                    key: "synthetic-stock",
+                    label: inventoryLocations[0]!.name,
+                  },
+                ],
+                orders: [],
+                truncated: false,
+              },
+            };
+          writes.push(body!);
+          const request = JSON.parse(body!);
+          return {
+            body: {
+              operationId: request.operationId,
+              resourceKey: request.site.key,
+              revision: 1,
+              replayed: false,
+            },
+          };
+        },
+        "locations",
+        true,
+      );
+      await page.getByRole("button", { name: "Add pickup point" }).click();
+      const dialog = page.getByRole("dialog", { name: "Add pickup point" });
+      const name = dialog.getByLabel("Public point name");
+      const zone = dialog.getByLabel("Time zone");
+      const next = dialog.getByRole("button", {
+        name: "Continue",
+        exact: true,
+      });
+      const back = dialog.getByRole("button", { name: "Back", exact: true });
+      await dialog.getByText("Step 1 of 3", { exact: false }).waitFor();
+      assert.equal(
+        await dialog.getByLabel("Capacity per slot").isVisible(),
+        false,
+      );
+      await next.click();
+      assert.equal(
+        await name.evaluate((node) => document.activeElement === node),
+        true,
+      );
+      await name.fill("Synthetic Farm Stand");
+      assert.equal(await zone.evaluate((node) => node.tagName), "SELECT");
+      assert.equal(await zone.inputValue(), "");
+      assert.equal(
+        await zone.locator('option[value="America/New_York"]').count(),
+        1,
+      );
+      assert.equal(
+        await zone.locator('option[value="America/Chicago"]').count(),
+        1,
+      );
+      assert.equal(
+        await zone.locator('option[value="Europe/London"]').count(),
+        1,
+      );
+      await next.click();
+      assert.equal(
+        await zone.evaluate((node) => document.activeElement === node),
+        true,
+      );
+      await zone.selectOption("America/Chicago");
+      await next.click();
+      await dialog.getByText("Step 2 of 3", { exact: false }).waitFor();
+      assert.equal(await name.isVisible(), false);
+      await fillPickupBookingRules(dialog);
+      await back.click();
+      assert.equal(await name.inputValue(), "Synthetic Farm Stand");
+      assert.equal(await zone.inputValue(), "America/Chicago");
+      await next.click();
+      assert.equal(
+        await dialog.getByLabel("Capacity per slot").inputValue(),
+        "2",
+      );
+      await next.click();
+      await dialog.getByText("Step 3 of 3", { exact: false }).waitFor();
+      assert.equal(
+        await dialog
+          .getByRole("button", { name: "Add monday window" })
+          .isVisible(),
+        false,
+      );
+      assert.equal(writes.length, 0);
+      await dialog.getByLabel("Active pickup point").check();
+      const save = dialog.getByRole("button", { name: "Save pickup point" });
+      await save.click();
+      await dialog.getByText(/An active pickup point needs/).waitFor();
+      assert.equal(writes.length, 0);
+      await dialog.getByText("Weekly hours", { exact: true }).click();
+      await dialog.getByRole("button", { name: "Add monday window" }).click();
+      await dialog.getByLabel("Monday window 1 start").fill("10:00");
+      await dialog.getByLabel("Monday window 1 end").fill("12:00");
+      await save.click();
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(writes.length, 1);
+      const payload = JSON.parse(writes[0]!).site;
+      assert.equal(payload.key, "synthetic-farm-stand");
+      assert.equal(payload.timezone, "America/Chicago");
+      assert.equal(payload.active, true);
+      assert.deepEqual(payload.stockLocationKeys, ["synthetic-stock"]);
+      assert.deepEqual(payload.weekly, {
+        0: [],
+        1: [{ start: "10:00", end: "12:00" }],
+        2: [],
+        3: [],
+        4: [],
+        5: [],
+        6: [],
+      });
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+async function fillPickupBookingRules(
+  dialog: import("@playwright/test").Locator,
+) {
+  await dialog.getByLabel("Slot length (minutes)").selectOption("30");
+  await dialog.getByLabel("Capacity per slot").selectOption("2");
+  await dialog.getByLabel("Booking horizon (days)").selectOption("7");
+  for (const [label, value] of [
+    ["Minimum notice (hours)", "2"],
+    ["Customer reschedule cutoff (hours)", "2"],
+    ["Cross-point travel buffer (minutes)", "0"],
+  ] as const)
+    await dialog.getByLabel(label, { exact: true }).fill(value);
+}
 
 for (const inspectRecords of [false, true])
   domTest(
@@ -1548,7 +1859,7 @@ for (const inspectRecords of [false, true])
         await page.keyboard.press("Enter");
         await dialog.waitFor();
         assert.equal(
-          await key.evaluate((node) => node === document.activeElement),
+          await name.evaluate((node) => node === document.activeElement),
           true,
         );
         await name.fill("Discarded draft");
@@ -1577,18 +1888,19 @@ for (const inspectRecords of [false, true])
           }),
           true,
         );
-        await key.fill("new-point");
         await name.fill("Synthetic new pickup point");
-        await dialog.getByLabel("IANA timezone").fill("America/New_York");
-        await dialog.getByLabel("Slot length (minutes)").selectOption("30");
-        for (const [label, value] of [
-          ["Capacity per slot", "2"],
-          ["Minimum notice (hours)", "2"],
-          ["Booking horizon (days)", "7"],
-          ["Customer reschedule cutoff (hours)", "2"],
-          ["Cross-point travel buffer (minutes)", "0"],
-        ] as const)
-          await dialog.getByLabel(label, { exact: true }).fill(value);
+        await dialog.getByLabel("Time zone").selectOption("America/New_York");
+        await dialog
+          .getByText("Optional details & point ID", { exact: true })
+          .click();
+        await key.fill("new-point");
+        const next = dialog.getByRole("button", {
+          name: "Continue",
+          exact: true,
+        });
+        await next.click();
+        await fillPickupBookingRules(dialog);
+        await next.click();
         const save = dialog.getByRole("button", { name: "Save pickup point" });
         await save.click();
         await started.promise;
@@ -1617,6 +1929,12 @@ for (const inspectRecords of [false, true])
             .getByText("Current server records reloaded.", { exact: false })
             .waitFor();
           assert.equal(await add.isDisabled(), true);
+          assert.equal(
+            await page
+              .getByRole("button", { name: "All locations", exact: true })
+              .isDisabled(),
+            true,
+          );
           await page.waitForFunction(() =>
             document.activeElement?.hasAttribute("data-pickup-retry"),
           );
@@ -1632,6 +1950,12 @@ for (const inspectRecords of [false, true])
           .waitFor();
         assert.equal(writes.length, 2);
         assert.equal(writes[0], writes[1]);
+        assert.equal(
+          await page
+            .getByRole("button", { name: "All locations", exact: true })
+            .isEnabled(),
+          true,
+        );
         if (!inspectRecords)
           assert.equal(
             await add.evaluate((node) => node === document.activeElement),
@@ -1668,7 +1992,11 @@ domTest(
     const writes: Record<string, unknown>[] = [];
     await open(page, "admin", async (path, method, body) => {
       if (method === "GET")
-        return { body: path.endsWith(`/${site.key}`) ? { site } : dashboard };
+        return {
+          body: path.endsWith(`/${site.key}`)
+            ? { site: { ...site, timezone: "US/Eastern" } }
+            : dashboard,
+        };
       const payload = JSON.parse(body!) as Record<string, unknown>;
       writes.push(payload);
       if (writes.length === 1) return { abort: true };
@@ -1704,7 +2032,7 @@ domTest(
       };
     });
     await page.getByRole("button", { name: "Add pickup point" }).click();
-    assert.equal(await page.getByLabel("IANA timezone").inputValue(), "");
+    assert.equal(await page.getByLabel("Time zone").inputValue(), "");
     assert.equal(await page.getByLabel("Capacity per slot").inputValue(), "");
     assert.equal(
       await page.getByLabel("Active pickup point").isChecked(),
@@ -1714,9 +2042,12 @@ domTest(
       await page.getByLabel("Slot length (minutes)").inputValue(),
       "",
     );
-    await page.getByRole("button", { name: "Discard editor" }).click();
-    await openPoint(page, site.label);
+    await page
+      .getByRole("dialog", { name: "Add pickup point" })
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
     await page.getByRole("button", { name: `Edit ${site.label}` }).click();
+    assert.equal(await page.getByLabel("Time zone").inputValue(), "US/Eastern");
     await page
       .getByRole("button", { name: "Wednesday remove window 1" })
       .click();
