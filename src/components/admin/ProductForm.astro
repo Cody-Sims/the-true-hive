@@ -6,15 +6,25 @@ import Field from "./Field.astro";
 import FieldHelp from "./FieldHelp.astro";
 import IngredientTools from "./IngredientTools.astro";
 import ProductPreview from "./ProductPreview.astro";
+import ProductPhotoEditor from "./ProductPhotoEditor.astro";
+import MakerPanel from "./MakerPanel.astro";
+import type { MakerWorkspace } from "../../server/inventory/maker.ts";
 import AdminSelect from "./AdminSelect.astro";
 import ConfirmDialog from "./ConfirmDialog.astro";
 import { createHash } from "node:crypto";
 interface Props {
   product?: AdminProduct;
   photosEnabled?: boolean;
+  maker?: MakerWorkspace | null;
 }
-const { product, photosEnabled = false } = Astro.props;
+const { product, photosEnabled = false, maker } = Astro.props;
+const showRecipe = product?.category === "soap" && maker !== undefined;
+const inlinePhotoForm =
+  product && photosEnabled ? "inline-product-photo" : undefined;
+const inlineRecipeForm =
+  showRecipe && maker ? "inline-product-recipe" : undefined;
 const fieldSuffix = product?.key ?? "new";
+const Illustration = inlinePhotoForm ? "details" : "div";
 const endpoint = product
   ? `/api/admin/products/${encodeURIComponent(product.key)}`
   : "/api/admin/products";
@@ -42,12 +52,11 @@ const storageKey =
 >
   <header class="workbench-intro">
     <div>
-      <p class="admin-eyebrow">{product ? "Edit product" : "New product"}</p>
-      <h2>{product ? "Product details" : "Add a product"}</h2>
+      <h2>{product ? "Edit product" : "Add a product"}</h2>
       <p>
         {product
-          ? "Edit the product, review the customer view, then save. Stock is managed separately."
-          : "Enter a name, a variant and a price. Identifiers are filled in for you; nothing is published or added to stock."}
+          ? "Review the storefront preview before saving. Manage stock separately."
+          : "Start with the basics and one variant. New products are unpublished and have no stock."}
       </p>
     </div>
     <button
@@ -61,13 +70,13 @@ const storageKey =
   <nav
     class="segmented-nav workbench-sections"
     aria-label="Product sections"
-    data-section-tabs
+    data-workbench-sections
   >
     <a href="#workbench-essentials">
       <span class="pf-nav-num" aria-hidden="true">
         01
       </span>{" "}
-      Essentials
+      Basics
     </a>
     <a href="#workbench-story">
       <span class="pf-nav-num" aria-hidden="true">
@@ -87,21 +96,54 @@ const storageKey =
       </span>{" "}
       Record &amp; publication
     </a>
+    {showRecipe && (
+      <a href="#recipe">
+        <span class="pf-nav-num" aria-hidden="true">
+          05
+        </span>{" "}
+        Formula &amp; supplies
+      </a>
+    )}
   </nav>
-  <section class="workbench-drafts" aria-label="Device-local draft">
-    <div class="pf-draft-copy">
+  <section class="workbench-drafts" aria-label="Device draft">
+    <div class="pf-draft-strip">
       <p data-workbench-draft-status role="status" tabindex="-1">
         {storageKey
-          ? "Bounded editable-text recovery is limited to 12 records for this account for 30 days. Unresolved-operation markers never expire. Local autosave is not a server save or publication."
-          : "Local draft storage is disabled without a verified administrator session."}
+          ? "Device recovery only. Server changes require an explicit action."
+          : "Device autosave off. A verified account is required."}
       </p>
-      <p class="pf-draft-sub">
-        Recovery never stores photos, stock, variant keys or SKUs. Existing
-        variant identities come from the server; re-enter new unsaved variant
-        keys and SKUs after restoring a local draft.
-      </p>
+      <details class="pf-draft-tools">
+        <summary>Device draft tools</summary>
+        <p>
+          Recovery is limited to 12 records for this account for 30 days.
+          Unresolved-operation markers do not expire. Clear local drafts on
+          shared devices.
+        </p>
+        <p>
+          Photos, stock, variant keys and SKUs are never stored. Variant scent,
+          tax and merchandising changes aren’t recovered. Re-enter unsaved
+          variant keys and SKUs after restoring.
+        </p>
+        <div class="admin-actions pf-draft-actions" data-workbench-draft-tools>
+          <button
+            type="button"
+            class="admin-secondary"
+            data-workbench-clear
+            disabled={!storageKey}
+          >
+            Clear local draft
+          </button>
+          <button type="button" class="admin-secondary" data-workbench-reset>
+            Reset to server values
+          </button>
+        </div>
+      </details>
     </div>
-    <div class="admin-actions pf-draft-actions">
+    <div
+      class="admin-actions pf-draft-actions"
+      data-workbench-draft-actions
+      hidden
+    >
       <button
         type="button"
         class="admin-secondary"
@@ -124,17 +166,6 @@ const storageKey =
       <button
         type="button"
         class="admin-secondary"
-        data-workbench-clear
-        disabled={!storageKey}
-      >
-        Clear local draft
-      </button>
-      <button type="button" class="admin-secondary" data-workbench-reset>
-        Reset to server values
-      </button>
-      <button
-        type="button"
-        class="admin-secondary"
         data-workbench-resolved
         hidden
       >
@@ -146,8 +177,7 @@ const storageKey =
       <pre data-workbench-draft-text></pre>
     </details>
     <p data-workbench-safety hidden>
-      An earlier operation has an unverified outcome. No new mutation is allowed
-      until you review the
+      Before making server changes, review the
       <a
         href={
           product
@@ -157,8 +187,8 @@ const storageKey =
       >
         authoritative record
       </a>
-      and <a href="/inventory/history">operation history</a>. Never resend an
-      uncertain operation as a new one.
+      and <a href="/inventory/history">operation history</a>. Don’t repeat the
+      earlier operation.
     </p>
   </section>
   <input
@@ -167,7 +197,7 @@ const storageKey =
     value={product?.revision ?? ""}
   />
   <fieldset data-intent-fields>
-    <legend>
+    <legend class="pf-form-legend">
       {product ? "Edit product content" : "Create an unpublished product"}
     </legend>
     <p class="workbench-desktop-preview-link">
@@ -178,15 +208,19 @@ const storageKey =
         Jump to storefront preview
       </a>
     </p>
-    <section id="workbench-essentials" class="workbench-section" tabindex="-1">
+    <section
+      id="workbench-essentials"
+      class="workbench-section"
+      aria-labelledby="workbench-essentials-title"
+    >
       <header class="pf-section-head">
-        <h2>Basics</h2>
+        <h2 id="workbench-essentials-title" tabindex="-1">
+          Basics
+        </h2>
       </header>
-      <div class="pf-group">
-        <p class="pf-group-title">Product identity</p>
+      <div class="pf-basics-grid">
         <Field
           wrap
-          class="pf-title-label"
           label="Product name"
           name="title"
           requiredMark={false}
@@ -196,175 +230,172 @@ const storageKey =
           value={product?.title ?? ""}
           placeholder="e.g. Lavender soap (4 oz)"
         />
-        {product ? (
-          <div class="admin-grid pf-id-grid">
-            <Field
-              id={`product-key-${fieldSuffix}`}
-              name="key"
-              label="Product key"
-              help={
-                product
-                  ? "Read-only after saving."
-                  : "Suggested from name; permanent once saved."
-              }
-              requiredMark={false}
-              required
-              value={product?.key ?? ""}
-              readonly={!!product}
-              pattern="[a-z0-9][a-z0-9-]{0,79}"
-              maxlength={80}
-              placeholder="e.g. lavender-soap-4oz"
-            >
-              <FieldHelp slot="help" label="Product key">
-                A permanent internal identifier for the whole product, such as
-                <code>lavender-soap-4oz</code>. Use a unique combination of
-                lowercase letters, numbers and hyphens, up to 80 characters. It
-                is suggested from the name for new products and cannot change
-                after saving.
-              </FieldHelp>
-            </Field>
-            <Field
-              id={`product-slug-${fieldSuffix}`}
-              name="slug"
-              label="Store URL name (slug)"
-              help="Appears in /goods/[slug]."
-              requiredMark={false}
-              required
-              value={product?.slug ?? ""}
-              pattern="[a-z0-9][a-z0-9-]{0,79}"
-              maxlength={80}
-              placeholder="e.g. lavender-soap-4oz"
-            >
-              <FieldHelp slot="help" label="Store URL name">
-                Also called a slug: the readable part of a product's storefront
-                link. For example, <code>/goods/lavender-soap-4oz</code>. Use
-                unique lowercase letters, numbers and hyphens, up to 80
-                characters. Changing an existing slug changes its link; old
-                links are not automatically redirected.
-              </FieldHelp>
-            </Field>
-          </div>
-        ) : (
-          <details class="pf-advanced">
-            <summary>Advanced identifiers (suggested automatically)</summary>
-            <div class="admin-grid pf-id-grid">
-              <Field
-                id={`product-key-${fieldSuffix}`}
-                name="key"
-                label="Product key"
-                help={
-                  product
-                    ? "Read-only after saving."
-                    : "Suggested from name; permanent once saved."
-                }
-                requiredMark={false}
-                required
-                value=""
-                pattern="[a-z0-9][a-z0-9-]{0,79}"
-                maxlength={80}
-                placeholder="e.g. lavender-soap-4oz"
-              >
-                <FieldHelp slot="help" label="Product key">
-                  A permanent internal identifier for the whole product, such as
-                  <code>lavender-soap-4oz</code>. Use a unique combination of
-                  lowercase letters, numbers and hyphens, up to 80 characters.
-                  It is suggested from the name for new products and cannot
-                  change after saving.
-                </FieldHelp>
-              </Field>
-              <Field
-                id={`product-slug-${fieldSuffix}`}
-                name="slug"
-                label="Store URL name (slug)"
-                help="Appears in /goods/[slug]."
-                requiredMark={false}
-                required
-                value=""
-                pattern="[a-z0-9][a-z0-9-]{0,79}"
-                maxlength={80}
-                placeholder="e.g. lavender-soap-4oz"
-              >
-                <FieldHelp slot="help" label="Store URL name">
-                  Also called a slug: the readable part of a product's
-                  storefront link. For example,{" "}
-                  <code>/goods/lavender-soap-4oz</code>. Use unique lowercase
-                  letters, numbers and hyphens, up to 80 characters. Changing an
-                  existing slug changes its link; old links are not
-                  automatically redirected.
-                </FieldHelp>
-              </Field>
-            </div>
-          </details>
-        )}
-      </div>
-      <div class="pf-group">
-        <p class="pf-group-title">Collection description</p>
-        <Field
-          as="textarea"
-          id={`summary-${fieldSuffix}`}
-          name="summary"
-          label="Summary"
-          requiredMark={false}
-          required
-          minlength={1}
-          maxlength={1000}
-          rows={3}
-          placeholder="e.g. A lavender-scented, 4 oz soap bar for everyday use."
-          value={product?.summary ?? ""}
-        >
-          <FieldHelp slot="help" label="Summary">
-            A short description for the collection card. Describe what the
-            product is using confirmed facts; save longer instructions for
-            Details.
+        <Field id={`product-category-${fieldSuffix}`} label="Category">
+          <FieldHelp slot="help" label="Category">
+            The collection used to group this product in the shop. Choose the
+            closest match; it does not change stock or publish the product.
           </FieldHelp>
+          <AdminSelect
+            id={`product-category-${fieldSuffix}`}
+            name="category"
+            aria-label="Category"
+            required
+          >
+            <option value="" selected={!product}>
+              Choose a category
+            </option>
+            {["soap", "honey", "candles", "gifts"].map((category) => (
+              <option
+                value={category}
+                selected={product?.category === category}
+              >
+                {category}
+              </option>
+            ))}
+          </AdminSelect>
         </Field>
       </div>
-    </section>
-    <section id="workbench-story" class="workbench-section" tabindex="-1">
-      <header class="pf-section-head">
-        <h2>Photo &amp; details</h2>
-      </header>
-      <aside class="admin-notice pf-photo-callout" aria-label="Product photo">
-        <div class="pf-photo-callout-body">
-          <h3>Primary product photo</h3>
-          {photosEnabled ? (
-            product ? (
-              <p>
-                Save any product edits first.{" "}
-                <a
-                  href={`/inventory/products/${encodeURIComponent(product.key)}/photo`}
-                >
-                  {product.photo
-                    ? "Review or replace product photo"
-                    : "Upload a product photo"}
-                </a>{" "}
-                opens a separate protected editor; it does not save these
-                fields.
-              </p>
-            ) : (
-              <p>
-                Save the draft first. Then open its separate product photo
-                editor.
-              </p>
-            )
-          ) : (
-            <p>
-              Use an original illustration for now. Product-photo storage is not
-              enabled.
-            </p>
-          )}
+      <Field
+        as="textarea"
+        id={`summary-${fieldSuffix}`}
+        name="summary"
+        label="Summary"
+        requiredMark={false}
+        required
+        minlength={1}
+        maxlength={1000}
+        rows={2}
+        placeholder="e.g. A lavender-scented, 4 oz soap bar for everyday use."
+        value={product?.summary ?? ""}
+      >
+        <FieldHelp slot="help" label="Summary">
+          A short description for the collection card. Describe what the product
+          is using confirmed facts; save longer instructions for Details.
+        </FieldHelp>
+      </Field>
+      <details class="pf-advanced pf-disclosure">
+        <summary>
+          {product
+            ? "Product identifiers"
+            : "Advanced identifiers (suggested automatically)"}
+        </summary>
+        <div class="admin-grid pf-id-grid">
+          <Field
+            id={`product-key-${fieldSuffix}`}
+            name="key"
+            label="Product key"
+            help={
+              product
+                ? "Read-only after saving."
+                : "Suggested from name; permanent once saved."
+            }
+            requiredMark={false}
+            required
+            value={product?.key ?? ""}
+            readonly={!!product}
+            pattern="[a-z0-9][a-z0-9\-]{0,79}"
+            maxlength={80}
+            placeholder="e.g. lavender-soap-4oz"
+          >
+            <FieldHelp slot="help" label="Product key">
+              A permanent internal identifier for the whole product, such as
+              <code>lavender-soap-4oz</code>. Use a unique combination of
+              lowercase letters, numbers and hyphens, up to 80 characters. It is
+              suggested from the name for new products and cannot change after
+              saving.
+            </FieldHelp>
+          </Field>
+          <Field
+            id={`product-slug-${fieldSuffix}`}
+            name="slug"
+            label="Store URL name (slug)"
+            help="Appears in /goods/[slug]."
+            requiredMark={false}
+            required
+            value={product?.slug ?? ""}
+            pattern="[a-z0-9][a-z0-9\-]{0,79}"
+            maxlength={80}
+            placeholder="e.g. lavender-soap-4oz"
+          >
+            <FieldHelp slot="help" label="Store URL name">
+              Also called a slug: the readable part of a product's storefront
+              link. For example, <code>/goods/lavender-soap-4oz</code>. Use
+              unique lowercase letters, numbers and hyphens, up to 80
+              characters. Changing an existing slug changes its link; old links
+              are not automatically redirected.
+            </FieldHelp>
+          </Field>
         </div>
-      </aside>
-      <div class="pf-group">
-        <p class="pf-group-title">Details &amp; ingredients</p>
+      </details>
+    </section>
+    <section
+      id="workbench-story"
+      class="workbench-section"
+      aria-labelledby="workbench-story-title"
+    >
+      <header class="pf-section-head">
+        <h2 id="workbench-story-title" tabindex="-1">
+          Photo &amp; details
+        </h2>
+      </header>
+      {product && inlinePhotoForm && (
+        <ProductPhotoEditor
+          product={product}
+          enabled={true}
+          formId={inlinePhotoForm}
+        />
+      )}
+      <div class="pf-photo-grid">
+        {!inlinePhotoForm && (
+          <div class="pf-photo-callout">
+            <h3>Primary product photo</h3>
+            <p>
+              {photosEnabled
+                ? "Save the draft first, then upload a photo here."
+                : "Photo storage is off. Choose an illustration for now."}
+            </p>
+          </div>
+        )}
+        <Illustration
+          class:list={["pf-illustration", { "pf-disclosure": inlinePhotoForm }]}
+        >
+          {inlinePhotoForm && <summary>Fallback illustration</summary>}
+          <Field
+            id={`product-imageKey-${fieldSuffix}`}
+            label="Placeholder illustration"
+          >
+            <FieldHelp slot="help" label="Placeholder illustration">
+              Original placeholder artwork, not a product photograph.
+              {photosEnabled
+                ? "This is the fallback when no product photo is attached."
+                : "Choose the closest illustration for now. Product-photo upload storage still needs its separate setup and billing authorization."}
+            </FieldHelp>
+            <AdminSelect
+              id={`product-imageKey-${fieldSuffix}`}
+              name="imageKey"
+              aria-label="Placeholder illustration"
+              required
+            >
+              <option value="" selected={!product}>
+                Choose an illustration
+              </option>
+              {["soap", "honey", "candle"].map((image) => (
+                <option value={image} selected={product?.imageKey === image}>
+                  {image}
+                </option>
+              ))}
+            </AdminSelect>
+          </Field>
+        </Illustration>
+      </div>
+      <div class="pf-details-grid">
         <Field
           as="textarea"
           id={`details-${fieldSuffix}`}
-          class="pf-field-spaced"
           name="details"
           label="Details (one paragraph per line)"
           maxlength={24011}
-          rows={4}
+          rows={3}
           placeholder={"e.g. Size: 4 oz.\nCare: Let the bar dry between uses."}
           value={product?.details.join("\n") ?? ""}
         >
@@ -387,43 +418,24 @@ const storageKey =
           <textarea
             id={`ingredients-${fieldSuffix}`}
             name="ingredients"
-            rows={4}
+            rows={3}
           >{product?.ingredients?.join("\n") ?? ""}</textarea>
-          <IngredientTools
-            ingredients={product?.ingredients ?? []}
-            details={product?.details ?? []}
-            fieldKey={product?.key ?? "new"}
-          />
         </Field>
       </div>
-      <details
-        class="workbench-merchandising pf-merch-card"
-        open={Boolean(product?.merchandising)}
-      >
-        <summary>
-          <span>Storefront merchandising &amp; sensory profile (optional)</span>
-          <svg
-            viewBox="0 0 16 16"
-            width="15"
-            height="15"
-            fill="none"
-            aria-hidden="true"
-            class="pf-chevron"
-          >
-            <path
-              d="m4 6 4 4 4-4"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </summary>
+      <details class="pf-disclosure">
+        <summary>Ingredient text tools</summary>
+        <IngredientTools
+          ingredients={product?.ingredients ?? []}
+          details={product?.details ?? []}
+          fieldKey={product?.key ?? "new"}
+        />
+      </details>
+      <details class="workbench-merchandising pf-disclosure">
+        <summary>Storefront merchandising (optional)</summary>
         <div class="pf-merch-body">
           <p class="admin-muted pf-merch-intro">
-            Overrides hardcoded sensory copy for this product on /goods and
-            /goods/[slug]. Leave all fields blank to fall back to default
-            summary rendering.
+            Customise how this product appears in the shop. Leave all fields
+            blank to use the default summary.
           </p>
           <div class="admin-grid pf-merch-grid">
             <Field
@@ -500,95 +512,19 @@ const storageKey =
           </div>
         </div>
       </details>
-      <div class="pf-group">
-        <p class="pf-group-title">Catalog classification</p>
-        <div class="admin-grid pf-class-grid">
-          <Field id={`product-category-${fieldSuffix}`} label="Category">
-            <FieldHelp slot="help" label="Category">
-              The collection used to group this product in the shop. Choose the
-              closest match; it does not change stock or publish the product.
-            </FieldHelp>
-            <AdminSelect
-              id={`product-category-${fieldSuffix}`}
-              name="category"
-              aria-label="Category"
-              required
-            >
-              <option value="" selected={!product}>
-                Choose a category
-              </option>
-              {["soap", "honey", "candles", "gifts"].map((category) => (
-                <option
-                  value={category}
-                  selected={product?.category === category}
-                >
-                  {category}
-                </option>
-              ))}
-            </AdminSelect>
-          </Field>
-          <Field
-            id={`product-imageKey-${fieldSuffix}`}
-            label="Placeholder illustration"
-          >
-            <FieldHelp slot="help" label="Placeholder illustration">
-              Original placeholder artwork, not a product photograph.
-              {photosEnabled
-                ? "This is the fallback when no product photo is attached. Manage the primary photo separately after saving."
-                : "Choose the closest illustration for now. Product-photo upload storage still needs its separate setup and billing authorization."}
-            </FieldHelp>
-            <AdminSelect
-              id={`product-imageKey-${fieldSuffix}`}
-              name="imageKey"
-              aria-label="Placeholder illustration"
-              required
-            >
-              <option value="" selected={!product}>
-                Choose an illustration
-              </option>
-              {["soap", "honey", "candle"].map((image) => (
-                <option value={image} selected={product?.imageKey === image}>
-                  {image}
-                </option>
-              ))}
-            </AdminSelect>
-          </Field>
-          <Field id={`product-kind-${fieldSuffix}`} label="Record type">
-            <FieldHelp slot="help" label="Record type">
-              Draft is work in progress. Real product describes actual goods;
-              Concept is only an illustrative idea. Choosing Real product does
-              not publish it: publication is a separate reviewed action.
-            </FieldHelp>
-            <AdminSelect
-              id={`product-kind-${fieldSuffix}`}
-              name="kind"
-              aria-label="Record type"
-            >
-              {["draft", "concept", "active"].map((kind) => (
-                <option
-                  value={kind}
-                  selected={(product?.kind ?? "draft") === kind}
-                >
-                  {kind === "active"
-                    ? "Real product"
-                    : kind === "draft"
-                      ? "Draft"
-                      : "Concept"}
-                </option>
-              ))}
-            </AdminSelect>
-          </Field>
-        </div>
-      </div>
     </section>
-    <section id="workbench-variants" class="workbench-section" tabindex="-1">
+    <section
+      id="workbench-variants"
+      class="workbench-section"
+      aria-labelledby="workbench-variants-title"
+    >
       <header class="pf-section-head">
-        <h2>Variants and prices</h2>
+        <h2 id="workbench-variants-title" tabindex="-1">
+          Variants
+        </h2>
         <p class="admin-muted">
-          A variant is one sellable size, scent or format of this product. Even
-          a product sold in just one format needs one variant. Enter your own
-          stock code; prices may stay blank for a draft. Counted stock is added
-          separately through an audited adjustment, not this form.
+          Add at least one size, scent or format. SKUs identify variants; stock
+          counts are recorded separately.
         </p>
       </header>
       <div class="pf-variants-list" data-admin-variants>
@@ -607,12 +543,64 @@ const storageKey =
         Add another variant
       </button>
     </section>
-    <section id="workbench-record" class="workbench-section" tabindex="-1">
+    <section
+      id="workbench-record"
+      class="workbench-section"
+      aria-labelledby="workbench-record-title"
+    >
       <header class="pf-section-head">
-        <h2>Publish</h2>
+        <h2 id="workbench-record-title" tabindex="-1">
+          Record &amp; publication
+        </h2>
       </header>
-      <div class="pf-group">
-        <p class="pf-group-title">Tax configuration (optional)</p>
+      <div class="pf-record-grid">
+        <div class="pf-state-card">
+          <p class="workbench-record-status">
+            Status:{" "}
+            <strong data-workbench-record-status>
+              {product?.status ?? "Not created"}
+            </strong>
+            {product && (
+              <span class="pf-revision-chip">
+                version{" "}
+                <span data-workbench-record-revision>{product.revision}</span>
+              </span>
+            )}
+          </p>
+          <p class="admin-muted pf-state-note">
+            {product?.status === "archived"
+              ? "Saving keeps this record archived. Restore to draft is a separate action."
+              : "Saving keeps the current publication status. To publish, choose Real product and add an active variant with a positive USD price."}
+          </p>
+        </div>
+        <Field id={`product-kind-${fieldSuffix}`} label="Record type">
+          <FieldHelp slot="help" label="Record type">
+            Draft is work in progress. Real product describes actual goods;
+            Concept is only an illustrative idea. Choosing Real product does not
+            publish it: publication is a separate reviewed action.
+          </FieldHelp>
+          <AdminSelect
+            id={`product-kind-${fieldSuffix}`}
+            name="kind"
+            aria-label="Record type"
+          >
+            {["draft", "concept", "active"].map((kind) => (
+              <option
+                value={kind}
+                selected={(product?.kind ?? "draft") === kind}
+              >
+                {kind === "active"
+                  ? "Real product"
+                  : kind === "draft"
+                    ? "Draft"
+                    : "Concept"}
+              </option>
+            ))}
+          </AdminSelect>
+        </Field>
+      </div>
+      <details class="pf-disclosure">
+        <summary>Tax configuration (optional)</summary>
         <div class="admin-grid pf-tax-grid">
           <Field
             id={`product-stripeTaxCode-${fieldSuffix}`}
@@ -663,39 +651,15 @@ const storageKey =
             </AdminSelect>
           </Field>
         </div>
-      </div>
-      <div class="pf-state-card">
-        <p class="workbench-record-status">
-          Status:{" "}
-          <strong data-workbench-record-status>
-            {product?.status ?? "Not created"}
-          </strong>
-          {product && (
-            <span class="pf-revision-chip">
-              version{" "}
-              <span data-workbench-record-revision>{product.revision}</span>
-            </span>
-          )}
-        </p>
-        <p class="admin-muted pf-state-note">
-          Save keeps publication unchanged. Publish requires valid content and
-          an active real product with an active positive-price USD variant.
-          Archive unpublishes without deleting inventory or history.
-        </p>
-      </div>
-      {product?.status === "archived" && (
-        <p class="admin-notice">
-          Saving this archived record does not publish or restore it. Restore to
-          draft is a separate action.
-        </p>
-      )}
+      </details>
       {product && (
-        <details class="workbench-record-tools pf-danger-disclosure">
+        <details class="workbench-record-tools pf-disclosure pf-danger-disclosure">
           <summary>Permanent record controls</summary>
           <p>
             Deletion is permanent and separately confirmed. The server checks
             balances, movements, orders, photo references and publication
-            validity. Archive is usually the safer choice.
+            validity. Archiving unpublishes without deleting inventory or
+            history.
           </p>
           <button type="button" class="admin-danger" data-admin-delete-product>
             Delete product permanently
@@ -703,6 +667,57 @@ const storageKey =
         </details>
       )}
     </section>
+    {showRecipe && (
+      <section
+        id="recipe"
+        class="workbench-section"
+        aria-labelledby="maker-recipe-title"
+      >
+        <header class="pf-section-head">
+          <h2 id="maker-recipe-title" tabindex="-1">
+            Formula &amp; supply mapping
+          </h2>
+        </header>
+        {maker && product && inlineRecipeForm ? (
+          <MakerPanel
+            state={maker}
+            view="recipe"
+            productKey={product.key}
+            recipeFormId={inlineRecipeForm}
+          />
+        ) : (
+          <p class="admin-notice">
+            Formula and supply records are temporarily unavailable. Reload to
+            try again.
+          </p>
+        )}
+      </section>
+    )}
+    <nav
+      class="workbench-pagination"
+      aria-label="Back and next sections"
+      data-workbench-pagination
+      hidden
+    >
+      <a
+        class="inventory-btn"
+        data-variant="secondary"
+        data-workbench-back
+        hidden
+      >
+        <span aria-hidden="true">←</span>
+        <span>Back</span>
+      </a>
+      <a
+        class="inventory-btn"
+        data-variant="secondary"
+        data-workbench-next
+        hidden
+      >
+        <span>Next</span>
+        <span aria-hidden="true">→</span>
+      </a>
+    </nav>
   </fieldset>
   <ProductPreview {...(product ? { product } : {})} />
   <dialog
@@ -762,24 +777,60 @@ const storageKey =
   <FormFeedback />
   {product && product.status !== "archived" && <ConfirmDialog />}
 </form>
+{inlinePhotoForm && <form id={inlinePhotoForm} method="post"></form>}
+{inlineRecipeForm && <form id={inlineRecipeForm} method="post"></form>}
+
+<script>
+  import "../../client/admin-photo.ts";
+</script>
 
 <style>
   [data-workbench-record-status] {
     text-transform: capitalize;
   }
-  .pf-advanced > summary {
-    cursor: pointer;
-    min-height: 2.75rem;
-    display: flex;
-    align-items: center;
-    margin-bottom: var(--inv-space-2);
-    font-weight: 600;
-  }
-  .workbench-sections {
-    margin-block: 0.25rem 1rem;
+  .admin-product-form {
+    row-gap: var(--inv-space-3);
   }
 
-  /* The tab strip is sticky and the header is not: anchors and focus land below it. */
+  .admin-product-form[data-active-product-section="recipe"]
+    > :is([data-intent-fields], .workbench-intro) {
+    grid-column: 1 / -1;
+  }
+
+  .admin-product-form[data-active-product-section="recipe"]
+    :is(
+      .workbench-action-dock,
+      .workbench-desktop-preview-link,
+      .workbench-mobile-preview
+    ),
+  .admin-product-form[data-active-product-section="recipe"]
+    > :global([data-product-preview]) {
+    display: none;
+  }
+
+  .workbench-intro h2 {
+    margin-block: 0 var(--inv-space-2);
+  }
+
+  .workbench-intro p,
+  .workbench-desktop-preview-link {
+    margin: 0 0 var(--inv-space-2);
+  }
+
+  .pf-form-legend {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .workbench-sections {
+    margin-block: 0 var(--inv-space-2);
+  }
+
+  /* The section picker is sticky; anchors and focus land below it. */
   :global(html:has(.admin-product-form)) {
     scroll-padding-top: 4.5rem;
     scroll-padding-bottom: 9rem;
@@ -798,8 +849,8 @@ const storageKey =
     }
   }
 
-  /* Short viewports (landscape phones) cannot spare room for two sticky bars. */
-  @media (max-height: 30rem) {
+  /* Short and very narrow viewports cannot spare room for two sticky bars. */
+  @media (max-height: 30rem), (max-width: 22rem) {
     :global(html:has(.admin-product-form)) {
       scroll-padding-top: 0;
       scroll-padding-bottom: 0;
@@ -819,105 +870,165 @@ const storageKey =
   }
 
   .workbench-drafts {
-    padding: 1.05rem 1.25rem;
-    border: 1px solid #cdd6bf;
-    border-radius: 0.85rem;
-    background: #eef2e6;
+    margin-block: 0 var(--inv-space-2);
+    padding: 0 var(--inv-space-3);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface-soft);
   }
 
-  .pf-draft-copy > p:first-child {
-    margin: 0 0 0.4rem;
-    font-weight: 600;
-    color: var(--forest, #233b30);
+  .pf-draft-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: var(--inv-space-4);
   }
 
-  .pf-draft-sub {
-    margin: 0 0 0.85rem;
-    color: #465842;
-    line-height: 1.45;
+  .pf-draft-strip > p {
+    margin: var(--inv-space-2) 0;
+    color: var(--inv-text);
+    font-weight: var(--inv-weight-medium);
+  }
+
+  .pf-draft-tools[open] {
+    flex-basis: 100%;
+    padding-bottom: var(--inv-space-3);
+  }
+
+  .pf-draft-tools > summary,
+  .pf-disclosure > summary,
+  [data-workbench-draft-review] > summary {
+    line-height: var(--inv-control-min);
+    cursor: pointer;
+    font-weight: var(--inv-weight-medium);
+  }
+
+  .pf-draft-tools > p {
+    margin: 0 0 var(--inv-space-2);
+    color: var(--inv-text-muted);
+  }
+
+  .workbench-drafts:has([data-workbench-draft-actions]:not([hidden])) {
+    border-color: var(--inv-tone-warn-line);
+    background: var(--inv-tone-warn-bg);
+  }
+
+  [data-workbench-draft-actions] {
+    padding-block: 0 var(--inv-space-3);
   }
 
   .pf-draft-actions {
-    gap: 0.5rem;
+    gap: var(--inv-space-2);
   }
 
-  .pf-draft-actions button {
-    border-radius: var(--radius-control, 0.65rem);
+  .pf-draft-actions button,
+  .workbench-action-dock button {
+    max-width: 100%;
+    white-space: normal;
   }
 
   .workbench-section {
-    padding: 1.5rem;
-    margin: 0 0 1.35rem;
-    border: 1px solid var(--line, #d9dece);
-    border-radius: var(--radius-card, 0.95rem);
-    background: var(--surface, #fffdf7);
-    box-shadow: var(--shadow-card, 0 8px 24px rgb(35 59 48 / 6%));
+    display: grid;
+    gap: var(--inv-space-3);
+    padding: var(--inv-space-4);
+    margin: 0 0 var(--inv-space-3);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-card);
+    background: var(--inv-surface);
+    box-shadow: var(--inv-shadow-1);
+  }
+
+  .workbench-section[hidden],
+  .workbench-pagination[hidden],
+  .workbench-pagination a[hidden] {
+    display: none;
+  }
+
+  .workbench-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--inv-space-2);
+  }
+
+  .workbench-pagination a {
+    text-decoration: none;
+  }
+
+  .workbench-pagination [data-workbench-next] {
+    margin-inline-start: auto;
   }
 
   .pf-section-head {
-    margin-bottom: 1.25rem;
-    padding-bottom: 1rem;
-    border-bottom: 1px solid #e4e9db;
-  }
-
-  .pf-section-head .admin-eyebrow {
-    margin: 0 0 0.4rem;
+    padding-bottom: var(--inv-space-2);
+    border-bottom: 1px solid var(--inv-line);
   }
 
   .pf-section-head h2 {
     margin: 0;
     font:
-      400 1.65rem/1.18 Georgia,
+      400 var(--inv-text-xl) / var(--inv-leading-tight) Georgia,
       "Times New Roman",
       serif;
     letter-spacing: -0.025em;
   }
 
   .pf-section-head > p.admin-muted {
-    margin: 0.65rem 0 0;
-    font-size: 0.84rem;
-    line-height: 1.5;
+    margin: var(--inv-space-1) 0 0;
+    font-size: var(--inv-text-sm);
   }
 
-  .pf-group {
-    padding: 1.1rem 1.15rem;
-    margin: 0 0 1.1rem;
-    border: 1px solid var(--line, #d9dece);
-    border-radius: 0.85rem;
-    background: var(--surface-tint, #fcfdf8);
+  .pf-basics-grid,
+  .pf-photo-grid,
+  .pf-details-grid,
+  .pf-record-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: var(--inv-space-3);
   }
 
-  .pf-group:last-child {
-    margin-bottom: 0;
+  .pf-illustration {
+    min-width: 0;
+  }
+
+  .pf-disclosure {
+    padding-inline: var(--inv-space-3);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface-soft);
+  }
+
+  .pf-disclosure[open] {
+    padding-bottom: var(--inv-space-3);
+  }
+
+  .pf-disclosure > summary {
+    padding-block: var(--inv-space-2);
+    min-height: var(--inv-control-min);
+    line-height: var(--inv-leading);
   }
 
   .pf-group-title {
-    margin: 0 0 0.85rem;
-    font-size: 0.7rem;
-    font-weight: 750;
+    margin: 0 0 var(--inv-space-2);
+    font-size: var(--inv-text-xs);
+    font-weight: var(--inv-weight-bold);
     letter-spacing: 0.11em;
     text-transform: uppercase;
-    color: var(--muted, #596a52);
+    color: var(--inv-text-muted);
   }
 
-  :global(.pf-title-label),
-  :global(.pf-field-spaced) {
-    margin-bottom: var(--inv-space-4);
+  .pf-merch-body :global(.pf-field-spaced) {
+    margin-bottom: var(--inv-space-3);
   }
 
   .pf-id-grid,
   .pf-merch-grid,
   .pf-tax-grid {
-    gap: 0.9rem 1.1rem;
+    gap: var(--inv-space-3);
   }
 
   .pf-merch-grid {
-    margin-bottom: var(--inv-space-4);
-  }
-
-  .pf-class-grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
-    gap: 0.9rem 1rem;
+    margin-bottom: var(--inv-space-3);
   }
 
   .workbench-section input[readonly] {
@@ -925,95 +1036,37 @@ const storageKey =
   }
 
   .pf-photo-callout {
-    margin: 0 0 1.15rem;
-    padding: 1rem 1.15rem;
-    border: 1px solid #d8ccad;
-    border-left: 4px solid #aa8740;
-    border-radius: 0.85rem;
-    background: #f7f1e2;
+    font-size: var(--inv-text-md);
   }
 
   .pf-photo-callout h3 {
-    margin: 0 0 0.35rem;
-    font-size: 0.95rem;
+    margin: 0 0 var(--inv-space-1);
+    font-size: var(--inv-text-md);
   }
 
   .pf-photo-callout p {
     margin: 0;
-    font-size: 0.85rem;
-    line-height: 1.5;
+    color: var(--inv-text-muted);
   }
 
   .pf-photo-callout a {
-    font-weight: 700;
+    font-weight: var(--inv-weight-bold);
   }
 
   .workbench-section :global(.ingredient-tools) {
-    margin-top: 0.85rem;
-    padding: 1rem;
-    border: 1px solid var(--line, #d9dece);
-    border-radius: 0.75rem;
-    background: var(--surface, #fffdf7);
-  }
-
-  .pf-merch-card {
-    margin: 0 0 1.1rem;
+    margin: 0;
     padding: 0;
-    border: 1px solid var(--line, #d9dece);
-    border-radius: 0.85rem;
-    background: var(--surface, #fffdf7);
-  }
-
-  .pf-merch-card > summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    min-height: 3rem;
-    padding: 0.75rem 1.1rem;
-    cursor: pointer;
-    font-size: 0.88rem;
-    font-weight: 700;
-    list-style: none;
-    border-radius: calc(0.85rem - 1px);
-    background: var(--surface-soft, #f5f7ef);
-  }
-
-  .pf-merch-card > summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .pf-merch-card[open] > summary {
-    border-bottom: 1px solid #dde3d2;
-    border-radius: calc(0.85rem - 1px) calc(0.85rem - 1px) 0 0;
-  }
-
-  .pf-chevron {
-    flex-shrink: 0;
-    color: var(--muted, #596a52);
-    transition: transform 140ms ease;
-  }
-
-  .pf-merch-card[open] > summary .pf-chevron {
-    transform: rotate(180deg);
-  }
-
-  .pf-merch-body {
-    padding: 1rem 1.15rem 1.15rem;
+    border: 0;
   }
 
   .pf-merch-intro {
-    margin: 0 0 1rem;
-    font-size: 0.82rem;
-    line-height: 1.45;
+    margin: 0 0 var(--inv-space-3);
+    font-size: var(--inv-text-sm);
   }
 
   .pf-scores-block {
-    margin-top: 1rem;
-    padding: 0.9rem 1rem;
-    border: 1px solid #e1e6d7;
-    border-radius: 0.75rem;
-    background: var(--surface-tint, #fcfdf8);
+    padding-top: var(--inv-space-3);
+    border-top: 1px solid var(--inv-line);
   }
 
   .pf-scores-grid {
@@ -1023,8 +1076,11 @@ const storageKey =
 
   .pf-variants-list {
     display: grid;
-    gap: 1.15rem;
-    margin-bottom: 1.1rem;
+    gap: var(--inv-space-3);
+  }
+
+  .pf-variants-list :global(.workbench-variant) {
+    margin: 0;
   }
 
   .pf-add-variant {
@@ -1049,14 +1105,6 @@ const storageKey =
     background: #e7eedb;
     border-style: solid;
     border-color: var(--forest, #233b30);
-  }
-
-  .pf-state-card {
-    padding: 1rem 1.15rem;
-    margin: 0 0 1.1rem;
-    border: 1px solid var(--line, #d9dece);
-    border-radius: 0.85rem;
-    background: var(--surface-soft, #f5f7ef);
   }
 
   .workbench-record-status {
@@ -1097,23 +1145,18 @@ const storageKey =
   }
 
   .pf-danger-disclosure {
-    margin-top: 1rem;
-    padding: 0.95rem 1.1rem;
-    border: 1px solid #e1c6c0;
-    border-radius: 0.85rem;
-    background: #fdf6f5;
+    padding-top: 0;
+    border-color: var(--inv-tone-bad-line);
+    background: var(--inv-tone-bad-bg);
   }
 
   .pf-danger-disclosure summary {
-    min-height: 2.75rem;
-    display: flex;
-    align-items: center;
-    color: #7d251b;
+    color: var(--inv-tone-bad-ink);
   }
 
   .pf-danger-disclosure p {
-    margin: 0.5rem 0 0.9rem;
-    color: #5b3b36;
+    margin: 0 0 var(--inv-space-3);
+    color: var(--inv-tone-bad-ink);
   }
 
   .workbench-action-dock {
@@ -1126,7 +1169,6 @@ const storageKey =
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .pf-chevron,
     .pf-add-variant {
       transition: none;
     }
@@ -1147,15 +1189,7 @@ const storageKey =
 
   @media (max-width: 760px) {
     .workbench-section {
-      padding: 1rem;
-    }
-
-    .pf-group {
-      padding: 0.9rem;
-    }
-
-    .pf-merch-body {
-      padding: 0.85rem;
+      padding: var(--inv-space-3);
     }
 
     .pf-add-variant {

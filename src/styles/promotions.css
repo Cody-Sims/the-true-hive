@@ -70,18 +70,49 @@
   font-size: var(--inv-text-sm);
   font-weight: var(--inv-weight-medium);
 }
-.inventory-promotions-create {
-  margin-top: var(--inv-space-2);
+.inventory-pages
+  .inventory-card-heading
+  > .inventory-promotions-heading-actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inv-space-2) var(--inv-space-3);
 }
-.inventory-promotions-create > summary {
-  padding-inline: var(--inv-space-4);
-  border: 1px solid var(--inv-line-control);
-  border-radius: var(--inv-radius-control);
-  background: var(--inv-surface);
-  color: var(--inv-text);
+.inventory-promotion-dialog.location-dialog {
+  width: min(46rem, 92vw);
+  max-width: none;
 }
-.inventory-promotions-create[open] > summary {
-  margin-bottom: var(--inv-space-4);
+.location-dialog.inventory-promotion-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.inventory-promotion-dialog > .location-dialog-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: min(var(--inv-space-3), 3vw);
+}
+.inventory-promotion-dialog > :is(header, footer) {
+  flex-shrink: 0;
+  padding: min(var(--inv-space-4), 4vw);
+}
+.inventory-promotion-dialog > .location-dialog-body {
+  min-height: 0;
+  padding-inline: min(var(--inv-space-4), 4vw);
+}
+.inventory-promotion-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--inv-line);
+}
+.inventory-promotion-dialog :is(header, footer) button {
+  max-width: 100%;
+  padding-inline: min(var(--inv-space-3), 3vw);
+  overflow-wrap: anywhere;
+}
+.inventory-promotion-dialog [data-promo-create-status]:empty {
+  display: none;
 }
 .inventory-promotions-presets {
   display: flex;

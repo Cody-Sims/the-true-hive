@@ -16,11 +16,13 @@ import WorkspaceTabs from "./WorkspaceTabs.astro";
 import { SUPPLIES_TABS } from "./workspace-links.ts";
 import "../../styles/maker.css";
 import "../../styles/inventory-pages.css";
+import "../../styles/recipe-mapping.css";
 interface Props {
   state: MakerWorkspace;
   view:
     "supplies" | "supply-new" | "batches" | "sales" | "assistant" | "recipe";
   productKey?: string;
+  recipeFormId?: string;
   aiEnabled?: boolean;
   /** Stand-sale sellable units and prices (sales view only). */
   saleStock?: SaleStock | null;
@@ -29,10 +31,13 @@ const {
   state,
   view,
   productKey = "",
+  recipeFormId,
   aiEnabled = false,
   saleStock = null,
 } = Astro.props;
 const recipe = state.recipes.find((r) => r.productKey === productKey);
+const RecipeFields = recipeFormId ? "div" : "form";
+const RecipePanel = recipeFormId ? "div" : "section";
 const group = ["supplies", "batches", "assistant"].includes(view);
 const mass = (mg: number) => formatDualMass(mg);
 const curing =
@@ -75,28 +80,48 @@ const curingCount = state.curingBatchCount ?? curing.length;
   )}
 
   {view === "recipe" && (
-    <section
-      id="recipe"
-      class="inventory-page-card maker-recipe"
-      aria-labelledby="maker-recipe-title"
-      tabindex="-1"
+    <RecipePanel
+      id={recipeFormId ? undefined : "recipe"}
+      class:list={["maker-recipe", { "inventory-page-card": !recipeFormId }]}
+      aria-labelledby={recipeFormId ? undefined : "maker-recipe-title"}
+      tabindex={recipeFormId ? undefined : "-1"}
     >
-      <div class="card-heading">
-        <div>
-          <p class="admin-eyebrow">
-            Private formula · Separate from product editing
-          </p>
-          <h2 id="maker-recipe-title">05 / Formula &amp; Recipe</h2>
+      {!recipeFormId && (
+        <div class="card-heading">
+          <div>
+            <p class="admin-eyebrow">Private production record</p>
+            <h2 id="maker-recipe-title">Formula &amp; supply mapping</h2>
+          </div>
+          <StatusBadge
+            variant="count"
+            label={recipe ? `Rev ${recipe.revision}` : "Not mapped"}
+          />
         </div>
-        <StatusBadge variant="count" label={`Rev ${recipe?.revision ?? 0}`} />
-      </div>
-      <Notice tone="info">
-        {recipe
-          ? `${recipe.capacity.maxLoaves} whole loaves / ${recipe.capacity.maxBars} bars possible from current supplies.`
-          : "No recipe mapped yet. Add ingredients to connect production with raw supplies."}{" "}
-        Recipe weights never appear on the public product page.
-      </Notice>
-      <form data-maker-form="recipe" data-revision={recipe?.revision ?? 0}>
+      )}
+      {recipeFormId ? (
+        <>
+          <p data-recipe-capacity>
+            {recipe
+              ? `${recipe.capacity.maxLoaves} whole loaves / ${recipe.capacity.maxBars} bars possible from current supplies.`
+              : "No recipe mapped yet."}
+          </p>
+          <p class="muted">
+            Recipe weights never appear on the public product page.
+          </p>
+        </>
+      ) : (
+        <Notice tone="info">
+          {recipe
+            ? `${recipe.capacity.maxLoaves} whole loaves / ${recipe.capacity.maxBars} bars possible from current supplies.`
+            : "Map ingredient weights to the supplies you use."}{" "}
+          Recipe weights never appear on the public product page.
+        </Notice>
+      )}
+      <RecipeFields
+        data-maker-form="recipe"
+        data-recipe-owner={recipeFormId}
+        data-revision={recipe?.revision ?? 0}
+      >
         <div class="inventory-grid-wide">
           <div>
             <div class="form-2 keep-pair">
@@ -104,6 +129,7 @@ const curingCount = state.curingBatchCount ?? curing.length;
                 <span>Bars per loaf</span>
                 <input
                   name="yield"
+                  form={recipeFormId}
                   type="number"
                   min="1"
                   max="1000"
@@ -115,6 +141,7 @@ const curingCount = state.curingBatchCount ?? curing.length;
                 <span>Standard bar (oz)</span>
                 <input
                   name="standardBarOz"
+                  form={recipeFormId}
                   type="number"
                   min="0.001"
                   step="any"
@@ -123,26 +150,88 @@ const curingCount = state.curingBatchCount ?? curing.length;
                 />
               </label>
             </div>
-            <div class="item-card-list">
+            <section class="recipe-source" aria-label="Recipe source">
+              <details data-recipe-import>
+                <summary>Import recipe PDF</summary>
+                <p>
+                  Choose a text-based SoapCalc-style PDF. It is read on this
+                  device, not uploaded. Review the grams and match every line to
+                  a raw supply before applying. Confirm the sheet is for one
+                  loaf. Calculator scores and public label text are not
+                  imported.
+                </p>
+                <label class="f">
+                  <span>Recipe PDF</span>
+                  <input
+                    type="file"
+                    data-recipe-file
+                    form={recipeFormId}
+                    accept=".pdf,application/pdf"
+                  />
+                </label>
+                <p data-recipe-import-status role="status" tabindex="-1"></p>
+                <div data-recipe-import-review hidden>
+                  <div data-recipe-import-rows></div>
+                  <label class="recipe-check">
+                    <input
+                      type="checkbox"
+                      data-recipe-replace
+                      form={recipeFormId}
+                    />
+                    Replace amounts for the supplies selected above
+                  </label>
+                  <Button data-recipe-apply>Apply to recipe fields</Button>
+                  <a class="inventory-text-link" href="/inventory/supplies">
+                    Manage supplies
+                  </a>
+                </div>
+              </details>
+            </section>
+            <div class="recipe-supply-toolbar" data-recipe-filter hidden>
+              <label class="f">
+                <span>Find supplies</span>
+                <input type="search" data-recipe-search form={recipeFormId} />
+              </label>
+              <label class="recipe-check">
+                <input
+                  type="checkbox"
+                  data-recipe-used
+                  form={recipeFormId}
+                  checked
+                />
+                In this recipe only
+              </label>
+            </div>
+            <p data-recipe-count role="status"></p>
+            <div class="recipe-supply-list">
               {state.supplies
-                .filter((s) => !s.archived)
+                .filter(
+                  (s) =>
+                    !s.archived ||
+                    recipe?.ingredients.some((i) => i.supplyKey === s.key),
+                )
                 .map((s) => {
                   const ingredient = recipe?.ingredients.find(
                     (i) => i.supplyKey === s.key,
                   );
                   return (
-                    <div class="item-card" data-recipe-supply={s.key}>
-                      <div class="item-card-top">
+                    <div class="recipe-supply-row" data-recipe-supply={s.key}>
+                      <div class="recipe-supply-name">
                         <strong>{s.name}</strong>
                         <span class="muted">
-                          {mass(s.onHandMg).main} on hand
+                          {s.archived
+                            ? "Archived supply"
+                            : `${mass(s.onHandMg).main} on hand`}
                         </span>
                       </div>
-                      <div class="form-2 keep-pair">
+                      <div class="recipe-mass-fields">
                         <label class="f">
-                          <span>{s.name} per loaf</span>
+                          <span class="inventory-visually-hidden">
+                            {s.name} per loaf
+                          </span>
                           <input
                             name="quantity"
+                            form={recipeFormId}
                             type="number"
                             min="0"
                             step="any"
@@ -151,8 +240,10 @@ const curingCount = state.curingBatchCount ?? curing.length;
                           />
                         </label>
                         <label class="f">
-                          <span>{s.name} unit</span>
-                          <AdminSelect name="unit">
+                          <span class="inventory-visually-hidden">
+                            {s.name} unit
+                          </span>
+                          <AdminSelect name="unit" form={recipeFormId}>
                             <option
                               value="oz"
                               selected={ingredient?.enteredUnit !== "g"}
@@ -168,20 +259,29 @@ const curingCount = state.curingBatchCount ?? curing.length;
                           </AdminSelect>
                         </label>
                       </div>
-                      <p class="muted" data-recipe-breakdown></p>
+                      <p class="muted" data-recipe-breakdown hidden></p>
                     </div>
                   );
                 })}
             </div>
-            <label class="f">
-              <span>Private formula notes</span>
-              <textarea
-                name="notes"
-                maxlength="1000"
-              >{recipe?.notes ?? ""}</textarea>
-            </label>
+            <details class="recipe-source">
+              <summary>Private formula notes</summary>
+              <label class="f">
+                <span>Private formula notes</span>
+                <textarea
+                  name="notes"
+                  form={recipeFormId}
+                  maxlength="1000"
+                >{recipe?.notes ?? ""}</textarea>
+              </label>
+            </details>
             <div class="form-2">
-              <Button type="submit" variant="primary">
+              <Button
+                type="submit"
+                variant="primary"
+                form={recipeFormId}
+                data-recipe-save
+              >
                 Save private recipe
               </Button>
               <Button data-suggest-label>Suggest public label order</Button>
@@ -203,10 +303,14 @@ const curingCount = state.curingBatchCount ?? curing.length;
             {state.variants
               .filter((v) => v.productKey === productKey)
               .map((v) => (
-                <label class="f">
-                  <span>{v.label} equivalent</span>
+                <label class="f recipe-variant-row">
+                  <span>
+                    {v.label}
+                    <small>{v.sku}</small>
+                  </span>
                   <input
                     data-equivalent-variant={v.key}
+                    form={recipeFormId}
                     type="number"
                     min="0.001"
                     max="1000"
@@ -221,8 +325,8 @@ const curingCount = state.curingBatchCount ?? curing.length;
             </a>
           </aside>
         </div>
-      </form>
-    </section>
+      </RecipeFields>
+    </RecipePanel>
   )}
 
   {view === "assistant" && <AssistantView aiEnabled={aiEnabled} />}

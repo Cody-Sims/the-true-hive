@@ -105,7 +105,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       : "";
     const photoPreview =
       inventory &&
-      (/^\/inventory\/products\/[a-z0-9][a-z0-9-]{0,79}\/photo\/?$/.test(
+      (/^\/inventory\/products\/(?!new\/?$)[a-z0-9][a-z0-9-]{0,79}(?:\/photo)?\/?$/.test(
         context.url.pathname,
       ) ||
         (isStudioPath(context.url.pathname) &&

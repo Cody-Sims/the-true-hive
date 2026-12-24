@@ -109,7 +109,7 @@ function renderPromotionsList(
     empty.className = "inventory-promotions-empty";
     empty.setAttribute("data-promotions-empty", "");
     empty.textContent =
-      "No promotions saved yet. Use New promotion below to start from a preset.";
+      "No promotions saved yet. Choose New promotion to start from a preset.";
     container.append(empty);
     return;
   }
@@ -193,12 +193,24 @@ function initPromotionsPanel(panel: HTMLElement): void {
   const kindSelect = form?.querySelector<HTMLSelectElement>(
     "[data-promo-kind-select]",
   );
-  const submitBtn = form?.querySelector<HTMLButtonElement>(
+  const submitBtn = panel.querySelector<HTMLButtonElement>(
     "[data-promotions-submit]",
   );
 
-  const createDetails = panel.querySelector<HTMLDetailsElement>(
+  const createDialog = panel.querySelector<HTMLDialogElement>(
     "[data-promotions-create]",
+  );
+  const opener = panel.querySelector<HTMLButtonElement>(
+    "[data-open-promotion]",
+  );
+  const closeBtn = createDialog?.querySelector<HTMLButtonElement>(
+    "[data-dismiss-promotion]",
+  );
+  const editor = createDialog?.querySelector<HTMLElement>(
+    "[data-promo-editor]",
+  );
+  const createStatus = createDialog?.querySelector<HTMLElement>(
+    "[data-promo-create-status]",
   );
   const keyDetails = form?.querySelector<HTMLDetailsElement>(
     "[data-promo-key-details]",
@@ -206,6 +218,18 @@ function initPromotionsPanel(panel: HTMLElement): void {
   const keyInput = form?.elements.namedItem("promoKey");
   const titleInput = form?.elements.namedItem("title");
   let keyEdited = false;
+  let creating = false;
+
+  const createFeedback = (
+    message: string,
+    tone: "info" | "bad" = "info",
+    focus = false,
+  ) => {
+    if (!createStatus) return;
+    createStatus.dataset.tone = tone;
+    createStatus.textContent = message;
+    if (focus) createStatus.focus();
+  };
 
   const announce = (
     message: string,
@@ -270,15 +294,46 @@ function initPromotionsPanel(panel: HTMLElement): void {
     }
   };
 
+  const resetDraft = () => {
+    form?.reset();
+    keyEdited = false;
+    keyDetails?.removeAttribute("open");
+    syncKindFields();
+    createFeedback("");
+  };
+  const dismiss = () => {
+    if (creating || !createDialog?.open) return;
+    resetDraft();
+    createDialog.close();
+    opener?.focus();
+  };
+  opener?.addEventListener("click", () => {
+    if (creating || !createDialog || createDialog.open) return;
+    createDialog.showModal();
+    const body = createDialog.querySelector<HTMLElement>(
+      ".location-dialog-body",
+    );
+    if (body) body.scrollTop = 0;
+    if (titleInput instanceof HTMLInputElement)
+      titleInput.focus({ preventScroll: true });
+  });
+  closeBtn?.addEventListener("click", dismiss);
+  createDialog?.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    dismiss();
+  });
+
   const refreshList = async () => {
-    if (!listEl) return;
+    if (!listEl) return false;
     const res = await adminRequest<{ promotions?: AdminPromotion[] }>(
       "/api/admin/promotions",
       "GET",
     );
     if (res.ok && Array.isArray(res.data.promotions)) {
       renderPromotionsList(listEl, activeBadge, res.data.promotions);
+      return true;
     }
+    return false;
   };
 
   const setInput = (name: string, value: string | boolean) => {
@@ -316,7 +371,7 @@ function initPromotionsPanel(panel: HTMLElement): void {
         setInput("firstOrderOnly", true);
         setInput("active", false);
         keyEdited = true;
-        announce(
+        createFeedback(
           "Loaded FIRST25 preset. Review it; it saves paused unless you turn on Make it live now.",
         );
       } else if (preset === "bundle3for25") {
@@ -333,7 +388,7 @@ function initPromotionsPanel(panel: HTMLElement): void {
         setInput("firstOrderOnly", false);
         setInput("active", false);
         keyEdited = true;
-        announce(
+        createFeedback(
           "Loaded 3-for-$25 Soap Bundle preset. Review it; it saves paused unless you turn on Make it live now.",
         );
       }
@@ -345,10 +400,15 @@ function initPromotionsPanel(panel: HTMLElement): void {
 
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!form.reportValidity() || !submitBtn) return;
+    if (creating || !createDialog?.open || !form.reportValidity() || !submitBtn)
+      return;
+    creating = true;
     submitBtn.disabled = true;
+    if (closeBtn) closeBtn.disabled = true;
+    createFeedback("Saving promotion…");
     try {
       const data = new FormData(form);
+      if (editor) editor.inert = true;
       const kind = String(data.get("kind") ?? "percent_off");
       const rawCode = String(data.get("code") ?? "").trim();
       const rawCategory = String(data.get("eligibleCategory") ?? "").trim();
@@ -378,33 +438,37 @@ function initPromotionsPanel(panel: HTMLElement): void {
         payload,
       );
       if (!res.ok || !res.data.promotion) {
-        announce(
+        createFeedback(
           res.data.error?.message ?? "Promotion could not be created.",
-          undefined,
           "bad",
+          true,
         );
         return;
       }
-      form.reset();
-      keyEdited = false;
-      syncKindFields();
-      if (createDetails) createDetails.open = false;
-      await refreshList();
+      resetDraft();
+      createDialog.close();
+      const refreshed = await refreshList().catch(() => false);
       const saved = res.data.promotion;
       announce(
-        saved.active
-          ? `Saved promotion "${saved.title}". It is live.`
-          : `Saved promotion "${saved.title}" as paused. Use Activate in the list when you're ready.`,
+        `Saved promotion "${saved.title}" as ${saved.active ? "live" : "paused"}.` +
+          (!refreshed
+            ? " Reload the page to refresh the list."
+            : !saved.active
+              ? " Use Activate in the list when you're ready."
+              : ""),
       );
     } catch (error) {
-      announce(
+      createFeedback(
         error instanceof Error
           ? error.message
           : "Promotion could not be created.",
-        undefined,
         "bad",
+        true,
       );
     } finally {
+      creating = false;
+      if (editor) editor.inert = false;
+      if (closeBtn) closeBtn.disabled = false;
       submitBtn.disabled = false;
     }
   });

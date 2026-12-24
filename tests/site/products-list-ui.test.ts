@@ -532,7 +532,7 @@ domTest(
       );
       assert.match(
         (await page.locator("[data-stock-photo]").getAttribute("href"))!,
-        /\/inventory\/products\/wild-honey\/photo$/,
+        /\/inventory\/products\/wild-honey#workbench-story$/,
       );
     } finally {
       await page.context().close();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Browser } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import type { AdminProduct } from "../../src/domain/admin.ts";
 import { moduleUrl, render, root } from "./barcode-test-helper.ts";
 
@@ -19,6 +19,16 @@ test.after(async () => {
   if (originalTmpDir === undefined) delete process.env["TMPDIR"];
   else process.env["TMPDIR"] = originalTmpDir;
 });
+
+async function openProductSection(
+  page: Page,
+  name: "Photo & details" | "Variants",
+) {
+  await page
+    .getByRole("navigation", { name: "Product sections" })
+    .getByRole("link", { name, exact: true })
+    .click();
+}
 
 test("draft variant markup exposes explicit blank-only suggestions without changing saved identity", async () => {
   const draft = await render("src/components/admin/VariantFields.astro", {});
@@ -57,8 +67,9 @@ domTest(
       );
       // New products keep their codes behind "Advanced identifiers"; open them to type.
       await page.locator("details.pf-advanced > summary").click();
-      await page.locator("details.vf-advanced > summary").first().click();
       await page.locator('[name="key"]').fill("fixture-soap");
+      await openProductSection(page, "Variants");
+      await page.locator("details.vf-advanced > summary").first().click();
       const first = page.locator("[data-admin-variant]").first();
       await first.locator('[name="label"]').fill("Oval mold");
       assert.equal(await first.locator('[name="sku"]').inputValue(), "");
@@ -69,7 +80,9 @@ domTest(
       );
       const generated = await first.locator('[name="variantKey"]').inputValue();
       await first.locator('[name="sku"]').fill("Manual-KEEP");
+      await openProductSection(page, "Photo & details");
       await page.locator('[name="ingredients"]').fill("Fixture owner text");
+      await openProductSection(page, "Variants");
       await first.locator('[name="label"]').fill("Changed actual name");
       await first.locator("[data-suggest-sku]").click();
       assert.equal(
@@ -112,6 +125,20 @@ domTest(
       assert.equal(
         await second.locator('[name="variantKey"]').inputValue(),
         "",
+      );
+      const key = first.getByLabel("Variant key", { exact: true });
+      await key.fill("fixture-oval");
+      assert.equal(
+        await key.evaluate((node: HTMLInputElement) => node.validity.valid),
+        true,
+      );
+      await key.fill("Invalid_key");
+      assert.equal(
+        await key.evaluate(
+          (node: HTMLInputElement) => node.validity.patternMismatch,
+        ),
+        true,
+        "the browser rejects a variant key outside the allowed syntax",
       );
     } finally {
       await page.close();
@@ -180,9 +207,11 @@ domTest(
       await page.waitForFunction(
         () => (window as unknown as { skuReady?: boolean }).skuReady,
       );
+      await openProductSection(page, "Photo & details");
       await page
         .locator('[name="ingredients"]')
         .fill("Fixture oil\nFixture water");
+      await openProductSection(page, "Variants");
       await page.locator('[name="label"]').fill("Owner revised label");
       assert.equal(await page.locator('[name="sku"]').inputValue(), sku);
       assert.equal(await page.locator("[data-suggest-sku]").count(), 0);

@@ -2,8 +2,368 @@ import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { crc32, deflateSync } from "node:zlib";
 
 const CAPTURE_DIR = process.env["CAPTURE_UAT_DIR"] || "";
+
+function syntheticRecipePdf() {
+  const rows = [
+    "Fixture formula",
+    "Pounds Ounces Grams",
+    "Water 0.110 1.76 50.00",
+    "Lye - NaOH 0.055 0.88 25.00",
+    "Oils 0.661 10.58 300.00",
+    "Fragrance 0.000 0.00 0.00",
+    "# Oil/Fat % Pounds Ounces Grams",
+    "1 Avocado Oil 100.00 0.661 10.58 300.00",
+    "Totals 100.00 0.661 10.58 300.00",
+  ];
+  const stream = `BT /F1 11 Tf 50 750 Td 18 TL ${rows.map((row) => `(${row}) Tj T*`).join("\n")} ET`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  for (const [index, object] of objects.entries()) {
+    offsets.push(pdf.length);
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  }
+  const xref = pdf.length;
+  pdf += `xref\n0 ${offsets.length}\n0000000000 65535 f \n`;
+  for (const offset of offsets.slice(1))
+    pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  return Buffer.from(
+    `${pdf}trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`,
+  );
+}
+
+test("recipe PDF stays local until reviewed supply mappings are explicitly saved", async ({
+  page,
+}) => {
+  const path = "/inventory/products/coconut-milk-delight";
+  const recipeApi = "/api/admin/products/coconut-milk-delight/recipe";
+  await page.goto(`/_local-preview/login?next=${path}`);
+  const csrf = await page
+    .locator('meta[name="csrf-token"]')
+    .getAttribute("content");
+  for (const [key, name, category] of [
+    ["pdf-fixture-water", "Fixture water supply", "liquid"],
+    ["pdf-fixture-lye", "Fixture lye supply", "lye"],
+  ] as const) {
+    const response = await page.request.post("/api/admin/supplies", {
+      headers: { "X-CSRF-Token": csrf!, Origin: new URL(page.url()).origin },
+      data: {
+        operationId: randomUUID(),
+        supply: { key, name, category, preferredUnit: "g" },
+      },
+    });
+    expect(
+      response.ok(),
+      `Fixture supply setup returned ${response.status()}`,
+    ).toBe(true);
+  }
+  await page.reload();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (!["GET", "HEAD"].includes(request.method()))
+      writes.push(new URL(request.url()).pathname);
+  });
+  const recipe = page.getByRole("region", { name: "Formula & supply mapping" });
+  const formulaStep = page
+    .getByRole("navigation", { name: "Product sections" })
+    .getByRole("link", { name: "Formula & supplies", exact: true });
+  await expect(recipe).toBeHidden();
+  await page
+    .getByLabel("Product name", { exact: true })
+    .fill("Unsaved product edit");
+  await formulaStep.click();
+  await expect(formulaStep).toHaveAttribute("aria-current", "step");
+  await expect(
+    page.getByRole("heading", { name: "Basics", exact: true }),
+  ).toBeHidden();
+  await expect(recipe).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save changes", exact: true }),
+  ).toBeHidden();
+  const avocado = recipe.getByLabel("Avocado Oil per loaf");
+  await avocado.fill("20");
+  await recipe.getByText("Import recipe PDF", { exact: true }).click();
+  await recipe.getByLabel("Recipe PDF").setInputFiles({
+    name: "fixture.pdf",
+    mimeType: "application/pdf",
+    buffer: syntheticRecipePdf(),
+  });
+  await expect(recipe.getByLabel("Avocado Oil · 300 g")).toHaveValue(
+    "avocado-oil",
+  );
+  await recipe.getByRole("button", { name: "Apply to recipe fields" }).click();
+  await expect(
+    recipe.getByText("Choose a supply for every recipe line."),
+  ).toBeVisible();
+  await recipe.getByLabel("Water · 50 g").selectOption("pdf-fixture-water");
+  await recipe.getByLabel("Lye - NaOH · 25 g").selectOption("pdf-fixture-lye");
+  await recipe.getByRole("button", { name: "Apply to recipe fields" }).click();
+  await expect(recipe.getByText(/already have amounts/)).toBeVisible();
+  await expect(avocado).toHaveValue("20");
+  await recipe
+    .getByLabel("Replace amounts for the supplies selected above")
+    .check();
+  await recipe.getByRole("button", { name: "Apply to recipe fields" }).click();
+  await expect(avocado).toHaveValue("300");
+  await expect(recipe.getByLabel("Avocado Oil unit")).toHaveValue("g");
+  expect(writes).toEqual([]);
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      new URL(response.url()).pathname === recipeApi,
+  );
+  await recipe.getByRole("button", { name: "Save private recipe" }).click();
+  expect((await saved).ok()).toBe(true);
+  const current = await page.request.get(recipeApi);
+  expect(current.ok()).toBe(true);
+  expect((await current.json()).recipe.ingredients).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        supplyKey: "avocado-oil",
+        quantityMg: 300_000,
+      }),
+      expect.objectContaining({
+        supplyKey: "pdf-fixture-water",
+        quantityMg: 50_000,
+      }),
+      expect.objectContaining({
+        supplyKey: "pdf-fixture-lye",
+        quantityMg: 25_000,
+      }),
+    ]),
+  );
+  expect(writes).toEqual([recipeApi]);
+  await expect(
+    recipe.getByText("Private recipe saved.", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Product sections" })
+    .getByRole("link", { name: "Basics", exact: true })
+    .click();
+  await expect(page.getByLabel("Product name", { exact: true })).toHaveValue(
+    "Unsaved product edit",
+  );
+});
+
+function syntheticPhotoPng(width: number, height: number) {
+  function chunk(name: string, data: Buffer) {
+    const bytes = Buffer.alloc(data.length + 12);
+    bytes.writeUInt32BE(data.length);
+    bytes.write(name, 4, "ascii");
+    data.copy(bytes, 8);
+    bytes.writeUInt32BE(crc32(bytes.subarray(4, -4)), bytes.length - 4);
+    return bytes;
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2; // RGB
+  const scanlines = Buffer.from(
+    `00${"cea34b".repeat(width)}`.repeat(height),
+    "hex",
+  );
+  return Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(scanlines)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+test("synthetic product photos upload, normalize, and stay private", async ({
+  playwright,
+  request,
+}) => {
+  const login = await request.get(
+    "/_local-preview/login?next=/inventory/products/new",
+  );
+  await expect(login).toBeOK();
+  const csrf = (await login.text()).match(
+    /<meta name="csrf-token" content="([^"]+)"/,
+  )?.[1];
+  expect(csrf, "Fixture admin page supplies a CSRF token").toBeTruthy();
+  const origin = new URL(login.url()).origin;
+  const headers = { Origin: origin, "X-CSRF-Token": csrf! };
+
+  const key = `photo-fixture-${randomUUID()}`;
+  const created = await request.post("/api/admin/products", {
+    headers,
+    data: {
+      operationId: randomUUID(),
+      product: {
+        key,
+        slug: key,
+        title: "Synthetic photo fixture",
+        summary: "Generated for loopback testing",
+        category: "soap",
+        imageKey: "soap",
+      },
+      variants: [],
+    },
+  });
+  await expect(created).toBeOK();
+  const { product } = await created.json();
+  const photoApi = `/api/admin/products/${key}/photo`;
+  const operationId = randomUUID();
+  const width = 24;
+  const height = 16;
+  const multipart = {
+    operationId,
+    expectedRevision: String(product.revision),
+    alt: "Synthetic amber rectangle",
+    file: {
+      name: "synthetic.png",
+      mimeType: "image/png",
+      buffer: syntheticPhotoPng(width, height),
+    },
+  };
+  const missingCsrf = await request.post(photoApi, {
+    headers: { Origin: origin },
+    multipart,
+  });
+  expect(missingCsrf.status()).toBe(403);
+
+  const upload = await request.post(photoApi, { headers, multipart });
+  await expect(upload).toBeOK();
+  const receipt = await upload.json();
+  expect(receipt).toEqual({
+    productKey: key,
+    revision: product.revision + 1,
+    photo: {
+      id: operationId,
+      alt: multipart.alt,
+      width,
+      height,
+      bytes: expect.any(Number),
+    },
+  });
+  const replay = await request.post(photoApi, { headers, multipart });
+  await expect(replay).toBeOK();
+  expect(await replay.json()).toEqual(receipt);
+
+  const staleWrite = await request.post(photoApi, {
+    headers,
+    multipart: { ...multipart, operationId: randomUUID() },
+  });
+  expect(staleWrite.status()).toBe(409);
+  expect((await staleWrite.json()).error.code).toBe("REVISION_CONFLICT");
+
+  const stored = await request.get(photoApi);
+  await expect(stored).toBeOK();
+  expect(stored.headers()["content-type"]).toBe("image/webp");
+  expect(stored.headers()["cache-control"]).toContain("no-store");
+  const image = await stored.body();
+  expect(image.length).toBe(receipt.photo.bytes);
+  expect(image.toString("ascii", 0, 4)).toBe("RIFF");
+  expect(image.toString("ascii", 8, 12)).toBe("WEBP");
+
+  const anonymous = await playwright.request.newContext({ baseURL: origin });
+  try {
+    expect((await anonymous.get(photoApi)).status()).toBe(401);
+    expect(
+      (await anonymous.get(`/media/products/${operationId}`)).status(),
+    ).toBe(404);
+  } finally {
+    await anonymous.dispose();
+  }
+
+  const removed = await request.delete(photoApi, {
+    headers,
+    data: { operationId: randomUUID(), expectedRevision: receipt.revision },
+  });
+  await expect(removed).toBeOK();
+  expect((await request.get(photoApi)).status()).toBe(404);
+});
+
+test("inline photo upload does not submit or discard product edits", async ({
+  page,
+}) => {
+  const key = "the-true-soap";
+  const path = `/inventory/products/${key}`;
+  const api = `/api/admin/products/${key}`;
+  await page.goto(`/_local-preview/login?next=${path}`);
+  const basics = page.getByLabel("Product name", { exact: true });
+  const original = await basics.inputValue();
+  await basics.fill("A device-only title");
+  await page
+    .getByRole("navigation", { name: "Product sections" })
+    .getByRole("link", { name: "Photo & details", exact: true })
+    .click();
+  const file = page.getByLabel("Photo file", { exact: true });
+  const description = page.getByLabel("Photo description", { exact: true });
+  expect(new URL(page.url()).pathname).toBe(path);
+  expect(await file.evaluate((node: HTMLInputElement) => node.form?.id)).toBe(
+    "inline-product-photo",
+  );
+  await expect(description).toBeHidden();
+  await expect(
+    page.getByLabel("Placeholder illustration", { exact: true }),
+  ).toBeHidden();
+  const image = {
+    name: "synthetic.png",
+    mimeType: "image/png",
+    buffer: syntheticPhotoPng(40, 30),
+  };
+  await file.setInputFiles(image);
+  await expect(page.locator("[data-photo-local] img")).toBeVisible();
+  await description.fill("Discarded photo description");
+  await page
+    .getByRole("button", { name: "Discard selection", exact: true })
+    .click();
+  await expect(description).toBeHidden();
+  await expect(page.locator("[data-photo-local]")).toBeHidden();
+  expect(
+    (await (await page.request.get(api)).json()).product.photo,
+  ).toBeFalsy();
+  await file.setInputFiles(image);
+  await expect(page.locator("[data-photo-local] img")).toBeVisible();
+  await expect(description).toHaveValue(original);
+  await description.fill("Synthetic inline sample");
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === `${api}/photo`,
+  );
+  await page.getByRole("button", { name: "Upload photo", exact: true }).click();
+  expect((await saved).ok()).toBe(true);
+  await expect(page.locator("[data-photo-saved-image]")).toHaveAttribute(
+    "alt",
+    "Synthetic inline sample",
+  );
+  await expect(
+    page.getByRole("button", { name: "Save changes", exact: true }),
+  ).toBeEnabled();
+  expect((await (await page.request.get(api)).json()).product.title).toBe(
+    original,
+  );
+  await page
+    .getByRole("navigation", { name: "Product sections" })
+    .getByRole("link", { name: "Basics", exact: true })
+    .click();
+  await expect(basics).toHaveValue("A device-only title");
+  const productSaved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      new URL(response.url()).pathname === api,
+  );
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  expect((await productSaved).ok()).toBe(true);
+  const updated = (await (await page.request.get(api)).json()).product;
+  expect(updated.title).toBe("A device-only title");
+  expect(updated.photo?.alt).toBe("Synthetic inline sample");
+});
 
 async function maybeCapture(page: Page, name: string) {
   if (!CAPTURE_DIR) return;

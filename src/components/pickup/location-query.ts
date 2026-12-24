@@ -4,7 +4,8 @@ export function selectedLocationKey(params: URLSearchParams): string {
   return raw.trim().slice(0, 80);
 }
 
-export function suppliedPickupPointsHref(key: string): string {
-  const query = key ? `?location=${encodeURIComponent(key)}` : "";
-  return `/inventory/locations${query}#pickup-points`;
+export function writeSelectedLocation(url: URL, key: string): void {
+  url.searchParams.delete("stock");
+  if (key) url.searchParams.set("location", key);
+  else url.searchParams.delete("location");
 }

@@ -54,6 +54,21 @@ test("product form fields use the shared Field with help slots and keep names", 
     "taxBehavior",
   ])
     assert.match(source, new RegExp(`name="${name}"`), name);
-  assert.ok(source.match(/<FieldHelp slot="help"/g)!.length >= 11);
+  for (const label of [
+    "Product key",
+    "Store URL name",
+    "Summary",
+    "Details",
+    "Ingredients",
+    "Category",
+    "Placeholder illustration",
+    "Record type",
+    "Stripe tax code",
+    "Tax behavior",
+  ])
+    assert.ok(
+      source.includes(`<FieldHelp slot="help" label="${label}">`),
+      label,
+    );
   assert.match(source, /aria-label="Tax behavior"/);
 });

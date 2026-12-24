@@ -14,7 +14,7 @@ import {
 } from "../../src/client/pickup-desk.ts";
 import {
   selectedLocationKey,
-  suppliedPickupPointsHref,
+  writeSelectedLocation,
 } from "../../src/components/pickup/location-query.ts";
 
 const root = new URL("../../", import.meta.url);
@@ -155,14 +155,15 @@ test("/inventory/locations accepts ?location= and the legacy ?stock=, and never 
     "new",
   );
   assert.equal(selectedLocationKey(new URLSearchParams("location=")), "");
-  assert.equal(
-    suppliedPickupPointsHref("main room"),
-    "/inventory/locations?location=main%20room#pickup-points",
+  const url = new URL(
+    "https://inventory.example.invalid/inventory/locations?stock=legacy-room#pickup-points",
   );
-  assert.equal(
-    suppliedPickupPointsHref(""),
-    "/inventory/locations#pickup-points",
-  );
+  writeSelectedLocation(url, "main room");
+  assert.equal(selectedLocationKey(url.searchParams), "main room");
+  assert.equal(url.searchParams.has("stock"), false);
+  writeSelectedLocation(url, "");
+  assert.equal(url.search, "");
+  assert.equal(url.hash, "#pickup-points");
 });
 
 test("Pickups uses one name and one heading, on the shared page template", async () => {

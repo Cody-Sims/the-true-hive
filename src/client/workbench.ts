@@ -10,15 +10,29 @@ import type {
   LocalDraft,
 } from "./workbench-draft.ts";
 import type { AdminProduct } from "../domain/admin.ts";
+import { setupProductSteps } from "./product-steps.ts";
 
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const field = (root: ParentNode, name: string) =>
-  root.querySelector<Field>(`[name="${name}"]`)!;
+  root instanceof HTMLFormElement
+    ? (root.elements.namedItem(name) as Field)
+    : root.querySelector<Field>(`[name="${name}"]`)!;
 const rows = (form: HTMLFormElement) => [
   ...form.querySelectorAll<HTMLElement>(
     "[data-admin-variants] > [data-admin-variant]",
   ),
 ];
+const draftContent = ({ fields, variants }: EditableDraft) =>
+  JSON.stringify([fields, variants]);
+
+function revealDisclosures(target: Element) {
+  for (
+    let panel = target.closest("details");
+    panel;
+    panel = panel.parentElement?.closest("details") ?? null
+  )
+    panel.open = true;
+}
 
 export function workbenchFingerprint(form: HTMLFormElement) {
   return JSON.stringify(
@@ -26,17 +40,20 @@ export function workbenchFingerprint(form: HTMLFormElement) {
       ...form.querySelectorAll<Field>(
         "[data-intent-fields] input, [data-intent-fields] textarea, [data-intent-fields] select",
       ),
-    ].map((node) => [
-      node.name,
-      node.type === "checkbox"
-        ? (node as HTMLInputElement).checked
-        : node.value,
-    ]),
+    ]
+      .filter((node) => node.form === form)
+      .map((node) => [
+        node.name,
+        node.type === "checkbox"
+          ? (node as HTMLInputElement).checked
+          : node.value,
+      ]),
   );
 }
 
 export function setupWorkbench(form: HTMLFormElement) {
   if (!form.hasAttribute("data-workbench")) return;
+  const revealStep = setupProductSteps(form);
   const storageKey = form.dataset.workbenchStorage;
   let baseRevision = Number(form.dataset.workbenchBaseRevision) || null;
   let baseline = workbenchFingerprint(form);
@@ -55,7 +72,7 @@ export function setupWorkbench(form: HTMLFormElement) {
   const captureExtraBaseline = () =>
     Object.fromEntries(
       EXTRA_BASELINE_NAMES.flatMap((name) => {
-        const node = form.querySelector<Field>(`[name="${name}"]`);
+        const node = field(form, name);
         return node ? [[name, node.value]] : [];
       }),
     ) as Record<string, string>;
@@ -86,36 +103,55 @@ export function setupWorkbench(form: HTMLFormElement) {
     "[data-workbench-resolved]",
   )!;
   const safety = form.querySelector<HTMLElement>("[data-workbench-safety]")!;
+  const draftReview = form.querySelector<HTMLDetailsElement>(
+    "[data-workbench-draft-review]",
+  )!;
+  const draftTools = form.querySelector("[data-workbench-draft-tools]")!;
+  const draftActions = form.querySelector<HTMLElement>(
+    "[data-workbench-draft-actions]",
+  )!;
+  const ready =
+    "Device autosave ready. Server changes require an explicit action.";
+  let baselineDraft = draftContent(capture());
   let seen: string | null = null;
   let recoverable: LocalDraft | null = null;
   let conflict = false;
   let paused = false;
   let storageAvailable = !!storageKey;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastPhase = form.dataset.phase;
 
   function lock(blocked: boolean) {
+    const changed = form.dataset.workbenchBlocked !== String(blocked);
     form.dataset.workbenchBlocked = String(blocked);
-    if (blocked)
-      for (const button of form.querySelectorAll<HTMLButtonElement>(
-        'button[type="submit"], [data-admin-delete-product], [data-admin-delete-variant]',
-      ))
-        button.disabled = true;
-    else if (!form.dataset.phase || form.dataset.phase === "idle")
-      for (const button of form.querySelectorAll<HTMLButtonElement>(
-        'button[type="submit"], [data-admin-delete-product], [data-admin-delete-variant]',
-      ))
-        button.disabled = false;
+    draftActions.hidden = !blocked;
+    if (blocked && clear.parentElement !== draftActions)
+      draftActions.append(clear);
+    if (!blocked && clear.parentElement !== draftTools)
+      draftTools.prepend(clear);
+    for (const button of form.querySelectorAll<HTMLButtonElement>(
+      'button[type="submit"], [data-admin-delete-product], [data-admin-delete-variant]',
+    )) {
+      if (button.form !== form) continue;
+      button.disabled =
+        blocked ||
+        (form.dataset.phase ?? "idle") !== "idle" ||
+        form.dataset.photoBlocked === "true";
+    }
+    if (changed) form.dispatchEvent(new Event("admin:workbench-lock"));
   }
   function read() {
     return storageKey ? localStorage.getItem(storageKey) : null;
   }
   function unavailable() {
     storageAvailable = false;
+    clear.disabled = true;
     status.textContent =
-      "Local draft storage is unavailable or full. Your edits remain in this tab only; server saving is separate.";
+      "Device autosave unavailable. Recent edits may exist only in this tab.";
   }
   function inspect(raw: string | null, fromOtherTab = false) {
     recoverable = null;
+    draftReview.hidden = true;
     restore.hidden = true;
     review.hidden = true;
     keep.hidden = true;
@@ -160,8 +196,8 @@ export function setupWorkbench(form: HTMLFormElement) {
       } else {
         restore.hidden = false;
         status.textContent = fromOtherTab
-          ? "A local draft changed in another tab. Review and restore it, or explicitly keep this tab's edits. Server saving is blocked until resolved."
-          : "A local draft is available. Review or restore it before editing. Local recovery is not a server save.";
+          ? "Device draft changed in another tab. Resolve it before saving to the server."
+          : "Device draft available. Restore or clear it before saving to the server.";
       }
     } catch (error) {
       paused = true;
@@ -200,7 +236,7 @@ export function setupWorkbench(form: HTMLFormElement) {
       })),
     };
   }
-  function persist() {
+  function persist(replaceOtherDraft = false) {
     if (
       !storageAvailable ||
       paused ||
@@ -215,17 +251,33 @@ export function setupWorkbench(form: HTMLFormElement) {
         inspect(current, true);
         return;
       }
-      const raw = encodeDraft(capture());
+      const draft = capture();
+      if (
+        !replaceOtherDraft &&
+        !seen &&
+        draftContent(draft) === baselineDraft
+      ) {
+        status.textContent =
+          workbenchFingerprint(form) === baseline
+            ? ready
+            : "No recoverable changes. Other edits require a server save.";
+        return;
+      }
+      const raw = encodeDraft(draft);
       reserveDraftSlot(localStorage, storageKey!);
       localStorage.setItem(storageKey!, raw);
       seen = raw;
       status.textContent =
-        "Editable text saved on this device only. Not saved to the server or published. Clear drafts on shared devices.";
+        "Recoverable fields saved on this device only. Nothing sent to the server.";
     } catch {
       unavailable();
     }
   }
-  function changed() {
+  function changed(event: Event) {
+    const target = event.target as
+      (Element & { form?: HTMLFormElement }) | null;
+    if (target !== form && target && "form" in target && target.form !== form)
+      return;
     for (const row of rows(form)) {
       const toggle = row.querySelector("[data-workbench-toggle-variant]");
       if (toggle)
@@ -251,8 +303,7 @@ export function setupWorkbench(form: HTMLFormElement) {
       recoverable = null;
       conflict = paused = false;
       restore.hidden = review.hidden = keep.hidden = true;
-      form.querySelector<HTMLElement>("[data-workbench-draft-review]")!.hidden =
-        true;
+      draftReview.hidden = true;
       lock(false);
       return true;
     } catch {
@@ -264,7 +315,7 @@ export function setupWorkbench(form: HTMLFormElement) {
     for (const [name, value] of Object.entries(baselineFields))
       field(form, name).value = value;
     for (const [name, value] of Object.entries(baselineExtraFields)) {
-      const node = form.querySelector<Field>(`[name="${name}"]`);
+      const node = field(form, name);
       if (node) node.value = value;
     }
     form
@@ -276,6 +327,7 @@ export function setupWorkbench(form: HTMLFormElement) {
     try {
       seen = read();
       inspect(seen);
+      if (!seen) status.textContent = ready;
     } catch {
       unavailable();
     }
@@ -353,16 +405,16 @@ export function setupWorkbench(form: HTMLFormElement) {
     paused = conflict = false;
     lock(false);
     restore.hidden = review.hidden = keep.hidden = true;
+    draftReview.hidden = true;
     form.dispatchEvent(new Event("input", { bubbles: true }));
+    clearTimeout(timer);
     status.textContent =
-      "Local editable text restored, not server-saved. New unsaved variant identifiers and SKUs were not stored: re-enter and review them before saving.";
+      "Device draft restored, not server-saved. Re-enter any unsaved variant keys and SKUs before saving.";
+    status.focus();
   });
   review.addEventListener("click", () => {
-    const panel = form.querySelector<HTMLDetailsElement>(
-      "[data-workbench-draft-review]",
-    )!;
-    panel.hidden = false;
-    panel.open = true;
+    draftReview.hidden = false;
+    draftReview.open = true;
     form.querySelector<HTMLElement>(
       "[data-workbench-draft-text]",
     )!.textContent =
@@ -386,9 +438,11 @@ export function setupWorkbench(form: HTMLFormElement) {
       )
     )
       return;
-    if (removeStored())
+    if (removeStored()) {
       status.textContent =
         "Local draft cleared. Current fields remain in this tab; nothing changed on the server.";
+      status.focus();
+    }
   });
   reset.addEventListener("click", () => {
     if (!["idle", undefined].includes(form.dataset.phase) || !safety.hidden)
@@ -422,7 +476,9 @@ export function setupWorkbench(form: HTMLFormElement) {
       conflict = paused = false;
       lock(false);
       restore.hidden = review.hidden = keep.hidden = true;
-      persist();
+      draftReview.hidden = true;
+      persist(true);
+      status.focus();
     } catch {
       unavailable();
     }
@@ -440,6 +496,7 @@ export function setupWorkbench(form: HTMLFormElement) {
     clear.disabled = false;
     status.textContent =
       "You acknowledged reviewing the authoritative outcome. Review the current fields carefully; any further save is a new operation.";
+    status.focus();
   });
   window.addEventListener("storage", (event) => {
     if (
@@ -455,6 +512,7 @@ export function setupWorkbench(form: HTMLFormElement) {
   form.addEventListener(
     "submit",
     (event) => {
+      if (event.target !== form || form.dataset.photoBlocked === "true") return;
       if (storageAvailable) {
         try {
           if (read() !== seen) {
@@ -484,9 +542,44 @@ export function setupWorkbench(form: HTMLFormElement) {
   );
   form.addEventListener("input", changed);
   form.addEventListener("change", changed);
+  form.addEventListener(
+    "invalid",
+    (event) => {
+      const target = event.target as Field;
+      if (target.form !== form) return;
+      const firstInvalid = [...form.elements].find((control) =>
+        control.matches("input:invalid, select:invalid, textarea:invalid"),
+      );
+      if (target === firstInvalid) revealStep?.(target);
+      revealDisclosures(target);
+      // A later hidden control is still invalid, but cannot take native focus.
+      if (target.closest("[hidden]")) event.preventDefault();
+    },
+    true,
+  );
+  form.addEventListener("admin:photo-revision", (event) => {
+    const { expectedRevision, revision } = (
+      event as CustomEvent<{ expectedRevision: number; revision: number }>
+    ).detail;
+    if (baseRevision !== expectedRevision) return;
+    baseRevision = revision;
+    form.dataset.workbenchBaseRevision = String(revision);
+    // The verified photo write changed no workbench fields or variant baselines.
+    clearTimeout(timer);
+    persist();
+  });
   form.addEventListener("admin:phase", () => {
     clearTimeout(timer);
     const phase = form.dataset.phase;
+    const previousPhase = lastPhase;
+    lastPhase = phase;
+    if (phase === "idle" || phase === "conflict") {
+      const invalidFields = [...form.elements].filter((control) =>
+        control.matches('[aria-invalid="true"]'),
+      );
+      if (invalidFields[0]) revealStep?.(invalidFields[0]);
+      for (const invalid of invalidFields) revealDisclosures(invalid);
+    }
     reset.disabled = !["idle", undefined].includes(phase);
     if (phase === "pending" || phase === "uncertain") {
       paused = true;
@@ -505,13 +598,23 @@ export function setupWorkbench(form: HTMLFormElement) {
           seen = raw;
           form.dataset.workbenchSafetyStored = "true";
           status.textContent =
-            "Only an unresolved-operation safety marker is stored while the server outcome is unverified. Keep this tab open to retry the same operation.";
+            phase === "pending"
+              ? "Device draft paused while the server responds."
+              : "Outcome unverified. Keep this tab open to retry the same operation.";
         } catch {
           unavailable();
         }
     } else if (phase === "idle" && safety.hidden && !conflict) {
       paused = false;
       clear.disabled = !storageAvailable;
+      if (
+        storageAvailable &&
+        previousPhase === "pending" &&
+        form.dataset.workbenchSafetyStored === "true" &&
+        form.dataset.workbenchBlocked !== "true"
+      )
+        status.textContent =
+          "Device draft not updated by this operation. Review the server result.";
     }
     if (form.dataset.workbenchBlocked === "true") lock(true);
   });
@@ -569,10 +672,10 @@ export function setupWorkbench(form: HTMLFormElement) {
       baselineExtraFields = captureExtraBaseline();
     }
     baseline = workbenchFingerprint(form);
+    baselineDraft = draftContent(capture());
     form.dataset.workbenchBaseline = baseline;
     paused = false;
-    status.textContent =
-      "Verified server receipt received. The local draft was cleared; authoritative refresh remains separate.";
+    status.textContent = "Server change verified.";
   });
   form.addEventListener("click", (event) => {
     const target = event.target as Element;
@@ -619,7 +722,7 @@ export function setupWorkbench(form: HTMLFormElement) {
   mobile.addEventListener("change", () => {
     if (!mobile.matches && dialog.open) dialog.close();
   });
-  window.addEventListener("pagehide", persist);
+  window.addEventListener("pagehide", () => persist());
   window.addEventListener("beforeunload", (event) => {
     if (
       ["pending", "uncertain", "conflict"].includes(form.dataset.phase ?? "") ||

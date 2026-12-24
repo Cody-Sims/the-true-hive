@@ -129,7 +129,7 @@ export function adminCheckoutCopy(mode: CheckoutMode) {
   };
   if (mode === "stripe-live") {
     return {
-      storeBadge: "Live checkout active",
+      storeBadge: "Live payments configured",
       storeNotice:
         "Live Stripe checkout is configured. Real card payments are accepted when new checkouts are allowed. Applicable tax and receipt details are confirmed during Stripe checkout.",
       modeBadge: { label: "Live checkout", tone: "ok" as const },

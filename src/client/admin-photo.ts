@@ -1,6 +1,7 @@
 import type { ProductPhoto } from "../domain/catalog.ts";
 
-type PhotoPhase = "idle" | "pending" | "uncertain" | "conflict" | "confirmed";
+type PhotoPhase =
+  "idle" | "pending" | "uncertain" | "conflict" | "confirmed" | "reload";
 type PhotoIntent = Readonly<{
   operationId: string;
   expectedRevision: number;
@@ -329,14 +330,21 @@ function decodePhoto(url: string) {
   });
 }
 
-function setupPhotoEditor(form: HTMLFormElement) {
+function setupPhotoEditor(editor: HTMLElement) {
   const find = <T extends HTMLElement>(selector: string) =>
-    form.querySelector<T>(selector)!;
+    editor.querySelector<T>(selector)!;
   const fields = find<HTMLFieldSetElement>("[data-photo-fields]");
   const fileInput = find<HTMLInputElement>('[name="file"]');
   const altInput = find<HTMLInputElement>('[name="alt"]');
   const revisionInput = find<HTMLInputElement>('[name="expectedRevision"]');
   const upload = find<HTMLButtonElement>("[data-photo-upload]");
+  const discard = editor.querySelector<HTMLButtonElement>(
+    "[data-photo-discard]",
+  );
+  const description = editor.querySelector<HTMLElement>(
+    "[data-photo-description]",
+  );
+  const saveNote = editor.querySelector<HTMLElement>("[data-photo-save-note]");
   const remove = find<HTMLButtonElement>("[data-photo-remove]");
   const removal = find<HTMLElement>("[data-photo-removal]");
   const removeConfirm = find<HTMLInputElement>("[data-photo-remove-confirm]");
@@ -350,17 +358,35 @@ function setupPhotoEditor(form: HTMLFormElement) {
   const local = find<HTMLElement>("[data-photo-local]");
   const localImage = find<HTMLImageElement>("[data-photo-local-image]");
   const saved = find<HTMLElement>("[data-photo-saved]");
+  const noPhoto = find<HTMLElement>("[data-photo-none]");
+  const currentText = find<HTMLElement>("[data-photo-current-text]");
   const savedImage = find<HTMLImageElement>("[data-photo-saved-image]");
   const previewError = find<HTMLElement>("[data-photo-preview-error]");
-  const endpoint = form.dataset.endpoint!;
-  const key = form.dataset.productKey!;
+  const reopen = editor.querySelector<HTMLButtonElement>("[data-photo-reopen]");
+  const endpoint = editor.dataset.endpoint!;
+  const key = editor.dataset.productKey!;
+  const form = fileInput.form;
+  const productForm =
+    editor === form
+      ? null
+      : editor.closest<HTMLFormElement>('form[data-admin-form="product"]');
   if (
+    !form ||
+    (editor !== form && (!productForm || productForm === form)) ||
+    [altInput, revisionInput, upload, removeConfirm].some(
+      (control) => control.form !== form,
+    ) ||
     !/^[a-z0-9][a-z0-9-]{0,79}$/.test(key) ||
-    endpoint !== `/api/admin/products/${key}`
+    endpoint !== `/api/admin/products/${key}` ||
+    (productForm && productForm.dataset.endpoint !== endpoint)
   )
     return;
+  const productRevision = productForm?.elements.namedItem(
+    "expectedRevision",
+  ) as HTMLInputElement | null | undefined;
   let phase: PhotoPhase = "idle";
   let intent: PhotoIntent | null = null;
+  let confirmed: Pick<CurrentPhotoRecord, "revision" | "photo"> | null = null;
   let reviewed: CurrentPhotoRecord | null = null;
   let hasPhoto = !saved.hidden;
   let selected: File | null = null;
@@ -371,22 +397,70 @@ function setupPhotoEditor(form: HTMLFormElement) {
   let minimumRevision = Number(revisionInput.value);
   let sessionRefreshRequired = false;
 
+  function productHasNewRevision() {
+    return !!productForm && productRevision?.value !== revisionInput.value;
+  }
+
+  function productUnavailable() {
+    return (
+      !!productForm &&
+      ((productForm.dataset.phase ?? "idle") !== "idle" ||
+        productForm.dataset.workbenchBlocked === "true" ||
+        productHasNewRevision())
+    );
+  }
+
   function state(next: PhotoPhase, message: string, focus = true) {
     phase = next;
-    form.dataset.phase = next;
-    form.setAttribute("aria-busy", String(next === "pending" || refreshing));
-    fields.disabled = next !== "idle";
-    upload.disabled = next !== "idle" || selecting;
-    remove.disabled = next !== "idle" || refreshing || selecting;
-    removeConfirm.disabled = next !== "idle" || selecting;
-    removeCancel.disabled = next !== "idle";
-    removeSubmit.disabled =
-      next !== "idle" || selecting || !removeConfirm.checked;
+    editor.dataset.phase = next;
+    editor.setAttribute("aria-busy", String(next === "pending" || refreshing));
+    const disabled = next !== "idle" || productUnavailable();
+    fields.disabled = disabled;
+    upload.disabled = disabled || selecting || !selected;
+    remove.disabled = disabled || refreshing || selecting;
+    removeConfirm.disabled = disabled || selecting;
+    removeCancel.disabled = disabled;
+    removeSubmit.disabled = disabled || selecting || !removeConfirm.checked;
     retry.hidden = next !== "uncertain";
     refresh.hidden = next !== "conflict" && next !== "confirmed";
     refresh.disabled = refreshing;
     review.hidden = next !== "conflict" || !reviewed || refreshing;
-    status.textContent = message;
+    currentText.hidden = next !== "conflict";
+    noPhoto.hidden = hasPhoto || selected !== null;
+    if (discard && description && saveNote) {
+      const hasSelection = selected !== null;
+      description.hidden =
+        upload.hidden =
+        discard.hidden =
+        saveNote.hidden =
+          !hasSelection;
+      discard.disabled = disabled || selecting || refreshing;
+      saved.hidden =
+        !hasPhoto || (hasSelection && next !== "conflict" && next !== "reload");
+      remove.hidden = !hasPhoto || hasSelection;
+      if (!hasSelection) {
+        const help =
+          description.querySelector<HTMLDetailsElement>(".admin-field-help");
+        if (help) help.open = false;
+      }
+    }
+    if (reopen) {
+      reopen.hidden = next !== "reload" && !productHasNewRevision();
+      reopen.disabled = next === "pending" || refreshing;
+    }
+    status.textContent =
+      next === "idle" && productUnavailable()
+        ? productHasNewRevision()
+          ? "Reopen the product editor before making photo changes."
+          : "Resolve the current product operation or device draft before making photo changes."
+        : message;
+    if (productForm) {
+      const blocked = String(next !== "idle");
+      if (productForm.dataset.photoBlocked !== blocked) {
+        productForm.dataset.photoBlocked = blocked;
+        productForm.dispatchEvent(new Event("admin:photo-phase"));
+      }
+    }
     if (focus && next !== "pending") status.focus();
   }
 
@@ -405,8 +479,7 @@ function setupPhotoEditor(form: HTMLFormElement) {
 
   function showCurrent(record: CurrentPhotoRecord) {
     hasPhoto = !!record.photo;
-    find<HTMLElement>("[data-photo-current-text]").textContent =
-      `${record.title} · ${record.status} · revision ${record.revision}.`;
+    currentText.textContent = `${record.title} · ${record.status} · revision ${record.revision}.`;
     saved.hidden = !record.photo;
     previewError.hidden = true;
     if (record.photo) {
@@ -418,7 +491,10 @@ function setupPhotoEditor(form: HTMLFormElement) {
       savedImage.removeAttribute("src");
       savedImage.alt = "";
     }
-    find<HTMLElement>("[data-photo-none]").hidden = !!record.photo;
+    if (discard) {
+      altInput.defaultValue = record.photo?.alt ?? record.title;
+      if (!selected) altInput.value = altInput.defaultValue;
+    }
     upload.textContent = record.photo ? "Replace photo" : "Upload photo";
     remove.hidden = !record.photo;
   }
@@ -470,8 +546,35 @@ function setupPhotoEditor(form: HTMLFormElement) {
           "Conflict: review the current server photo and revision above. Your selection and description are preserved. Explicit review is required before a new operation.",
         );
       } else {
+        if (productForm) {
+          if (
+            !confirmed ||
+            !intent ||
+            current.revision !== confirmed.revision ||
+            JSON.stringify(current.photo) !== JSON.stringify(confirmed.photo)
+          ) {
+            state(
+              "reload",
+              "Photo receipt confirmed, but the current record differs. Reopen the product editor before saving again. Unsaved product fields have not changed.",
+            );
+            return;
+          }
+          productForm.dispatchEvent(
+            new CustomEvent("admin:photo-current", {
+              detail: { ...current, expectedRevision: intent.expectedRevision },
+            }),
+          );
+          if (productRevision?.value !== String(current.revision)) {
+            state(
+              "reload",
+              "Photo receipt confirmed. Reopen the product editor before saving again; the product revision could not be synchronized.",
+            );
+            return;
+          }
+        }
         revisionInput.value = String(current.revision);
         intent = null;
+        confirmed = null;
         state(
           "idle",
           "Photo receipt confirmed; the current server record was verified separately. Any further change is a new operation.",
@@ -494,7 +597,13 @@ function setupPhotoEditor(form: HTMLFormElement) {
   }
 
   async function send() {
-    if (!intent || phase === "pending" || refreshing) return;
+    if (
+      !intent ||
+      phase === "pending" ||
+      refreshing ||
+      (phase === "idle" && productUnavailable())
+    )
+      return;
     signin.hidden = true;
     state(
       "pending",
@@ -525,7 +634,12 @@ function setupPhotoEditor(form: HTMLFormElement) {
     const { response, body } = result;
     if (response.status === 409) {
       cancelRemoval();
-      await refreshRecord(true);
+      if (productForm)
+        state(
+          "reload",
+          "The product changed before the photo operation could be confirmed. Reopen the product editor before saving again.",
+        );
+      else await refreshRecord(true);
       return;
     }
     if (response.status === 401 || response.status === 403) {
@@ -561,7 +675,9 @@ function setupPhotoEditor(form: HTMLFormElement) {
       if (
         receipt.productKey !== key ||
         !photoInteger(receipt.revision) ||
-        receipt.revision <= intent.expectedRevision ||
+        (productForm
+          ? receipt.revision !== intent.expectedRevision + 1
+          : receipt.revision <= intent.expectedRevision) ||
         (intent.action === "upload"
           ? !attached || attached.alt !== intent.alt
           : attached !== null)
@@ -574,6 +690,7 @@ function setupPhotoEditor(form: HTMLFormElement) {
           : "Primary photo removed (detached; earlier objects retained).");
       find<HTMLElement>("[data-photo-receipt]").hidden = false;
       minimumRevision = receipt.revision;
+      confirmed = { revision: receipt.revision, photo: attached };
     } catch {
       state(
         "uncertain",
@@ -592,8 +709,9 @@ function setupPhotoEditor(form: HTMLFormElement) {
   }
 
   fileInput.addEventListener("change", async () => {
-    if (phase !== "idle") return;
+    if (phase !== "idle" || productUnavailable()) return;
     const version = ++selectionVersion;
+    if (discard) cancelRemoval();
     selected = null;
     clearLocal();
     const file = fileInput.files?.[0];
@@ -625,7 +743,9 @@ function setupPhotoEditor(form: HTMLFormElement) {
       local.hidden = false;
       state(
         "idle",
-        "Local selection ready. Review its description before uploading.",
+        discard
+          ? ""
+          : "Local selection ready. Review its description before uploading.",
         false,
       );
     } catch (error) {
@@ -642,12 +762,24 @@ function setupPhotoEditor(form: HTMLFormElement) {
       }
     }
   });
+  discard?.addEventListener("click", () => {
+    if (phase !== "idle" || selecting || refreshing || productUnavailable())
+      return;
+    selectionVersion++;
+    selected = null;
+    fileInput.value = "";
+    altInput.value = altInput.defaultValue;
+    clearLocal();
+    state("idle", "", false);
+    fileInput.focus();
+  });
   altInput.addEventListener("input", () => {
     if (phase === "idle") localImage.alt = altInput.value.trim();
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (phase !== "idle" || selecting || refreshing) return;
+    if (phase !== "idle" || selecting || refreshing || productUnavailable())
+      return;
     const alt = altInput.value.trim();
     const expectedRevision = Number(revisionInput.value);
     if (!selected || !photoAlt(alt) || !photoInteger(expectedRevision)) {
@@ -670,13 +802,23 @@ function setupPhotoEditor(form: HTMLFormElement) {
     void send();
   });
   remove.addEventListener("click", () => {
-    if (phase !== "idle" || !hasPhoto || refreshing || selecting) return;
+    if (
+      phase !== "idle" ||
+      !hasPhoto ||
+      refreshing ||
+      selecting ||
+      productUnavailable()
+    )
+      return;
     removal.hidden = false;
     removeConfirm.focus();
   });
   removeConfirm.addEventListener("change", () => {
     removeSubmit.disabled =
-      phase !== "idle" || selecting || !removeConfirm.checked;
+      phase !== "idle" ||
+      selecting ||
+      !removeConfirm.checked ||
+      productUnavailable();
   });
   removeCancel.addEventListener("click", () => {
     if (phase !== "idle") return;
@@ -689,7 +831,8 @@ function setupPhotoEditor(form: HTMLFormElement) {
       !hasPhoto ||
       !removeConfirm.checked ||
       refreshing ||
-      selecting
+      selecting ||
+      productUnavailable()
     )
       return;
     const expectedRevision = Number(revisionInput.value);
@@ -724,6 +867,26 @@ function setupPhotoEditor(form: HTMLFormElement) {
   savedImage.addEventListener("error", () => {
     if (hasPhoto) previewError.hidden = false;
   });
+  reopen?.addEventListener("click", () => window.location.reload());
+  if (productForm) {
+    const syncAvailability = () =>
+      state(phase, phase === "idle" ? "" : (status.textContent ?? ""), false);
+    productForm.addEventListener("admin:phase", syncAvailability);
+    productForm.addEventListener("admin:workbench-lock", syncAvailability);
+    productForm.addEventListener("admin:product-current", (event) => {
+      const { revision, expectedRevision } = (
+        event as CustomEvent<{ revision: number; expectedRevision: number }>
+      ).detail;
+      if (
+        phase !== "idle" ||
+        String(expectedRevision) !== revisionInput.value ||
+        !photoInteger(revision)
+      )
+        return;
+      minimumRevision = revision;
+      revisionInput.value = String(revision);
+    });
+  }
   window.addEventListener("pagehide", () => {
     selectionVersion++;
     selecting = false;
@@ -738,14 +901,10 @@ function setupPhotoEditor(form: HTMLFormElement) {
       false,
     );
   });
-  state(
-    "idle",
-    "Choose a local photo or review the current server record.",
-    false,
-  );
+  state("idle", "", false);
 }
 
-for (const form of document.querySelectorAll<HTMLFormElement>(
+for (const editor of document.querySelectorAll<HTMLElement>(
   "[data-photo-form]",
 ))
-  setupPhotoEditor(form);
+  setupPhotoEditor(editor);

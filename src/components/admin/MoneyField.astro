@@ -6,6 +6,7 @@ import {
   MAX_PERCENT_BPS,
 } from "../../domain/money-input.ts";
 import "../../styles/inventory-primitives.css";
+import "../../styles/inventory-field.css";
 import "../../styles/money-field.css";
 
 /**
@@ -52,7 +53,9 @@ const {
 const text =
   kind === "percent" ? percentToText(value) : centsToDollarsText(value);
 const upper = max ?? (kind === "percent" ? MAX_PERCENT_BPS : MAX_MONEY_CENTS);
-const describedBy = [help ? `${id}-help` : "", `${id}-error`]
+const hasHelpSlot = Astro.slots.has("help");
+const inlineHelp = hasHelpSlot ? undefined : help;
+const describedBy = [inlineHelp ? `${id}-help` : "", `${id}-error`]
   .filter(Boolean)
   .join(" ");
 ---
@@ -65,14 +68,24 @@ const describedBy = [help ? `${id}-help` : "", `${id}-error`]
   data-money-max={upper}
   data-money-label={label.toLowerCase()}
   data-invalid={error ? "true" : undefined}
+  data-has-help-popover={hasHelpSlot ? "" : undefined}
   {...rest}
 >
+  {hasHelpSlot && (
+    <div class="inventory-field-popover">
+      <slot name="help" />
+    </div>
+  )}
   <label class="inventory-field-label" for={id}>
-    {label}
+    {hasHelpSlot ? (
+      <span class="inventory-field-label-text">{label}</span>
+    ) : (
+      label
+    )}
   </label>
-  {help && (
+  {inlineHelp && (
     <p class="inventory-field-help" id={`${id}-help`}>
-      {help}
+      {inlineHelp}
     </p>
   )}
   <div class="money-field-control">

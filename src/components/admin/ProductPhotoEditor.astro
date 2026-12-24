@@ -4,27 +4,33 @@ import FieldHelp from "./FieldHelp.astro";
 interface Props {
   product: AdminProduct;
   enabled: boolean;
+  formId?: string;
 }
-const { product, enabled } = Astro.props;
+const { product, enabled, formId } = Astro.props;
 const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
+const Editor = formId ? "div" : "form";
+const Heading = formId ? "h3" : "h2";
 ---
 
 {enabled ? (
-  <form
-    class="admin-form admin-photo-editor pe-editor"
+  <Editor
+    class:list={[
+      "admin-form admin-photo-editor pe-editor",
+      { "pe-inline": formId },
+    ]}
     data-photo-form
     data-product-key={product.key}
     data-endpoint={endpoint}
     data-phase="idle"
+    role={formId ? "group" : undefined}
     aria-label={`Primary photo for ${product.title}`}
   >
-    <p class="pe-intro">
-      Manage one primary product photo. Uploading, replacing or removing a photo
-      does not save other product fields, publish the product, change stock or
-      enable checkout. A photo change is visible publicly only for a currently
-      published real product.
-    </p>
-    <input type="hidden" name="expectedRevision" value={product.revision} />
+    <input
+      type="hidden"
+      name="expectedRevision"
+      value={product.revision}
+      form={formId}
+    />
 
     <div class="pe-grid">
       <section
@@ -32,14 +38,11 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
         data-photo-current
         aria-label="Current product photo"
       >
-        <header class="pe-card-header">
-          <p class="admin-eyebrow">Authoritative media</p>
-          <h2>Current server record</h2>
-          <p class="pe-meta" data-photo-current-text>
+        <div class="pe-card-body">
+          {!formId && <Heading class="pe-title">Photo preview</Heading>}
+          <p class="pe-meta" data-photo-current-text hidden>
             {product.title} · {product.status}.
           </p>
-        </header>
-        <div class="pe-card-body">
           <figure class="pe-stage" data-photo-saved hidden={!product.photo}>
             <div class="pe-frame">
               <img
@@ -55,9 +58,7 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
                 data-photo-saved-image
               />
             </div>
-            <figcaption>
-              Private server preview of the attached photo.
-            </figcaption>
+            <figcaption>Saved photo</figcaption>
           </figure>
           <div class="pe-empty" data-photo-none hidden={!!product.photo}>
             <svg
@@ -92,10 +93,19 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
               />
             </svg>
             <p>
-              No product photo attached. Public pages use the placeholder
-              illustration.
+              {formId
+                ? "No photo yet"
+                : "No photo yet. The storefront uses an illustration."}
             </p>
           </div>
+          <figure class="pe-stage pe-local-stage" data-photo-local hidden>
+            <div class="pe-frame pe-frame-local">
+              <img alt="" data-photo-local-image />
+            </div>
+            <figcaption>
+              {formId ? "Not uploaded" : "New selection · Not uploaded"}
+            </figcaption>
+          </figure>
           <p
             class="admin-muted pe-preview-error"
             data-photo-preview-error
@@ -108,103 +118,99 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
       </section>
 
       <div class="pe-upload-column">
-        <fieldset class="pe-card pe-upload-card" data-photo-fields disabled>
+        <fieldset
+          class="pe-card pe-upload-card"
+          data-photo-fields
+          form={formId}
+          disabled
+        >
           <legend class="pe-sr-legend">
             Upload or replace the primary photo
           </legend>
-          <header class="pe-card-header">
-            <p class="admin-eyebrow">Upload studio</p>
-            <h2>Upload or replace the primary photo</h2>
-          </header>
           <div class="pe-card-body">
-            <div class="pe-dropzone">
-              <div class="pe-dropzone-head">
-                <span class="pe-upload-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
-                    <path
-                      d="M12 16V5m0 0-4 4m4-4 4 4"
-                      stroke="currentColor"
-                      stroke-width="1.7"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                    <path
-                      d="M4 16.5v1.25A2.25 2.25 0 0 0 6.25 20h11.5A2.25 2.25 0 0 0 20 17.75V16.5"
-                      stroke="currentColor"
-                      stroke-width="1.7"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                </span>
-                <div class="admin-field pe-file-field">
-                  <FieldHelp label="Photo file">
-                    Choose a photo you have permission to publish. The local
-                    selection preview has not been uploaded. Replacing the
-                    primary photo does not create a gallery or delete earlier
-                    stored objects.
-                  </FieldHelp>
-                  <label>
-                    <span>Photo file</span>
-                    <input
-                      type="file"
-                      name="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      aria-describedby="photo-format"
-                      required
-                    />
-                  </label>
-                </div>
+            <Heading class="pe-title">Primary photo</Heading>
+            <div class="pe-fields-row">
+              <div class="admin-field pe-file-field">
+                <FieldHelp label="Photo file">
+                  Use a still JPG, PNG or WebP up to 8 MiB and 25 million
+                  pixels. The server converts it to WebP up to 2048 pixels and
+                  removes metadata, including GPS. Check for private details
+                  visible in the image itself. Only upload images you can
+                  publish.
+                </FieldHelp>
+                <label>
+                  <span>Photo file</span>
+                  <input
+                    type="file"
+                    name="file"
+                    form={formId}
+                    accept="image/jpeg,image/png,image/webp"
+                    aria-describedby="photo-format"
+                    required
+                  />
+                </label>
+                {formId && (
+                  <p id="photo-format" class="admin-muted pe-format-note">
+                    JPG, PNG or WebP · Up to 8 MiB
+                  </p>
+                )}
               </div>
-              <ul class="pe-spec-pills" aria-hidden="true">
-                <li>JPG · PNG · WebP</li>
-                <li>Up to 8 MiB</li>
-                <li>Auto-resized to 2048px WebP</li>
-                <li>Metadata &amp; GPS stripped</li>
-              </ul>
+              <div
+                class="admin-field pe-alt-field"
+                data-photo-description
+                hidden={!!formId}
+              >
+                <FieldHelp label="Photo description">
+                  Describe the visible product using confirmed facts, up to 300
+                  characters. This required alternative text is read by screen
+                  readers. Do not include private information or call a real
+                  photo an illustration. To change its description, select the
+                  photo again and replace it.
+                </FieldHelp>
+                <label>
+                  <span>Photo description</span>
+                  <input
+                    name="alt"
+                    form={formId}
+                    required
+                    maxlength="300"
+                    value={product.photo?.alt ?? product.title}
+                  />
+                </label>
+              </div>
+            </div>
+            {!formId && (
               <p id="photo-format" class="admin-muted pe-format-note">
-                Use a still JPG, PNG or WebP, up to 8 MiB and 25 million decoded
-                pixels. HEIC, SVG, GIF and animated images are not supported.
-                The server rotates, resizes within 2048 pixels and converts to
-                WebP. It strips embedded metadata, including GPS; review visible
-                labels, people and addresses yourself. The original file is not
-                published.
+                JPG, PNG or WebP · Up to 8 MiB
               </p>
-            </div>
-
-            <div class="admin-field pe-alt-field">
-              <FieldHelp label="Photo description">
-                Describe the visible product using confirmed facts, up to 300
-                characters. This required alternative text is read by screen
-                readers. Do not include private information or call a real photo
-                an illustration. To change its description, select the photo
-                again and replace it.
-              </FieldHelp>
-              <label>
-                <span>Photo description</span>
-                <input
-                  name="alt"
-                  required
-                  maxlength="300"
-                  value={product.photo?.alt ?? product.title}
-                />
-              </label>
-            </div>
-
-            <figure class="pe-stage pe-local-stage" data-photo-local hidden>
-              <div class="pe-frame pe-frame-local">
-                <img alt="" data-photo-local-image />
-              </div>
-              <figcaption>Local selection only — not yet uploaded.</figcaption>
-            </figure>
+            )}
           </div>
         </fieldset>
 
         <div class="admin-actions pe-action-bar">
-          <button type="submit" data-photo-upload disabled>
+          <button
+            type="submit"
+            form={formId}
+            data-photo-upload
+            disabled
+            hidden={!!formId}
+          >
             {product.photo ? "Replace photo" : "Upload photo"}
           </button>
+          {formId && (
+            <button
+              type="button"
+              form={formId}
+              class="admin-secondary"
+              data-photo-discard
+              hidden
+            >
+              Discard selection
+            </button>
+          )}
           <button
             type="button"
+            form={formId}
             class="admin-danger"
             data-photo-remove
             hidden={!product.photo}
@@ -212,6 +218,22 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
           >
             Remove photo
           </button>
+          {!formId && (
+            <details class="pe-publish-note">
+              <summary>What changes?</summary>
+              <p>
+                This changes only the primary photo. If the product is already
+                published, its new photo can appear in the storefront. Other
+                edits are not saved here.
+              </p>
+            </details>
+          )}
+          {formId && (
+            <p class="pe-inline-save-note" data-photo-save-note hidden>
+              Saves the photo only. It can appear immediately on a published
+              product.
+            </p>
+          )}
         </div>
       </div>
     </div>
@@ -222,25 +244,31 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
       hidden
       aria-label="Confirm photo removal"
     >
-      <h2>Remove the attached photo?</h2>
+      <Heading>Remove the attached photo?</Heading>
       <p>
         The product will use its placeholder illustration. This detaches the
         photo; earlier stored objects are retained. Nothing else is changed.
       </p>
       <label class="admin-check pe-confirm-check">
-        <input type="checkbox" data-photo-remove-confirm />I confirm removal of
-        the current primary photo
+        <input type="checkbox" form={formId} data-photo-remove-confirm />I
+        confirm removal of the current primary photo
       </label>
       <div class="admin-actions">
         <button
           type="button"
+          form={formId}
           class="admin-danger"
           data-photo-remove-submit
           disabled
         >
           Confirm remove photo
         </button>
-        <button type="button" class="admin-secondary" data-photo-remove-cancel>
+        <button
+          type="button"
+          form={formId}
+          class="admin-secondary"
+          data-photo-remove-cancel
+        >
           Cancel removal
         </button>
       </div>
@@ -254,13 +282,19 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
     ></p>
 
     <div class="admin-actions pe-recovery-actions">
-      <button type="button" data-photo-retry hidden>
+      <button type="button" form={formId} data-photo-retry hidden>
         Retry the same photo operation
       </button>
-      <button type="button" class="admin-secondary" data-photo-refresh hidden>
+      <button
+        type="button"
+        form={formId}
+        class="admin-secondary"
+        data-photo-refresh
+        hidden
+      >
         Refresh current product
       </button>
-      <button type="button" data-photo-review hidden>
+      <button type="button" form={formId} data-photo-review hidden>
         I reviewed the current product; allow a new photo operation
       </button>
       <a
@@ -275,32 +309,47 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
       </a>
     </div>
 
-    <section
+    <details
       class="admin-panel pe-receipt-card"
       data-photo-receipt
       hidden
       aria-label="Original confirmed photo receipt"
     >
-      <p class="admin-eyebrow">Verified server receipt</p>
-      <h2>Original confirmed receipt</h2>
+      <summary>Photo operation receipt</summary>
       <p data-photo-receipt-text></p>
       <p class="admin-muted">
         This records that operation only. The current server record above may
         have changed since this receipt.
       </p>
-      <p>
-        <a href={`/inventory/products/${encodeURIComponent(product.key)}`}>
-          Return to product editor
-        </a>
-      </p>
-    </section>
+      {!formId && (
+        <p>
+          <a
+            href={`/inventory/products/${encodeURIComponent(product.key)}#workbench-story`}
+          >
+            Return to product editor
+          </a>
+        </p>
+      )}
+    </details>
+
+    {formId && (
+      <button
+        type="button"
+        class="admin-secondary"
+        form={formId}
+        data-photo-reopen
+        hidden
+      >
+        Reopen the product editor
+      </button>
+    )}
 
     <noscript>
       <p class="admin-notice">
         JavaScript is required for verified photo operations.
       </p>
     </noscript>
-  </form>
+  </Editor>
 ) : (
   <section
     class="admin-notice pe-disabled-card"
@@ -308,9 +357,8 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
   >
     <h2>Photo uploads are not enabled</h2>
     <p>
-      Product-photo storage needs its separate setup and billing authorization.
-      No upload or removal is available here. The placeholder illustration
-      remains available in the product editor.
+      Photo storage is off in this environment. Until it is configured, the
+      product can keep its illustration.
     </p>
   </section>
 )}
@@ -318,37 +366,32 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
 <style>
   .pe-editor {
     max-width: 72rem;
-    margin-block: 1.25rem 2rem;
-  }
-
-  .pe-intro {
-    margin: 0 0 1.25rem;
-    max-width: 70ch;
-    color: var(--muted, #596a52);
-    font-size: 0.9rem;
-    line-height: 1.55;
+    margin-block: var(--inv-space-3) var(--inv-space-5);
   }
 
   .pe-grid {
     display: grid;
-    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.25fr);
-    gap: 1.25rem;
-    align-items: start;
+    grid-template-columns: minmax(12rem, 0.35fr) minmax(0, 1fr);
   }
 
   .pe-upload-column {
-    display: grid;
-    gap: 0.9rem;
     min-width: 0;
+    border-inline-start: 1px solid var(--inv-line);
   }
 
-  .pe-card {
+  .pe-grid {
+    margin: 0;
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-card);
+    background: var(--inv-surface);
+  }
+
+  .pe-editor :is(.pe-card, fieldset.pe-upload-card) {
     margin: 0;
     padding: 0;
-    border: 1px solid var(--line, #d9dece);
-    border-radius: var(--radius-card, 0.95rem);
-    background: var(--surface, #fffdf7);
-    box-shadow: var(--shadow-card, 0 8px 24px rgb(35 59 48 / 6%));
+    border: 0;
+    background: transparent;
+    box-shadow: none;
     min-width: 0;
   }
 
@@ -364,35 +407,19 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
     border: 0;
   }
 
-  .pe-card-header {
-    padding: 0.95rem 1.2rem;
-    border-bottom: 1px solid #e2e7d8;
-    border-radius: calc(var(--radius-card, 0.95rem) - 1px)
-      calc(var(--radius-card, 0.95rem) - 1px) 0 0;
-    background: var(--surface-soft, #f5f7ef);
-  }
-
-  .pe-card-header .admin-eyebrow {
-    margin: 0 0 0.3rem;
-  }
-
-  .pe-card-header h2 {
-    margin: 0;
-    font:
-      400 1.3rem/1.2 Georgia,
-      "Times New Roman",
-      serif;
-    letter-spacing: -0.02em;
+  .pe-title {
+    margin: 0 0 var(--inv-space-2);
+    font-size: var(--inv-text-lg);
   }
 
   .pe-meta {
-    margin: 0.45rem 0 0;
-    font-size: 0.8rem;
-    color: var(--muted, #596a52);
+    margin: 0 0 var(--inv-space-2);
+    font-size: var(--inv-text-sm);
+    color: var(--inv-text-muted);
   }
 
   .pe-card-body {
-    padding: 1.15rem 1.2rem 1.25rem;
+    padding: var(--inv-space-4);
   }
 
   .pe-stage {
@@ -402,47 +429,46 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
   .pe-frame {
     display: grid;
     place-items: center;
-    padding: 1rem;
-    border: 1px solid #dce2d0;
-    border-radius: 0.7rem;
-    background: linear-gradient(180deg, #f7f8f1 0%, #f1f3e7 100%);
-    min-height: 13rem;
+    padding: var(--inv-space-2);
+    border: 1px solid var(--inv-line);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface-soft);
   }
 
   .pe-frame-local {
     border-style: dashed;
-    border-color: #9cad87;
-    background: #f5f8ee;
+    border-color: var(--inv-line-control);
   }
 
   .pe-stage img {
-    border-radius: 0.45rem;
-    box-shadow: 0 4px 14px rgb(35 59 48 / 0.1);
+    max-width: 100%;
+    max-height: 11rem;
+    width: auto;
+    height: auto;
+    object-fit: contain;
   }
 
   .pe-stage figcaption {
-    margin-top: 0.65rem;
-    font-size: 0.8rem;
-    color: var(--muted, #596a52);
+    margin-top: var(--inv-space-1);
+    font-size: var(--inv-text-sm);
+    color: var(--inv-text-muted);
   }
 
   .pe-empty {
     display: grid;
-    justify-items: center;
-    text-align: center;
-    gap: 0.65rem;
-    padding: 2rem 1.25rem;
-    border: 1px dashed #c8d2b8;
-    border-radius: 0.7rem;
-    background: #f7f8f2;
-    color: var(--muted, #596a52);
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--inv-space-2);
+    padding: var(--inv-space-3);
+    border: 1px dashed var(--inv-line);
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface-soft);
+    color: var(--inv-text-muted);
   }
 
   .pe-empty p {
     margin: 0;
-    max-width: 30ch;
-    font-size: 0.86rem;
-    line-height: 1.5;
+    font-size: var(--inv-text-md);
   }
 
   .pe-preview-error {
@@ -454,39 +480,11 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
     color: #5a4212;
   }
 
-  .pe-dropzone {
-    padding: 1rem 1.05rem;
-    margin-bottom: 1.15rem;
-    border: 1.5px dashed #a9b896;
-    border-radius: 0.75rem;
-    background: #f7f9f1;
-    transition:
-      border-color 140ms ease,
-      background-color 140ms ease;
-  }
-
-  .pe-dropzone:focus-within {
-    border-color: var(--forest, #233b30);
-    background: #f2f6ea;
-  }
-
-  .pe-dropzone-head {
+  .pe-fields-row {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.75rem;
-    align-items: start;
-  }
-
-  .pe-upload-icon {
-    display: grid;
-    place-items: center;
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 0.6rem;
-    border: 1px solid #cdd6bf;
-    background: var(--surface, #fffdf7);
-    color: var(--forest, #233b30);
-    flex-shrink: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--inv-space-3);
+    align-items: end;
   }
 
   .pe-file-field {
@@ -498,28 +496,17 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
     font-weight: 700;
   }
 
-  .pe-file-field input[type="file"] {
-    margin-top: 0.45rem;
-    padding: 0.45rem 0.6rem;
-    border: 1px solid var(--input-line, #b7c3a5);
-    border-radius: var(--radius-control, 0.65rem);
-    background: var(--surface, #fffdf7);
-    font-size: 0.84rem;
+  .pe-editor .pe-file-field input[type="file"] {
+    margin: 0;
+    min-width: 0;
+    min-height: var(--inv-control-min);
+    padding: var(--inv-space-1) var(--inv-space-2);
+    font-size: var(--inv-text-md);
     cursor: pointer;
   }
 
   .pe-file-field input[type="file"]::file-selector-button {
-    min-height: 2.15rem;
-    margin-right: 0.75rem;
-    padding: 0.35rem 0.8rem;
-    border: 1px solid var(--forest, #233b30);
-    border-radius: 0.45rem;
-    background: var(--forest, #233b30);
-    color: var(--paper, #f7f5ee);
-    font: inherit;
-    font-size: 0.8rem;
-    font-weight: 650;
-    cursor: pointer;
+    margin-inline-end: var(--inv-space-2);
   }
 
   .pe-file-field input[type="file"]:disabled::file-selector-button {
@@ -527,29 +514,9 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
     cursor: not-allowed;
   }
 
-  .pe-spec-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin: 0.85rem 0 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .pe-spec-pills li {
-    padding: 0.2rem 0.55rem;
-    border-radius: 999px;
-    border: 1px solid #d5dcc7;
-    background: var(--surface, #fffdf7);
-    color: #465842;
-    font-size: var(--inventory-micro-size, 0.75rem);
-    font-weight: 650;
-  }
-
   .pe-format-note {
-    margin: 0.75rem 0 0;
-    font-size: 0.78rem;
-    line-height: 1.5;
+    margin: var(--inv-space-1) 0 0;
+    font-size: var(--inv-text-sm);
   }
 
   .pe-alt-field {
@@ -562,22 +529,23 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
   }
 
   .pe-local-stage {
-    margin-top: 1.15rem;
+    margin-top: var(--inv-space-3);
   }
 
   .pe-action-bar {
-    padding: 0.9rem 1.1rem;
-    border: 1px solid var(--line, #d9dece);
-    border-radius: var(--radius-fieldset, 0.9rem);
-    background: var(--surface, #fffdf7);
-    box-shadow: var(--shadow-card, 0 8px 24px rgb(35 59 48 / 6%));
+    margin: 0;
+    padding: 0 var(--inv-space-4) var(--inv-space-4);
     justify-content: flex-start;
   }
 
-  .pe-action-bar button {
-    border-radius: var(--radius-control, 0.65rem);
-    font-size: 0.86rem;
-    font-weight: 650;
+  .pe-publish-note {
+    flex-basis: 100%;
+    color: var(--inv-text-muted);
+    font-size: var(--inv-text-md);
+  }
+
+  .pe-publish-note > summary {
+    min-height: var(--inv-control-min);
   }
 
   .pe-removal-card {
@@ -589,7 +557,7 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
     background: #fdf5f3;
   }
 
-  .pe-removal-card h2 {
+  .pe-removal-card :is(h2, h3) {
     margin: 0 0 0.45rem;
     font-size: 1.1rem;
     color: #7b2218;
@@ -602,6 +570,11 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
   .pe-status {
     margin-top: 1.1rem;
     font-size: 0.88rem;
+  }
+
+  .pe-status:empty,
+  .pe-recovery-actions:not(:has(> :not([hidden]))) {
+    display: none;
   }
 
   .pe-recovery-actions {
@@ -639,51 +612,152 @@ const endpoint = `/api/admin/products/${encodeURIComponent(product.key)}`;
     background: #f5f8ee;
   }
 
-  .pe-receipt-card .admin-eyebrow {
-    margin: 0 0 0.35rem;
-  }
-
-  .pe-receipt-card h2 {
-    margin: 0 0 0.5rem;
-    font-size: 1.15rem;
+  .pe-receipt-card > summary {
+    font-weight: var(--inv-weight-bold);
+    cursor: pointer;
   }
 
   .pe-disabled-card {
     border-radius: var(--radius-fieldset, 0.9rem);
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .pe-dropzone {
-      transition: none;
+  .pe-inline {
+    max-width: none;
+    margin: 0;
+  }
+
+  .pe-inline .pe-grid {
+    grid-template-columns: minmax(7rem, 0.28fr) minmax(0, 1fr);
+    align-items: start;
+    border-radius: var(--inv-radius-control);
+    background: var(--inv-surface-soft);
+  }
+
+  .pe-inline .pe-upload-column {
+    border: 0;
+    container-type: inline-size;
+  }
+
+  .pe-inline .pe-card-body {
+    padding: var(--inv-space-3);
+  }
+
+  .pe-inline .pe-current-card .pe-card-body {
+    padding-inline-end: 0;
+  }
+
+  .pe-inline .pe-title {
+    margin-bottom: var(--inv-space-1);
+    font-size: var(--inv-text-base);
+  }
+
+  .pe-inline .pe-empty {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+    background: var(--inv-surface);
+    padding: var(--inv-space-2);
+  }
+
+  .pe-inline .pe-empty p,
+  .pe-inline .pe-stage figcaption {
+    font-size: var(--inv-text-sm);
+    overflow-wrap: normal;
+  }
+
+  .pe-inline .pe-frame {
+    padding: var(--inv-space-1);
+    background: var(--inv-surface);
+  }
+
+  .pe-inline .pe-stage img {
+    max-height: 7rem;
+  }
+
+  .pe-inline .pe-local-stage {
+    margin-top: 0;
+  }
+
+  .pe-inline .pe-fields-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--inv-space-2);
+  }
+
+  @container (min-width: 28rem) {
+    .pe-inline .pe-fields-row:has([data-photo-description]:not([hidden])) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
     }
   }
 
-  @media (max-width: 859px) {
+  .pe-inline .pe-fields-row > div {
+    min-width: 0;
+  }
+
+  .pe-inline .pe-format-note {
+    grid-column: 1 / -1;
+  }
+
+  .pe-inline .pe-action-bar {
+    padding: 0 var(--inv-space-3) var(--inv-space-3);
+    gap: var(--inv-space-2);
+  }
+
+  .pe-inline .pe-action-bar:not(:has(> :not([hidden]))) {
+    display: none;
+  }
+
+  .pe-inline-save-note {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: var(--inv-text-sm);
+    color: var(--inv-text-muted);
+  }
+
+  .pe-inline .pe-status {
+    margin: var(--inv-space-2) 0 0;
+  }
+
+  @media (max-width: 52rem) {
     .pe-grid {
       grid-template-columns: minmax(0, 1fr);
     }
+    .pe-upload-column {
+      border-inline-start: 0;
+      border-top: 1px solid var(--inv-line);
+    }
   }
 
-  @media (max-width: 520px) {
-    .pe-card-header,
-    .pe-card-body {
-      padding-inline: 0.9rem;
-    }
-
-    .pe-dropzone {
-      padding: 0.85rem;
-    }
-
-    .pe-dropzone-head {
+  @media (max-width: 35rem) {
+    .pe-fields-row {
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .pe-upload-icon {
-      display: none;
+    .pe-stage img {
+      max-height: 7rem;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .pe-inline .pe-grid {
+      grid-template-columns: minmax(5.25rem, 0.4fr) minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 22rem) {
+    .pe-inline .pe-grid {
+      grid-template-columns: minmax(0, 1fr);
     }
 
-    .pe-action-bar button {
-      flex: 1 1 9rem;
+    .pe-inline .pe-current-card .pe-card-body {
+      padding-inline-end: var(--inv-space-3);
+      padding-block-end: 0;
+    }
+
+    .pe-inline .pe-empty {
+      display: flex;
+      justify-content: start;
+      text-align: start;
     }
   }
 </style>
